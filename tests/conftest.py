@@ -147,7 +147,8 @@ def kb(request, config, tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
 @pytest.fixture()
 def levels(kb, tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
     """kb-api over the pipeline of ``kb``, with a fake pacod-id (levels_support.Levels)."""
-    from tests.levels_support import levels_running
+    from tests.levels_support import levels_database, levels_running
 
-    with levels_running(kb, tmp_path, monkeypatch) as levels_:
-        yield levels_
+    with levels_database(kb.storage, tmp_path) as database:
+        with levels_running(kb, database, monkeypatch) as levels_:
+            yield levels_

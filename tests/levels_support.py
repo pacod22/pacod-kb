@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -10,13 +11,14 @@ from typing import Any
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, make_url, text
 
 from kb_api import worker as worker_module
 from kb_api.app import app
 from kb_api.db import Space
 from pipeline import api
 from tests.fake_id import INTERNAL_URL, ISSUER, SERVICE_CLIENT, FakeId
-from tests.pipeline_support import LEVELS_KEY, Kb
+from tests.pipeline_support import LEVELS_KEY, PG_URL, Kb
 from tests.web_support import wait_until
 
 ORG = "org_acme"
@@ -101,6 +103,11 @@ class Levels:
     def give(self, sub: str, role: str, *path: str) -> None:
         self.heard(self.fake.bind(sub, role, ("platform", *path)))
 
+    def workspace(self, curator: Person, organisation: str, name: str = "Sales") -> str:
+        """A workspace in the organisation whose space is *organisation*; its own space's id."""
+        path = f"/v1/spaces/{organisation}/workspaces"
+        return str(curator.ok("POST", path, json={"name": name})["id"])
+
     def heard(self, seq: int) -> None:
         """Until kb-api's copy of pacod-id's decisions has change *seq*."""
         wait_until(lambda: self.service.identity.cache.seq >= seq)
@@ -120,22 +127,63 @@ class Levels:
         with self.service.db.session() as s:
             return list(s.query(kind))
 
+    def round(self) -> bool:
+        """One round of kb-api's background work; True when something is left to do."""
+        assert self.client.portal is not None
+        return bool(self.client.portal.call(self.service.worker.round))
+
     def settle(self) -> None:
         """Until kb-api's background work has nothing left to do."""
-        wait_until(lambda: not self.client.portal.call(self.service.worker.round))  # type: ignore[union-attr]
+        wait_until(lambda: not self.round())
+
+    def set(self, kind: type[Any], row_id: str, **values: Any) -> None:
+        """Change a row behind kb-api's back."""
+        with self.service.db.session() as s:
+            row = s.get_one(kind, row_id)
+            for name, value in values.items():
+                setattr(row, name, value)
+
+
+async def _begin_only(worker: worker_module.Worker) -> None:
+    await worker.begin()
+
+
+@contextmanager
+def levels_database(storage: str, tmp_path: Path) -> Iterator[dict[str, str]]:
+    """An empty database for kb-api, as its settings name it: PostgreSQL where *storage* (the
+    parameter of the fixture ``kb``) is, else a SQLite file."""
+    if storage != "postgres":
+        yield {"KB_API_DB_HOST": "", "KB_API_DB_PATH": str(tmp_path / "kb-api.db")}
+        return
+    url, name = make_url(PG_URL), f"kb_api_test_{uuid.uuid4().hex}"
+    server = create_engine(url, isolation_level="AUTOCOMMIT")
+    with server.connect() as con:
+        con.execute(text(f"CREATE DATABASE {name}"))
+    try:
+        yield {
+            "KB_API_DB_HOST": url.host or "",
+            "KB_API_DB_PORT": str(url.port or ""),
+            "KB_API_DB_NAME": name,
+            "KB_API_DB_USER": url.username or "",
+            "KB_API_DB_PASSWORD": url.password or "",
+        }
+    finally:
+        with server.connect() as con:
+            con.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
+        server.dispose()
 
 
 @contextmanager
 def levels_running(
-    kb: Kb, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, catalog: bool = True
+    kb: Kb, database: dict[str, str], monkeypatch: pytest.MonkeyPatch, fake: FakeId | None = None
 ) -> Iterator[Levels]:
-    """The fixture ``levels`` (conftest.py)."""
-    fake = FakeId()
-    if catalog:
+    """The fixture ``levels`` (conftest.py). *database*: kb-api's settings for it; with that
+    of an earlier run and its *fake*, kb-api starts again where it stopped."""
+    if fake is None:
+        fake = FakeId()
         fake.catalog = {"product": "kb"}  # kb-ui has pushed kb's rules
     for name, value in (
-        ("KB_API_DB_HOST", ""),
-        ("KB_API_DB_PATH", str(tmp_path / "kb-api.db")),
+        *database.items(),
         ("PIPELINE_API_URL", "http://pipeline.test"),
         ("PIPELINE_LEVELS_SECRET", LEVELS_KEY["X-API-Key"]),
         ("PACOD_ID_ISSUER", ISSUER),
@@ -145,11 +193,10 @@ def levels_running(
     ):
         monkeypatch.setenv(name, value)
     # The background work runs when a test says so (Levels.settle), and tries again at once.
-    monkeypatch.setattr(worker_module, "BUSY_SECS", 3600.0)
-    monkeypatch.setattr(worker_module, "IDLE_SECS", 3600.0)
     monkeypatch.setattr(worker_module, "RETRY_FIRST_SECS", 0.0)
     monkeypatch.setattr(worker_module, "RETRY_MAX_SECS", 0.0)
     monkeypatch.setattr(worker_module.Worker, "wake", lambda _self: None)
+    monkeypatch.setattr(worker_module.Worker, "_run", _begin_only)
     app.state.id_transport = httpx.MockTransport(fake.handle)
     app.state.pipeline_transport = httpx.ASGITransport(app=api.app)
     try:

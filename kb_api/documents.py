@@ -23,6 +23,7 @@ NAME_MAX = 200
 URL_MAX = 2000
 ERROR_MAX = 300
 INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
+NO_ANSWER = "The document store did not answer. Add it again."
 
 
 def file_name(given: str | None) -> str:
@@ -131,6 +132,14 @@ def refused(s: Session, sending: Sending) -> None:
         s.delete(doc)
     else:
         doc.status, doc.error = sending.before
+
+
+def lost(s: Session, sending: Sending) -> None:
+    """Nobody knows whether the pipeline took it. It stays in sight, to be added again or
+    erased: what the pipeline may have of it must not be left behind unseen."""
+    doc = s.get(Document, sending.id)
+    if doc is not None:
+        doc.status, doc.error = "failed", NO_ANSWER
 
 
 def find(s: Session, access: Access, document_id: str) -> tuple[Document, Space]:

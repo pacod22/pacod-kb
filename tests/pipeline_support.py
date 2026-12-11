@@ -39,6 +39,7 @@ class Kb:
     def __init__(self, client: TestClient, config: Any, store: Any, qdrant: Any) -> None:
         self.client, self.config, self.store, self.qdrant = client, config, store, qdrant
         self.key = KEY
+        self.storage = ""  # the fixture's parameter
 
     @contextmanager
     def as_kb_api(self) -> Iterator[None]:
@@ -182,7 +183,9 @@ def running(
     )
     try:
         with TestClient(api.app) as client:
-            yield Kb(client, config, store, qdrant)
+            kb = Kb(client, config, store, qdrant)
+            kb.storage = request.param
+            yield kb
     finally:
         for target, saved in ((api._runtime, saved_runtime), (api._jobs, saved_jobs)):
             target.clear()  # type: ignore[attr-defined]

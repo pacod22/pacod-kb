@@ -23,7 +23,7 @@ SECRET = "nightingale"
 # read it, and those who may read it are told no (403).
 MAY: dict[str, dict[str, set[str]]] = {
     "organisation": {
-        "read": {"member", "curator"},
+        "read": {"member", "colleague", "curator"},
         "write": {"curator"},
         "curate": {"curator"},
     },
@@ -33,7 +33,7 @@ MAY: dict[str, dict[str, set[str]]] = {
         "curate": {"curator", "ws_curator"},
         "remove": {"curator"},
     },
-    # The owner is "member": someone with a role here, and nothing else.
+    # The owner is "member"; the colleague, who reads the organisation too, is not.
     "private": {"read": {"member"}, "write": {"member"}, "curate": set(), "remove": set()},
 }
 PEOPLE = {
@@ -55,9 +55,6 @@ PEOPLE = {
     # A role with a name, at a scope, that kb's rules do not know together.
     "odd": [("kb.admin", "organisation"), ("kb.org_curator", "platform")],
 }
-# The colleague reads the organisation as the member does; only the private space is different.
-for _level in ("organisation",):
-    MAY[_level]["read"].add("colleague")
 
 # route: (the action it takes, the status of success); "open" needs a sign-in only,
 # "id_admin" pacod-id's administrators; None: no person at all.

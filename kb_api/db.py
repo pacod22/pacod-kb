@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import URL, create_engine, event, inspect, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
@@ -102,7 +103,7 @@ MIGRATIONS: list[list[str]] = [
     [
         """
         CREATE TABLE spaces (
-            id text PRIMARY KEY,
+            id text NOT NULL PRIMARY KEY,
             kind text NOT NULL,
             organisation_id text NOT NULL,
             owner text,
@@ -126,7 +127,7 @@ MIGRATIONS: list[list[str]] = [
         " WHERE kind = 'workspace'",
         """
         CREATE TABLE documents (
-            id text PRIMARY KEY,
+            id text NOT NULL PRIMARY KEY,
             space_id text NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
             doc_id text NOT NULL,
             name text NOT NULL,
@@ -141,8 +142,9 @@ MIGRATIONS: list[list[str]] = [
         """,
         "CREATE UNIQUE INDEX documents_name ON documents (space_id, name)",
         "CREATE INDEX documents_status ON documents (status)",
-        "CREATE TABLE people (sub text PRIMARY KEY, name text NOT NULL, email text NOT NULL)",
-        "CREATE TABLE deletions (sub text PRIMARY KEY, since text NOT NULL)",
+        "CREATE TABLE people"
+        " (sub text NOT NULL PRIMARY KEY, name text NOT NULL, email text NOT NULL)",
+        "CREATE TABLE deletions (sub text NOT NULL PRIMARY KEY, since text NOT NULL)",
         # An integer primary key counts up by itself in SQLite; PostgreSQL needs telling.
         """
         CREATE TABLE audit (
@@ -178,7 +180,7 @@ class Database:
         self._turn: Any = threading.Lock() if self.sqlite else nullcontext()
 
     def migrate(self) -> None:
-        serial = "integer" if self.sqlite else "integer GENERATED ALWAYS AS IDENTITY"
+        serial = "integer NOT NULL" if self.sqlite else "integer GENERATED ALWAYS AS IDENTITY"
         with self.engine.begin() as con:
             if not inspect(con).has_table("schema_version"):
                 con.execute(text("CREATE TABLE schema_version (version integer NOT NULL)"))
@@ -200,11 +202,18 @@ class Database:
             yield s
 
     async def run[T](self, work: Callable[[Session], T]) -> T:
-        """*work* in a transaction: committed when it returns, undone when it raises."""
+        """*work* in a transaction: committed when it returns, undone when it raises.
+
+        Two at once may want the same thing (a person's space, made when they first look): the
+        later one is done over, and then finds what the other made."""
 
         def _do() -> T:
-            with self.session() as s:
-                return work(s)
+            try:
+                with self.session() as s:
+                    return work(s)
+            except IntegrityError:
+                with self.session() as s:
+                    return work(s)
 
         return await run_in_threadpool(_do)
 

@@ -360,8 +360,12 @@ class _Send:
         return sending
 
     async def __aexit__(self, kind: type[BaseException] | None, *_: object) -> None:
-        if kind is not None:
+        if kind is None:
+            return
+        if issubclass(kind, PipelineRefused):
             await self._undo()
+        else:
+            await self.ask.kb.db.run(lambda s: documents.lost(s, self.sending))
 
     async def _undo(self) -> None:
         await self.ask.kb.db.run(lambda s: documents.refused(s, self.sending))

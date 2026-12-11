@@ -88,8 +88,12 @@ class Worker:
         await self._db.run(_save)
         self.wake()
 
-    async def _run(self) -> None:
+    async def begin(self) -> None:
+        """What was on its way when kb-api stopped will not be heard of again."""
         await self._db.run(_give_up_sending)
+
+    async def _run(self) -> None:
+        await self.begin()
         while True:
             self._wake.clear()
             try:
@@ -331,7 +335,6 @@ def _erasing_spaces(s: Session) -> list[Space]:
 
 
 def _give_up_sending(s: Session) -> None:
-    """At start: what was on its way when kb-api stopped will not be heard of again."""
     s.execute(
         update(Document)
         .where(Document.status == "sending")

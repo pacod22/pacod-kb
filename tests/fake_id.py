@@ -343,12 +343,11 @@ class FakeId:
         self.calls[f"{request.method} {path}"] += 1
         parts = path.split("/")  # ['', 'internal', 'v1', 'organisations'|'scopes', …]
         if parts[3] == "organisations":
-            scope, above = f"organisation:{unquote(parts[4])}", ["platform"]
+            scope = f"organisation:{unquote(parts[4])}"
         elif self.catalog is None:
             return _error(409, "catalog_missing")
         else:
             scope = f"{parts[4]}:{unquote(parts[5])}"
-            above = self.scopes.get(scope, {}).get("path", ["platform", "?"])[:-1]
         if request.method == "DELETE":
             for name in [n for n, x in self.scopes.items() if scope in x["path"]]:
                 if parts[3] == "organisations" and name == scope:
@@ -374,14 +373,13 @@ class FakeId:
         else:
             if body["parent"] not in self.scopes:
                 return _error(409, "scope_unknown")
-            above = self.scopes[body["parent"]]["path"]
             self.scopes[scope] = {
                 "type": parts[4],
                 "id": unquote(parts[5]),
                 "parent": body["parent"],
                 "display_name": name,
                 "system": False,
-                "path": [*above, scope],
+                "path": [*self.scopes[body["parent"]]["path"], scope],
             }
         self._event(kind="scope.upserted", **self.scopes[scope])
         return httpx.Response(200, json={"seq": self.seq})
