@@ -153,11 +153,28 @@ def test_what_is_not_theirs_is_not_there(
     # What they may read but not change: no forms, and no for an answer.
     page = screens.page(f"/{acme}")
     assert "Upload" not in page and "Members" not in page and "Settings" not in page
-    assert screens.get(f"/{acme}/members").status_code == 403
+    r = screens.get(f"/{acme}/members")
+    assert r.status_code == 403 and "Invite" not in r.text
     assert screens.get(f"/{acme}/settings").status_code == 403
     assert screens.post(f"/{acme}/pages", url="https://example.com/").status_code == 403
     assert screens.post(f"/{acme}/workspaces", name="Mine").status_code == 403
     assert screens.get("/add-organisation").status_code == 403
+
+
+def test_a_workspace_to_someone_who_only_reads_it(
+    screens: Screens, levels: Levels, curator: Person, sales: str
+) -> None:
+    doc = curator.has(sales, "The lark sings.")
+    screens.sign_in(levels.person("wanda", "kb.ws_viewer", *levels.at(workspace=sales)))
+    page = screens.page(f"/{sales}")
+    for word in ("Upload", "Members", "Settings"):
+        assert word not in page, word
+    assert "Erase" not in screens.page(f"/documents/{doc}")
+    assert "Invite" not in screens.get(f"/{sales}/members").text
+    for path in (f"/{sales}/members", f"/{sales}/settings"):
+        assert screens.get(path).status_code == 403, path
+    for path in (f"/documents/{doc}/erase", f"/{sales}/rename", f"/{sales}/remove"):
+        assert screens.post(path, name="Sales").status_code == 403, path
 
 
 # ---- documents ---------------------------------------------------------------------------------
@@ -266,7 +283,7 @@ def test_search(
     assert "The nightingale of Sales." in page and "My own nightingale." not in page
     assert f'<option value="{sales}" selected>' in page
     r = screens.get("/search?q=x&where=spc_0")
-    assert r.status_code == 404 and "<form" in r.text
+    assert r.status_code == 404 and 'name="q"' in r.text
     assert screens.get("/search?q=" + "x" * 4001).status_code == 422
 
     levels.give(curator.sub, "kb.viewer")
