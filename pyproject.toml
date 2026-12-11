@@ -85,6 +85,17 @@ ui = [
     "pacod-id",
     "cryptography>=50.0",
 ]
+# Runtime dependencies of kb-api's container only (Dockerfile.api). dev has them all through
+# the others, but for psycopg2, which only a PostgreSQL database needs.
+kb-api = [
+    "fastapi>=0.143",
+    "uvicorn[standard]>=0.54",
+    "python-multipart>=0.0.32",
+    "httpx>=0.28",
+    "sqlalchemy>=2.1",
+    "psycopg2-binary>=2.9",
+    "pacod-id",
+]
 
 [project.urls]
 Homepage = "https://github.com/pacod22/pacod-kb"

@@ -21,7 +21,7 @@ class Settings:
     id_internal_url: str
     id_client_id: str
     id_client_secret: str
-    max_staleness: float = 60.0
+    max_staleness: float = 60.0  # seconds after which the copy of pacod-id's feed is too old
 
     @classmethod
     def from_env(cls) -> Settings | None:
@@ -36,7 +36,6 @@ class Settings:
             ).rstrip("/"),
             id_client_id=os.environ.get("PACOD_ID_SERVICE_CLIENT_ID", "pacod-kb-service"),
             id_client_secret=os.environ.get("PACOD_ID_SERVICE_SECRET", "").strip(),
-            max_staleness=float(os.environ.get("PACOD_ID_MAX_STALENESS", "") or 60),
         )
         missing = [
             name

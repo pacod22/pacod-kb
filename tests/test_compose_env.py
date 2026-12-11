@@ -1,7 +1,7 @@
 """The compose files: each service its own environment and nothing else, on pacod-net alone.
 
-docker-compose.yml is the app file (kb-pipeline, kb-ui), docker-compose.standalone.yml kb's own
-copies of the shared components (pacod-stack/docs/NETWORK.md).
+docker-compose.yml is the app file (kb-pipeline, kb-ui, kb-api), docker-compose.standalone.yml
+kb's own copies of the shared components (pacod-stack/docs/NETWORK.md).
 """
 
 from __future__ import annotations
@@ -88,10 +88,28 @@ def test_the_ui_never_sees_the_gateway_or_identity_server_secrets() -> None:
     assert not {n for n in names if n.startswith(("PGW_", "PID_"))}
 
 
-def test_only_the_pipeline_receives_the_levels_key() -> None:
+def test_only_the_pipeline_and_kb_api_receive_the_levels_key() -> None:
     # With it a service reads every organisation's, workspace's and person's documents.
     holders = {name for name in _SERVICES if "PIPELINE_LEVELS_SECRET" in _env_names(name)}
-    assert holders == {"kb-pipeline"}
+    assert holders == {"kb-pipeline", "kb-api"}
+
+
+def test_kb_api_receives_every_variable_it_reads_and_no_one_elses_secret() -> None:
+    assert _variables_read("kb_api") | _variables_read("kblog") == _env_names("kb-api")
+    ours = {"PIPELINE_LEVELS_SECRET", "PACOD_ID_SERVICE_SECRET", "KB_API_DB_PASSWORD"}
+    secrets = re.compile("SECRET|PASSWORD|KEY|TOKEN|KEK|PEPPER")
+    assert {n for n in _env_names("kb-api") if secrets.search(n)} == ours
+    # Under its own name a variable may still carry another's value.
+    text = " ".join(_env("kb-api").values())
+    assert {n for n in re.findall(r"\$\{([A-Z0-9_]+)", text) if secrets.search(n)} == {
+        "PIPELINE_LEVELS_SECRET",
+        "KB_ID_SERVICE_SECRET",
+        "KB_API_DB_PASSWORD",
+    }
+
+
+def test_kb_api_is_reached_from_the_internal_networks_alone() -> None:
+    assert "ports" not in _SERVICES["kb-api"]
 
 
 def test_profile_gated_services_never_demand_variables() -> None:
@@ -103,7 +121,7 @@ def test_profile_gated_services_never_demand_variables() -> None:
 
 def test_every_service_joins_pacod_net_and_only_id_traffic_joins_pacod_admin_net() -> None:
     # pacod-admin-net carries pacod-id's internal listener alone: pacod-id there under the alias
-    # it binds the listener to, and the UI, its one caller here.
+    # it binds the listener to, and its callers here: the UI and kb-api.
     external = {"external": True}
     for doc in _COMPOSE.values():
         assert doc["networks"] == {"pacod-net": external, "pacod-admin-net": external}
@@ -113,17 +131,18 @@ def test_every_service_joins_pacod_net_and_only_id_traffic_joins_pacod_admin_net
             alias = {"aliases": ["pacod-id-internal"]}
             assert networks == {"pacod-net": None, "pacod-admin-net": alias}
             assert service["environment"]["PID_INTERNAL_LISTEN"] == "pacod-id-internal:8071"
-        elif name == "kb-ui":
+        elif name in ("kb-ui", "kb-api"):
             assert networks == ["pacod-net", "pacod-admin-net"], name
         else:
             assert networks == ["pacod-net"], name
         assert service["container_name"] == name
 
 
-def test_the_app_file_holds_kb_alone_and_runs_without_a_profile() -> None:
-    assert set(_APP) == {"kb-pipeline", "kb-ui"}
+def test_the_app_file_holds_kb_alone_and_runs_without_a_profile_but_for_kb_api() -> None:
+    assert set(_APP) == {"kb-pipeline", "kb-ui", "kb-api"}
     for name, service in _APP.items():
-        assert "profiles" not in service, name
+        # The levels are an installation's choice; nothing new runs without it.
+        assert service.get("profiles") == (["kb-levels"] if name == "kb-api" else None), name
         # Shared components come from either stack: never a hard dependency.
         for dep, spec in (service.get("depends_on") or {}).items():
             if dep not in _APP:
@@ -168,9 +187,9 @@ def test_every_service_rotates_its_log() -> None:
 
 
 def test_kb_services_pass_the_log_switches() -> None:
-    # kblog reads these (and only these) in both processes.
+    # kblog reads these (and only these) in every process.
     assert _variables_read("kblog") == {"LOG_LEVEL", "LOG_FORMAT", "SERVICE_NAME"}
-    for name in ("kb-pipeline", "kb-ui"):
+    for name in _APP:
         env = _env(name)
         assert env["SERVICE_NAME"] == name
         assert env["LOG_LEVEL"] == "${LOG_LEVEL:-info}"

@@ -29,9 +29,10 @@ jobs:
           uv run mypy --strict pipeline/
           uv run mypy --strict web/
           uv run mypy --strict kblog/
+          uv run mypy --strict kb_api/
 
       - name: Unit tests with coverage
-        run: uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov-report=term-missing:skip-covered
+        run: uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
 
       - name: Eval harness smoke test
         run: |
@@ -133,6 +134,27 @@ jobs:
           curl -sf http://127.0.0.1:8080/kb/healthz | grep -q '"identity":"off"'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/kb/login)" = "503"
           test "$(docker top kb-ui-ci -o uid | tail -1 | tr -d ' ')" = "10001"
+      - name: Build kb-api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.api
+          push: false
+          load: true
+          tags: kb-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke-test kb-api container (starts as non-root, answers its health check)
+        run: |
+          # Without its secrets it is not set up: it says so, and answers only this.
+          docker run -d --name kb-api-ci -p 8001:8000 kb-api:ci
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8001/health >/dev/null && break
+            sleep 1
+          done
+          docker logs kb-api-ci
+          curl -sf http://127.0.0.1:8001/health | grep -q '"ready":false'
+          test "$(docker top kb-api-ci -o uid | tail -1 | tr -d ' ')" = "10001"
       - name: Build pipeline image
         uses: docker/build-push-action@v6
         with:
