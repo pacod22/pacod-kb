@@ -392,7 +392,7 @@ class FakeId:
                         {
                             "binding": b["id"],
                             "role": b["role"],
-                            "scope": "platform",
+                            "scope": b["path"][-1],
                             "inherited": False,
                         }
                         for b in self.bindings

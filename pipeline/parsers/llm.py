@@ -203,6 +203,7 @@ def _log_interaction(
         status=status,
         user_id=attribution.user_id,
         turn_id=attribution.trace,
+        project=attribution.end_user,
         request_system=system_prompt,
         request_user=request_user,
         response_text=completion.text if completion else None,

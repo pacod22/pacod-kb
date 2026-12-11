@@ -14,6 +14,7 @@ from fastapi import (
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 import pipeline.api as core
+from pipeline import levels
 from pipeline.api import (
     AuthDep,
     _ledger_factory_from_app,
@@ -93,7 +94,7 @@ def _query_target(
     if name == active.collection_name:
         store = active
     else:
-        if not active.client.collection_exists(name):
+        if not levels.visible(name) or not active.client.collection_exists(name):
             raise HTTPException(status_code=404, detail=f"Collection '{name}' does not exist")
         store = core.QdrantVectorStore(active.client, name, ensure=False)
     if getattr(request.app.state, "project_registry", None) is None:

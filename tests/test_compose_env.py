@@ -88,6 +88,12 @@ def test_the_ui_never_sees_the_gateway_or_identity_server_secrets() -> None:
     assert not {n for n in names if n.startswith(("PGW_", "PID_"))}
 
 
+def test_only_the_pipeline_receives_the_levels_key() -> None:
+    # With it a service reads every organisation's, workspace's and person's documents.
+    holders = {name for name in _SERVICES if "PIPELINE_LEVELS_SECRET" in _env_names(name)}
+    assert holders == {"kb-pipeline"}
+
+
 def test_profile_gated_services_never_demand_variables() -> None:
     # ${VAR:?} is interpolated even with the service's profile off; `make check-env` checks.
     for name in _FILES:

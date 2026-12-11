@@ -23,6 +23,12 @@ All notable changes to this project are recorded here. The format follows
   They wait behind running jobs instead of being refused.
 - `public_only` on URL ingests: never fetch from an internal address, whatever
   `WEB_FETCH_ALLOW_PRIVATE` says.
+- Levels, the groundwork (docs/levels.md): what an organisation, a workspace or one person keeps,
+  next to today's shared projects. The authorization manifest has their roles (`org_member`,
+  `org_curator`, `ws_viewer`, `ws_editor`, `ws_curator`, `agent`); nobody gets one by this
+  change, and the existing roles reach no level. The pipeline takes a second key,
+  `PIPELINE_LEVELS_SECRET`, which alone reaches the projects that hold levels (`kbl_…`); to the
+  ordinary key they do not exist. Blank by default, which turns levels off.
 - `PACOD_GW_AGENT_ID` names the agent kb's calls to the AI gateway are made as: `x-gw-agent-id`
   on every call, the model list included. It is blank by default, which sends none; set, it must
   be the agent the key is bound to at the gateway, which refuses a call naming another (403). A

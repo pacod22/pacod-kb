@@ -10,6 +10,7 @@ filesystem lock; the in-memory job store must not be split across processes.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hmac
 import json as _json
 import logging
@@ -22,7 +23,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from concurrent.futures import Executor, ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
-from contextvars import ContextVar
+from contextvars import Context, ContextVar
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, cast
@@ -34,10 +35,12 @@ from fastapi import (
     HTTPException,
     Request,
 )
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 
 import kblog
+from pipeline import levels
 from pipeline.acquisition import IngestOptions
 from pipeline.config import Config, load_config, warn_legacy_env
 from pipeline.document_store import (
@@ -96,8 +99,10 @@ def _job_executor() -> Executor:
 
 
 def _enqueue(fn: Callable[..., None], *args: Any, **kwargs: Any) -> None:
-    """Queue a job runner (FIFO); its job record stays "pending" until it starts."""
-    _job_executor().submit(fn, *args, **kwargs)
+    """Queue a job runner (FIFO); its job record stays "pending" until it starts.
+
+    It runs in a context of its own: a job is nobody's request, whoever asked for it."""
+    _job_executor().submit(functools.partial(Context().run, fn), *args, **kwargs)
 
 
 def _shutdown_jobs() -> None:
@@ -230,6 +235,8 @@ def _create_job(job_type: str, params: dict[str, Any]) -> str:
     actor = _current_actor.get()
     if actor:
         params.setdefault("actor", actor)
+    if levels.by_levels_key():
+        params["level"] = True
     job = {
         "job_id": job_id,
         "type": job_type,
@@ -440,13 +447,14 @@ def _list_jobs_from_db(limit: int = 50) -> list[dict[str, Any]]:
         from pipeline.db_models import KbJob
         from pipeline.document_store import _session_scope
 
+        # What the caller may see is sorted out here as well as below, or a run of hidden jobs
+        # would leave the page of visible ones short.
+        query = select(KbJob).order_by(desc(KbJob.created_at)).limit(limit)
+        if not levels.job_visible({"level": True}):
+            query = query.where(~KbJob.params_json.contains('"level": true'))
         with _session_scope(_job_session_factory) as s:
-            rows = (
-                s.execute(select(KbJob).order_by(desc(KbJob.created_at)).limit(limit))
-                .scalars()
-                .all()
-            )
-            return [_job_from_row(row) for row in rows]
+            jobs = [_job_from_row(row) for row in s.execute(query).scalars()]
+        return [job for job in jobs if levels.job_visible(job["params"])]
     except Exception as exc:
         logger.warning("Job list query failed: %s", exc)
         return []
@@ -475,20 +483,62 @@ def _delete_job_from_db(job_id: str) -> bool:
 
 _API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 _PIPELINE_API_SECRET: str = os.environ.get("PIPELINE_API_SECRET", "")
+# kb-api's own key: the only one that reaches levels (pipeline/levels.py). Blank: none does.
+_PIPELINE_LEVELS_SECRET: str = os.environ.get("PIPELINE_LEVELS_SECRET", "")
 _DROPZONE_INTERVAL: int = max(0, int(os.environ.get("DROPZONE_INTERVAL_SECS", "10")))
 
 
-def require_api_key(
-    api_key: Annotated[str | None, Depends(_API_KEY_HEADER)],
-) -> None:
+def _caller_of(api_key: str | None) -> levels.Caller:
+    """Who holds *api_key*; 403 when nobody does."""
     # Fail closed: without a configured secret nothing but /health answers.
     if not _PIPELINE_API_SECRET:
         raise HTTPException(
             status_code=503,
             detail="PIPELINE_API_SECRET is not set; the pipeline API refuses requests",
         )
-    if not hmac.compare_digest((api_key or "").encode(), _PIPELINE_API_SECRET.encode()):
-        raise HTTPException(status_code=403, detail="Invalid API key")
+    given = (api_key or "").encode()
+    # The ordinary key first: were both secrets the same, it would open no level.
+    if hmac.compare_digest(given, _PIPELINE_API_SECRET.encode()):
+        return "shared"
+    if _PIPELINE_LEVELS_SECRET and hmac.compare_digest(given, _PIPELINE_LEVELS_SECRET.encode()):
+        return "levels"
+    raise HTTPException(status_code=403, detail="Invalid API key")
+
+
+# Path and query parameters that name a project or a collection.
+_NAME_PARAMS = frozenset({"slug", "project", "collection"})
+
+
+def _refuse_hidden(request: Request) -> None:
+    """404 when the path or the query names what the caller may not know of.
+
+    For every route, also those that look a name up past the wrapped registry and store
+    (a job runner, the document folders on disk).
+    """
+    params = [*request.path_params.items(), *request.query_params.multi_items()]
+    if not all(levels.visible(str(v)) for k, v in params if k in _NAME_PARAMS):
+        raise HTTPException(status_code=404, detail="Not found")
+    doc_id = request.path_params.get("doc_id")
+    if doc_id:
+        _require_visible_document(request, str(doc_id))
+    job_id = request.path_params.get("job_id")
+    if job_id:
+        job = _get_job(str(job_id)) or _load_job_from_db(str(job_id))
+        if job is not None and not levels.job_visible(job.get("params") or {}):
+            raise HTTPException(status_code=404, detail="Job not found")
+
+
+def _require_visible_document(request: Request, doc_id: str) -> None:
+    """404 when *doc_id* (or a prefix) is a document the caller may not know of."""
+    store = getattr(request.app.state, "document_store", None)
+    if not isinstance(store, levels.VisibleDocuments):
+        return
+    try:
+        full = store.base.find_by_prefix(doc_id)
+    except (InvalidDocPrefixError, AmbiguousDocPrefixError):
+        return  # the route answers that
+    if full is not None and store.hidden(full):
+        raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found")
 
 
 # The person a request acts for: the UI's X-KB-Actor (pacod-id's usr_ id), trusted only
@@ -498,15 +548,19 @@ _current_actor: ContextVar[str | None] = ContextVar("kb_actor", default=None)
 
 
 async def _authenticate(
+    request: Request,
     api_key: Annotated[str | None, Depends(_API_KEY_HEADER)],
     x_kb_actor: Annotated[str | None, Header(include_in_schema=False)] = None,
 ) -> None:
-    # Async on purpose: the context variable set here is the endpoint's (a sync
-    # dependency would run in a worker thread and keep it to itself).
-    require_api_key(api_key)
+    # Async on purpose: the context variables set here are the endpoint's (a sync
+    # dependency would run in a worker thread and keep them to itself).
+    caller = _caller_of(api_key)
     if x_kb_actor is not None and not _ACTOR_RE.fullmatch(x_kb_actor):
         raise HTTPException(status_code=400, detail="malformed X-KB-Actor")
     _current_actor.set(x_kb_actor)
+    levels.set_caller(caller)
+    if caller != "levels":
+        await run_in_threadpool(_refuse_hidden, request)
 
 
 def request_actor() -> str | None:
@@ -706,6 +760,11 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             "PIPELINE_API_SECRET is empty — the pipeline API refuses every request "
             "except /health. Set it in .env (make setup generates one)."
         )
+    if _PIPELINE_LEVELS_SECRET and _PIPELINE_LEVELS_SECRET == _PIPELINE_API_SECRET:
+        logger.error(
+            "PIPELINE_LEVELS_SECRET equals PIPELINE_API_SECRET: no key opens levels. "
+            "Give kb-api a secret of its own."
+        )
     embedder: PipelineEmbedder = make_embedder(config)
 
     # In server mode, qdrant may not be ready yet — retry with backoff.
@@ -760,8 +819,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info("AI gateway not set up (PACOD_GW_URL / PACOD_GW_API_KEY): AI features are off")
     app.state.embedder = embedder
     app.state.vector_store = vector_store
-    app.state.document_store = document_store
-    app.state.project_registry = project_registry
+    # What requests see: levels only with kb-api's key (pipeline/levels.py).
+    app.state.document_store = levels.VisibleDocuments(document_store)
+    app.state.project_registry = levels.VisibleProjects(project_registry)
     _switch_active_project(default_proj.slug, app)
 
     from pipeline.projects import retag_legacy_default_project

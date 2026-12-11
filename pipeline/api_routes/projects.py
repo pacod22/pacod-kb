@@ -16,6 +16,7 @@ from fastapi import (
 from pydantic import BaseModel
 
 import pipeline.api as core
+from pipeline import levels
 from pipeline.api import (
     AuthDep,
     _create_job,
@@ -49,7 +50,9 @@ def list_collections(request: Request, _auth: AuthDep) -> dict[str, Any]:
     cols = vector_store.client.get_collections().collections
     return {
         "collections": [
-            {"name": c.name, "points_count": getattr(c, "points_count", None)} for c in cols
+            {"name": c.name, "points_count": getattr(c, "points_count", None)}
+            for c in cols
+            if levels.visible(c.name)
         ],
         "active": _runtime.get("active_collection"),
     }

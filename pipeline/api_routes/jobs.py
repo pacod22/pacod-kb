@@ -13,6 +13,7 @@ from fastapi import (
     Request,
 )
 
+from pipeline import levels
 from pipeline.api import (
     AuthDep,
     _create_job,
@@ -181,7 +182,8 @@ def get_job(job_id: str, _auth: AuthDep) -> dict[str, Any]:
 def list_jobs(_auth: AuthDep) -> dict[str, Any]:
     jobs = _list_jobs_from_db(50)
     if not jobs:
-        jobs = sorted(_job_snapshot(), key=lambda j: str(j["created_at"]), reverse=True)[:50]
+        seen = [j for j in _job_snapshot() if levels.job_visible(j.get("params") or {})]
+        jobs = sorted(seen, key=lambda j: str(j["created_at"]), reverse=True)[:50]
     return {"jobs": list(jobs)}
 
 

@@ -85,9 +85,12 @@ async def _render(
         ).get("invitations", [])
     except ApiError as exc:
         error = error or _message(exc)
+    # pacod-id lists everyone with a role at the platform or below it: people who hold one only
+    # in an organisation or workspace are not members of what this page is about.
     for m in members:
-        roles = [r.get("role", "") for r in m.get("roles", []) if not r.get("inherited")]
+        roles = [r.get("role", "") for r in m.get("roles", []) if r.get("scope") == "platform"]
         m["kb_role"] = next((r.split(".", 1)[1] for r in roles if r.startswith("kb.")), "")
+    members = [m for m in members if m["kb_role"] in ROLES]
     known = {str(m.get("email", "")).lower() for m in members}
     known |= {str(i.get("email", "")).lower() for i in invitations}
     former = [

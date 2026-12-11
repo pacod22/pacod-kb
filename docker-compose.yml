@@ -57,6 +57,9 @@ services:
       - LOG_FORMAT=${LOG_FORMAT:-json}
       - GIT_AUTOCOMMIT=${GIT_AUTOCOMMIT:-false}
       - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
+      # The second key, which alone reaches the levels (docs/levels.md); blank = no levels.
+      # Never in kb-ui.
+      - PIPELINE_LEVELS_SECRET=${PIPELINE_LEVELS_SECRET:-}
       # Vector store and embeddings
       - QDRANT_MODE=${QDRANT_MODE:-embedded}
       - QDRANT_URL=${QDRANT_URL:-http://pacod-qdrant:6333}

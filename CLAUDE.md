@@ -251,6 +251,7 @@ Source (file / URL)
 | `pipeline/inference.py` | `InferenceGate` (`GATE`: interactive before batch), `available_cpus()`, `configure_threads()` |
 | `pipeline/text_lexicon.py` | `analyze_query()` for the keyword leg: stopwords, `light_stem()`, exact terms, article phrases |
 | `pipeline/doc_ids.py` | `external_doc_id()`, `project_doc_id()`, `check_external_id()` — how a document's id follows from its project and the caller's own id or its content |
+| `pipeline/levels.py` | Who may see a level's project (`kbl_…`): `set_caller()` / `visible()` (a context variable the key check sets), `VisibleProjects` and `VisibleDocuments` (the registry and store as routes see them). A new route must be sorted into a set in `tests/test_levels_confinement.py` |
 | `pipeline/erasure.py` | `erase_document_traces()`, `erase_project_traces()` — remove saved uploads, job records, AI-interaction texts and review files of an erased document or project |
 | `pipeline/versioning.py` | `supersede_document()`, `rebuild_index()`, `find_doc_folder()`, `delete_document()`; all accept optional `store: DocumentStore` for database-mode operation |
 | `pipeline/dropzone.py` | `scan_dropzone()` one-shot scan; `watch_dropzone_loop()` daemon thread; SHA-256 pre-check, `_move_safe()` to done/failed; accepts optional `store: DocumentStore` |

@@ -31,6 +31,7 @@ from pipeline.api import (
     _ingest_options,
     _job_progress_cb,
     _job_slot,
+    _require_visible_document,
     _runtime,
     _save_upload_replay,
     _update_job,
@@ -192,6 +193,8 @@ def ingest_url(
     request: Request,
     _auth: AuthDep,
 ) -> dict[str, str]:
+    if req.supersedes:
+        _require_visible_document(request, req.supersedes)
     project, vector_store = _write_target(request, req.project)
     params = {**req.model_dump(), "project": project}
     params.update(_named(params))
@@ -413,6 +416,8 @@ async def ingest_file(
         _check_external(external_id, project, supersedes, skip_index)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if supersedes:
+        await asyncio.to_thread(_require_visible_document, request, supersedes)
     target, vector_store = await asyncio.to_thread(_write_target, request, project)
     config: Config = request.app.state.config
     raw_name = file.filename or "upload"

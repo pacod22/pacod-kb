@@ -321,6 +321,7 @@ def rebuild_all_projects(
     reuse_vectors: bool = True,
 ) -> tuple[int, int]:
     """Rebuild every registered project into its own Qdrant collection."""
+    from pipeline.projects import is_level
     from pipeline.vectorstore import QdrantVectorStore
 
     projects = registry.list()
@@ -330,7 +331,8 @@ def rebuild_all_projects(
     ok = err = 0
     for p in projects:
         if progress_cb is not None:
-            progress_cb(0, 0, f"rebuilding project {p.slug}")
+            name = "of a level" if is_level(p.slug) else p.slug  # anyone may read the job
+            progress_cb(0, 0, f"rebuilding project {name}")
         p_ok, p_err = rebuild_index(
             config,
             embedder,

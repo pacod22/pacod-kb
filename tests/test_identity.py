@@ -75,7 +75,7 @@ def test_catalogue_is_pushed_and_retried(monkeypatch: pytest.MonkeyPatch) -> Non
     _run(fake, body)
     assert fake.catalog is not None
     assert fake.catalog["product"] == "kb"
-    assert set(fake.catalog["roles"]) == {"viewer", "editor", "admin"}
+    assert {"viewer", "editor", "admin", "org_curator"} <= set(fake.catalog["roles"])
 
 
 def test_roles_follow_the_feed() -> None:

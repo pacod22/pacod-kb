@@ -459,6 +459,7 @@ def _log_security_interaction(
             status=status,
             user_id=attribution.user_id,
             turn_id=attribution.trace,
+            project=attribution.end_user,
             request_system=system or None,
             request_user=user,
             response_text=completion.text if completion else None,

@@ -130,3 +130,15 @@ def pdf_fixture(tmp_path: Path) -> Path:
     out = tmp_path / "sample.pdf"
     pdf.output(str(out))
     return out
+
+
+_STORAGE = ["filesystem", "database", *(["postgres"] if os.environ.get("KB_TEST_PG_URL") else [])]
+
+
+@pytest.fixture(params=_STORAGE)
+def kb(request, config, tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
+    """The pipeline API over real stores, once per storage mode (pipeline_support.Kb)."""
+    from tests.pipeline_support import running
+
+    with running(request, config, tmp_path, monkeypatch) as kb_:
+        yield kb_

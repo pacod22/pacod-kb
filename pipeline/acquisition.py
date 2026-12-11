@@ -26,7 +26,7 @@ from pipeline.fs_layout import (
 )
 from pipeline.normalize import assemble_document, char_count_normalized
 from pipeline.parsers import ParseResult, get_parser
-from pipeline.projects import default_project_slug
+from pipeline.projects import default_project_slug, is_level
 from pipeline.schema_validation import validate as validate_schema
 
 if TYPE_CHECKING:
@@ -208,7 +208,9 @@ def _persist(
     for event, detail in events:
         append_event(folder / "manifest.json", event, detail)
     logger.info("Ingested %s → %s", doc_id[:8], folder.name)
-    _git_commit(config, folder, str(front_matter["title"]), doc_id[:8])
+    # A commit outlives an erase, so a level's documents, which are promised to go, get none.
+    if not is_level(str(front_matter.get("project") or "")):
+        _git_commit(config, folder, str(front_matter["title"]), doc_id[:8])
     return folder
 
 

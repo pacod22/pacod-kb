@@ -211,10 +211,10 @@ def test_api_key_constant_time_check(monkeypatch: pytest.MonkeyPatch) -> None:
     from pipeline import api
 
     monkeypatch.setattr(api, "_PIPELINE_API_SECRET", "s3cret")
-    api.require_api_key("s3cret")
+    assert api._caller_of("s3cret") == "shared"
     for bad in (None, "", "s3cre", "s3cret!"):
         with pytest.raises(HTTPException):
-            api.require_api_key(bad)
+            api._caller_of(bad)
 
 
 @pytest.mark.parametrize("value", ["", "change-me-session-secret"])

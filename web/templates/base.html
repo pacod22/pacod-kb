@@ -81,7 +81,7 @@
         {{ icon("menu", 20) }}
       </button>
 
-      {% include "pipeline/_project_bar.html" %}
+      {% if user_can("viewer") %}{% include "pipeline/_project_bar.html" %}{% endif %}
 
       <div class="spacer"></div>
 

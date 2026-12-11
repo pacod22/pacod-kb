@@ -57,6 +57,25 @@ def test_members_are_listed_with_their_kb_role(
     assert fake.calls[EXCHANGE] == 1  # one exchange for both admin calls (cached)
 
 
+def test_roles_in_an_organisation_are_not_roles_in_the_knowledge_base(
+    client: TestClient, fake: FakeId, admin: str
+) -> None:
+    """pacod-id lists everyone below the platform too; a role selector there would make
+    an organisation's member a viewer of everything kb holds."""
+    org = ("platform", "organisation:o1")
+    fake.account("usr_orgonly", "orgonly@example.test")
+    fake.bind("usr_orgonly", "kb.org_curator", org)
+    fake.bind("usr_orgonly", "kb.ws_viewer", (*org, "kb.workspace:w1"))
+    both = _member(fake, client, "viewer", "both@example.test")
+    wait_for_seq(client, fake.bind(both, "kb.org_member", org))
+
+    r = client.get("/kb/users")
+    assert "orgonly@example.test" not in r.text
+    assert "both@example.test" in r.text
+    assert 'value="viewer" selected' in r.text
+    assert "org_member" not in r.text
+
+
 def test_invite_by_mail_and_by_link(client: TestClient, fake: FakeId, admin: str) -> None:
     r = client.post("/kb/users/invite", data={"email": "new@example.test", "role": "editor"})
     assert r.status_code == 200

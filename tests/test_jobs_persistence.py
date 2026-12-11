@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -123,9 +124,11 @@ def test_restart_job_ingest_file_uses_replay_artifact(
         assert Path(tmp_path_str).name == "doc.pdf"
         assert Path(tmp_path_str).read_bytes() == b"replay-bytes"
     finally:
-        for t in getattr(tasks, "tasks", []):
-            if len(t.args) > 1:
-                shutil.rmtree(Path(str(t.args[1])).parent, ignore_errors=True)
+        for t in tasks.tasks:
+            # Only a folder made for the upload: anything else here would be deleted for good.
+            made = Path(str(t.args[1])).resolve().parent if len(t.args) > 1 else None
+            if made is not None and made.parent == Path(tempfile.gettempdir()).resolve():
+                shutil.rmtree(made, ignore_errors=True)
         api._jobs.clear()
         api._jobs.update(old_jobs)
 

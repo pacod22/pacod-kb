@@ -13,7 +13,24 @@
 #
 # No role is implicit: in a realm where anyone can sign up, an implicit role would give every
 # account read access. An account without a kb role sees "no access".
+#
+# Levels (docs/levels.md). Organisations are pacod-id's, shared by the products; workspaces are
+# kb's own scopes below them. A person's private space is no scope at all: kb-api keeps who owns
+# it, so no role reaches it.
+#
+#   org.read, workspace.read         see what the organisation, or the workspace, holds
+#   org.write, workspace.write       add, change and delete it
+#   org.curate, workspace.curate     approve, publish and shape the level (its workspaces)
+#   org.members, workspace.members   give and take the level's roles
+#
+# Reading is a permission of its own at each level because a role reaches everything below its
+# scope: a member of an organisation must not thereby read its workspaces. And the level roles
+# have their own grant rules because the default one belongs to kb's admins, who would otherwise
+# reach every level by giving themselves a role there. A curator holds members.manage too: at
+# their scope it lists the pending invitations, and no role below the platform is given by it.
 product: kb
+scope_types:
+  workspace: { parent: organisation }
 roles:
   viewer:
     at: [platform]
@@ -26,6 +43,36 @@ roles:
     permissions: [docs.read, docs.write, settings.manage, members.manage]
     # Nobody removes the last kb admin.
     protected: true
+  org_member:
+    at: [organisation]
+    permissions: [org.read]
+  # Reaches every workspace of the organisation.
+  org_curator:
+    at: [organisation]
+    permissions: [org.read, org.write, org.curate, org.members,
+                  workspace.read, workspace.write, workspace.curate, workspace.members,
+                  members.manage]
+  ws_viewer:
+    at: [workspace]
+    permissions: [workspace.read]
+  ws_editor:
+    at: [workspace]
+    permissions: [workspace.read, workspace.write]
+  ws_curator:
+    at: [workspace]
+    permissions: [workspace.read, workspace.write, workspace.curate, workspace.members,
+                  members.manage]
+  # An AI agent's service account. No permissions: kb-api asks for the role at exactly its scope,
+  # so an organisation's agent reaches none of its workspaces.
+  agent:
+    at: [organisation, workspace]
 grant:
-  # Admins give and take every kb role.
+  # Admins give and take the roles at the platform.
   default: members.manage
+  # pacod-id's administrators name an organisation's first curator.
+  org_member: org.members
+  org_curator: org.members
+  agent: org.members
+  ws_viewer: workspace.members
+  ws_editor: workspace.members
+  ws_curator: workspace.members

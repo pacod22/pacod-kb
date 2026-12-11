@@ -21,6 +21,7 @@ from tests.fake_id import FakeId
 from tests.web_support import login_as, web_client
 
 _FOREIGN = "pacod_starter_kb"
+_LEVEL = "kbl_w1"  # what a workspace keeps: never for kb's platform roles
 _PROJECT_COLLECTION = "legal"  # a project's collection from before the prefix
 
 
@@ -29,6 +30,8 @@ def _pipeline(request: httpx.Request) -> httpx.Response:
         projects = [
             {"slug": "kb_chunks", "collection_name": "kb_chunks"},
             {"slug": "legal", "collection_name": _PROJECT_COLLECTION},
+            # The pipeline keeps this to itself; the pages must not depend on it.
+            {"slug": "some-level", "collection_name": _LEVEL},
         ]
         return httpx.Response(200, json={"projects": projects, "active": "kb_chunks"})
     return httpx.Response(200, json={})
@@ -43,7 +46,9 @@ def fake() -> FakeId:
 def qdrant() -> MagicMock:
     client = MagicMock()
     client.get_collections.return_value = SimpleNamespace(
-        collections=[SimpleNamespace(name=n) for n in ("kb_chunks", _PROJECT_COLLECTION, _FOREIGN)]
+        collections=[
+            SimpleNamespace(name=n) for n in ("kb_chunks", _PROJECT_COLLECTION, _FOREIGN, _LEVEL)
+        ]
     )
     client.get_collection.return_value = SimpleNamespace(points_count=3, indexed_vectors_count=3)
     client.retrieve.return_value = []
@@ -64,7 +69,7 @@ def client(fake: FakeId, qdrant: MagicMock) -> Iterator[TestClient]:
         app.dependency_overrides.pop(get_qdrant_client, None)
 
 
-def _collection_routes() -> list[tuple[str, str]]:
+def _collection_routes(name: str = _FOREIGN) -> list[tuple[str, str]]:
     from web.routers.qdrant import router
 
     out: list[tuple[str, str]] = []
@@ -72,7 +77,7 @@ def _collection_routes() -> list[tuple[str, str]]:
         assert isinstance(route, APIRoute)
         if "{collection}" not in route.path:
             continue
-        path = route.path.replace("{collection}", _FOREIGN)
+        path = route.path.replace("{collection}", name)
         path = re.sub(r"\{[a-z_]+\}", "x", path)
         out.extend((method, path) for method in sorted(route.methods))
     return out
@@ -92,6 +97,35 @@ def test_a_foreign_collection_is_not_found(
     # Qdrant never heard of the foreign collection.
     touched = {str(a) for c in qdrant.mock_calls for a in (*c.args, *c.kwargs.values())}
     assert _FOREIGN not in touched
+
+
+@pytest.mark.parametrize("prefix", ["kb_", "", "kbl_"])
+@pytest.mark.parametrize(("method", "path"), _collection_routes(_LEVEL))
+def test_a_level_is_not_found_whatever_the_prefix(
+    client: TestClient,
+    qdrant: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    path: str,
+    prefix: str,
+) -> None:
+    monkeypatch.setenv("KB_QDRANT_COLLECTION_PREFIX", prefix)
+    r = client.request(method, path, follow_redirects=False)
+    assert r.status_code == 404, (method, path, r.status_code)
+    touched = {str(a) for c in qdrant.mock_calls for a in (*c.args, *c.kwargs.values())}
+    assert _LEVEL not in touched
+
+
+def test_a_level_is_neither_listed_nor_created(
+    client: TestClient, qdrant: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KB_QDRANT_COLLECTION_PREFIX", "")
+    r = client.get("/kb/qdrant/")
+    assert _FOREIGN in r.text  # an empty prefix shows every other collection
+    assert _LEVEL not in r.text
+    r = client.post("/kb/qdrant/", data={"name": "KBL_mine"})
+    assert r.status_code == 400
+    qdrant.create_collection.assert_not_called()
 
 
 def test_the_list_shows_only_kb_collections(client: TestClient) -> None:
