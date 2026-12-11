@@ -99,7 +99,7 @@ def test_someone_with_kbs_own_role_alone(screens: Screens, levels: Levels, acme:
 def test_an_administrator_of_one_organisations_accounts_sets_nothing_up(
     screens: Screens, levels: Levels, acme: str
 ) -> None:
-    screens.sign_in(levels.person("root", "id.admin", *levels.at()))
+    screens.sign_in(levels.person("local", "id.admin", *levels.at()))
     assert screens.browser.get("/kb").status_code == 403
     assert screens.get().status_code == 403
 
