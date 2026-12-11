@@ -67,7 +67,8 @@ PEOPLE = {
 }
 
 # route: (the action it takes, the status of success); "open" needs a sign-in only,
-# "id_admin" pacod-id's administrators; None: no person at all.
+# "id_admin" pacod-id's administrators; None: no person at all. "own": it decides in a way of
+# its own, and has a test of its own below.
 RULES: dict[str, tuple[str | None, int]] = {
     "GET /health": (None, 200),
     "GET /v1/spaces": ("open", 200),
@@ -96,6 +97,19 @@ RULES: dict[str, tuple[str | None, int]] = {
     "PUT /v1/entries/{entry_id}": ("write", 200),
     "DELETE /v1/entries/{entry_id}": ("write", 202),
     "POST /v1/entries/{entry_id}/files": ("write", 202),
+    "POST /v1/entries/{entry_id}/erase-everywhere": ("own", 202),
+    "POST /v1/proposals": ("own", 201),
+    "GET /v1/proposals": ("own", 200),
+    "GET /v1/proposals/{proposal_id}": ("own", 200),
+    "DELETE /v1/proposals/{proposal_id}": ("own", 200),
+    "GET /v1/proposals/{proposal_id}/files/{document_id}": ("own", 200),
+    "POST /v1/proposals/{proposal_id}/approve": ("own", 200),
+    "POST /v1/proposals/{proposal_id}/decline": ("own", 200),
+    "GET /v1/spaces/{space_id}/leavers": ("own", 200),
+    "GET /v1/leavers/{space_id}": ("own", 200),
+    "POST /v1/leavers/{space_id}/recover": ("own", 200),
+    "GET /v1/notices": ("own", 200),
+    "DELETE /v1/notices": ("own", 200),
 }
 _DOCS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 
@@ -138,7 +152,7 @@ class World:
         self.space["private"] = member.private()
         self.document = {
             kind: (member if kind == "private" else curator).has(
-                space, f"The {SECRET} of the {kind}."
+                space, f"The {SECRET} of the {kind}.", f"{kind}.md"
             )
             for kind, space in self.space.items()
         }
@@ -208,7 +222,7 @@ def _expected(route: str, name: str, level: str) -> int:
 
 # What changes the world comes last, what removes it at the very end.
 _ORDER = sorted(
-    (r for r, (action, _) in RULES.items() if action not in (None, "open")),
+    (r for r, (action, _) in RULES.items() if action not in (None, "open", "own")),
     key=lambda r: ("POST", "GET", "PATCH", "PUT", "DELETE").index(r.split(" ")[0]),
 )
 
@@ -366,3 +380,126 @@ def test_a_locked_or_vanishing_space_is_closed_to_everyone(world: World) -> None
                 assert f"of the {level}" not in person.found(SECRET), (status, name)
                 for r in (person.get("/v1/entries"), person.post("/v1/search", {"query": SECRET})):
                     assert f"of the {level}" not in r.text, (status, name)
+
+
+# ---- routes that decide in a way of their own --------------------------------------------------
+
+
+def _refused(r: Any, expected: int, *told: Any) -> None:
+    assert r.status_code == expected, (*told, r.status_code, r.text)
+    assert SECRET not in r.text, told
+
+
+@pytest.mark.parametrize("level", ["organisation", "workspace"])
+def test_who_may_propose(world: World, level: str) -> None:
+    """What they wrote themselves: to a space they may read. What is in a workspace: to its
+    organisation, when they may change it there."""
+    insiders = {"member", "colleague"} | MAY["workspace"]["read"]
+    for name, person in world.people.items():
+        own = world.entry["private"] if name == "member" else ""
+        if name in insiders - {"member"}:
+            space = person.private()
+            own = person.writes(space, person.makes_type(space, *FIELDS), "Own")["id"]
+        body = {"source": own or world.entry["private"], "space": world.space[level]}
+        reaches = own and (level == "organisation" or name in MAY[level]["read"])
+        r = person.post("/v1/proposals", body)
+        _refused(r, 201 if reaches else 404, name)
+        # Nobody proposes what they may not read, wherever it would go.
+        if name != "member":
+            body = {"source": world.entry["private"], "space": world.space[level]}
+            _refused(person.post("/v1/proposals", body), 404, name)
+            body["source"] = world.document["private"]
+            _refused(person.post("/v1/proposals", body), 404, name)
+    for name, person in world.people.items():
+        body = {"source": world.entry["workspace"], "space": world.space["organisation"]}
+        r = person.post("/v1/proposals", body)
+        may = MAY["workspace"]
+        _refused(r, 201 if name in may["write"] else 403 if name in may["read"] else 404, name)
+
+
+@pytest.mark.parametrize("level", ["organisation", "workspace"])
+def test_who_may_decide(world: World, level: str) -> None:
+    """Only who curates where it would go; neither its author, nor any administrator."""
+    author = world.people["member"]
+    if level == "workspace":
+        world.levels.give(author.sub, "kb.ws_viewer",
+                          *world.levels.at(workspace=world.space["workspace"]))
+    made = author.ok("POST", "/v1/proposals", json={
+        "source": world.document["private"], "space": world.space[level],
+        "note": f"The {SECRET}",
+    })  # fmt: skip
+    path = f"/v1/proposals/{made['proposals'][0]}"
+    file = f"{path}/files/{world.document['private']}"
+    curators = MAY[level]["curate"]
+    for name in sorted(world.people, key=lambda n: n in curators):
+        person = world.people[name]
+        waits = person.ok("GET", "/v1/proposals")["to_decide"]
+        counted = sum(
+            space["waiting"]
+            for o in person.tree()["organisations"]
+            for space in (o, *o["workspaces"])
+        )
+        if name in curators:
+            assert len(waits) == 1 and counted == 1, name
+            assert SECRET in person.call("GET", path).text
+            assert person.get(file).status_code == 200
+            continue
+        assert waits == [] and counted == 0, name
+        _refused(person.get(path), 404, name)
+        _refused(person.get(file), 404, name)
+        _refused(person.post(f"{path}/approve", {"revision": 1}), 404, name)
+        _refused(person.post(f"{path}/decline", {}), 404, name)
+        if person is not author:
+            _refused(person.call("DELETE", path), 404, name)
+            assert person.ok("GET", "/v1/proposals")["mine"] == []
+    r = world.people["curator"].post(f"{path}/approve", {"revision": 1})
+    assert r.status_code == 200, r.text
+    for name, person in world.people.items():
+        _refused(person.get(path), 404, name)
+        _refused(person.get(file), 404, name)
+
+
+def test_who_may_recover_what_someone_left(world: World) -> None:
+    """Their organisation's curators alone: not they themselves, nor another organisation's
+    curators, nor any administrator."""
+    levels, member, private = world.levels, world.people["member"], world.space["private"]
+    organisation, workspace = world.space["organisation"], world.space["workspace"]
+    ids = [world.entry["private"], world.document["private"]]
+
+    def _asks(person: Person, to: str) -> list[Any]:
+        return [
+            person.get(f"/v1/leavers/{private}"),
+            person.post(f"/v1/leavers/{private}/recover", {"space": to, "ids": ids}),
+        ]
+
+    for name, person in world.people.items():  # while its owner is there: nobody
+        for r in _asks(person, workspace):
+            _refused(r, 404, name)
+    levels.fake.unbind(member.sub)
+    levels.give(member.sub, "kb.org_curator", *levels.at("org_bolt"))  # gone elsewhere
+    levels.settle()
+    for name, person in world.people.items():
+        expected = 200 if name == "curator" else 403 if name == "colleague" else 404
+        r = person.get(f"/v1/spaces/{organisation}/leavers")
+        assert r.status_code == expected, (name, r.text)
+        told = [o["leavers"] for o in person.tree()["organisations"]
+                if o["organisation_id"] == ORG]
+        assert told in ([], [1 if name == "curator" else 0]), (name, told)
+        for space in (workspace, private):
+            r = person.get(f"/v1/spaces/{space}/leavers")
+            assert r.status_code in (403, 404), name
+        if name != "curator":
+            for r in _asks(person, workspace):
+                _refused(r, 404, name)
+    curator = world.people["curator"]
+    (found,) = curator.ok("GET", f"/v1/spaces/{organisation}/leavers")["leavers"]
+    assert (found["id"], found["person"]["name"]) == (private, "Member")
+    bolts = next(x for x in levels.rows(Space) if x.organisation_id == "org_bolt")
+    for nowhere in (private, curator.private(), bolts.id, "spc_no"):
+        for r in _asks(curator, nowhere)[1:]:
+            _refused(r, 404, nowhere)
+    looked, recovered = _asks(curator, workspace)
+    assert looked.status_code == 200 and recovered.json() == {"recovered": 2}
+    levels.heard(levels.fake.unbind(curator.sub))
+    for r in _asks(curator, workspace):
+        _refused(r, 404)

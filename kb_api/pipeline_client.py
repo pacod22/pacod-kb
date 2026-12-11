@@ -124,6 +124,18 @@ class Pipeline:
         answer = await self._call("POST", "/ingest/text", json=body)
         return str(answer["job_id"]), str(answer["doc_id"])
 
+    async def copy_document(
+        self, project: str, doc_id: str, to_project: str, external_id: str
+    ) -> tuple[str, str]:
+        """Copy a document into another project: the job's id and the copy's."""
+        answer = await self._call(
+            "POST",
+            f"/documents/{doc_id}/copy",
+            params={"project": project},
+            json={"project": to_project, "external_id": external_id},
+        )
+        return str(answer["job_id"]), str(answer["doc_id"])
+
     async def document(self, project: str, doc_id: str) -> dict[str, Any] | None:
         """``manifest`` and ``body``; None when the pipeline does not have it."""
         try:

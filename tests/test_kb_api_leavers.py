@@ -257,3 +257,137 @@ def test_there_is_no_private_space_outside_an_organisation(levels: Levels, acme:
         assert all(o["private"] is None for o in trees), role
     assert [x.organisation_id for x in levels.rows() if x.kind == "private"] == []
     assert ORG in [x.organisation_id for x in levels.rows()]
+
+
+# ---- what is recovered from it ---------------------------------------------------------------
+
+SECRET = "nightingale"
+FIELDS = (
+    {"key": "city", "label": "City", "kind": "text"},
+    {"key": "notes", "label": "Notes", "kind": "text", "shown_to": "owner"},
+    {"key": "see", "label": "See", "kind": "link"},
+    {"key": "papers", "label": "Papers", "kind": "file"},
+)
+
+
+@pytest.fixture()
+def curator(levels: Levels, acme: str) -> Person:
+    return levels.person("curator", "kb.org_curator", *levels.at())
+
+
+@pytest.fixture()
+def sales(levels: Levels, acme: str, curator: Person) -> str:
+    return levels.workspace(curator, acme)
+
+
+def _recovers(curator: Person, private: str, to: str, *ids: str) -> Any:
+    return curator.post(f"/v1/leavers/{private}/recover", {"space": to, "ids": list(ids)})
+
+
+def test_the_curators_recover_what_someone_left(
+    levels: Levels, acme: str, member: Person, curator: Person, sales: str
+) -> None:
+    own = member.private()
+    kind = member.makes_type(own, *FIELDS, name="Firm")
+    nuts = member.writes(own, kind, "Nuts")
+    bolt = member.writes(own, kind, "Bolt", city="Sofia", notes=f"The {SECRET}.",
+                         see=[nuts["id"]])  # fmt: skip
+    r = member.call(
+        "POST", f"/v1/entries/{bolt['id']}/files", data={"field": "papers"},
+        files={"file": ("offer.md", b"# Offer\n\nSteel.\n")},
+    )  # fmt: skip
+    file = r.json()["id"]
+    doc = member.has(own, "Barley grows.", "barley.md")
+    _leaves(levels, member)
+
+    (left,) = curator.ok("GET", f"/v1/spaces/{acme}/leavers")["leavers"]
+    assert (left["person"]["name"], left["entries"], left["documents"]) == ("Member", 2, 1)
+    r = curator.get(f"/v1/leavers/{own}")
+    assert SECRET not in r.text
+    seen = r.json()
+    assert [(e["title"], e["values"], e["taken"]) for e in seen["entries"]] == [
+        ("Bolt", [{"label": "City", "text": "Sofia"}], []), ("Nuts", [], []),
+    ]
+    assert [(d["name"], d["taken"]) for d in seen["documents"]] == [("barley.md", [])]
+
+    # A file comes with its entry, and by itself it is not there.
+    assert _recovers(curator, own, sales, file).status_code == 404
+    r = _recovers(curator, own, sales, nuts["id"], bolt["id"], doc, doc)
+    assert r.json() == {"recovered": 3}
+    levels.settle()
+    found = {e["title"]: e for e in curator.get("/v1/entries", space=sales).json()["entries"]}
+    made = curator.entry(found["Bolt"]["id"])
+    assert made["values"] == {"city": "Sofia"} and made["space"] == sales
+    assert [x["title"] for x in made["links"]["see"]] == ["Nuts"]
+    assert [(f["name"], f["status"]) for f in made["files"]] == [("offer.md", "ok")]
+    assert made["created_by"]["name"] == "Curator" and made["originals"] == []
+    assert "Barley grows" in curator.found("barley") and SECRET not in curator.found(SECRET)
+    seen = curator.ok("GET", f"/v1/leavers/{own}")
+    assert [x["taken"] for x in (*seen["entries"], *seen["documents"])] == [[sales]] * 3
+    # What is there already is not taken a second time; another space can have it too.
+    assert _recovers(curator, own, sales, bolt["id"], doc).json() == {"recovered": 0}
+    assert _recovers(curator, own, acme, bolt["id"]).json() == {"recovered": 1}
+    log = [
+        (a.actor, a.subject) for a in levels.rows(Audit)
+        if a.action == "leaver.recovered" and a.space_id == own
+    ]
+    assert log == [(curator.sub, x) for x in (nuts["id"], bolt["id"], doc, bolt["id"])]
+    assert "leaver.viewed" in {a.action for a in levels.rows(Audit)}
+
+    # They come back, and find it as it was.
+    levels.give(member.sub, "kb.org_member", *levels.at())
+    levels.settle()
+    assert member.entry(bolt["id"])["values"]["notes"] == f"The {SECRET}."
+    assert _recovers(curator, own, sales, doc).status_code == 404
+    assert curator.ok("GET", f"/v1/spaces/{acme}/leavers")["leavers"] == []
+    # And when the thirty days are over, the copies stay.
+    _leaves(levels, member)
+    levels.set(Space, own, erase_after=LONG_AGO)
+    levels.settle()
+    assert _status(levels, own) == "gone"
+    assert curator.entry(made["id"])["files"][0]["status"] == "ok"
+    assert curator.get(f"/v1/leavers/{own}").status_code == 404
+
+
+def test_what_cannot_be_recovered(
+    levels: Levels, acme: str, member: Person, curator: Person, sales: str
+) -> None:
+    own = member.private()
+    doc = member.has(own, "Hers.", "barley.md")
+    levels.set(Document, doc, status="held")
+    other = member.has(own, "Hers.", "oats.md")
+    curator.has(sales, "Theirs.", "oats.md")
+    elsewhere = curator.has(curator.private(), "His.", "his.md")
+    kind = member.makes_type(own, *FIELDS)
+    gone = member.writes(own, kind, "Gone")
+    member.call("DELETE", f"/v1/entries/{gone['id']}")
+    _leaves(levels, member)
+    for source, status, code in (
+        (doc, 409, "not_ready"),
+        (other, 409, "name_taken"),
+        (elsewhere, 404, "not_found"),
+        (gone["id"], 404, "not_found"),
+        ("ent_no", 404, "not_found"),
+    ):
+        r = _recovers(curator, own, sales, source)
+        assert (r.status_code, r.json()["error"]["code"]) == (status, code), source
+    # Where it cannot go: to their own space, or where they may only read.
+    for nowhere in (own, curator.private()):
+        assert _recovers(curator, own, nowhere, other).status_code == 404
+
+
+def test_what_was_recovered_outlives_the_account(
+    levels: Levels, acme: str, member: Person, curator: Person, sales: str
+) -> None:
+    own = member.private()
+    kind = member.makes_type(own, *FIELDS)
+    bolt = member.writes(own, kind, "Bolt")
+    levels.heard(levels.fake.delete(member.sub))
+    levels.settle()
+    (left,) = curator.ok("GET", f"/v1/spaces/{acme}/leavers")["leavers"]
+    assert left["id"] == own
+    assert _recovers(curator, own, sales, bolt["id"]).status_code == 200
+    levels.set(Space, own, erase_after=LONG_AGO)
+    levels.settle()
+    (entry,) = curator.get("/v1/entries", space=sales).json()["entries"]
+    assert entry["title"] == "Bolt" and member.sub in levels.fake.deletions_done

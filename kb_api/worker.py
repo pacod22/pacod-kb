@@ -17,25 +17,28 @@ from functools import partial
 from typing import Any
 
 from pacod_id.client import ApiError
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from kb_api import leavers
 from kb_api.access import Access
 from kb_api.db import (
     Audit,
+    Copy,
     Database,
     Deletion,
     Document,
     Entry,
     EntryType,
     EntryVersion,
+    Notice,
     Person,
+    Proposal,
     Space,
     now,
     record,
 )
-from kb_api.documents import ERROR_MAX, INTERRUPTED, project_made
+from kb_api.documents import ERROR_MAX, INTERRUPTED, NOT_COPIED, project_made
 from kb_api.entries import fingerprint, text_for_index
 from kb_api.errors import Refused
 from kb_api.fields import definition
@@ -221,9 +224,15 @@ class Worker:
     # ---- documents -------------------------------------------------------------------------
 
     async def _read(self, doc: Document, project: str) -> None:
-        """Follow the job that reads a document."""
+        """Follow the job that reads a document; of a copy, start it first."""
+        if doc.copy_of and not doc.job_id:
+            await self._copy(doc, project)
+            return
         job = await self._pipeline.job(doc.job_id)
         status, error, title = "failed", "", ""
+        if job is None and doc.copy_of:
+            await self._settle(doc, job_id="")
+            raise PipelineRefused(0, "the pipeline was restarted")  # copied again, after a while
         if job is None:
             error = INTERRUPTED
         elif job["status"] in ("pending", "running"):
@@ -243,16 +252,65 @@ class Worker:
             else:
                 error = "No text was found in it."
 
+        done = {"status": status, "error": error[:ERROR_MAX], "copy_of": None, "copy_stamp": ""}
+        await self._settle(doc, **done, **({"title": title} if title else {}))
+        if job is not None:
+            await self._pipeline.forget_job(doc.job_id)
+
+    async def _settle(self, doc: Document, **values: Any) -> None:
+        """Change a document that is being read, unless it was replaced or erased meanwhile."""
+
         def _save(s: Session) -> None:
             current = s.get(Document, doc.id)
             if current is None or current.job_id != doc.job_id or current.status != "reading":
-                return  # replaced or erased meanwhile
-            current.status, current.error = status, error[:ERROR_MAX]
-            current.title = title or current.title
+                return
+            for name, value in values.items():
+                setattr(current, name, value)
 
         await self._db.run(_save)
-        if job is not None:
-            await self._pipeline.forget_job(doc.job_id)
+
+    async def _copy(self, doc: Document, project: str) -> None:
+        """Have the pipeline copy a document from another space."""
+
+        def _source(s: Session) -> tuple[Document, Space, Space] | None:
+            source, there = s.get(Document, doc.copy_of), s.get(Space, doc.space_id)
+            if source is None or there is None:
+                return None
+            home = s.get_one(Space, source.space_id)
+            as_it_was = source.status == "ok" and source.added_at == doc.copy_stamp
+            return (source, home, there) if as_it_was and home.status != "erasing" else None
+
+        found = await self._db.run(_source)
+        if found is None:
+            await self._not_copied(doc)
+            return
+        source, home, there = found
+        if not there.project_made:
+            await self._pipeline.make_project(project)
+            await self._db.run(lambda s: project_made(s, there.id))
+        try:
+            job_id, doc_id = await self._pipeline.copy_document(
+                home.project, source.doc_id, project, doc.id
+            )
+        except PipelineRefused as exc:
+            if exc.status != 404:
+                raise
+            await self._not_copied(doc)
+            return
+
+        def _begun(s: Session) -> None:
+            current = s.get(Document, doc.id)
+            if current is not None:
+                current.doc_id = doc_id  # also when it is to be erased again
+                if current.status == "reading" and not current.job_id:
+                    current.job_id = job_id
+
+        await self._db.run(_begun)
+
+    async def _not_copied(self, doc: Document) -> None:
+        await self._settle(
+            doc, status="failed", error=NOT_COPIED, copy_of=None, copy_stamp=""
+        )
 
     async def _erase(self, doc: Document, project: str) -> None:
         if not await self._erased(doc.id, lambda: self._erase_document(doc, project)):
@@ -425,13 +483,13 @@ class Worker:
             person = s.get(Person, sub)
             if person is not None:
                 s.delete(person)
-            s.execute(update(Space).where(Space.created_by == sub).values(created_by=DELETED))
-            s.execute(update(Document).where(Document.added_by == sub).values(added_by=DELETED))
+            s.execute(delete(Notice).where(Notice.sub == sub))
             for column in (
-                Entry.created_by, Entry.changed_by, EntryVersion.by, EntryType.changed_by,
+                Space.created_by, Document.added_by, Entry.created_by, Entry.changed_by,
+                EntryVersion.by, EntryType.changed_by, Proposal.made_by, Proposal.decided_by,
+                Copy.approved_by, Audit.actor,
             ):
                 s.execute(update(column.class_).where(column == sub).values({column: DELETED}))
-            s.execute(update(Audit).where(Audit.actor == sub).values(actor=DELETED))
 
         await self._db.run(_forget)
         await self._identity.client.deletion_done(sub)

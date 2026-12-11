@@ -3,7 +3,8 @@
 A document goes through: ``sending`` (on its way to the pipeline), ``reading`` (the pipeline's
 job runs), then ``ok``, ``held`` (kept back by the security scan) or ``failed``; and
 ``erasing`` until its last trace is gone. kb_api/worker.py moves it on from ``reading`` and
-``erasing``.
+``erasing``. One that is copied from another space (``copy_of``) begins as ``reading``, and the
+worker starts the pipeline's job too.
 """
 
 from __future__ import annotations
@@ -11,11 +12,11 @@ from __future__ import annotations
 import unicodedata
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from kb_api.access import Access
-from kb_api.db import Document, Entry, Space, now, record
+from kb_api.db import Document, Entry, Proposal, Space, now, record
 from kb_api.errors import Refused, not_allowed, not_found
 from kb_api.spaces import new_id, visible
 
@@ -24,6 +25,7 @@ URL_MAX = 2000
 ERROR_MAX = 300
 INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
 NO_ANSWER = "The document store did not answer. Add it again."
+NOT_COPIED = "The original was changed or erased before it could be copied."
 
 
 def file_name(given: str | None) -> str:
@@ -90,11 +92,12 @@ def begin(
         )
         s.add(doc)
     else:
-        _must_be_settled(doc)
+        must_be_settled(doc)
         if not replace:
             raise Refused(409, "name_taken", f"“{name}” is here already.")
         before = (doc.status, doc.error)
         doc.status, doc.field = "sending", field
+        doc.copy_of, doc.copy_stamp = None, ""
     return Sending(
         id=doc.id,
         space_id=space.id,
@@ -105,7 +108,7 @@ def begin(
     )
 
 
-def _must_be_settled(doc: Document) -> None:
+def must_be_settled(doc: Document) -> None:
     if doc.status in ("sending", "reading"):
         raise Refused(409, "busy", "It is being read just now. Try again in a moment.")
     if doc.status == "erasing":
@@ -188,8 +191,9 @@ def erase(s: Session, access: Access, document_id: str) -> Document:
     if not access.may("write", space):
         raise not_allowed()
     if doc.status == "sending":
-        _must_be_settled(doc)
+        must_be_settled(doc)
     if doc.status != "erasing":
         doc.status, doc.job_id = "erasing", ""
+        s.execute(delete(Proposal).where(Proposal.document_id == doc.id))
         record(s, access.sub, "document.erased", space.id, doc.id)
     return doc

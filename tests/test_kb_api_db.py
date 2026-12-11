@@ -98,6 +98,32 @@ def test_documents_from_before_entries_stay(
         )  # fmt: skip
 
 
+def test_entries_from_before_sharing_stay(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:2])
+    database.migrate()
+    with database.session() as s:
+        s.add(_space("Sales"))
+        s.flush()
+        for insert in (
+            "INSERT INTO entry_types (id, space_id, key, definition, position, retired, version,"
+            " changed_at, changed_by)"
+            " VALUES ('typ_1', 'Sales', 'things', '{}', 0, false, 1, '2026', 'usr_1')",
+            "INSERT INTO entries (id, space_id, type_id, title, data, version, status,"
+            " search_text, wanted, indexed, sent, job_id, doc_id, held, created_at, created_by,"
+            " changed_at, changed_by)"
+            " VALUES ('ent_1', 'Sales', 'typ_1', 'Bolt', '{}', 1, 'active', '', '', '', '', '',"
+            " '', false, '2026', 'usr_1', '2026', 'usr_1')",
+        ):
+            s.execute(text(insert))
+    monkeypatch.undo()
+    database.migrate()
+    with database.session() as s:
+        (entry,) = s.query(db_module.Entry)
+        assert (entry.title, entry.family) == ("Bolt", "ent_1")
+
+
 def test_a_failing_migration_changes_nothing(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -31,6 +31,7 @@ from kb_api.db import (
     EntryType,
     EntryVersion,
     Person,
+    Proposal,
     Space,
     now,
     record,
@@ -84,7 +85,7 @@ def with_words(words: str) -> list[ColumnElement[bool]]:
     return [Entry.search_text.contains(word, autoescape=True) for word in found]
 
 
-def _type_of(s: Session, entry: Entry) -> tuple[EntryType, Definition]:
+def type_of(s: Session, entry: Entry) -> tuple[EntryType, Definition]:
     row = s.get_one(EntryType, entry.type_id)
     return row, definition(row.definition)
 
@@ -316,26 +317,42 @@ def add(s: Session, access: Access, space_id: str, type_id: str, filled: Filled)
     row = usable(s, space, type_id)
     of = definition(row.definition)
     values, linked = _checked(s, access, space, of, filled, {}, {})
-    stamp = now()
+    entry = create(s, space, row, _title(filled.title), values, linked, access.sub)
+    record(s, access.sub, "entry.added", space.id, entry.id)
+    return entry
+
+
+def create(
+    s: Session,
+    space: Space,
+    row: EntryType,
+    title: str,
+    values: dict[str, Any],
+    linked: dict[str, list[str]],
+    by: str,
+    family: str = "",
+) -> Entry:
+    """A new entry. *family*: of the entry it is a copy of."""
+    stamp, entry_id = now(), new_id("ent")
     entry = Entry(
-        id=new_id("ent"),
+        id=entry_id,
         space_id=space.id,
         type_id=row.id,
-        title=_title(filled.title),
+        title=title,
         data=_packed(values),
         search_text="",
         wanted="",
+        family=family or entry_id,
         created_at=stamp,
-        created_by=access.sub,
+        created_by=by,
         changed_at=stamp,
-        changed_by=access.sub,
+        changed_by=by,
     )
-    refresh(entry, space, of)
+    refresh(entry, space, definition(row.definition))
     s.add(entry)
     s.flush()
     _put_links(s, entry, linked)
     _keep_version(s, entry, linked)
-    record(s, access.sub, "entry.added", space.id, entry.id)
     return entry
 
 
@@ -343,22 +360,37 @@ def change(s: Session, access: Access, entry_id: str, version: int, filled: Fill
     entry, space = find(s, access, entry_id, change=True)
     if entry.version != version:
         raise Refused(409, "changed", "Someone changed this meanwhile.")
-    _, of = _type_of(s, entry)
-    before, linked_before = json.loads(entry.data), _links_of(s, entry)
+    _, of = type_of(s, entry)
+    before, linked_before = json.loads(entry.data), links_of(s, entry)
     values, linked = _checked(s, access, space, of, filled, before, linked_before)
-    title = _title(filled.title)
-    if (title, values, linked) == (entry.title, before, linked_before):
-        return entry
+    if save(s, entry, space, of, _title(filled.title), values, linked, access.sub):
+        record(s, access.sub, "entry.changed", space.id, entry.id)
+    return entry
+
+
+def save(
+    s: Session,
+    entry: Entry,
+    space: Space,
+    of: Definition,
+    title: str,
+    values: dict[str, Any],
+    linked: dict[str, list[str]],
+    by: str,
+) -> bool:
+    """Give the entry its next version; False when that would be the one it has."""
+    linked_before = links_of(s, entry)
+    if (title, values, linked) == (entry.title, json.loads(entry.data), linked_before):
+        return False
     entry.title, entry.data, entry.version = title, _packed(values), entry.version + 1
-    entry.changed_at, entry.changed_by = now(), access.sub
+    entry.changed_at, entry.changed_by = now(), by
     refresh(entry, space, of)
     s.flush()
     if linked != linked_before:
         s.execute(delete(EntryLink).where(EntryLink.entry_id == entry.id))
         _put_links(s, entry, linked)
     _keep_version(s, entry, linked)
-    record(s, access.sub, "entry.changed", space.id, entry.id)
-    return entry
+    return True
 
 
 def refresh(entry: Entry, space: Space, of: Definition) -> None:
@@ -451,7 +483,7 @@ def _linked(
     return [*given, *unseen]
 
 
-def _links_of(s: Session, entry: Entry) -> dict[str, list[str]]:
+def links_of(s: Session, entry: Entry) -> dict[str, list[str]]:
     query = (
         select(EntryLink).where(EntryLink.entry_id == entry.id).order_by(EntryLink.position)
     )
@@ -497,7 +529,7 @@ def _ids(data: dict[str, Any], one: FieldDef) -> list[str]:
 
 def history(s: Session, access: Access, entry: Entry, space: Space) -> list[dict[str, Any]]:
     """Every save, the newest first, with what it changed of what the person sees."""
-    _, of = _type_of(s, entry)
+    _, of = type_of(s, entry)
     shown = of.here(space.kind)
     reader = Reader(s, access)
     query = select(EntryVersion).where(EntryVersion.entry_id == entry.id)
@@ -543,7 +575,7 @@ def history(s: Session, access: Access, entry: Entry, space: Space) -> list[dict
 def file_field(s: Session, access: Access, entry_id: str, key: str) -> tuple[Entry, Space]:
     """The entry, when the person may put files in its field *key*."""
     entry, space = find(s, access, entry_id, change=True)
-    _, of = _type_of(s, entry)
+    _, of = type_of(s, entry)
     if not any(f.key == key and f.kind == "file" for f in of.here(space.kind)):
         raise Refused(422, "bad_field", "There is no such field here.")
     return entry, space
@@ -556,14 +588,20 @@ def erase(s: Session, access: Access, entry_id: str) -> Entry:
     )
     if s.scalars(sending.limit(1)).first() is not None:
         raise Refused(409, "busy", "A file is being added to it just now. Try again in a moment.")
+    condemn(s, entry)
+    record(s, access.sub, "entry.erased", space.id, entry.id)
+    return entry
+
+
+def condemn(s: Session, entry: Entry) -> None:
+    """From now on nobody sees it; kb_api/worker.py does the rest."""
     entry.status = "erasing"
     s.execute(
         delete(EntryLink).where(
             or_(EntryLink.entry_id == entry.id, EntryLink.target_id == entry.id)
         )
     )
-    record(s, access.sub, "entry.erased", space.id, entry.id)
-    return entry
+    s.execute(delete(Proposal).where(Proposal.entry_id == entry.id))
 
 
 def counts(s: Session, space: Space) -> dict[str, int]:

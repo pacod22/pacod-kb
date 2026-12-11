@@ -1,0 +1,58 @@
+"""Who asks kb-api something: a signed-in person, what they may do, and the service itself."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import Depends, Header, Request
+from sqlalchemy.orm import Session
+
+from kb_api.access import Access
+from kb_api.db import Database, Person
+from kb_api.errors import unavailable
+from kb_api.identity import Caller, Identity
+from kb_api.pipeline_client import Pipeline
+from kb_api.worker import Worker
+
+
+@dataclass
+class Kb:
+    """What the service is made of, one of each."""
+
+    db: Database
+    identity: Identity
+    pipeline: Pipeline
+    worker: Worker
+
+
+@dataclass
+class Asking:
+    """The person, what they may do, and the service they ask."""
+
+    caller: Caller
+    access: Access
+    kb: Kb
+
+
+async def _asking(
+    request: Request, authorization: Annotated[str | None, Header()] = None
+) -> Asking:
+    kb: Kb | None = request.app.state.kb
+    if kb is None:
+        raise unavailable("The knowledge base")
+    caller = await kb.identity.caller(authorization)
+
+    def _meet(s: Session) -> None:
+        person = s.get(Person, caller.sub)
+        if person is None:
+            s.add(Person(sub=caller.sub, name=caller.name, email=caller.email))
+        elif (person.name, person.email) != (caller.name, caller.email):
+            person.name, person.email = caller.name, caller.email
+
+    await kb.db.run(_meet)
+    access = Access(kb.identity.catalog, caller.sub, kb.identity.subject(caller.sub))
+    return Asking(caller, access, kb)
+
+
+Asks = Annotated[Asking, Depends(_asking)]

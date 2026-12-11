@@ -73,6 +73,18 @@ def usable(s: Session, space: Space, type_id: str) -> EntryType:
     raise Refused(422, "bad_type", "There is no such type of entry here.")
 
 
+def shown(row: EntryType) -> dict[str, Any]:
+    """A type as kb-api says it."""
+    return {
+        "id": row.id,
+        "key": row.key,
+        "space": row.space_id,  # where it was made; None: in the folder of types
+        "retired": row.retired,
+        "version": row.version,
+        **definition(row.definition).model_dump(mode="json"),
+    }
+
+
 # ---- made in a space -----------------------------------------------------------------------
 
 
@@ -129,6 +141,34 @@ def add(s: Session, access: Access, space_id: str, made: Definition) -> EntryTyp
     s.flush()
     record(s, access.sub, "type.added", space.id, row.id)
     return row
+
+
+def without_owners(row: EntryType) -> Definition:
+    """The type without what only the owner of a private space sees."""
+    of = definition(row.definition)
+    fields = [f.model_dump() for f in of.here("workspace")]
+    return Definition.model_validate({**of.model_dump(), "fields": fields})
+
+
+def adopt(s: Session, access: Access, space: Space, row: EntryType) -> EntryType:
+    """Make a type there like *row*, which is another space's: an entry of it comes."""
+    if not access.may("define", space):
+        raise not_allowed()
+    taken = {t.key for t in available(s, space)}
+    made = without_owners(row)
+    copy = EntryType(
+        id=new_id("typ"),
+        space_id=space.id,
+        key=row.key if row.key not in taken else _key_from(made.plural, taken),
+        definition=made.model_dump_json(),
+        changed_at=now(),
+        changed_by=access.sub,
+        copied_from=row.id,
+    )
+    s.add(copy)
+    s.flush()
+    record(s, access.sub, "type.added", space.id, copy.id)
+    return copy
 
 
 def _editable(s: Session, access: Access, type_id: str) -> tuple[EntryType, Space]:

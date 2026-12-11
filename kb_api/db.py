@@ -67,6 +67,10 @@ class Document(Base):
     added_by: Mapped[str]
     entry_id: Mapped[str | None]  # the entry it belongs to
     field: Mapped[str] = mapped_column(default="")  # and that entry's field
+    # While it is being copied from another space: that document, and its added_at when somebody
+    # decided on the copy. One that was replaced since is not copied: nobody looked at it.
+    copy_of: Mapped[str | None]
+    copy_stamp: Mapped[str] = mapped_column(default="")
 
 
 class EntryType(Base):
@@ -83,6 +87,7 @@ class EntryType(Base):
     version: Mapped[int] = mapped_column(default=1)
     changed_at: Mapped[str]
     changed_by: Mapped[str]
+    copied_from: Mapped[str | None]  # the type it was made after, when an entry came with it
 
 
 class Entry(Base):
@@ -107,6 +112,8 @@ class Entry(Base):
     job_id: Mapped[str] = mapped_column(default="")
     doc_id: Mapped[str] = mapped_column(default="")  # the pipeline's id of it
     held: Mapped[bool] = mapped_column(default=False)  # the security scan keeps it from searches
+    # The same for an entry and its copies in other spaces: the id of the first of them.
+    family: Mapped[str]
     created_at: Mapped[str]
     created_by: Mapped[str]
     changed_at: Mapped[str]
@@ -135,6 +142,56 @@ class EntryLink(Base):
     field: Mapped[str] = mapped_column(primary_key=True)
     target_id: Mapped[str] = mapped_column(primary_key=True)
     position: Mapped[int]
+
+
+class Proposal(Base):
+    """Someone asks that a copy of an entry or a document goes into a wider space.
+
+    Those who decide there see what was proposed (``data``, kb_api/sharing.py), not the original:
+    that may be private, and change meanwhile."""
+
+    __tablename__ = "proposals"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    space_id: Mapped[str]  # where it is to go
+    source_space_id: Mapped[str]
+    entry_id: Mapped[str | None]  # the original: an entry
+    document_id: Mapped[str | None]  # or a document
+    status: Mapped[str] = mapped_column(default="open")  # open | approved | declined
+    revision: Mapped[int] = mapped_column(default=1)  # counts up when it is proposed anew
+    data: Mapped[str]  # JSON; blank once decided
+    note: Mapped[str] = mapped_column(default="")  # from who proposed it
+    reason: Mapped[str] = mapped_column(default="")  # from who declined it
+    made_at: Mapped[str]
+    made_by: Mapped[str]
+    decided_at: Mapped[str | None]
+    decided_by: Mapped[str | None]
+
+
+class Copy(Base):
+    """An entry or a document came, with all or part of it, from one in another space."""
+
+    __tablename__ = "copies"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    source_id: Mapped[str]  # the original; it may be gone
+    entry_id: Mapped[str | None]  # the copy: an entry
+    document_id: Mapped[str | None]  # or a document
+    source_version: Mapped[str]  # of the original, when it was copied; a document's added_at
+    data: Mapped[str]  # JSON: the original's links and files then (kb_api/sharing.py)
+    at: Mapped[str]
+    approved_by: Mapped[str]
+
+
+class Notice(Base):
+    """Something a person is to know, which kb-ui tells them until they have read it."""
+
+    __tablename__ = "notices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sub: Mapped[str]
+    at: Mapped[str]
+    code: Mapped[str]  # what: entry_erased
 
 
 class Person(Base):
@@ -295,6 +352,64 @@ MIGRATIONS: list[list[str]] = [
         "CREATE UNIQUE INDEX documents_name"
         " ON documents (space_id, coalesce(entry_id, ''), name)",
         "CREATE INDEX documents_entry ON documents (entry_id)",
+    ],
+    [
+        "ALTER TABLE documents ADD COLUMN copy_of text",
+        "ALTER TABLE documents ADD COLUMN copy_stamp text NOT NULL DEFAULT ''",
+        "ALTER TABLE entry_types ADD COLUMN copied_from text",
+        "ALTER TABLE entries ADD COLUMN family text NOT NULL DEFAULT ''",
+        "UPDATE entries SET family = id",
+        "CREATE INDEX entries_family ON entries (family)",
+        """
+        CREATE TABLE proposals (
+            id text NOT NULL PRIMARY KEY,
+            space_id text NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+            source_space_id text NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+            entry_id text REFERENCES entries (id) ON DELETE CASCADE,
+            document_id text REFERENCES documents (id) ON DELETE CASCADE,
+            status text NOT NULL,
+            revision integer NOT NULL,
+            data text NOT NULL,
+            note text NOT NULL,
+            reason text NOT NULL,
+            made_at text NOT NULL,
+            made_by text NOT NULL,
+            decided_at text,
+            decided_by text
+        )
+        """,
+        "CREATE UNIQUE INDEX proposals_open"
+        " ON proposals (space_id, coalesce(entry_id, ''), coalesce(document_id, ''))"
+        " WHERE status = 'open'",
+        "CREATE INDEX proposals_made_by ON proposals (made_by)",
+        "CREATE INDEX proposals_source ON proposals (source_space_id)",
+        "CREATE INDEX proposals_entry ON proposals (entry_id)",
+        "CREATE INDEX proposals_document ON proposals (document_id)",
+        """
+        CREATE TABLE copies (
+            id text NOT NULL PRIMARY KEY,
+            source_id text NOT NULL,
+            entry_id text REFERENCES entries (id) ON DELETE CASCADE,
+            document_id text REFERENCES documents (id) ON DELETE CASCADE,
+            source_version text NOT NULL,
+            data text NOT NULL,
+            at text NOT NULL,
+            approved_by text NOT NULL
+        )
+        """,
+        "CREATE UNIQUE INDEX copies_pair"
+        " ON copies (source_id, coalesce(entry_id, ''), coalesce(document_id, ''))",
+        "CREATE INDEX copies_entry ON copies (entry_id)",
+        "CREATE INDEX copies_document ON copies (document_id)",
+        """
+        CREATE TABLE notices (
+            id {serial} PRIMARY KEY,
+            sub text NOT NULL,
+            at text NOT NULL,
+            code text NOT NULL
+        )
+        """,
+        "CREATE INDEX notices_sub ON notices (sub)",
     ],
 ]
 
