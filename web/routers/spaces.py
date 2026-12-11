@@ -218,6 +218,8 @@ def _shown(result: dict[str, Any]) -> dict[str, str]:
     if lines and (entry := result.get("entry")):
         if lines[0] == f"{entry['type']['name']}: {entry['title']}":
             del lines[0]
+    if lines and lines[0].startswith("#") and lines[0].lstrip("#").strip() in (title, *path):
+        del lines[0]
     return {
         "title": title,
         "where_in": " › ".join(h for h in path if h != title),

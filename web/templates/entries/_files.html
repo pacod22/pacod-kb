@@ -1,7 +1,8 @@
 {% import "spaces/_macros.html" as ui with context %}
 {% import "entries/_macros.html" as en with context %}
-<div id="files" class="stack"{% if busy %} hx-get="/kb/spaces/entries/{{ entry.id }}/files" hx-trigger="load delay:3s" hx-swap="outerHTML"{% endif %}>
-{% for f in fields if f.kind == "file" %}
+{% set filed = fields | selectattr("kind", "equalto", "file") | list %}
+<div id="files" class="stack"{% if not filed or not (entry.files or entry.may_write) %} hidden{% endif %}{% if busy %} hx-get="/kb/spaces/entries/{{ entry.id }}/files" hx-trigger="load delay:3s" hx-swap="outerHTML"{% endif %}>
+{% for f in filed %}
 {% set files = entry.files | selectattr("field", "equalto", f.key) | list %}
 {% if files or entry.may_write %}
 <section class="section-card">

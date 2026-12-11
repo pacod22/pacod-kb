@@ -1967,9 +1967,24 @@ a.chip:hover {
   margin-top: var(--space-1);
 }
 
-.stat-title > svg.icon {
+/* A type's icon and name, which may take several lines. */
+.type-title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.type-title > svg.icon {
   flex: none;
   margin-top: 0.1875rem;
+}
+
+/* The first few lines of a text. */
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
 }
 
 /* A type's icon, one of many to choose from. */

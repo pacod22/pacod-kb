@@ -59,6 +59,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     await asyncio.to_thread(db.migrate)
     folder = await asyncio.to_thread(types.read_folder, settings.types_dir)
     await db.run(lambda s: types.sync_folder(s, folder))
+    logger.info("%d types of entries in the folder", len(folder.types))
     identity = Identity(settings, transport=getattr(app.state, "id_transport", None))
     pipeline = Pipeline(
         settings.pipeline_url,

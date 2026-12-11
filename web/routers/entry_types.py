@@ -208,7 +208,8 @@ async def save(request: Request, levels: LevelsDep, space_id: str) -> Response:
     type_id = str(form.get("type_id", ""))
     if type_id:
         await _own(levels, place, type_id)
-    version = int(v) if (v := str(form.get("version", ""))).isdigit() and len(v) < 10 else 0
+    given = str(form.get("version", ""))
+    version = int(given) if given.isascii() and given.isdigit() and len(given) < 10 else 0
 
     async def _again(error: KbApiError | None = None, alone: bool = False) -> HTMLResponse:
         return await _form(

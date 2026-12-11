@@ -32,8 +32,8 @@ KINDS: dict[str, str] = {
     "file": "Files",
 }
 SHOWN_TO: dict[str, str] = {
-    "agents": "Everyone here, and agents",
-    "colleagues": "Everyone here, but no agents",
+    "agents": "Everyone and agents",
+    "colleagues": "Everyone, but no agents",
     "owner": "Only the owner of a private space",
 }
 

@@ -93,7 +93,7 @@ What entries hold is never lost by a change to their type:
 ## Links
 
 A link is seen only by those who can read both entries. When someone else changes the entry, the
-links they cannot see stay. Nothing tells them that there are any.
+links they cannot see stay.
 
 ## Changing and erasing
 

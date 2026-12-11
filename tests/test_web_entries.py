@@ -574,6 +574,7 @@ def test_a_type_is_built_field_by_field(
         assert _labels(do=nothing) == ["City", "Terms", "Contact"], nothing
     # One that is kept already is hidden, not dropped.
     assert _labels(do="drop-0", **{"field.0.key": "city"}) == ["City", "Terms", "Contact"]
+    assert _labels(do="", version="²") == ["City", "Terms", "Contact"]
     # Without htmx the page comes back whole.
     r = screens.post(f"/{sales}/types", **_type(do="add"))
     assert r.status_code == 200 and "<html" in r.text
