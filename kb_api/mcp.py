@@ -34,7 +34,7 @@ from kb_api.errors import Refused, unavailable
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-MODERN = "2026-07-28"
+MODERN = mcp_tools.PROTOCOL
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26")
 _VERSION, _SERVER = (
     "io.modelcontextprotocol/protocolVersion",

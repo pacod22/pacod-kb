@@ -13,6 +13,15 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
+class Broker:
+    """pacod-broker, and what is announced there."""
+
+    url: str
+    token: str
+    mcp_url: str  # where agents reach the tools: the gateway's public /mcp
+
+
+@dataclass(frozen=True)
 class Settings:
     database: URL
     pipeline_url: str
@@ -23,6 +32,10 @@ class Settings:
     id_client_secret: str
     types_dir: Path | None = None  # the folder of types of entries (kb_api/types.py)
     ui_origin: str = ""  # kb-ui's address, for the pages named to AI agents
+    # pacod-broker, where what is published is announced: blank: nowhere.
+    broker_url: str = ""
+    broker_token: str = ""  # of a service account with the role broker.provider
+    mcp_url: str = ""
     max_staleness: float = 60.0  # seconds after which the copy of pacod-id's feed is too old
 
     @classmethod
@@ -41,6 +54,9 @@ class Settings:
             id_client_secret=os.environ.get("PACOD_ID_SERVICE_SECRET", "").strip(),
             types_dir=Path(types) if types else None,
             ui_origin=os.environ.get("KB_UI_ORIGIN", "").strip().rstrip("/"),
+            broker_url=os.environ.get("KB_BROKER_URL", "").strip().rstrip("/"),
+            broker_token=os.environ.get("KB_BROKER_TOKEN", "").strip(),
+            mcp_url=os.environ.get("KB_MCP_URL", "").strip(),
         )
         missing = [
             name
@@ -54,7 +70,19 @@ class Settings:
         if missing:
             logger.warning("kb-api is not set up: %s blank", ", ".join(missing))
             return None
+        announcing = (settings.broker_url, settings.broker_token, settings.mcp_url)
+        if any(announcing) and not all(announcing):
+            logger.warning(
+                "Nothing is announced on the broker: that needs KB_BROKER_URL, KB_BROKER_TOKEN"
+                " and KB_MCP_URL"
+            )
         return settings
+
+    @property
+    def broker(self) -> Broker | None:
+        if not (self.broker_url and self.broker_token and self.mcp_url):
+            return None
+        return Broker(self.broker_url, self.broker_token, self.mcp_url)
 
 
 def database_url() -> URL:

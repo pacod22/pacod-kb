@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import kblog
+from kb_api import announcing as announcing_module
 from kb_api import (
     documents,
     downloads,
@@ -34,6 +35,7 @@ from kb_api import (
     spaces,
     types,
 )
+from kb_api.announcing import Announcer
 from kb_api.asking import Asking, Asks, Kb
 from kb_api.db import Database, Document, Entry, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
@@ -73,13 +75,20 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     worker, watcher = Worker(db, identity, pipeline), Watcher(db, pipeline)
     pages = Repeating("Looking at web pages", ROUND_SECS, watcher.round)
-    app.state.kb = Kb(db, identity, pipeline, worker, settings)
+    announcer = Announcer(
+        db, settings.broker, transport=getattr(app.state, "broker_transport", None)
+    )
+    announcing = Repeating("Announcing", announcing_module.ROUND_SECS, announcer.round)
+    app.state.kb = Kb(db, identity, pipeline, worker, settings, announcer, announcing)
     worker.start()
     identity.start()
     pages.start()
+    announcing.start()
     try:
         yield
     finally:
+        await announcing.stop()
+        await announcer.stop()
         await pages.stop()
         await worker.stop()
         await identity.stop()

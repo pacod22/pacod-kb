@@ -9,10 +9,12 @@ from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
 from kb_api.access import Access
+from kb_api.announcing import Announcer
 from kb_api.db import Database, Person
 from kb_api.errors import unavailable
 from kb_api.identity import Caller, Identity
 from kb_api.pipeline_client import Pipeline
+from kb_api.repeating import Repeating
 from kb_api.settings import Settings
 from kb_api.worker import Worker
 
@@ -26,6 +28,8 @@ class Kb:
     pipeline: Pipeline
     worker: Worker
     settings: Settings
+    announcer: Announcer
+    announcing: Repeating
 
 
 @dataclass

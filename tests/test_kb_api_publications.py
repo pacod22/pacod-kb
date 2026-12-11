@@ -141,7 +141,8 @@ def test_nothing_private_is_published_not_even_by_its_owner(
     body = {"title": "Mine", "rule": {"whole": True}}
     assert member.post(f"/v1/spaces/{mine}/publications", body).status_code == 403
     assert member.post(f"/v1/spaces/{mine}/publications/preview", body).status_code == 403
-    assert _list(member, mine) == {"publications": [], "may": False}
+    told = _list(member, mine)
+    assert (told["publications"], told["may"]) == ([], False)
 
 
 # ---- what it is called ------------------------------------------------------------------------

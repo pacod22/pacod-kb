@@ -282,7 +282,12 @@ def test_how_much_is_where(
     assert set(found) == {sales, viewer.private()}
     assert found[sales]["documents"] == 1
     assert found[sales]["types"] == [
-        {"id": meeting, "key": "meetings", "name": "Meetings", "icon": "tag", "entries": 1}
-    ]
-    assert found[viewer.private()] == {"space": viewer.private(), "types": [], "documents": 0}
+        {
+            "id": meeting, "key": "meetings", "name": "Meetings", "icon": "tag", "entries": 1,
+            "published": 0,
+        }
+    ]  # fmt: skip
+    assert found[viewer.private()] == {
+        "space": viewer.private(), "types": [], "documents": 0, "documents_published": 0,
+    }  # fmt: skip
     assert acme in {x["space"] for x in curator.ok("GET", "/v1/overview")["spaces"]}

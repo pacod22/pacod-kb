@@ -38,7 +38,12 @@ class Item(BaseModel):
 
 @router.get("/spaces/{space_id}/publications")
 async def list_publications(space_id: str, ask: Asks) -> dict[str, Any]:
-    return await ask.kb.db.run(lambda s: publications.listed(s, ask.access, space_id))
+    told = await ask.kb.db.run(lambda s: publications.listed(s, ask.access, space_id))
+    announcer = ask.kb.announcer
+    for one in told["publications"]:
+        # Why the broker does not have it, when it refuses this one.
+        one["refused"] = announcer.refused.get(one["id"], "")
+    return {**told, "announced": announcer.state}
 
 
 @router.post("/spaces/{space_id}/publications", status_code=201)
@@ -46,7 +51,7 @@ async def publish(space_id: str, body: Described, ask: Asks) -> dict[str, Any]:
     made = await ask.kb.db.run(
         lambda s: publications.add(s, ask.access, space_id, body.wanted()).id
     )
-    ask.kb.worker.wake()
+    ask.kb.announcing.soon()
     return {"id": made}
 
 
@@ -70,14 +75,14 @@ async def change(publication_id: str, body: Changed, ask: Asks) -> dict[str, Any
             s, ask.access, publication_id, body.version, body.wanted()
         ).id
     )
-    ask.kb.worker.wake()
+    ask.kb.announcing.soon()
     return {"id": publication_id}
 
 
 @router.delete("/publications/{publication_id}")
 async def unpublish(publication_id: str, ask: Asks) -> dict[str, Any]:
     await ask.kb.db.run(lambda s: publications.end(s, ask.access, publication_id))
-    ask.kb.worker.wake()
+    ask.kb.announcing.soon()
     return {}
 
 
@@ -87,5 +92,5 @@ async def put_item(publication_id: str, body: Item, ask: Asks) -> dict[str, Any]
     await ask.kb.db.run(
         lambda s: publications.put_item(s, ask.access, publication_id, body.id, body.how).id
     )
-    ask.kb.worker.wake()
+    ask.kb.announcing.soon()
     return {}

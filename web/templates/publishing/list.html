@@ -19,6 +19,13 @@
     <span class="small muted nowrap">{{ pub.amount(p) }}</span>
   </div>
   <div class="sc-body">
+    {% if announced != "off" %}
+    <div class="row tight">
+      {% if p.refused %}<span class="badge warn">not on the broker</span> <span class="small break">It says: {{ p.refused }}</span>
+      {% elif announced == "announced" %}<span class="badge good">on the broker</span>
+      {% else %}<span class="badge neutral">not on the broker yet</span>{% endif %}
+    </div>
+    {% endif %}
     {% if p.summary %}<p class="break">{{ p.summary }}</p>{% endif %}
     <p class="small muted break">{{ pub.part(p.rule, names) }}{% if p.waiting %}. {{ p.waiting }} not given to agents yet{% endif %}.</p>
   </div>

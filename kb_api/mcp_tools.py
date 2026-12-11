@@ -26,6 +26,7 @@ from kb_api.db import Database, Document, Space
 from kb_api.errors import Refused
 from kb_api.pipeline_client import Pipeline, PipelineRefused
 
+PROTOCOL = "2026-07-28"  # the revision of MCP they are spoken to by
 ROWS_MAX, HITS_MAX = 100, 20
 SEARCH_SECS = 15.0  # the gateway gives up on a tool after a while
 
