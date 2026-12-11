@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "publishing/_macros.html" as pub with context %}
+{% block title %}Published{% endblock %}
+{% block content %}
+{{ ui.heading(place, "published") }}
+{{ ui.messages(done, error) }}
+
+<div class="spread">
+  <p class="config-hint">What AI agents may read of this space. They get nothing else, and never the fields that are
+    for people only.{% if place.kind == "organisation" %} Agents of the workspaces read what is published here too.{% endif %}</p>
+  {% if may %}<a class="btn btn-sm btn-primary nowrap" href="/kb/spaces/{{ place.id }}/published/new">{{ icon("plus", 14) }} Publish something</a>{% endif %}
+</div>
+
+{% for p in publications %}
+<section class="section-card">
+  <div class="sc-header">
+    <h2><a class="plain-link break" href="/kb/spaces/publications/{{ p.id }}">{{ p.title }}</a></h2>
+    <span class="small muted nowrap">{{ pub.amount(p) }}</span>
+  </div>
+  <div class="sc-body">
+    {% if announced != "off" %}
+    <div class="row tight">
+      {% if p.refused %}<span class="badge warn">not on the broker</span> <span class="small break">It says: {{ p.refused }}</span>
+      {% elif announced == "announced" %}<span class="badge good">on the broker</span>
+      {% else %}<span class="badge neutral">not on the broker yet</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if p.summary %}<p class="break">{{ p.summary }}</p>{% endif %}
+    <p class="small muted break">{{ pub.part(p.rule, names) }}{% if p.waiting %}. {{ p.waiting }} not given to agents yet{% endif %}.</p>
+  </div>
+</section>
+{% else %}
+<div class="empty">{{ icon("bot", 20) }} <span>Nothing is published: agents read nothing of this space.</span></div>
+{% endfor %}
+
+{% if scope %}
+<p class="config-hint">To connect an agent, an administrator gives its service account the role <code>kb.agent</code>
+  at <code class="break">{{ scope }}</code> in pacod-id.</p>
+{% endif %}
+{% endblock %}

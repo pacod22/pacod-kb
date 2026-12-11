@@ -45,3 +45,89 @@ cases:
     subject: { kind: user, bindings: [{ role: id.admin, path: [platform] }] }
     checks:
       - { allowed: kb.docs.read, at: [platform], expect: false }
+
+  # ---- levels: organisations and workspaces ------------------------------------------------------
+
+  - name: a kb admin reaches no level and gives nobody a role there, themselves included
+    subject: { kind: user, bindings: [{ role: kb.admin, path: [platform] }] }
+    checks:
+      - { allowed: kb.org.read, at: [platform, "organisation:o1"], expect: false }
+      - { allowed: kb.org.curate, at: [platform, "organisation:o1"], expect: false }
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: false }
+      - { allowed: kb.workspace.curate, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: false }
+      - { can_grant: kb.org_member, at: [platform, "organisation:o1"], expect: not_permitted }
+      - { can_grant: kb.org_curator, at: [platform, "organisation:o1"], expect: not_permitted }
+      - { can_grant: kb.agent, at: [platform, "organisation:o1"], expect: not_permitted }
+      - { can_grant: kb.ws_viewer, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: not_permitted }
+      - { can_grant: kb.ws_curator, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: not_permitted }
+      - { can_grant: kb.agent, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: not_permitted }
+
+  - name: a member of an organisation reads it, and none of its workspaces
+    subject: { kind: user, bindings: [{ role: kb.org_member, path: [platform, "organisation:o1"] }] }
+    checks:
+      - { allowed: kb.org.read, at: [platform, "organisation:o1"], expect: true }
+      - { allowed: kb.org.write, at: [platform, "organisation:o1"], expect: false }
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: false }
+      - { allowed: kb.org.read, at: [platform, "organisation:o2"], expect: false }
+      - { allowed: kb.docs.read, at: [platform], expect: false }
+      - { can_grant: kb.org_member, at: [platform, "organisation:o1"], expect: not_permitted }
+
+  - name: an organisation's curator reaches all of its workspaces, and no other organisation
+    subject: { kind: user, bindings: [{ role: kb.org_curator, path: [platform, "organisation:o1"] }] }
+    checks:
+      - { allowed: kb.org.read, at: [platform, "organisation:o1"], expect: true }
+      - { allowed: kb.org.write, at: [platform, "organisation:o1"], expect: true }
+      - { allowed: kb.org.curate, at: [platform, "organisation:o1"], expect: true }
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: true }
+      - { allowed: kb.workspace.curate, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: true }
+      - { allowed: kb.org.read, at: [platform, "organisation:o2"], expect: false }
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o2", "kb.workspace:w9"], expect: false }
+      - { allowed: kb.docs.read, at: [platform], expect: false }
+      - { can_grant: kb.org_curator, at: [platform, "organisation:o1"], expect: ok }
+      - { can_grant: kb.org_member, at: [platform, "organisation:o1"], expect: ok }
+      - { can_grant: kb.agent, at: [platform, "organisation:o1"], expect: ok }
+      - { can_grant: kb.agent, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: ok }
+      - { can_grant: kb.ws_curator, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: ok }
+      - { can_grant: kb.org_member, at: [platform, "organisation:o2"], expect: not_permitted }
+      - { can_grant: kb.viewer, at: [platform], expect: not_permitted }
+      - { can_grant: kb.admin, at: [platform], expect: not_permitted }
+      # members.manage, which they hold here, gives the platform's roles at the platform only.
+      - { can_grant: kb.admin, at: [platform, "organisation:o1"], expect: scope_type_not_allowed }
+
+  - name: a workspace's viewer reads that workspace, not its organisation or a neighbour
+    subject: { kind: user, bindings: [{ role: kb.ws_viewer, path: [platform, "organisation:o1", "kb.workspace:w1"] }] }
+    checks:
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: true }
+      - { allowed: kb.workspace.write, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: false }
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o1", "kb.workspace:w2"], expect: false }
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o1"], expect: false }
+      - { allowed: kb.org.read, at: [platform, "organisation:o1"], expect: false }
+      - { allowed: kb.docs.read, at: [platform], expect: false }
+
+  - name: a workspace's editor writes there and gives nobody a role
+    subject: { kind: user, bindings: [{ role: kb.ws_editor, path: [platform, "organisation:o1", "kb.workspace:w1"] }] }
+    checks:
+      - { allowed: kb.workspace.write, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: true }
+      - { allowed: kb.workspace.curate, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: false }
+      - { allowed: kb.docs.write, at: [platform], expect: false }
+      - { can_grant: kb.ws_viewer, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: not_permitted }
+
+  - name: a workspace's curator manages that workspace and nothing above it
+    subject: { kind: user, bindings: [{ role: kb.ws_curator, path: [platform, "organisation:o1", "kb.workspace:w1"] }] }
+    checks:
+      - { allowed: kb.workspace.curate, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: true }
+      - { allowed: kb.org.read, at: [platform, "organisation:o1"], expect: false }
+      - { can_grant: kb.ws_viewer, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: ok }
+      - { can_grant: kb.ws_curator, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: ok }
+      - { can_grant: kb.ws_viewer, at: [platform, "organisation:o1", "kb.workspace:w2"], expect: not_permitted }
+      - { can_grant: kb.org_member, at: [platform, "organisation:o1"], expect: not_permitted }
+      - { can_grant: kb.agent, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: not_permitted }
+
+  - name: an organisation's agent holds its role there alone, and it permits nothing by itself
+    subject: { kind: service, bindings: [{ role: kb.agent, path: [platform, "organisation:o1"] }] }
+    checks:
+      - { has_role: kb.agent, scope: "organisation:o1", expect: true }
+      - { has_role: kb.agent, scope: "kb.workspace:w1", expect: false }
+      - { allowed: kb.org.read, at: [platform, "organisation:o1"], expect: false }
+      - { allowed: kb.workspace.read, at: [platform, "organisation:o1", "kb.workspace:w1"], expect: false }
+      - { allowed: kb.docs.read, at: [platform], expect: false }

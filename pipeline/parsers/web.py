@@ -74,23 +74,46 @@ def require_http_url(url: str) -> str:
     return candidate
 
 
-def _check_host(url: str) -> None:
+def _check_host(url: str, *, public_only: bool = False) -> str | None:
     """Reject hosts that resolve to non-public addresses (SSRF guard).
 
     Disabled by default for local deployments; set ``WEB_FETCH_ALLOW_PRIVATE=false``
-    to block loopback, private, link-local and reserved targets.
+    to block loopback, private, link-local and reserved targets. *public_only* blocks
+    them whatever that says.
+
+    Returns the checked address to connect to (None: unchecked). Connecting by name would
+    resolve it a second time, and a hostile name server may then answer differently.
     """
-    if _env_bool("WEB_FETCH_ALLOW_PRIVATE", True):
-        return
+    if not public_only and _env_bool("WEB_FETCH_ALLOW_PRIVATE", True):
+        return None
     host = urllib.parse.urlsplit(url).hostname or ""
     try:
-        infos = socket.getaddrinfo(host, None)
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise ValueError(f"Cannot resolve host {host!r}") from exc
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global:
+    addresses = [ipaddress.ip_address(str(info[4][0]).split("%")[0]) for info in infos]
+    for ip in addresses:
+        if not ip.is_global or ip.is_multicast:
             raise ValueError(f"Refusing to fetch {url}: {host} resolves to non-public address {ip}")
+    if not addresses:
+        raise ValueError(f"Cannot resolve host {host!r}")
+    # IPv4 first: a container often has no IPv6 route.
+    return str(min(addresses, key=lambda ip: ip.version))
+
+
+def _pinned(url: str, address: str) -> tuple[str, dict[str, str], dict[str, str]]:
+    """(URL, headers, extensions) that send *url*'s request to *address*, nowhere else.
+
+    The Host header and the TLS name (SNI and certificate check) stay the URL's own.
+    """
+    parts = urllib.parse.urlsplit(url)
+    port = f":{parts.port}" if parts.port else ""
+    userinfo, at, _ = parts.netloc.rpartition("@")
+    literal = userinfo + at + (f"[{address}]" if ":" in address else address) + port
+    target = urllib.parse.urlunsplit((parts.scheme, literal, parts.path, parts.query, ""))
+    host = parts.hostname or ""
+    name = f"[{host}]" if ":" in host else host.encode("idna").decode("ascii")
+    return target, {"Host": name + port}, {"sni_hostname": name.strip("[]")}
 
 
 @dataclass(frozen=True)
@@ -105,16 +128,29 @@ def _make_client(headers: dict[str, str], verify: bool) -> httpx.Client:
     return httpx.Client(follow_redirects=False, timeout=_TIMEOUT, headers=headers, verify=verify)
 
 
-def _get_once(url: str, headers: dict[str, str], verify: bool, deadline: float) -> _Fetched:
+def _get_once(
+    url: str, headers: dict[str, str], verify: bool, deadline: float, *, public_only: bool = False
+) -> _Fetched:
     current = require_http_url(url)
     limit = _max_bytes()
     with _make_client(headers, verify) as client:
         for _ in range(_MAX_REDIRECTS + 1):
-            _check_host(current)
-            with client.stream("GET", current) as resp:
+            address = _check_host(current, public_only=public_only)
+            if address is None:
+                request = client.stream("GET", current)
+            else:
+                # A pooled connection to a shared address must not serve another name.
+                target, pin_headers, extensions = _pinned(current, address)
+                request = client.stream(
+                    "GET",
+                    target,
+                    headers={**pin_headers, "Connection": "close"},
+                    extensions=extensions,
+                )
+            with request as resp:
                 if resp.is_redirect:
                     location = resp.headers.get("location", "")
-                    current = require_http_url(str(resp.url.join(location)))
+                    current = require_http_url(urllib.parse.urljoin(current, location))
                     continue
                 buf = bytearray()
                 for chunk in resp.iter_bytes():
@@ -127,7 +163,9 @@ def _get_once(url: str, headers: dict[str, str], verify: bool, deadline: float) 
     raise ValueError(f"Too many redirects fetching {url}")
 
 
-def _http_get(url: str, headers: dict[str, str] = _BROWSER_HEADERS) -> _Fetched:
+def _http_get(
+    url: str, headers: dict[str, str] = _BROWSER_HEADERS, *, public_only: bool = False
+) -> _Fetched:
     """GET *url* with manual redirect handling, size cap and overall deadline.
 
     Every hop is scheme-checked and (optionally) SSRF-checked.  On a TLS
@@ -137,7 +175,7 @@ def _http_get(url: str, headers: dict[str, str] = _BROWSER_HEADERS) -> _Fetched:
     """
     deadline = time.monotonic() + _DEADLINE_SECS
     try:
-        return _get_once(url, headers, True, deadline)
+        return _get_once(url, headers, True, deadline, public_only=public_only)
     except ValueError:
         raise
     except httpx.TransportError as exc:
@@ -149,7 +187,7 @@ def _http_get(url: str, headers: dict[str, str] = _BROWSER_HEADERS) -> _Fetched:
             url,
         )
         try:
-            return _get_once(url, headers, False, deadline)
+            return _get_once(url, headers, False, deadline, public_only=public_only)
         except ValueError:
             raise
         except Exception as inner:
@@ -190,12 +228,13 @@ def _is_ssl_error(exc: BaseException) -> bool:
     return False
 
 
-def _browser_fetch(url: str) -> bytes:
+def _browser_fetch(url: str, *, public_only: bool = False) -> bytes:
     """Fetch *url* with browser-like headers and return the raw response bytes.
 
-    Raises ``ValueError`` on non-http(s) URLs, HTTP errors or connection failures.
+    *public_only* never connects to a non-public address. Raises ``ValueError`` on
+    non-http(s) URLs, HTTP errors or connection failures.
     """
-    resp = _http_get(url)
+    resp = _http_get(url, public_only=public_only)
     _raise_for_status(resp, url)
     return resp.content
 

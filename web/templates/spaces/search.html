@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}Search{% endblock %}
+{% import "entries/_macros.html" as en with context %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Search</h1>
+    <p class="page-subtitle">Everything you may read: your spaces{% if user_can("viewer") %} and the shared projects{% endif %}.</p>
+  </div>
+</header>
+
+{{ ui.messages(none, error) }}
+
+<section class="section-card">
+  <div class="sc-body">
+    <form method="get" action="/kb/spaces/search" class="grid-form">
+      <div class="field span-all">
+        <label for="q">What are you looking for?</label>
+        <input type="search" id="q" name="q" value="{{ q }}" maxlength="4000" required{% if not q %} autofocus{% endif %}>
+      </div>
+      <div class="field">
+        <label for="where">Where</label>
+        <select id="where" name="where">
+          <option value="">Everywhere</option>
+          {% for id, place in places.items() %}
+          <option value="{{ id }}"{% if id == where %} selected{% endif %}>{{ en.place_name(place) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div><button type="submit" class="btn btn-primary">Search</button></div>
+    </form>
+  </div>
+</section>
+
+{% if results is not none %}
+{% if not results and not entries %}
+<p class="muted">Nothing was found.</p>
+{% endif %}
+{% if entries %}
+<div class="list">
+  {% for e in entries %}
+  <a href="/kb/spaces/entries/{{ e.id }}">
+    <span class="spread">
+      <span class="row tight">{{ type_icon(e.type.icon) }} <span class="strong break">{{ e.title }}</span> <span class="small muted">{{ e.type.name }}</span></span>
+      <span class="small muted nowrap">{% if places.get(e.space) %}{{ en.place_name(places[e.space]) }}{% endif %}</span>
+    </span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% if results %}
+<div class="stack-sm">
+  {% for r in results %}
+  <article class="card">
+    <div class="spread top">
+      {% if r.space %}
+      {% if r.entry %}
+      <a class="strong break row tight" href="/kb/spaces/entries/{{ r.entry.id }}">{{ type_icon(r.entry.type.icon) }} {{ r.title }}</a>
+      {% else %}
+      <a class="strong break" href="/kb/spaces/documents/{{ r.document }}">{{ r.title }}</a>
+      {% endif %}
+      <span class="small muted row tight nowrap">
+        {%- set place = places.get(r.space) %}
+        {% if place %}{{ ui.kind_icon(place.kind) }} {{ en.place_name(place) }}{% endif %}
+      </span>
+      {% else %}
+      <a class="strong break" href="/kb/pipeline/documents/{{ r.document }}">{{ r.title }}</a>
+      <span class="small muted row tight nowrap">{{ icon("folders") }} {{ r.project }}</span>
+      {% endif %}
+    </div>
+    {% if r.where_in %}<div class="q-result-breadcrumb">{{ r.where_in }}</div>{% endif %}
+    <div class="pre-wrap break small clamp">{{ r.passage }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

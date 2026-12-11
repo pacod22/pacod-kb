@@ -41,8 +41,9 @@ _factories: dict[str, Any] = {}
 
 def ledger_session_factory(config: Config, store: DocumentStore | None = None) -> Any:
     """The session factory the ledger lives behind, for this configuration."""
-    if isinstance(store, DatabaseDocumentStore):
-        return store.session_factory
+    factory = getattr(store, "session_factory", None)  # a DatabaseDocumentStore's
+    if factory is not None:
+        return factory
     if config.storage_backend == "database":
         return _database_ledger(config)
     return _filesystem_ledger(config)

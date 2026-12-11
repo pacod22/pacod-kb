@@ -1,0 +1,51 @@
+{# What agents may read. Names people typed never go into inline scripts. #}
+
+{% macro amount(of) -%}
+  {%- set n, m = of.entries, of.documents -%}
+  {{ n }} {{ "entry" if n == 1 else "entries" }}, {{ m }} {{ "document" if m == 1 else "documents" }}
+{%- endmacro %}
+
+{# Which part of a space a rule takes, in words. *names*: the types' names, by their ids. #}
+{% macro part(rule, names) -%}
+  {%- set told = [] -%}
+  {%- if rule.whole -%}{%- set _ = told.append("everything") -%}
+  {%- else -%}
+    {%- set kinds = [] -%}
+    {%- for x in rule.types if x in names -%}{%- set _ = kinds.append(names[x]) -%}{%- endfor -%}
+    {%- if kinds or rule.tags -%}
+      {%- set _ = told.append((kinds | join(", ") if kinds else "entries of every type") ~ (" tagged " ~ (rule.tags | join(" or ")) if rule.tags else "")) -%}
+    {%- endif -%}
+    {%- if rule.documents -%}{%- set _ = told.append("all documents") -%}{%- endif -%}
+    {%- if rule["items"] -%}{%- set _ = told.append(rule["items"] | length ~ " chosen one by one") -%}{%- endif -%}
+  {%- endif -%}
+  {%- set told = told | join("; ") -%}
+  {{ told[:1] | upper }}{{ told[1:] }}{% if rule.without %}, but for {{ rule.without | length }}{% endif %}
+{%- endmacro %}
+
+{# On the page of an entry or a document: which publications have it. *kind*: what it is. #}
+{% macro standing(item, place, kind) %}
+{% set inside = item.publications | selectattr("in") | list %}
+{% if place.kind != "private" and (inside or (item.may_publish and item.publications)) %}
+<section class="section-card">
+  <div class="sc-header"><h2>{{ icon("bot") }} For AI agents</h2></div>
+  <div class="sc-body">
+    <dl class="facts">
+      {% for p in item.publications if p["in"] or item.may_publish %}
+      <dt><a href="/kb/spaces/publications/{{ p.id }}">{{ p.title }}</a></dt>
+      <dd class="row tight">
+        {% if p["in"] %}<span class="badge good">published</span>{% else %}<span class="badge neutral">not published</span>{% endif %}
+        {% if item.may_publish %}
+        <form method="post" action="/kb/spaces/publications/{{ p.id }}/items">
+          <input type="hidden" name="item" value="{{ item.id }}">
+          <input type="hidden" name="how" value="{{ "out" if p["in"] else "in" }}">
+          <button class="btn btn-xs btn-quiet" type="submit">{{ "Hold it back" if p["in"] else "Publish it" }}</button>
+        </form>
+        {% endif %}
+      </dd>
+      {% endfor %}
+    </dl>
+    {% if inside and kind == "entry" and item.search == "held" %}<p class="config-hint">Agents do not get it while the security scan holds it back.</p>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% endmacro %}

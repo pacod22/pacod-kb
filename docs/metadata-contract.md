@@ -8,7 +8,7 @@ sources with. `POST /query` returns chunks; `GET /documents` and `GET /export` r
 | Field | Type | Description |
 |---|---|---|
 | `chunk_id` | `str` | Stable identifier: `{doc_id[:16]}#{path_slug}#{seq_in_section}`; it encodes the heading structure, it is not a sequence number |
-| `doc_id` | `str` | SHA-256 of the source bytes (64 hex characters) |
+| `doc_id` | `str` | The document's id, 64 hex characters (see [Document ids](#document-ids)) |
 | `heading_path` | `list[str]` | Ordered heading breadcrumb, e.g. `["Chapter 1", "§ 5"]` |
 | `heading_level` | `int` | Depth of the deepest heading in the path (1–6) |
 | `parent_chunk` | `str \| None` | `chunk_id` of the parent section's chunk, or `None` |
@@ -36,6 +36,7 @@ untrusted input to a downstream model.
 | `as_of` | – | `YYYY-MM-DD`: chunks valid on that day |
 | `wrap_untrusted` | true | Fence the text for a downstream LLM |
 | `collection` | – | Another project's collection. Keyword hits come from the project that owns it. |
+| `targets` | – | Projects to search as one index, instead of one collection: `[{"project": "a"}, {"project": "b", "doc_ids": ["…"]}]`. Without `doc_ids` the whole project; with an empty list none of it. `[]` finds nothing. An unknown project is a 404. |
 | `rerank` | – | Override the `reranker_enabled` setting for this request. Takes effect only while the reranker is loaded; a request never loads it. |
 | `min_score` | – | 0–1: drop results whose reranker relevance is lower. Ignored when not reranked. |
 
@@ -47,6 +48,7 @@ Each result holds:
 
 - `chunk_id`, `heading_path`, `byte_start`, `byte_end`, `valid_until`, as above.
 - `source_id`: the `doc_id`.
+- `project`: the project the chunk belongs to.
 - `text`: the `embedded_text`.
 - `score`, `rrf_score`, `rerank_score`, described below.
 
@@ -60,6 +62,17 @@ Each result holds:
 - `rerank_score` is `null` when the request was not reranked. This happens when the reranker is
   off, still loading, or busy past `RERANK_GATE_TIMEOUT_MS`; search then keeps the fused order.
 - Before October 2026, `score` was always the RRF score.
+
+## Document ids
+
+A document's id is the SHA-256 of its source bytes, with two exceptions (`pipeline/doc_ids.py`):
+
+- Content another project already holds gets an id of this project's own: the same file in two
+  projects is two documents.
+- A document ingested with an `external_id` gets an id derived from the project and that name.
+  It stays the same when the content changes: ingesting again replaces the document.
+
+Compare `source_sha256`, not `doc_id`, to tell whether two documents have the same content.
 
 ## Versioning and `valid_until`
 
@@ -95,10 +108,11 @@ database mode stores the same fields in `kb_documents`.
 
 | Field | Description |
 |---|---|
-| `doc_id` | SHA-256 of the source bytes |
+| `doc_id` | The document's id (see [Document ids](#document-ids)) |
 | `title` | Extracted title (leading and trailing special characters stripped) |
 | `source_uri` | Original URL or file path |
-| `source_sha256` | Same as `doc_id` |
+| `source_sha256` | SHA-256 of the source bytes |
+| `external_id` | The caller's own name for the document, when it gave one |
 | `doc_type` | Legal: `legal_code`, `regulation`, `directive`, `decision`, `circular`; content: `article`, `paper`, `report`, `document`, `guide`; general: `generic`, `web_page` |
 | `status` | `"ok"` \| `"review"` (quarantined by the content-security scan; never indexed) \| `"error"` |
 | `project` | The project (an isolated collection) the document belongs to |

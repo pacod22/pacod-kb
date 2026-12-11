@@ -26,6 +26,7 @@ from pipeline.api import (
     request_actor,
 )
 from pipeline.gateway import Gateway, GatewayError, GatewayModel
+from pipeline.levels import is_level
 from pipeline.prompt_config import (
     list_prompt_state,
     set_prompt_text,
@@ -134,6 +135,9 @@ def _switch_target(request: Request, collection: str | None, project: str | None
         )
     try:
         current: QdrantVectorStore = request.app.state.vector_store
+        if is_level(collection) or is_level(project):
+            # For kb-api too: what is active is where kb-ui's uploads and searches go.
+            raise HTTPException(status_code=404, detail="Project or collection not found")
         if collection is not None:
             # Never auto-create: a typo would otherwise silently start a new,
             # empty collection and redirect all writes into it.

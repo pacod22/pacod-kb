@@ -12,8 +12,8 @@ What it does, as pacod-id does (docs/api.md):
   exchange for the admin API (``audience=pacod-id``, a 60-second ``adm_`` token);
 * ``/oidc/jwks``, ``/oidc/revoke``;
 * the internal API: catalogue PUT, snapshot, long-polled changes, session revocation,
-  deletion confirmations;
-* the admin API through a product: platform members, invitations.
+  deletion confirmations, introspection of service accounts' tokens;
+* the admin API through a product: a scope's members and invitations, by kb's grant rules.
 """
 
 from __future__ import annotations
@@ -25,12 +25,14 @@ import itertools
 import json
 import time
 from collections import Counter
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote
 
 import httpx
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
+from pacod_id.authz import Binding, Catalog, Manifest, Subject
 
 ISSUER = "http://id.test"
 INTERNAL_URL = "http://id-internal.test"
@@ -39,6 +41,9 @@ UI_CLIENT = ("pacod-kb-ui", "ui-client-secret-0123456789abcdef0123456789")
 SERVICE_CLIENT = ("pacod-kb-service", "service-client-secret-0123456789abcdef0123")
 REDIRECT_URI = f"{UI_ORIGIN}/kb/auth/callback"
 GRACE_SECS = 30.0
+_KB_YAML = Path(__file__).parent.parent / "web" / "authz" / "kb.yaml"
+# pacod-id decides by the manifest kb pushes; the fake by the same file.
+_RULES = Catalog([Manifest.from_yaml(_KB_YAML.read_text(encoding="utf-8"))])
 
 
 def _error(status: int, code: str, message: str = "", *, oauth: bool = False) -> httpx.Response:
@@ -64,6 +69,10 @@ class FakeId:
         self.grants: dict[str, dict[str, Any]] = {}  # live refresh token -> grant
         self.spent: dict[str, tuple[str, float, dict[str, Any]]] = {}  # replaced -> successor
         self.invitations: list[dict[str, Any]] = []
+        self.tokens: dict[str, str] = {}  # service accounts' live tokens -> the account
+        # Organisations and kb's workspaces, by scope ("organisation:…", "kb.workspace:…").
+        self.scopes: dict[str, dict[str, Any]] = {}
+        self.unreachable = False  # answer nothing at all
         self.catalog: dict[str, Any] | None = None
         self.catalog_failures = 0  # refuse this many catalogue pushes first
         self.token_failures = 0  # answer this many token-endpoint calls with 503 first
@@ -95,12 +104,41 @@ class FakeId:
         self.bindings.append(binding)
         return self._event(kind="binding.added", principal_kind="user", source="manual", **binding)
 
+    def service_token(self, sub: str) -> str:
+        """A token of the service account *sub*."""
+        token = f"pidt_{sub}{next(self._ids)}"
+        self.tokens[token] = sub
+        return token
+
+    def revoke_token(self, token: str) -> int:
+        sub = self.tokens.pop(token)
+        return self._event(kind="credential.revoked", sub=sub)
+
     def unbind(self, sub: str) -> int:
         seq = self.seq
         for b in [b for b in self.bindings if b["principal"] == sub]:
             self.bindings.remove(b)
             seq = self._event(kind="binding.removed", principal_kind="user", source="manual", **b)
         return seq
+
+    def organisation(
+        self, oid: str, name: str, slug: str = "", products: tuple[str, ...] = (), **more: Any
+    ) -> None:
+        self.scopes[f"organisation:{oid}"] = {
+            "type": "organisation",
+            "id": oid,
+            "slug": slug or oid,
+            "display_name": name,
+            "status": "active",
+            "system": False,
+            "products": list(products),
+            "path": ["platform", f"organisation:{oid}"],
+            **more,
+        }
+
+    def forget(self, sub: str) -> None:
+        """Take a person's roles without an event, as one kb never heard of."""
+        self.bindings = [b for b in self.bindings if b["principal"] != sub]
 
     def disable(self, sub: str) -> int:
         self.disabled.add(sub)
@@ -168,6 +206,8 @@ class FakeId:
     # ---- the transport ----------------------------------------------------------------------
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
+        if self.unreachable:
+            raise httpx.ConnectError("refused")
         path = request.url.path
         if path == "/oidc/jwks":
             return httpx.Response(200, json=self.jwks())
@@ -293,8 +333,18 @@ class FakeId:
                     "disabled": sorted(self.disabled),
                     "deleted": sorted(self.deleted - set(self.deletions_done)),
                     "revoked_sids": [{"sid": s} for s in sorted(self.revoked_sids)],
+                    "scopes": list(self.scopes.values()),
                 },
             )
+        if path.startswith(("/internal/v1/organisations/", "/internal/v1/scopes/")):
+            return self._scope(request, path)
+        if path == "/internal/v1/introspect":
+            self.calls["introspect"] += 1
+            sub = self.tokens.get(self._form(request).get("token", ""))
+            if sub is None or sub in self.disabled or sub in self.deleted:
+                return httpx.Response(200, json={"active": False})
+            kind = "service" if sub.startswith("svc_") else "user"
+            return httpx.Response(200, json={"active": True, "sub": sub, "pid_kind": kind})
         if path == "/internal/v1/authz/changes":
             await asyncio.sleep(self.feed_wait)
             after = int(request.url.params.get("after", "0"))
@@ -311,7 +361,81 @@ class FakeId:
             return httpx.Response(204)
         return _error(404, "not_found")
 
-    # ---- the admin API, through the kb product (members of the platform) --------------------
+    def _scope(self, request: httpx.Request, path: str) -> httpx.Response:
+        """Organisations and kb's workspaces (docs/api.md 4.4)."""
+        self.calls[f"{request.method} {path}"] += 1
+        parts = path.split("/")  # ['', 'internal', 'v1', 'organisations'|'scopes', …]
+        if parts[3] == "organisations":
+            scope = f"organisation:{unquote(parts[4])}"
+        elif self.catalog is None:
+            return _error(409, "catalog_missing")
+        else:
+            scope = f"{parts[4]}:{unquote(parts[5])}"
+        if request.method == "DELETE":
+            for name in [n for n, x in self.scopes.items() if scope in x["path"]]:
+                if parts[3] == "organisations" and name == scope:
+                    # Without naming itself a product takes it from all of them.
+                    leaves = request.url.params.get("product")
+                    products = self.scopes[name]["products"]
+                    self.scopes[name]["products"] = [x for x in products if x != leaves and leaves]
+                    if self.scopes[name]["products"]:
+                        continue  # another product keeps it
+                del self.scopes[name]
+            # kb's roles there and below go.
+            for b in [b for b in self.bindings if scope in b["path"]]:
+                self.bindings.remove(b)
+                self._event(kind="binding.removed", principal_kind="user", source="manual", **b)
+            return httpx.Response(200, json={"seq": self.seq})
+        body = json.loads(request.content)
+        name = body.get("display_name", "")
+        if parts[3] == "organisations":
+            oid = scope.partition(":")[2]
+            slug = body.get("slug", oid)
+            if any(x.get("slug") == slug and n != scope for n, x in self.scopes.items()):
+                return _error(409, "slug_taken")
+            had = self.scopes.get(scope, {}).get("products", [])
+            self.organisation(oid, name, slug, tuple({*had, "kb"}))
+        else:
+            if body["parent"] not in self.scopes:
+                return _error(409, "scope_unknown")
+            self.scopes[scope] = {
+                "type": parts[4],
+                "id": unquote(parts[5]),
+                "parent": body["parent"],
+                "display_name": name,
+                "system": False,
+                "path": [*self.scopes[body["parent"]]["path"], scope],
+            }
+        self._event(kind="scope.upserted", **self.scopes[scope])
+        return httpx.Response(200, json={"seq": self.seq})
+
+    # ---- the admin API, through the kb product -----------------------------------------------
+
+    def _subject(self, sub: str) -> Subject:
+        mine = [b for b in self.bindings if b["principal"] == sub]
+        return Subject("user", tuple(Binding(b["role"], tuple(b["path"])) for b in mine))
+
+    def _is_id_admin(self, sub: str) -> bool:
+        return Binding("id.admin", ("platform",)) in self._subject(sub).bindings
+
+    def _administers(self, sub: str, path: tuple[str, ...]) -> bool:
+        return self._is_id_admin(sub) or _RULES.allowed(
+            self._subject(sub), "kb.members.manage", path
+        )
+
+    def _refuses(self, sub: str, role: str, path: tuple[str, ...]) -> httpx.Response | None:
+        """Why *sub* may not give or take *role* at *path*; None when they may."""
+        problem = _RULES.can_grant(self._subject(sub), role, path)
+        if problem is None or (problem == "not_permitted" and self._is_id_admin(sub)):
+            return None
+        if problem == "not_permitted":
+            return _error(403, "not_allowed")
+        return _error(422, problem)
+
+    def _path_of(self, scope: str) -> tuple[str, ...] | None:
+        if scope == "platform":
+            return ("platform",)
+        return tuple(self.scopes[scope]["path"]) if scope in self.scopes else None
 
     def _admin(self, request: httpx.Request, path: str) -> httpx.Response:
         auth = request.headers.get("authorization", "")
@@ -319,88 +443,145 @@ class FakeId:
             return _error(401, "invalid_token")
         actor = auth[len("Bearer adm_") :].rsplit("_", 1)[0]
         self.calls[f"admin:{request.method} {path}"] += 1
-        is_admin = any(
-            b["principal"] == actor and b["role"] == "kb.admin" for b in self.bindings
-        )
-        if request.method != "GET" and not is_admin:
-            return _error(403, "not_allowed")
-        parts = path.split("/")  # ['', 'admin', 'v1', ...]
-        if parts[3:5] == ["scopes", "platform"] and parts[6:7] == ["members"]:
-            if len(parts) == 7 and request.method == "GET":
-                return httpx.Response(200, json={"scope": "platform", "members": self._members()})
-            principal = unquote(parts[7]) if len(parts) > 7 else ""
-            if request.method == "PUT":
-                role = json.loads(request.content).get("role")
-                if principal not in self.accounts:
-                    return _error(404, "principal_unknown")
-                if self._last_admin_would_go(principal, role):
-                    return _error(409, "last_holder")
-                self.unbind(principal)
-                seq = self.bind(principal, role) if role else self.seq
-                return httpx.Response(200, json={"seq": seq})
-            if request.method == "DELETE":
-                if not any(b["principal"] == principal for b in self.bindings):
-                    return _error(404, "not_a_member")
-                if self._last_admin_would_go(principal, None):
-                    return _error(409, "last_holder")
-                return httpx.Response(200, json={"seq": self.unbind(principal)})
-        if parts[3] == "invitations":
+        parts = [unquote(x) for x in path.split("/")[3:]]
+        if parts[0] == "scopes" and parts[3:4] == ["members"]:
+            scope = "platform" if parts[1] == "platform" else f"{parts[1]}:{parts[2]}"
+            at = self._path_of(scope)
+            if at is None:
+                return _error(409, "scope_unknown")
             if len(parts) == 4 and request.method == "GET":
-                return httpx.Response(200, json={"invitations": list(self.invitations)})
-            if len(parts) == 4 and request.method == "POST":
-                body = json.loads(request.content)
-                if "@" not in body.get("email", ""):
-                    return _error(422, "bad_email")
-                if any(i["email"] == body["email"] for i in self.invitations):
-                    return _error(409, "invitation_exists")
-                inv = {
-                    "id": f"inv_{next(self._ids)}",
-                    "email": body["email"],
-                    "role": body["role"],
-                    "scope": body["scope"],
-                    "emailed": body.get("deliver", "email") == "email",
-                    "expired": False,
-                }
-                self.invitations.append(inv)
-                answer = dict(inv)
-                if not inv["emailed"]:
-                    answer["link"] = f"{ISSUER}/invite?token=tok_{inv['id']}"
-                return httpx.Response(201, json=answer)
-            inv_id = parts[4]
-            match = [i for i in self.invitations if i["id"] == inv_id]
-            if not match:
-                return _error(404, "not_found")
-            if request.method == "DELETE":
-                self.invitations.remove(match[0])
-                return httpx.Response(204)
-            if parts[5:6] == ["resend"]:
-                return httpx.Response(200, json=match[0])
+                return self._list_members(actor, scope, at)
+            return self._change_member(request, actor, at, parts[4])
+        if parts[0] == "invitations":
+            return self._invitations(request, actor, parts[1:])
         return _error(404, "not_found")
 
-    def _members(self) -> list[dict[str, Any]]:
-        out = []
-        for sub in sorted({b["principal"] for b in self.bindings if b["role"].startswith("kb.")}):
-            acct = self.accounts.get(sub, {})
-            out.append(
-                {
-                    "principal": sub,
-                    "principal_kind": "user",
-                    "email": acct.get("email", ""),
-                    "name": acct.get("name", ""),
-                    "status": "disabled" if sub in self.disabled else "active",
-                    "roles": [
-                        {
-                            "binding": b["id"],
-                            "role": b["role"],
-                            "scope": "platform",
-                            "inherited": False,
-                        }
-                        for b in self.bindings
-                        if b["principal"] == sub and b["role"].startswith("kb.")
-                    ],
-                }
-            )
-        return out
+    def _list_members(self, actor: str, scope: str, at: tuple[str, ...]) -> httpx.Response:
+        # Whoever holds a role of kb's at the scope or above it sees its members.
+        holds = any(
+            b.role.startswith("kb.") and at[: len(b.path)] == b.path
+            for b in self._subject(actor).bindings
+        )
+        if not holds and not self._administers(actor, at):
+            return _error(403, "not_allowed")
+        return httpx.Response(200, json={"scope": scope, "members": self._members(at)})
+
+    def _change_member(
+        self, request: httpx.Request, actor: str, at: tuple[str, ...], principal: str
+    ) -> httpx.Response:
+        below = request.method == "DELETE" and request.url.params.get("below") != "false"
+        held = [
+            b
+            for b in self.bindings
+            if b["principal"] == principal
+            and b["role"].startswith("kb.")
+            and (tuple(b["path"]) == at or (below and tuple(b["path"][: len(at)]) == at))
+        ]
+        role = None
+        if request.method == "PUT":
+            role = json.loads(request.content).get("role")
+            if principal not in self.accounts:
+                return _error(404, "principal_unknown")
+        elif not held:
+            return _error(404, "not_a_member")
+        change = [(b["role"], tuple(b["path"])) for b in held]
+        change += [(role, at)] if role else []
+        for name, where in change:
+            refused = self._refuses(actor, name, where)
+            if refused is not None:
+                return refused
+        if at == ("platform",) and self._last_admin_would_go(principal, role):
+            return _error(409, "last_holder")
+        if role and [b["role"] for b in held] == [role]:
+            return httpx.Response(200, json={"seq": None})
+        seq = None
+        for b in held:
+            self.bindings.remove(b)
+            seq = self._event(kind="binding.removed", principal_kind="user", source="manual", **b)
+        if role:
+            seq = self.bind(principal, role, at)
+        return httpx.Response(200, json={"seq": seq})
+
+    def _invitations(
+        self, request: httpx.Request, actor: str, parts: list[str]
+    ) -> httpx.Response:
+        if not parts and request.method == "GET":
+            scope = request.url.params.get("scope", "")
+            at = self._path_of(scope)
+            if at is None or not self._administers(actor, at):
+                return _error(403, "not_allowed")
+            below = request.url.params.get("below") != "false"
+            shown = []
+            for i in self.invitations:
+                there = self._path_of(i["scope"]) or ()
+                if there == at or (below and there[: len(at)] == at):
+                    shown.append(i)
+            return httpx.Response(200, json={"invitations": shown})
+        if not parts and request.method == "POST":
+            body = json.loads(request.content)
+            at = self._path_of(body["scope"])
+            if at is None:
+                return _error(409, "scope_unknown")
+            refused = self._refuses(actor, body["role"], at)
+            if refused is not None:
+                return refused
+            if "@" not in body.get("email", ""):
+                return _error(422, "bad_email")
+            pending = [(i["email"], i["scope"]) for i in self.invitations]
+            if (body["email"], body["scope"]) in pending:
+                return _error(409, "invitation_exists")
+            inv = {
+                "id": f"inv_{next(self._ids)}",
+                "email": body["email"],
+                "role": body["role"],
+                "scope": body["scope"],
+                "emailed": body.get("deliver", "email") == "email",
+                "expired": False,
+            }
+            self.invitations.append(inv)
+            answer = dict(inv)
+            if not inv["emailed"]:
+                answer["link"] = f"{ISSUER}/invite?token=tok_{inv['id']}"
+            return httpx.Response(201, json=answer)
+        match = [i for i in self.invitations if i["id"] == parts[0]]
+        at = self._path_of(match[0]["scope"]) if match else None
+        if at is None or self._refuses(actor, match[0]["role"], at) is not None:
+            return _error(404, "not_found")
+        if request.method == "DELETE":
+            self.invitations.remove(match[0])
+            return httpx.Response(204)
+        if parts[1:] == ["resend"]:
+            return httpx.Response(200, json=match[0])
+        return _error(404, "not_found")
+
+    def _members(self, at: tuple[str, ...]) -> list[dict[str, Any]]:
+        """Who holds a role of kb's at the scope or below it, or above it but for the platform."""
+        here: dict[str, list[dict[str, Any]]] = {}
+        for b in self.bindings:
+            path = tuple(b["path"])
+            inherited = len(path) < len(at) and at[: len(path)] == path
+            if not b["role"].startswith("kb.") or (inherited and path == ("platform",)):
+                continue
+            if inherited or path[: len(at)] == at:
+                here.setdefault(b["principal"], []).append(
+                    {
+                        "binding": b["id"],
+                        "role": b["role"],
+                        "scope": path[-1],
+                        "inherited": inherited,
+                    }
+                )
+        return [
+            {
+                "principal": sub,
+                "principal_kind": "user" if sub.startswith("usr_") else "service",
+                "email": self.accounts.get(sub, {}).get("email", ""),
+                "name": self.accounts.get(sub, {}).get("name", ""),
+                "status": "disabled" if sub in self.disabled else "active",
+                "roles": here[sub],
+            }
+            for sub in sorted(here)
+        ]
 
     def _last_admin_would_go(self, principal: str, new_role: str | None) -> bool:
         admins = {b["principal"] for b in self.bindings if b["role"] == "kb.admin"}

@@ -1,0 +1,2 @@
+{% include "entries/_month.html" %}
+{% if not entries %}<p class="small muted">{% if q or asked %}Nothing matches in {{ month_name }}.{% else %}Nothing is in {{ month_name }}.{% endif %}</p>{% endif %}

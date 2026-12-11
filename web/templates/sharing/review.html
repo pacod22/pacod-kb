@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% import "sharing/_macros.html" as sh with context %}
+{% block title %}Review{% endblock %}
+{% macro named(p) -%}
+  {% if p.type %}{{ type_icon(p.type.icon) }}{% else %}{{ icon("file-text") }}{% endif %} <span class="strong break">{{ p.title }}</span>{% if p.type %} <span class="small muted">{{ p.type.name }}</span>{% endif %}
+{%- endmacro %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Review</h1>
+    <p class="page-subtitle">What others would like to share, what became of what you proposed, and what is new on the web pages you keep.</p>
+  </div>
+</header>
+
+{{ ui.messages(done, error) }}
+
+{% if not to_decide and not mine and not news %}
+<div class="empty">Nothing is proposed. To share something, open it and choose “Share”.</div>
+{% endif %}
+
+{% if to_decide %}
+<section class="section-card">
+  <div class="sc-header"><h2>For you to decide</h2></div>
+  <div class="sc-body">
+    <div class="list">
+      {% for p in to_decide %}
+      <a href="/kb/spaces/proposals/{{ p.id }}">
+        <span class="spread">
+          <span class="row tight">{{ named(p) }}</span>
+          <span class="small muted">{% if places.get(p.space) %}{{ en.place_name(places[p.space]) }}, {% endif %}
+            {{- p.made_by.name or "someone" }}, {{ p.made_at[:10] }}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if news %}
+<section class="section-card">
+  <div class="sc-header"><h2>New on web pages</h2></div>
+  <div class="sc-body">
+    <div class="list">
+      {% for e in news %}
+      <a href="/kb/spaces/entries/{{ e.id }}">
+        <span class="spread">
+          <span class="row tight">{{ type_icon(e.type.icon) }} <span class="strong break">{{ e.title }}</span> <span class="small muted">{{ e.type.name }}</span></span>
+          <span class="small muted">{% if places.get(e.space) %}{{ en.place_name(places[e.space]) }}, {% endif %}since {{ e.since[:10] }}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if mine %}
+<section class="section-card">
+  <div class="sc-header"><h2>What you proposed</h2></div>
+  <div class="table-wrap">
+    <table class="compact stack-table">
+      <thead><tr><th>What</th><th>To</th><th class="table-col-date">When</th><th class="table-col-status">Now</th><th class="num"></th></tr></thead>
+      <tbody>
+      {% for p in mine %}
+        <tr>
+          <td data-label="What"><a class="plain-link row tight" href="/kb/spaces/{{ "entries" if p.kind == "entry" else "documents" }}/{{ p.source }}">{{ named(p) }}</a></td>
+          <td data-label="To">{{ sh.to(p.to) }}</td>
+          <td data-label="When" class="muted nowrap">{{ p.made_at[:10] }}</td>
+          <td data-label="Now">{{ sh.status_badge(p) }}{% if p.reason %} <span class="small break">{{ p.reason }}</span>{% endif %}</td>
+          <td class="num">{% if p.status == "open" %}{{ sh.withdraw(p) }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -21,14 +21,29 @@ from pacod_id.client import ApiError
 from starlette.middleware.sessions import SessionMiddleware
 
 import kblog
+from web import kb_api
 from web.actor import add_actor_header
-from web.auth import IdentityUnavailable, NoKbAccess, require_user
+from web.auth import (
+    IdentityUnavailable,
+    NoKbAccess,
+    Principal,
+    login_redirect,
+    require_person,
+)
 from web.identity import Identity, IdSettings
 from web.routers import auth_routes as auth_router
 from web.routers import broker as broker_router
+from web.routers import entries as entries_router
+from web.routers import entry_types as entry_types_router
+from web.routers import explore as explore_router
+from web.routers import importing as importing_router
 from web.routers import members as members_router
 from web.routers import pipeline as pipeline_router
+from web.routers import publishing as publishing_router
 from web.routers import qdrant as qdrant_router
+from web.routers import sharing as sharing_router
+from web.routers import space_members as space_members_router
+from web.routers import spaces as spaces_router
 from web.sessions import SessionStore, db_url
 from web.templates_config import templates
 
@@ -75,10 +90,14 @@ async def _erase_and_confirm(
 
 
 def _on_identity_event(
-    store: SessionStore, identity: Identity, pipeline: httpx.AsyncClient
+    store: SessionStore, identity: Identity, pipeline: httpx.AsyncClient, *, erases: bool
 ) -> Callable[[dict[str, Any]], None]:
     """Feed events that end UI sessions (the cache remembers ended sids only 15 minutes), and
-    account deletions (also re-announced from each snapshot until confirmed)."""
+    account deletions (also re-announced from each snapshot until confirmed).
+
+    *erases*: whether erasing a deleted account's traces is the UI's to do. Where kb-api runs
+    it is kb-api's: what the account kept in private spaces is held for a while first, and
+    pacod-id must not hear that all is gone before it is (docs/levels.md)."""
     erasing: set[str] = set()
 
     def listener(event: dict[str, Any]) -> None:
@@ -89,7 +108,7 @@ def _on_identity_event(
         elif kind in ("principal.disabled", "principal.deleted") and event.get("sub"):
             sub = str(event["sub"])
             loop.run_in_executor(None, store.delete_by_sub, sub)
-            if kind == "principal.deleted" and sub not in erasing:
+            if erases and kind == "principal.deleted" and sub not in erasing:
                 erasing.add(sub)
                 identity.spawn(_erase_and_confirm(pipeline, identity, sub, erasing))
 
@@ -168,8 +187,17 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         else None
     )
     app.state.identity = identity
+    # The levels, on an installation that has them.
+    kb_api_url = os.environ.get("KB_API_URL", "").strip()
+    app.state.kb_api = (
+        kb_api.client(kb_api_url, getattr(app.state, "kb_api_transport", None))
+        if kb_api_url
+        else None
+    )
     if identity is not None:
-        identity.on_event(_on_identity_event(store, identity, pipeline_client))
+        identity.on_event(
+            _on_identity_event(store, identity, pipeline_client, erases=not kb_api_url)
+        )
         identity.start()
     purge = asyncio.create_task(_purge_sessions(app, store))
 
@@ -181,6 +209,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
             await identity.stop()
         store.close()
         await pipeline_client.aclose()
+        if app.state.kb_api is not None:
+            await app.state.kb_api.aclose()
         if qdrant_client is not None:
             qdrant_client.close()
 
@@ -239,6 +269,19 @@ async def _no_kb_access(request: Request, exc: NoKbAccess) -> Response:
         return PlainTextResponse("No role in the knowledge base.", status_code=403)
     return templates.TemplateResponse(
         request, "no_access.html", {"principal": exc.principal}, status_code=403
+    )
+
+
+@app.exception_handler(kb_api.KbApiError)
+async def _kb_api_error(request: Request, exc: kb_api.KbApiError) -> Response:
+    if exc.status == 401:
+        request.state.session_ended = True
+        to = login_redirect(request)
+        return Response(status_code=to.status_code, headers=to.headers)
+    if request.headers.get("hx-request") == "true":
+        return PlainTextResponse(exc.message, status_code=exc.status)
+    return templates.TemplateResponse(
+        request, "spaces/refused.html", {"message": exc.message}, status_code=exc.status
     )
 
 
@@ -330,10 +373,20 @@ app.include_router(members_router.router)
 app.include_router(pipeline_router.router)
 app.include_router(qdrant_router.router)
 app.include_router(broker_router.router)
+app.include_router(space_members_router.router)
+app.include_router(explore_router.router)
+app.include_router(publishing_router.router)  # so is this: /kb/spaces/publications
+app.include_router(sharing_router.router)  # before the entries: /kb/spaces/review is no space
+app.include_router(importing_router.router)
+app.include_router(entries_router.router)  # before the spaces: /kb/spaces/entries is none
+app.include_router(entry_types_router.router)
+app.include_router(spaces_router.router)
 
 
 @app.get("/kb", response_class=HTMLResponse)
-async def index(request: Request, user: Any = Depends(require_user)) -> HTMLResponse:
+async def index(request: Request, user: Principal = Depends(require_person)) -> Response:
+    if not user.role:  # only organisations and workspaces are open to them
+        return RedirectResponse("/kb/spaces", status_code=303)
     return templates.TemplateResponse(request, "index.html")
 
 

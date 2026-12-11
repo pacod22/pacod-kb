@@ -5,6 +5,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import mimetypes
+import re
 import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,24 +17,56 @@ from fastapi import (
     Query,
     Request,
 )
+from pydantic import BaseModel, Field, field_validator
 
 from pipeline.api import (
     AuthDep,
+    _create_job,
+    _do_index,
+    _document_in,
+    _document_vector_store,
+    _enqueue,
     _exclusive,
+    _finish_job,
+    _ingest_options,
+    _job_slot,
     _now_iso,
+    _project_vector_store,
     _runtime,
 )
 from pipeline.config import Config
+from pipeline.doc_ids import check_external_id, external_doc_id
 from pipeline.document_store import (
     DocumentStore,
     _sources_to_csv,
 )
-from pipeline.indexer import make_fts_db
+from pipeline.erasure import erase_document_traces
+from pipeline.gateway import Attribution
+from pipeline.indexer import PipelineEmbedder, make_fts_db
 from pipeline.vectorstore import QdrantVectorStore
 
 logger = logging.getLogger(__name__)
 
 router: APIRouter = APIRouter()
+
+_FULL_ID_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def _require_full_id(doc_id: str) -> str:
+    """*doc_id*, or 400: destructive and cross-project calls take no prefixes."""
+    if not _FULL_ID_RE.fullmatch(doc_id):
+        raise HTTPException(status_code=400, detail="expected a full document id")
+    return doc_id
+
+
+def _visible_id(doc_id: str, request: Request, project: str | None) -> str:
+    """The full id behind *doc_id* (or a prefix); 404 outside *project*, when one is given."""
+    store: DocumentStore = request.app.state.document_store
+    full = store.find_by_prefix(doc_id) or doc_id
+    if project is not None and _document_in(request.app, full, project) is None:
+        raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found")
+    return full
+
 
 # ---------------------------------------------------------------------------
 # Delete document
@@ -45,7 +78,10 @@ def delete_document_api(
     doc_id: str,
     request: Request,
     _auth: AuthDep,
+    project: str | None = None,
 ) -> dict[str, Any]:
+    if project is not None:
+        doc_id = _visible_id(doc_id, request, project)
     with _exclusive():
         return _delete_document(doc_id, request)
 
@@ -63,6 +99,8 @@ def _delete_document(doc_id: str, request: Request) -> dict[str, Any]:
         if found_id is None:
             raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found")
         full_doc_id = found_id
+        # Its own project's collection, or the vectors would stay behind.
+        vector_store = _document_vector_store(request.app, full_doc_id) or vector_store
         fts_db = make_fts_db(config)
         try:
             delete_document(full_doc_id, None, vector_store, fts_db, store=_store)
@@ -77,6 +115,7 @@ def _delete_document(doc_id: str, request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found")
 
     full_doc_id = _json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["doc_id"]
+    vector_store = _document_vector_store(request.app, full_doc_id) or vector_store
 
     fts_db = make_fts_db(config)
     try:
@@ -88,15 +127,160 @@ def _delete_document(doc_id: str, request: Request) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Erase document (queued)
+# ---------------------------------------------------------------------------
+
+
+def _run_erase_document(
+    job_id: str,
+    doc_id: str,
+    config: Config,
+    vector_store: QdrantVectorStore,
+    store: DocumentStore,
+) -> None:
+    with _job_slot(job_id) as acquired:
+        if not acquired:
+            return
+        from pipeline.versioning import delete_document, find_doc_folder
+
+        database = config.storage_backend == "database"
+        folder = None if database else find_doc_folder(doc_id, config)
+        fts_db = make_fts_db(config)
+        try:
+            delete_document(
+                doc_id, folder, vector_store, fts_db, store=store if database else None
+            )
+        finally:
+            fts_db.close()
+        erase_document_traces(doc_id, config)
+        _finish_job(job_id, result={"erased": doc_id})
+
+
+@router.post("/documents/{doc_id}/erase")
+def erase_document_api(
+    doc_id: str, project: str, request: Request, _auth: AuthDep
+) -> dict[str, str]:
+    """Remove *doc_id* from *project* and everything kb kept about it.
+
+    Unlike DELETE this waits its turn behind running jobs, also removes the saved upload
+    and what the jobs recorded, and succeeds when the document is already gone (the ingest
+    that would have made it may have failed).
+    """
+    _require_full_id(doc_id)
+    vector_store = _project_vector_store(request.app, project)
+    if (
+        _document_in(request.app, doc_id, None) is not None
+        and _document_in(request.app, doc_id, project) is None
+    ):
+        raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found")
+    job_id = _create_job("erase_document", {"doc_id": doc_id, "project": project})
+    _enqueue(
+        _run_erase_document,
+        job_id,
+        doc_id,
+        request.app.state.config,
+        vector_store,
+        request.app.state.document_store,
+    )
+    return {"job_id": job_id}
+
+
+# ---------------------------------------------------------------------------
+# Copy document to another project
+# ---------------------------------------------------------------------------
+
+
+class CopyRequest(BaseModel):
+    project: str = Field(min_length=1, max_length=64)
+    external_id: str
+
+    @field_validator("external_id")
+    @classmethod
+    def _valid_external_id(cls, v: str) -> str:
+        return check_external_id(v)
+
+
+def _run_copy_document(
+    job_id: str,
+    doc_id: str,
+    req: CopyRequest,
+    config: Config,
+    embedder: PipelineEmbedder,
+    vector_store: QdrantVectorStore,
+    store: DocumentStore,
+) -> None:
+    with _job_slot(job_id) as acquired:
+        if not acquired:
+            return
+        from pipeline.acquisition import copy_document
+
+        _store = store if config.storage_backend == "database" else None
+        options = _ingest_options()
+        copy_id, folder = copy_document(
+            doc_id,
+            config,
+            project=req.project,
+            external_id=req.external_id,
+            trusted=options.trusted,
+            attribution=Attribution(
+                task="content_security", trace=job_id, end_user=req.project
+            ),
+            llm_runtime_config=options.llm_runtime_config,
+            store=_store,
+        )
+        chunks = _do_index(
+            folder, config, embedder, vector_store, None, store=_store, doc_id=copy_id
+        )
+        status = str(store.load_manifest(copy_id).get("status") or "ok")
+        _finish_job(job_id, result={"doc_id": copy_id, "chunks": chunks, "status": status})
+
+
+@router.post("/documents/{doc_id}/copy")
+def copy_document_api(
+    doc_id: str, req: CopyRequest, request: Request, _auth: AuthDep, project: str
+) -> dict[str, str]:
+    """Copy *doc_id* of *project* into another project, as its document *external_id*."""
+    _require_full_id(doc_id)
+    if _document_in(request.app, doc_id, project) is None:
+        raise HTTPException(status_code=404, detail=f"Document '{doc_id}' not found")
+    if req.project == project:
+        raise HTTPException(status_code=422, detail="the copy must go to another project")
+    vector_store = _project_vector_store(request.app, req.project)
+    copy_id = external_doc_id(req.project, req.external_id)
+    job_id = _create_job(
+        "copy_document",
+        {"doc_id": copy_id, "project": req.project, "external_id": req.external_id},
+    )
+    _enqueue(
+        _run_copy_document,
+        job_id,
+        doc_id,
+        req,
+        request.app.state.config,
+        request.app.state.embedder,
+        vector_store,
+        request.app.state.document_store,
+    )
+    return {"job_id": job_id, "doc_id": copy_id}
+
+
+# ---------------------------------------------------------------------------
 # Documents list + export
 # ---------------------------------------------------------------------------
 
 
 @router.get("/documents")
-def list_documents_api(request: Request, _auth: AuthDep) -> dict[str, Any]:
+def list_documents_api(
+    request: Request, _auth: AuthDep, project: str | None = None
+) -> dict[str, Any]:
+    """The documents of *project* (default: the active project)."""
     store: DocumentStore = request.app.state.document_store
+    if project is not None:
+        registry_ = getattr(request.app.state, "project_registry", None)
+        if registry_ is None or registry_.get(project) is None:
+            raise HTTPException(status_code=404, detail=f"Project '{project}' not found")
     docs = store.list_all()
-    proj = _runtime.get("active_project", "")
+    proj = project if project is not None else _runtime.get("active_project", "")
     if proj:
         from pipeline.projects import ProjectStore
 
@@ -112,9 +296,10 @@ def get_document_api(
     doc_id: str,
     request: Request,
     _auth: AuthDep,
+    project: str | None = None,
 ) -> dict[str, Any]:
     store: DocumentStore = request.app.state.document_store
-    full_doc_id = store.find_by_prefix(doc_id) or doc_id
+    full_doc_id = _visible_id(doc_id, request, project)
 
     try:
         manifest = store.load_manifest(full_doc_id)
@@ -160,11 +345,12 @@ def download_document_original_api(
     doc_id: str,
     request: Request,
     _auth: AuthDep,
+    project: str | None = None,
 ) -> Any:
     from fastapi.responses import Response as _Response
 
     store: DocumentStore = request.app.state.document_store
-    full_doc_id = store.find_by_prefix(doc_id) or doc_id
+    full_doc_id = _visible_id(doc_id, request, project)
 
     try:
         source_bytes, source_name = store.load_source_blob(full_doc_id)
@@ -189,13 +375,14 @@ def download_document_markdown_api(
     doc_id: str,
     request: Request,
     _auth: AuthDep,
+    project: str | None = None,
 ) -> Any:
     from fastapi.responses import Response as _Response
 
     from pipeline.normalize import assemble_document
 
     store: DocumentStore = request.app.state.document_store
-    full_doc_id = store.find_by_prefix(doc_id) or doc_id
+    full_doc_id = _visible_id(doc_id, request, project)
 
     try:
         manifest = store.load_manifest(full_doc_id)

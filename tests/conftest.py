@@ -130,3 +130,34 @@ def pdf_fixture(tmp_path: Path) -> Path:
     out = tmp_path / "sample.pdf"
     pdf.output(str(out))
     return out
+
+
+_STORAGE = ["filesystem", "database", *(["postgres"] if os.environ.get("KB_TEST_PG_URL") else [])]
+
+
+@pytest.fixture(params=_STORAGE)
+def kb(request, config, tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
+    """The pipeline API over real stores, once per storage mode (pipeline_support.Kb)."""
+    from tests.pipeline_support import running
+
+    with running(request, config, tmp_path, monkeypatch) as kb_:
+        yield kb_
+
+
+@pytest.fixture()
+def levels(kb, tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
+    """kb-api over the pipeline of ``kb``, with a fake pacod-id (levels_support.Levels)."""
+    from tests.levels_support import levels_database, levels_running
+
+    with levels_database(kb.storage, tmp_path) as database:
+        with levels_running(kb, database, monkeypatch) as levels_:
+            yield levels_
+
+
+@pytest.fixture()
+def screens(levels, monkeypatch):  # type: ignore[no-untyped-def]
+    """The UI over the kb-api of ``levels`` (levels_support.Screens)."""
+    from tests.levels_support import screens_running
+
+    with screens_running(levels, monkeypatch) as screens_:
+        yield screens_

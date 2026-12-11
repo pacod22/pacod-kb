@@ -5,7 +5,8 @@
 SHELL := /bin/bash
 
 # ── Which services run ──────────────────────────────────────────────────────────
-# kb itself (kb-pipeline, kb-ui: docker-compose.yml, the app file) always runs. Its copies of
+# kb itself (kb-pipeline, kb-ui: docker-compose.yml, the app file) always runs; kb-levels adds
+# kb-api (docs/levels.md). Its copies of
 # the shared components (docker-compose.standalone.yml) are COMPOSE_PROFILES in .env
 # (comma-separated): server (pacod-qdrant), db (pacod-postgres), id (bundled pacod-id),
 # mailpit (its mail catcher), dev-gateway (pacod-gw, gw-lite + mock providers). When unset, it
@@ -26,7 +27,7 @@ PROFILE_LIST = $(subst $(comma), ,$(PROFILES))
 COMPOSE_FILES := -f docker-compose.yml -f docker-compose.standalone.yml
 DC     := COMPOSE_PROFILES=$(PROFILES) docker compose $(COMPOSE_FILES)
 DC_ALL := COMPOSE_PROFILES= docker compose $(COMPOSE_FILES) --profile server --profile db \
-          --profile id --profile mailpit --profile dev-gateway
+          --profile id --profile mailpit --profile dev-gateway --profile kb-levels
 RUN    := docker exec kb-pipeline
 # Compose's project name: named volumes are <project>_<name>.
 PROJECT := $(shell printf '%s' "$${COMPOSE_PROJECT_NAME:-$(notdir $(CURDIR))}" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
@@ -43,7 +44,8 @@ PACOD_GW_MOCK_IMAGE ?= pacod-gw-mock:dev
 REQUIRED_ENV = PIPELINE_API_SECRET UI_SESSION_SECRET KB_ID_UI_SECRET KB_ID_SERVICE_SECRET \
   $(if $(filter db id,$(PROFILE_LIST)),KB_DATABASE_PASSWORD) \
   $(if $(filter id,$(PROFILE_LIST)),PID_DB_PASSWORD PID_KEK PID_TOKEN_PEPPER ID_ADMIN_PASSWORD) \
-  $(if $(filter dev-gateway,$(PROFILE_LIST)),PACOD_GW_API_KEY)
+  $(if $(filter dev-gateway,$(PROFILE_LIST)),PACOD_GW_API_KEY) \
+  $(if $(filter kb-levels,$(PROFILE_LIST)),PIPELINE_LEVELS_SECRET KB_API_URL)
 LEGACY_ENV = ANTHROPIC_API_KEY LLM_CONVERTER_API_KEY LLM_CONVERTER_BASE_URL SECRETS_KEY \
   TABLE_RECONSTRUCTION_MODEL VLM_TABLE_RECONSTRUCTION_ENABLED ADMIN_PASSWORD UI_SECRET \
   GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET OAUTH_REDIRECT_BASE_URL \
@@ -166,10 +168,10 @@ restart: down up ## Stop everything, then start the configured services
 ps: ## List containers and their status
 	$(DC_ALL) ps -a
 
-logs: ## Follow logs of one service — make logs [S=kb-pipeline|kb-ui|pacod-qdrant|pacod-postgres|pacod-id|pacod-gw]
+logs: ## Follow logs of one service — make logs [S=kb-pipeline|kb-ui|kb-api|pacod-qdrant|pacod-postgres|pacod-id|pacod-gw]
 	$(DC_ALL) logs -f $(S)
 
-shell: ## Open a shell in a running service — make shell [S=kb-pipeline|kb-ui]
+shell: ## Open a shell in a running service — make shell [S=kb-pipeline|kb-ui|kb-api]
 	$(DC_ALL) exec $(S) /bin/bash
 
 db-shell: ## Open psql in the running PostgreSQL container (pacod-postgres)
@@ -203,8 +205,8 @@ upgrade-ui: update ## Upgrade only the UI: rebuild its image and recreate the co
 	$(DC_ALL) build --pull kb-ui
 	$(DC_ALL) up -d --no-deps --force-recreate kb-ui
 
-clean: ## Remove the kb-pipeline and kb-ui images
-	-docker rmi kb-pipeline kb-ui
+clean: ## Remove kb's own images
+	-docker rmi kb-pipeline kb-ui kb-api
 
 ##@ Knowledge base (runs inside the pipeline container)
 
@@ -253,10 +255,11 @@ install: ## Install dependencies incl. dev tools
 lint: ## Run ruff
 	uv run ruff check .
 
-typecheck: ## Run mypy --strict on pipeline/, web/ and kblog/
+typecheck: ## Run mypy --strict on pipeline/, web/, kblog/ and kb_api/
 	uv run mypy --strict pipeline/
 	uv run mypy --strict web/
 	uv run mypy --strict kblog/
+	uv run mypy --strict kb_api/
 
 test: ## Run the test suite
 	uv run pytest tests/ -q
@@ -264,7 +267,7 @@ test: ## Run the test suite
 check: lint typecheck test ## Lint + typecheck + tests (what CI runs)
 
 coverage: ## Run the tests with a coverage report
-	uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov-report=term-missing:skip-covered
+	uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
 
 audit: ## Check locked dependencies for known vulnerabilities
 	uv export --frozen --all-extras --no-hashes --no-emit-project --no-emit-package pacod-id --no-emit-package pacod-broker-client -o /tmp/kb-requirements.txt

@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Not here{% endblock %}
+{% block content %}
+<div class="notice warn" role="alert">{{ icon("triangle-alert") }}<div class="notice-text"><p>{{ message }}</p></div></div>
+<p><a class="btn btn-sm" href="/kb/spaces">{{ icon("arrow-left", 14) }} Your spaces</a></p>
+{% endblock %}

@@ -51,7 +51,7 @@ The development gateway's mock echoes the prompt, so `.env.example` leaves conve
 (`LLM_CONVERTER_ENABLED=false`). **AI Management → Test connection / Test model** still exercises
 the whole path, cost included.
 
-Useful targets: `make ps`, `make logs S=kb-ui|kb-pipeline|pacod-id|pacod-gw`,
+Useful targets: `make ps`, `make logs S=kb-ui|kb-pipeline|kb-api|pacod-id|pacod-gw`,
 `make shell S=kb-pipeline`, `make db-shell`, `make check-env`, `make down` (stops every profile).
 
 ## 2. Production
@@ -173,7 +173,8 @@ Measurements and the reasoning behind the defaults are in [retrieval-eval.md](re
 pacod-broker is the platform's catalogue of models and other resources, with prices, live status
 and reputation. kb only reads it: the **Broker** page (admins) shows the reputation and price of
 the models kb uses, the gateway's models linked to broker resources, and which models and
-embeddings the gateway does not offer yet. kb announces nothing. Without an address it is off.
+embeddings the gateway does not offer yet. Without an address it is off. (Announcing what is
+published for AI agents is set up separately: [agents.md](agents.md).)
 
 ```sh
 BROKER_URL=http://pacod-broker:8060   # the broker on pacod-net
@@ -273,10 +274,10 @@ files). `make logs S=<service>` follows one.
 |---|---|---|
 | `LOG_LEVEL` | `debug`, `info`, `warn`, `error` (any case; `warning` = `warn`; anything else = `info`) | `info` |
 | `LOG_FORMAT` | `json` (one object per line) or `text` (for reading in a terminal) | `json` |
-| `SERVICE_NAME` | the `service` of every event; compose sets `kb-pipeline` and `kb-ui` | |
+| `SERVICE_NAME` | the `service` of every event; compose sets each container's name | |
 | `KB_CADDY_LOG_FORMAT` | the edge's access log (`platform/caddy/kb.caddy`, full stack): `console` or `json` | `console` |
 
-Both set kb-pipeline and kb-ui (and the `kb` CLI, which logs to stderr: its output is on
+Both set kb's own containers (and the `kb` CLI, which logs to stderr: its output is on
 stdout). kb's own stack passes `PID_LOG`/`PID_LOG_FORMAT` to pacod-id and
 `RUST_LOG`/`PGW_LOG_FORMAT` to the development gateway (both `text` by default). A JSON event
 starts with `timestamp` (UTC, milliseconds), `level`, `service`, `logger`, `message`, then the
@@ -301,6 +302,7 @@ Read JSON with `docker logs kb-ui | jq -r '.message'`, or set `LOG_FORMAT=text` 
 | Documents (filesystem mode), keyword index, ledger | `KB_DATA` / `KB_ROOT` (`/data/kb`) |
 | Documents, keyword index, ledger, jobs (database mode) | pacod-postgres, database `kb` (`KB_POSTGRES_DATA`, `/data/postgres`) |
 | Vectors | Qdrant storage (`KB_QDRANT_DATA`, `/data/qdrant/storage`), or rebuild with `kb rebuild --all-projects` |
+| Organisations, workspaces, private spaces (kb-api, [levels.md](levels.md)) | volume `kb-api-data`, or the PostgreSQL database `KB_API_DB_NAME`; always together with the documents |
 | UI sessions | volume `kb-ui-data` (losing it signs everyone out, nothing more) |
 | Accounts, roles, sessions | pacod-postgres, database `pacod_id` — and `PID_KEK` |
 | Secrets | `.env` |

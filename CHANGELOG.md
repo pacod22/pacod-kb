@@ -8,6 +8,54 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Every document call can name its project instead of using the active one: `project` on
+  `/ingest/url`, `/ingest/urls`, `/ingest/file`, `/rebuild`, `GET /documents`, and on a single
+  document, where it answers 404 for another project's.
+- `external_id`, a caller's own name for a document, unique in its project: ingesting it again
+  replaces the document instead of adding one. The response then names the `doc_id` at once.
+- `POST /ingest/text`: store a short text as a document, without the language check, the noise
+  filter or any LLM call.
+- `POST /query` takes `targets`: several projects searched as one index with one ranking, each
+  whole or limited to listed documents. Results name their `project`.
+- `POST /documents/{id}/copy`: copy a document into another project.
+- `POST /documents/{id}/erase` and `POST /projects/{slug}/erase`: remove a document or a project
+  with everything kept about it (saved uploads, job records, the text of logged LLM calls).
+  They wait behind running jobs instead of being refused.
+- `public_only` on URL ingests: never fetch from an internal address, whatever
+  `WEB_FETCH_ALLOW_PRIVATE` says.
+- Levels (docs/levels.md): what an organisation, a workspace or one person keeps, next to today's
+  shared projects. A new service, **kb-api**, keeps them: it runs only with the compose profile
+  `kb-levels`, and without it nothing changes. The UI gets **Spaces** and a search across them,
+  for people with a role in an organisation or workspace; someone with such a role alone sees
+  nothing else. The authorization manifest has their roles (`org_member`,
+  `org_curator`, `ws_viewer`, `ws_editor`, `ws_curator`, `agent`); nobody gets one by this
+  change, and the existing roles reach no level. The pipeline takes a second key,
+  `PIPELINE_LEVELS_SECRET`, which alone reaches the projects that hold levels (`kbl_…`); to the
+  ordinary key they do not exist. Blank by default, which turns levels off.
+- Entries (docs/entries.md): besides documents, a level holds things with fields, such as
+  suppliers or meetings, with links between them, files, a history, lists that are searched,
+  filtered and sorted, and a place in the search. What fields there are is up to their type;
+  types are made on screen, or come from a folder of YAML files (`KB_TYPES`).
+- Sharing between levels (docs/levels.md): whoever may change an entry or a document proposes it
+  to a workspace or the organisation, whose curators approve it as a copy, put it together with an
+  entry that is there, or decline. Organisation curators can recover things from a private space
+  for 30 days after its owner left, and erase an entry with all its copies on request.
+- Views of entries: board, calendar, timeline and glossary, and **Explore**, which shows all one
+  may read as a map, a graph of links and a calendar. D3's `d3-force` and `d3-hierarchy` are
+  vendored (`scripts/vendor-d3.sh`).
+- Import of entries from CSV files.
+- Publications (docs/agents.md): an organisation's and a workspace's curators publish all of it or
+  a part for AI agents. kb-api offers agents six tools to read that, at `POST /mcp`, behind
+  pacod-gw; an agent's service account has the role `agent` at the space. With
+  `KB_ANNOUNCE_URL`, `KB_ANNOUNCE_TOKEN` and `KB_MCP_URL` (blank by default) it announces what is
+  published on pacod-broker.
+- Private spaces for the AI agents of their owners (docs/agents.md): everyone may let the agents that
+  work for them read their private space, with a switch that is off at first. pacod-gw says whom an
+  agent works for; kb-api believes it once `KB_GATEWAY_URL` (blank by default) names the gateway.
+- Watched pages (docs/entries.md): a web address in a field with `watched` is looked at once a
+  day; paragraphs that are new on it are shown until someone has seen them.
+- `no_ai` on `/ingest/url` and `/ingest/file`: send nothing of the document to an AI provider,
+  neither to convert it nor for the security scan's second opinion.
 - `PACOD_GW_AGENT_ID` names the agent kb's calls to the AI gateway are made as: `x-gw-agent-id`
   on every call, the model list included. It is blank by default, which sends none; set, it must
   be the agent the key is bound to at the gateway, which refuses a call naming another (403). A
@@ -22,7 +70,7 @@ All notable changes to this project are recorded here. The format follows
   gateway or not in it, and a search. The connection (`BROKER_URL`, `BROKER_TOKEN`,
   `BROKER_TIMEOUT_SECONDS`) can be overridden on the page with a connection test; a token saved
   there is encrypted and sent only to the address it was saved for. pacod-broker's Python client
-  is vendored (`scripts/vendor-pacod-broker.sh`). kb announces nothing on the broker.
+  is vendored (`scripts/vendor-pacod-broker.sh`).
 
 ### Changed
 
@@ -53,6 +101,17 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- Notices in the UI have the colour of what they say again; all were in the neutral one.
+- The same file in two projects is two documents. It was stored in the first only, yet indexed
+  in both, so one project's search returned the other's text and deleting it emptied both.
+- Ingesting a document's own content with `supersedes` naming it no longer hides it, and going
+  back to an earlier version makes that version current again.
+- Deleting or re-indexing a document, rebuilding, and restarting a job act on the project the
+  document or job belongs to. They used the active project's index, which left vectors behind
+  or rebuilt the wrong one.
+- Watching a URL no longer supersedes another project's document of the same URL.
+- With `WEB_FETCH_ALLOW_PRIVATE=false` a fetch connects to the address that was checked; the
+  name was resolved a second time, which a hostile name server could answer differently.
 - `02-migrate-kb-jobs-index.sql` no longer fails on an empty database; the pipeline creates the
   index with `kb_jobs`.
 

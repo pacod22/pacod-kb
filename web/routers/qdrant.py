@@ -60,7 +60,10 @@ def _qdrant_api_key() -> str | None:
 # pacod_* collections there). These pages show and touch only kb's: names that start with
 # KB_QDRANT_COLLECTION_PREFIX (default "kb_"; kb's default collection is kb_chunks), and the
 # collections kb's projects own, whose names may predate the prefix. Anything else is a 404.
-# An empty prefix allows every collection (a Qdrant of kb's own).
+# An empty prefix allows every collection (a Qdrant of kb's own) except those of levels: what an
+# organisation, a workspace or a person keeps is not for the holders of kb's platform roles.
+
+LEVEL_PREFIX = "kbl_"  # pipeline/levels.py
 
 
 def _collection_prefix() -> str:
@@ -73,18 +76,25 @@ async def _project_collections(pipeline_client: httpx.AsyncClient) -> set[str]:
         resp = await pipeline_client.get("/projects")
         resp.raise_for_status()
         projects = resp.json().get("projects", [])
-        return {str(p.get("collection_name") or "") for p in projects} - {""}
+        names = {str(p.get("collection_name") or "") for p in projects} - {""}
+        return {name for name in names if not _is_level(name)}
     except (httpx.HTTPError, ValueError, AttributeError):
         return set()
 
 
+def _is_level(name: str) -> bool:
+    return name.casefold().startswith(LEVEL_PREFIX)
+
+
 def _has_prefix(name: str) -> bool:
     prefix = _collection_prefix()
-    return not prefix or name.startswith(prefix)
+    return not _is_level(name) and (not prefix or name.startswith(prefix))
 
 
 async def kb_collection(collection: str, pipeline_client: PipelineClientDep) -> str:
     """The path's collection, if it is kb's (else 404, as if it did not exist)."""
+    if _is_level(collection):
+        raise HTTPException(status_code=404, detail="Collection not found")
     if _has_prefix(collection) or collection in await _project_collections(pipeline_client):
         return collection
     raise HTTPException(status_code=404, detail="Collection not found")
@@ -105,6 +115,12 @@ def _prefix_error(name: str) -> HTMLResponse | None:
     """A 400 alert when a new collection name lacks kb's prefix (it would be hidden here)."""
     if _has_prefix(name):
         return None
+    if _is_level(name):
+        return HTMLResponse(
+            _alert("danger", f"Names starting with <strong>{LEVEL_PREFIX}</strong> are reserved.")
+            + _BACK_TO_COLLECTIONS,
+            status_code=400,
+        )
     return HTMLResponse(
         _alert(
             "danger",

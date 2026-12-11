@@ -1,0 +1,84 @@
+"""What kb-api says of its spaces, types, documents and entries."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from kb_api import documents, entries, publications, sharing, spaces, types, watching
+from kb_api.access import ACTIONS, Access
+from kb_api.asking import Asking
+from kb_api.db import Document, Entry, Person, Space
+from kb_api.fields import definition
+
+
+def space(access: Access, space: Space) -> dict[str, Any]:
+    return {
+        "id": space.id,
+        "kind": space.kind,
+        "organisation_id": space.organisation_id,
+        "name": space.name,
+        # False until pacod-id knows it: nobody can be given a role there yet.
+        "ready": space.in_step,
+        # private: whether the agents that work for its owner read it.
+        "for_agents": space.for_agents,
+        "may": {action: access.may(action, space) for action in ACTIONS},
+    }
+
+
+def count(
+    access: Access, space: Space, counts: dict[str, spaces.Count]
+) -> dict[str, int | None]:
+    """How much is in the space, for those who may read it."""
+    if not access.may("read", space):
+        return {"documents": None, "entries": None}
+    count = counts.get(space.id, spaces.Count())
+    return {"documents": count.documents, "entries": count.entries}
+
+
+def document(doc: Document, names: dict[str, str]) -> dict[str, Any]:
+    return {
+        "id": doc.id,
+        "space": doc.space_id,
+        "entry": doc.entry_id,
+        "field": doc.field,
+        "name": doc.name,
+        "title": doc.title or doc.name,
+        "web": doc.web,
+        "status": doc.status,
+        "error": doc.error,
+        "added_at": doc.added_at,
+        "added_by": {"sub": doc.added_by, "name": names.get(doc.added_by, "")},
+    }
+
+
+def names(s: Session, docs: list[Document]) -> dict[str, str]:
+    people = s.scalars(select(Person).where(Person.sub.in_({d.added_by for d in docs})))
+    return {p.sub: p.name or p.email for p in people}
+
+
+def entry(s: Session, ask: Asking, entry: Entry) -> dict[str, Any]:
+    """Everything of one entry."""
+    reader = entries.Reader(s, ask.access)
+    (shown,) = reader.many([entry])
+    space = reader.spaces[entry.space_id]
+    files = documents.files_of(s, entry.id)
+    known = names(s, files)
+    here = {f.key for f in definition(reader.type(entry.type_id).definition).here(space.kind)}
+    may_write = ask.access.may("write", space)
+    return {
+        **shown,
+        "type": types.shown(reader.type(entry.type_id)),
+        "files": [document(d, known) for d in files if d.field in here],
+        "linked_from": reader.linked_from(entry),
+        "may_write": may_write,
+        **sharing.related(s, reader, entry),
+        # Where it can be proposed, and how that stands.
+        "sharing": sharing.state(s, ask.access, entry) if may_write else [],
+        "watched": watching.of_entry(s, reader, entry),
+        # What AI agents read it in, or could.
+        "may_publish": ask.access.may("curate", space),
+        "publications": publications.about(s, space, entry.id),
+    }

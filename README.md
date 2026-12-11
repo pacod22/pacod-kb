@@ -73,7 +73,9 @@ other products share keep their shared names (`pacod-qdrant`, `pacod-postgres`, 
 `pacod-admin-net`, internal (no route out), at `pacod-id-internal:8071`; kb-ui joins it to call
 that address, and the rest of `pacod-net` cannot reach it. `make network` creates both.
 
-- `docker-compose.yml` is the app file: kb-pipeline and kb-ui only.
+- `docker-compose.yml` is the app file: kb-pipeline, kb-ui and, with the profile `kb-levels`,
+  kb-api ([docs/levels.md](docs/levels.md)), which also lets AI agents read what is published
+  ([docs/agents.md](docs/agents.md)).
 - `docker-compose.standalone.yml` holds kb's own copies of the shared components, switched by
   `COMPOSE_PROFILES`. `make up` loads both files.
 - The full stack (pacod-stack) loads only the app file and runs every shared component once. kb
@@ -88,7 +90,7 @@ Python 3.13 with uv.
 
 ```sh
 uv sync                                   # dependencies, dev tools included
-make check                                # ruff, mypy --strict (pipeline/, web/), pytest
+make check                                # ruff, mypy --strict, pytest
 uv run pytest tests/test_gateway.py -v    # one file
 KB_UPDATE_ROUTE_SNAPSHOTS=1 uv run pytest tests/test_route_contract.py   # after an intended API change
 make eval                                 # retrieval eval with BGE-M3 on CPU (downloads the model)

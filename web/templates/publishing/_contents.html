@@ -1,0 +1,27 @@
+{# What a publication holds, or would hold: *seen* as kb-api says it. #}
+{% import "publishing/_macros.html" as pub with context %}
+{% if seen is none %}
+<p class="muted">This is not a choice that can be published.</p>
+{% elif not seen["all"] %}
+<p class="muted">Nothing is in it yet.</p>
+{% else %}
+<p>Agents get {{ pub.amount(seen) }}.
+  {% if seen.waiting %}{{ seen.waiting }} more {{ "is" if seen.waiting == 1 else "are" }} not given to them: new and not yet looked through, or held back by the security scan.{% endif %}</p>
+{% set hiding = seen.types | selectattr("kept_back") | list %}
+{% if hiding %}
+<dl class="facts">
+  {% for t in hiding %}
+  <dt>{{ t.name }}</dt>
+  <dd>{{ icon("eye-off", 12) }} Not given to agents: {{ t.kept_back | join(", ") }}</dd>
+  {% endfor %}
+</dl>
+{% endif %}
+<ul class="list-plain row tight">
+  {% for x in seen.some %}
+  <li><a class="chip" href="/kb/spaces/{{ "entries" if x.type else "documents" }}/{{ x.id }}" target="_blank" rel="noopener">
+    {%- if x.type %}{{ type_icon(x.type.icon, 14) }}{% else %}{{ icon("file-text", 14) }}{% endif %} <span class="break">{{ x.title }}</span>
+    {%- if not x.ready %} <span class="muted small">{{ "held back" if x.held else "not yet" }}</span>{% endif %}</a></li>
+  {% endfor %}
+  {% if seen["all"] > seen.some | length %}<li class="muted small">and {{ seen["all"] - seen.some | length }} more</li>{% endif %}
+</ul>
+{% endif %}

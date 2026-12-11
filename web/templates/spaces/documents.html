@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}Documents in {{ place.title }}{% endblock %}
+{% block content %}
+{{ ui.heading(place, "documents") }}
+{{ ui.messages(done, error) }}
+
+{% if place.space.may.write %}
+<section class="section-card">
+  <div class="sc-header"><h2>Add</h2></div>
+  <div class="sc-body">
+    <form method="post" action="/kb/spaces/{{ place.id }}/files" enctype="multipart/form-data" class="row">
+      <input class="sm" type="file" name="files" multiple required aria-label="Files">
+      <label class="check"><input type="checkbox" name="replace" value="true"> Replace files of the same name</label>
+      <button class="btn btn-sm btn-primary push" type="submit">{{ icon("upload", 14) }} Upload</button>
+    </form>
+    <form method="post" action="/kb/spaces/{{ place.id }}/pages" class="row">
+      <input class="sm grow" type="url" name="url" required placeholder="https://" aria-label="Address of a web page">
+      <label class="check"><input type="checkbox" name="replace" value="true"> Replace</label>
+      <button class="btn btn-sm push" type="submit">{{ icon("globe", 14) }} Add a web page</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% include "spaces/_documents.html" %}
+{% endblock %}

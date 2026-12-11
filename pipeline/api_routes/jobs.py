@@ -13,6 +13,7 @@ from fastapi import (
     Request,
 )
 
+from pipeline import levels
 from pipeline.api import (
     AuthDep,
     _create_job,
@@ -27,6 +28,7 @@ from pipeline.api import (
     _list_jobs_from_db,
     _load_job_from_db,
     _materialize_replay_to_tmp,
+    _project_vector_store,
     _save_upload_replay,
     _update_job,
 )
@@ -37,11 +39,12 @@ from pipeline.api_routes.ingest import (
 )
 from pipeline.api_routes.maintenance import (
     _queue_rebuild,
+    _queue_reindex,
     _rebuild_params,
     _run_dropzone_scan,
-    _run_reindex,
     _run_watch,
 )
+from pipeline.vectorstore import QdrantVectorStore
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +74,12 @@ def _restart_job(
         raise HTTPException(status_code=422, detail="job params missing doc_id")
     if job_type == "rebuild":
         params = _rebuild_params(params)
+    # The job's own project: its documents are tagged with it, so its vectors belong in its
+    # collection even if another project is active by now (404 if it is gone).
+    project = params.get("project")
+    vector_store: QdrantVectorStore = request.app.state.vector_store
+    if project and getattr(request.app.state, "project_registry", None) is not None:
+        vector_store = _project_vector_store(request.app, str(project))
     # Validate/materialise inputs *before* creating the job so a failure here
     # cannot leave an orphaned "pending" job that blocks every later mutation.
     tmp_path = (
@@ -96,7 +105,7 @@ def _restart_job(
             params,
             request.app.state.config,
             request.app.state.embedder,
-            request.app.state.vector_store,
+            vector_store,
             request.app.state.document_store,
         )
         return job_id
@@ -108,7 +117,7 @@ def _restart_job(
             params,
             request.app.state.config,
             request.app.state.embedder,
-            request.app.state.vector_store,
+            vector_store,
             request.app.state.document_store,
         )
         return job_id
@@ -119,7 +128,7 @@ def _restart_job(
             params,
             request.app.state.config,
             request.app.state.embedder,
-            request.app.state.vector_store,
+            vector_store,
             request.app.state.document_store,
         )
         return job_id
@@ -127,15 +136,7 @@ def _restart_job(
         doc_id = str(params.get("doc_id", "")).strip()
         if not doc_id:
             raise HTTPException(status_code=422, detail="job params missing doc_id")
-        _enqueue(
-            _run_reindex,
-            job_id,
-            doc_id,
-            request.app.state.config,
-            request.app.state.embedder,
-            request.app.state.vector_store,
-            request.app.state.document_store,
-        )
+        _queue_reindex(request, job_id, doc_id)
         return job_id
     if job_type == "rebuild":
         _queue_rebuild(background_tasks, request, job_id, params)
@@ -147,7 +148,7 @@ def _restart_job(
             params.get("watch_file"),
             request.app.state.config,
             request.app.state.embedder,
-            request.app.state.vector_store,
+            vector_store,
             request.app.state.document_store,
             params.get("project"),
         )
@@ -158,7 +159,7 @@ def _restart_job(
             job_id,
             request.app.state.config,
             request.app.state.embedder,
-            request.app.state.vector_store,
+            vector_store,
             request.app.state.document_store,
             params.get("project"),
         )
@@ -181,7 +182,8 @@ def get_job(job_id: str, _auth: AuthDep) -> dict[str, Any]:
 def list_jobs(_auth: AuthDep) -> dict[str, Any]:
     jobs = _list_jobs_from_db(50)
     if not jobs:
-        jobs = sorted(_job_snapshot(), key=lambda j: str(j["created_at"]), reverse=True)[:50]
+        seen = [j for j in _job_snapshot() if levels.job_visible(j.get("params") or {})]
+        jobs = sorted(seen, key=lambda j: str(j["created_at"]), reverse=True)[:50]
     return {"jobs": list(jobs)}
 
 

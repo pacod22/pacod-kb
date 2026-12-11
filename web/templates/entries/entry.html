@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% import "sharing/_macros.html" as sh with context %}
+{% import "publishing/_macros.html" as pub with context %}
+{% block title %}{{ entry.title | truncate(40) }}{% endblock %}
+{% macro tag_link(key, tag) %}/kb/spaces/{{ place.id }}/entries?type={{ of.id }}&amp;f.{{ key }}={{ tag | urlencode }}{% endmacro %}
+{% block content %}
+<header class="page-header">
+  <div>
+    {{ en.crumbs(place, of, more=True) }}
+    <h1 class="page-title break">{{ entry.title }}</h1>
+    <div class="row tight small muted">{{ type_icon(of.icon, 14) }} {{ of.name }}</div>
+  </div>
+  {% if entry.may_write or entry.links or entry.linked_from %}
+  <div class="page-actions">
+    {% if entry.links or entry.linked_from %}<a class="btn btn-sm" href="/kb/spaces/explore/links?entry={{ entry.id }}">{{ icon("waypoints", 14) }} Links</a>{% endif %}
+    {% if entry.may_write %}
+    <a class="btn btn-sm" href="/kb/spaces/entries/{{ entry.id }}/edit">{{ icon("pencil", 14) }} Change</a>
+    {% if entry.sharing %}<a class="btn btn-sm" href="/kb/spaces/entries/{{ entry.id }}/share">{{ icon("share-2", 14) }} Share</a>{% endif %}
+    <form method="post" action="/kb/spaces/entries/{{ entry.id }}/erase"
+          onsubmit="return confirm('Erase this entry for good, with its files? It cannot be undone.');">
+      <button class="btn btn-sm btn-quiet danger" type="submit">{{ icon("trash", 14) }} Erase</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+
+{{ ui.messages(done, error) }}
+{% if entry.search == "held" %}
+<div class="notice warn" role="status">{{ icon("triangle-alert") }}
+  <div class="notice-text"><p>The security scan held this back: it looks like spam, or like text meant to mislead an AI.
+    It is found by its words, but not by its meaning, and agents do not get it.</p></div>
+</div>
+{% endif %}
+
+{% set short = fields | rejectattr("kind", "equalto", "file") | rejectattr("long") | list %}
+{% set filled = namespace(any=false) %}
+{% for f in short if f.key in entry["values"] or entry.links.get(f.key) %}{% set filled.any = true %}{% endfor %}
+{% if filled.any %}
+<section class="section-card">
+  <div class="sc-body">
+    <dl class="facts">
+      {% for f in short %}
+      {% if f.key in entry["values"] or entry.links.get(f.key) %}
+      <dt>{{ f.label }} {{ en.who_sees(f) }}</dt>
+      <dd>{{ en.held(f, entry, places, place.id, tag_link=tag_link) }}</dd>
+      {% endif %}
+      {% endfor %}
+    </dl>
+  </div>
+</section>
+{% endif %}
+
+{% for w in entry.watched if w.news or w.error %}
+{% if w.news %}
+<section class="section-card">
+  <div class="sc-header">
+    <h2>{{ icon("newspaper") }} New on “{{ w.label }}”</h2>
+    <span class="small muted nowrap">since {{ w.news_at[:10] }}</span>
+  </div>
+  <div class="sc-body">
+    <ul class="stack-xs">
+      {% for p in w.news %}<li class="break">{{ p }}</li>{% endfor %}
+    </ul>
+    <div class="row">
+      {% if entry.may_write %}
+      <form method="post" action="/kb/spaces/entries/{{ entry.id }}/seen">
+        <input type="hidden" name="field" value="{{ w.field }}">
+        <input type="hidden" name="looked_at" value="{{ w.looked_at }}">
+        <button class="btn btn-sm" type="submit">{{ icon("check", 14) }} Seen</button>
+      </form>
+      {% endif %}
+      <a class="btn btn-sm btn-quiet" href="{{ w.url }}" target="_blank" rel="noopener noreferrer">{{ icon("external-link", 14) }} Open the page</a>
+    </div>
+  </div>
+</section>
+{% else %}
+<div class="notice neutral" role="status">{{ icon("info") }}<div class="notice-text"><span>“{{ w.label }}” is looked at for news every day, but: {{ w.error }}</span></div></div>
+{% endif %}
+{% endfor %}
+
+{% for f in fields if f.long and f.key in entry["values"] %}
+<section class="section-card">
+  <div class="sc-header"><h2>{{ f.label }} {{ en.who_sees(f) }}</h2></div>
+  <div class="sc-body">{{ en.held(f, entry, places, place.id) }}</div>
+</section>
+{% endfor %}
+
+{% include "entries/_files.html" %}
+
+{% if entry.linked_from %}
+<section class="section-card">
+  <div class="sc-header"><h2>Linked from</h2></div>
+  <div class="sc-body">
+    <dl class="facts">
+      {% for by, group in entry.linked_from | groupby("by") %}
+      <dt>{{ by }}</dt>
+      <dd><span class="row tight">{% for x in group %}{{ en.named(x, places, place.id) }}{% endfor %}</span></dd>
+      {% endfor %}
+    </dl>
+  </div>
+</section>
+{% endif %}
+
+{{ sh.standing("entries", entry, places, place.id) }}
+{{ pub.standing(entry, place, "entry") }}
+
+<details class="history" hx-get="/kb/spaces/entries/{{ entry.id }}/history" hx-trigger="toggle once" hx-target="find .history-body">
+  <summary class="small muted">
+    Added {{ entry.created_at[:10] }}{% if entry.created_by.name %} by {{ entry.created_by.name }}{% endif -%}
+    {%- if entry.version > 1 %}, changed {{ entry.changed_at[:10] }}{% if entry.changed_by.name %} by {{ entry.changed_by.name }}{% endif %}{% endif %}
+    {%- for w in entry.watched if w.looked_at and not w.error %}. “{{ w.label }}” looked at for news on {{ w.looked_at[:10] }}{% endfor %}
+  </summary>
+  <div class="history-body"></div>
+</details>
+{% if place.organisation.may.curate %}
+<details class="history">
+  <summary class="small muted">Somebody wants this erased everywhere</summary>
+  <form method="post" action="/kb/spaces/entries/{{ entry.id }}/erase-everywhere" class="stack-sm"
+        onsubmit="return confirm('Erase this entry and every copy of it, in every space, for good? It cannot be undone.');">
+    <p class="config-hint">For when a person asks that what is kept about them be erased. This erases the entry, its files
+      and every copy of it, also those people keep for themselves. They are told; you are not told where there were any.</p>
+    <div><button class="btn btn-sm btn-danger" type="submit">{{ icon("trash", 14) }} Erase it everywhere</button></div>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,18 +1,19 @@
-# pacod-kb on the shared network pacod-net: the app file. It holds kb's own services, the
-# pipeline API and the UI; the shared components they use (pacod-postgres, pacod-db-init,
+# pacod-kb on the shared network pacod-net: the app file. It holds kb's own services: the pipeline
+# API, the UI and, with the profile kb-levels, kb-api (docs/levels.md); the shared components they use (pacod-postgres, pacod-db-init,
 # pacod-qdrant, pacod-id, pacod-gw, pacod-mailpit) come from docker-compose.standalone.yml in kb's
 # own stack, or from the full stack (pacod-stack), which loads this file and provides them once.
 # The naming convention is in pacod-stack/docs/NETWORK.md. kb-ui also joins pacod-admin-net, the
-# internal network on which pacod-id's internal listener (pacod-id-internal:8071) alone listens.
+# internal network on which pacod-id's internal listener (pacod-id-internal:8071) alone listens,
+# and so does kb-api.
 #
 #   make up      this file + docker-compose.standalone.yml, with the profiles in COMPOSE_PROFILES
 #
-# Both services always run (no profile). Every depends_on on a shared component carries
+# kb-pipeline and kb-ui always run (no profile). Every depends_on on a shared component carries
 # required: false, so this file works whichever stack provides it.
 #
 # Secrets have no defaults here — `make setup` generates them into .env — and every service gets an
 # explicit environment: the pipeline (which parses untrusted documents) never sees pacod-id's
-# secrets, the UI never sees the gateway key.
+# secrets, the UI never sees the gateway key, and kb-api neither.
 #
 # Data: KB_ROOT and KB_MODEL_CACHE are bind mounts of host directories (/data/... by default, as on
 # a server). A value without a slash is a named volume instead (kb-data, kb-model-cache): macOS,
@@ -57,6 +58,9 @@ services:
       - LOG_FORMAT=${LOG_FORMAT:-json}
       - GIT_AUTOCOMMIT=${GIT_AUTOCOMMIT:-false}
       - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
+      # The second key, which alone reaches the levels (docs/levels.md); blank = no levels.
+      # Never in kb-ui.
+      - PIPELINE_LEVELS_SECRET=${PIPELINE_LEVELS_SECRET:-}
       # Vector store and embeddings
       - QDRANT_MODE=${QDRANT_MODE:-embedded}
       - QDRANT_URL=${QDRANT_URL:-http://pacod-qdrant:6333}
@@ -193,6 +197,8 @@ services:
       - KB_QDRANT_COLLECTION_PREFIX=${KB_QDRANT_COLLECTION_PREFIX:-kb_}
       - PIPELINE_API_URL=${PIPELINE_API_URL:-http://kb-pipeline:8000}
       - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
+      # kb-api, where the levels are (docs/levels.md); blank = no levels.
+      - KB_API_URL=${KB_API_URL:-}
       - UI_SESSION_SECRET=${UI_SESSION_SECRET:-}
       - UI_SESSION_HTTPS_ONLY=${UI_SESSION_HTTPS_ONLY:-false}
       - UI_SESSION_MAX_AGE_SECS=${UI_SESSION_MAX_AGE_SECS:-43200}
@@ -219,8 +225,70 @@ services:
         condition: service_healthy
         required: false
 
+  # The levels: organisations, workspaces and private spaces (docs/levels.md). Reached only by
+  # kb-ui and, for AI agents, by pacod-gw, so it publishes nothing.
+  kb-api:
+    profiles: [kb-levels]
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: kb-api
+    container_name: kb-api
+    logging: *logging
+    restart: unless-stopped
+    volumes:
+      - kb-api-data:/data/kb-api
+      # The folder of types of entries (docs/entries.md): a host directory, or an empty volume.
+      - ${KB_TYPES:-kb-types}:/types:ro
+    networks:
+      - pacod-net
+      # pacod-id's internal listener is there alone.
+      - pacod-admin-net
+    environment:
+      - PIPELINE_API_URL=${PIPELINE_API_URL:-http://kb-pipeline:8000}
+      # The key that alone reaches the levels. The pipeline's other key is not for this service.
+      - PIPELINE_LEVELS_SECRET=${PIPELINE_LEVELS_SECRET:-}
+      - PACOD_ID_ISSUER=${KB_ID_ISSUER:-http://127.0.0.1:18070}
+      - PACOD_ID_INTERNAL_URL=${PACOD_ID_INTERNAL_URL:-http://pacod-id-internal:8071}
+      - PACOD_ID_SERVICE_CLIENT_ID=pacod-kb-service
+      - PACOD_ID_SERVICE_SECRET=${KB_ID_SERVICE_SECRET:-}
+      # Its database: PostgreSQL when a host is named, else a SQLite file in the volume.
+      - KB_API_DB_HOST=${KB_API_DB_HOST:-}
+      - KB_API_DB_PORT=${KB_API_DB_PORT:-5432}
+      - KB_API_DB_NAME=${KB_API_DB_NAME:-kb_api}
+      - KB_API_DB_USER=${KB_API_DB_USER:-kb_api}
+      - KB_API_DB_PASSWORD=${KB_API_DB_PASSWORD:-}
+      - KB_API_DB_PATH=/data/kb-api/kb-api.db
+      - KB_TYPES_DIR=/types
+      # kb-ui's address as browsers use it: AI agents name it as the place to look something up.
+      - KB_UI_ORIGIN=${KB_UI_ORIGIN:-http://localhost:8080}
+      # What is published for AI agents is announced on pacod-broker, with the address of the
+      # gateway they read it through; only when all three are given.
+      - KB_ANNOUNCE_URL=${KB_ANNOUNCE_URL:-}
+      - KB_ANNOUNCE_TOKEN=${KB_ANNOUNCE_TOKEN:-}
+      - KB_MCP_URL=${KB_MCP_URL:-}
+      # The gateway, as kb-api reaches it: it says whom an AI agent works for, who may then let
+      # it read their private space. And kb-api's own address, as the gateway has it.
+      - KB_GATEWAY_URL=${KB_GATEWAY_URL:-}
+      - KB_TOOLS_URL=${KB_TOOLS_URL:-http://kb-api:8000/mcp}
+      - SERVICE_NAME=kb-api
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - LOG_FORMAT=${LOG_FORMAT:-json}
+    depends_on:
+      kb-pipeline:
+        condition: service_healthy
+        required: false
+      pacod-id:
+        condition: service_healthy
+        required: false
+      pacod-db-init:
+        condition: service_completed_successfully
+        required: false
+
 volumes:
   kb-ui-data:
+  kb-api-data:
+  kb-types:
   # Used only when KB_DATA / KB_ROOT or KB_MODEL_CACHE name them instead of a host directory.
   kb-data:
   kb-model-cache:

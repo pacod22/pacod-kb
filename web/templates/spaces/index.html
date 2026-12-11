@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}Spaces{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Spaces</h1>
+    <p class="page-subtitle">What you share with your organisations and workspaces, and what you keep for yourself.</p>
+  </div>
+  {% if id_admin %}
+  <div class="page-actions">
+    <a class="btn btn-sm" href="/kb/spaces/add-organisation">{{ icon("plus", 14) }} Add an organisation</a>
+  </div>
+  {% endif %}
+</header>
+
+{{ ui.messages(done, error) }}
+{% if notices %}
+<div class="notice info" role="status">{{ icon("info") }}
+  <div class="notice-text">
+    <p>{{ "An entry" if notices | length == 1 else notices | length ~ " entries" }} you kept for yourself
+      {{ "was" if notices | length == 1 else "were" }} erased, on {{ notices | map(attribute="at") | map("truncate", 10, true, "") | unique | join(", ") }}:
+      the person it was about asked for that.</p>
+    <form method="post" action="/kb/spaces/notices/read">
+      <input type="hidden" name="up_to" value="{{ notices | map(attribute="id") | max }}">
+      <button class="btn btn-sm" type="submit">I have read this</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% if waiting %}
+<div class="notice info" role="status">{{ icon("inbox") }}
+  <div class="notice-text"><p><a href="/kb/spaces/review">{{ "One proposal waits" if waiting == 1 else waiting ~ " proposals wait" }}</a> for you to decide.</p></div>
+</div>
+{% endif %}
+
+{% if news %}
+<div class="notice info" role="status">{{ icon("newspaper") }}
+  <div class="notice-text"><p>There is <a href="/kb/spaces/review">something new on {{ "a web page" if news == 1 else "web pages" }}</a> you keep.</p></div>
+</div>
+{% endif %}
+
+{% macro count(place) -%}
+  {%- set n, m = place.space.entries, place.space.documents -%}
+  {%- if n is not none %}<span class="small muted nowrap">{{ n }} {{ "entry" if n == 1 else "entries" }}, {{ m }} {{ "document" if m == 1 else "documents" }}</span>{% endif -%}
+{%- endmacro %}
+
+{% macro line(place, name, note) -%}
+  <a href="/kb/spaces/{{ place.id }}">
+    <span class="spread">
+      <span class="row tight">
+        {{ ui.kind_icon(place.kind) }}
+        <span class="strong">{{ name }}</span>
+        {% if note %}<span class="small muted">{{ note }}</span>{% endif %}
+        {% if not place.space.ready %}<span class="badge info">being set up</span>{% endif %}
+      </span>
+      {{ count(place) }}
+    </span>
+  </a>
+{%- endmacro %}
+
+{% for group in organisations %}
+{% set organisation = group[0] %}
+<section class="section-card">
+  <div class="sc-header">
+    <h2>{{ organisation.space.name }}</h2>
+    <div class="row tight">
+      {% if organisation.leavers %}<a class="btn btn-sm" href="/kb/spaces/{{ organisation.id }}/leavers">{{ icon("user-x", 14) }} Who left</a>{% endif %}
+      {% if organisation.has_members %}<a class="btn btn-sm" href="/kb/spaces/{{ organisation.id }}/members">Members</a>{% endif %}
+      {% if organisation.has_settings %}<a class="btn btn-sm" href="/kb/spaces/{{ organisation.id }}/settings">Settings</a>{% endif %}
+    </div>
+  </div>
+  <div class="sc-body">
+    {% if organisation.readable or group | length > 1 %}
+    <div class="list">
+      {% for place in group %}
+        {% if place.kind == "organisation" %}
+          {% if place.readable %}{{ line(place, "For everyone", "") }}{% endif %}
+        {% elif place.kind == "private" %}
+          {{ line(place, "Your private space", "only you") }}
+        {% else %}
+          {{ line(place, place.space.name, "") }}
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted small">You have no role in this organisation. You see it because you administer the accounts.</p>
+    {% endif %}
+    {% if organisation.space.may.curate %}
+    <form method="post" action="/kb/spaces/{{ organisation.id }}/workspaces" class="row">
+      <input class="sm w-md" type="text" name="name" maxlength="80" required
+             placeholder="Name" aria-label="Name of the new workspace">
+      <button class="btn btn-sm" type="submit">{{ icon("plus", 14) }} Add a workspace</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% else %}
+<div class="empty">
+  {% if id_admin %}No organisation is in the knowledge base yet. Add one to begin.
+  {% else %}No organisation is open to you.{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

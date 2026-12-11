@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% block title %}What {{ left.person.name or "someone" }} left{% endblock %}
+{% macro taken(ids) -%}
+  {% for id in ids if places.get(id) %}<span class="fmt-badge">copied to {{ places[id].title }}</span> {% endfor %}
+{%- endmacro %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/kb/spaces">Spaces</a>
+      <span aria-hidden="true">/</span>
+      <a href="/kb/spaces/{{ place.id }}/leavers">{{ place.organisation.name }}</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ left.person.name or "Someone" }}</span>
+    </nav>
+    <h1 class="page-title">What {{ left.person.name or "someone" }} left</h1>
+    <p class="page-subtitle">It is erased for good on {{ (left.erase_after or "")[:10] }}. What you copy stays. It shows here as
+      others would see it, without what is in fields that only its owner saw.</p>
+  </div>
+</header>
+
+{{ ui.messages(done, error) }}
+
+{% if left.entries or left.documents %}
+<form method="post" action="/kb/spaces/leavers/{{ left.id }}" class="stack">
+  {% if left.entries %}
+  <section class="section-card">
+    <div class="sc-header"><h2>Entries</h2></div>
+    <div class="sc-body">
+      {% for e in left.entries %}
+      <div class="stack-xs">
+        <label class="check"><input type="checkbox" name="id" value="{{ e.id }}"{% if e.id in chosen %} checked{% endif %}>
+          {{ type_icon(e.type.icon, 14) }} <span class="strong break">{{ e.title }}</span> <span class="small muted">{{ e.type.name }}, {{ e.changed_at[:10] }}</span> {{ taken(e.taken) }}</label>
+        {% if e["values"] %}<div class="small muted break clamp">{% for v in e["values"] %}{{ v.label }}: {{ v.text }}{{ "; " if not loop.last }}{% endfor %}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  {% if left.documents %}
+  <section class="section-card">
+    <div class="sc-header"><h2>Documents</h2></div>
+    <div class="sc-body">
+      {% for d in left.documents %}
+      <div class="row tight">
+        <label class="check"><input type="checkbox" name="id" value="{{ d.id }}"{% if d.status != "ok" %} disabled{% elif d.id in chosen %} checked{% endif %}>
+          {{ icon("file-text", 14) }} <span class="strong break">{{ d.title }}</span> <span class="small muted">{{ d.added_at[:10] }}</span> {{ taken(d.taken) }}</label>
+        {% if d.status != "ok" %}{{ ui.status_badge(d) }}{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+  <div class="row">
+    <label for="to">Copy what is ticked to</label>
+    <select class="sm w-auto" id="to" name="to">
+      {% for p in targets %}<option value="{{ p.id }}"{% if p.id == to %} selected{% endif %}>{{ en.place_name(p) }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-sm btn-primary" type="submit">Copy</button>
+  </div>
+</form>
+{% else %}
+<div class="empty">There is nothing in it.</div>
+{% endif %}
+{% endblock %}

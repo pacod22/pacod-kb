@@ -1,6 +1,15 @@
 {% extends "auth_base.html" %}
 {% block title %}No access{% endblock %}
 {% block content %}
+  {% if principal.levels %}
+  <div class="notice info" role="status">{{ icon("info") }}
+    <div class="notice-text">
+      <p>This page is for people with a role in the whole knowledge base. Yours is in an organisation or
+        workspace.</p>
+    </div>
+  </div>
+  <a class="btn btn-wide btn-primary" href="/kb/spaces">Go to your spaces</a>
+  {% else %}
   <div class="notice warn" role="alert">{{ icon("triangle-alert") }}
     <div class="notice-text">
       <p>You are signed in as <strong>{{ principal.email or principal.sub }}</strong>, but this account has no
@@ -8,6 +17,7 @@
     </div>
   </div>
   <p class="small muted">Ask a knowledge-base administrator to give you a role, then sign in again.</p>
+  {% endif %}
   <form method="post" action="/kb/logout">
     <button class="btn btn-wide" type="submit">Sign out</button>
   </form>

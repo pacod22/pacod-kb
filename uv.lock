@@ -1334,6 +1334,16 @@ dev = [
     { name = "types-pyyaml" },
     { name = "uvicorn", extra = ["standard"] },
 ]
+kb-api = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pacod-id" },
+    { name = "psycopg2-binary" },
+    { name = "python-multipart" },
+    { name = "pyyaml" },
+    { name = "sqlalchemy" },
+    { name = "uvicorn", extra = ["standard"] },
+]
 ui = [
     { name = "cryptography" },
     { name = "fastapi" },
@@ -1400,6 +1410,16 @@ dev = [
     { name = "sqlalchemy", specifier = ">=2.1" },
     { name = "types-jsonschema", specifier = ">=4.26.0.20260518" },
     { name = "types-pyyaml", specifier = ">=6.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
+]
+kb-api = [
+    { name = "fastapi", specifier = ">=0.143" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pacod-id", path = "vendor/wheels/pacod_id-0.1.0-py3-none-any.whl" },
+    { name = "psycopg2-binary", specifier = ">=2.9" },
+    { name = "python-multipart", specifier = ">=0.0.32" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "sqlalchemy", specifier = ">=2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
 ]
 ui = [

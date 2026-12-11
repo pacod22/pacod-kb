@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 _ROOT = Path(__file__).parent.parent
@@ -16,6 +17,22 @@ def test_kb_db_script_never_demotes_the_connecting_role() -> None:
     # Secrets via \getenv, never on a command line; the schema is applied as kb.
     assert "\\getenv pw KB_DATABASE_PASSWORD" in script
     assert "SET ROLE kb;" in script
+
+
+def test_kb_api_gets_a_database_only_where_its_password_is_set() -> None:
+    """pacod-db-init runs every *-db.sh it finds, on stacks that know nothing of kb-api too."""
+    env = {"PATH": "/nonexistent", "PGHOST": "nowhere"}
+    script = str(_PG / "kb-api-db.sh")
+    for given in ({}, {"KB_API_DB_PASSWORD": ""}):
+        done = subprocess.run(["/bin/sh", script], env={**env, **given}, capture_output=True)
+        assert (done.returncode, done.stdout, done.stderr) == (0, b"", b"")
+    # With it: psql, which this path does not have.
+    done = subprocess.run(
+        ["/bin/sh", script], env={**env, "KB_API_DB_PASSWORD": "x"}, capture_output=True
+    )
+    assert done.returncode != 0 and b"psql" in done.stderr
+    text = (_PG / "kb-api-db.sh").read_text(encoding="utf-8")
+    assert "\\getenv pw KB_API_DB_PASSWORD" in text  # never on a command line
 
 
 def test_the_jobs_index_waits_for_its_table() -> None:

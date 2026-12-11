@@ -13,6 +13,8 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
+from pipeline.projects import is_level
+
 logger = logging.getLogger(__name__)
 
 
@@ -118,6 +120,7 @@ def log_ai_interaction(
     session_id: str | None = None,
     turn_id: str | None = None,
     doc_id: str | None = None,
+    project: str | None = None,
     request_system: str | None = None,
     request_user: str | None = None,
     response_text: str | None = None,
@@ -139,10 +142,13 @@ def log_ai_interaction(
     """Best-effort append-only write of a single detailed LLM interaction.
 
     Never raises; logging detail must not block user-facing flows. Large request
-    and response payloads are truncated before storage.
+    and response payloads are truncated before storage. For a level's *project*
+    (pipeline/levels.py) they are left out: kb's admins read this record.
     """
     if session_factory is None:
         return
+    if is_level(project):
+        request_system = request_user = response_text = error = None
     try:
         from pipeline.db_models import AiInteraction
         from pipeline.document_store import _session_scope

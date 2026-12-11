@@ -11,9 +11,10 @@ from fastapi import (
     HTTPException,
     Request,
 )
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 import pipeline.api as core
+from pipeline import levels
 from pipeline.api import (
     AuthDep,
     _ledger_factory_from_app,
@@ -21,7 +22,7 @@ from pipeline.api import (
 )
 from pipeline.config import Config
 from pipeline.indexer import PipelineEmbedder, make_fts_db
-from pipeline.retrieval import SearchOptions, SearchTrace
+from pipeline.retrieval import SearchOptions, SearchScope, SearchTrace
 from pipeline.retrieval import search as _retrieval_search
 from pipeline.vectorstore import QdrantVectorStore
 
@@ -32,6 +33,13 @@ router: APIRouter = APIRouter()
 # ---------------------------------------------------------------------------
 # Query (synchronous — embedder is thread-safe)
 # ---------------------------------------------------------------------------
+
+
+class QueryTarget(BaseModel):
+    """A project to search: whole, or only the listed documents (an empty list: none)."""
+
+    project: str = Field(min_length=1, max_length=64)
+    doc_ids: list[str] | None = Field(default=None, max_length=10_000)
 
 
 class QueryRequest(BaseModel):
@@ -45,6 +53,9 @@ class QueryRequest(BaseModel):
     wrap_untrusted: bool = True
     # Search a specific Qdrant collection instead of the active project's.
     collection: str | None = None
+    # Search exactly these projects, as one index with one ranking. An empty list finds
+    # nothing; it never falls back to the active project.
+    targets: list[QueryTarget] | None = Field(default=None, max_length=100)
     # Rerank the fused candidates (default: the reranker_enabled setting). Only takes
     # effect when the reranker is loaded; a request never loads it.
     rerank: bool | None = None
@@ -57,6 +68,12 @@ class QueryRequest(BaseModel):
         if v is not None:
             date.fromisoformat(v)  # ValueError -> 422 for e.g. 2024-02-30
         return v
+
+    @model_validator(mode="after")
+    def _one_place(self) -> QueryRequest:
+        if self.targets is not None and self.collection is not None:
+            raise ValueError("give either targets or collection, not both")
+        return self
 
 
 _NO_PROJECT = "__no_project__"
@@ -77,7 +94,7 @@ def _query_target(
     if name == active.collection_name:
         store = active
     else:
-        if not active.client.collection_exists(name):
+        if not levels.visible(name) or not active.client.collection_exists(name):
             raise HTTPException(status_code=404, detail=f"Collection '{name}' does not exist")
         store = core.QdrantVectorStore(active.client, name, ensure=False)
     if getattr(request.app.state, "project_registry", None) is None:
@@ -85,11 +102,49 @@ def _query_target(
     return store, core._collection_owner(request.app, name) or _NO_PROJECT
 
 
+def _query_scopes(request: Request, targets: list[QueryTarget]) -> list[SearchScope]:
+    """The targets as search scopes; 404 for an unknown project.
+
+    Two targets naming one project add up. A project without a collection holds nothing yet.
+    """
+    registry = getattr(request.app.state, "project_registry", None)
+    client = request.app.state.vector_store.client
+    wanted: dict[str, set[str] | None] = {}
+    for target in targets:
+        known = wanted.get(target.project, set())
+        wanted[target.project] = (
+            None if known is None or target.doc_ids is None else known | set(target.doc_ids)
+        )
+    present = {c.name for c in client.get_collections().collections} if wanted else set()
+    scopes: list[SearchScope] = []
+    for slug, doc_ids in wanted.items():
+        project = registry.get(slug) if registry is not None else None
+        if project is None:
+            raise HTTPException(status_code=404, detail=f"Project '{slug}' not found")
+        if project.collection_name in present:
+            scopes.append(
+                SearchScope(
+                    project=slug,
+                    vector_store=core.QdrantVectorStore(
+                        client, project.collection_name, ensure=False
+                    ),
+                    doc_ids=None if doc_ids is None else frozenset(doc_ids),
+                )
+            )
+    return scopes
+
+
 @router.post("/query")
 def query(req: QueryRequest, request: Request, _auth: AuthDep) -> dict[str, Any]:
     config: Config = request.app.state.config
     embedder: PipelineEmbedder = request.app.state.embedder
-    vector_store, project = _query_target(request, req.collection)
+    scopes: list[SearchScope] | None = None
+    vector_store: QdrantVectorStore | None = None
+    project: str | None = None
+    if req.targets is not None:
+        scopes = _query_scopes(request, req.targets)
+    else:
+        vector_store, project = _query_target(request, req.collection)
     use_rerank = req.rerank if req.rerank is not None else bool(_runtime.get("reranker_enabled"))
     holder = getattr(request.app.state, "reranker", None)
     # Only a reranker that is already loaded: a request never loads one (that is the
@@ -119,6 +174,7 @@ def query(req: QueryRequest, request: Request, _auth: AuthDep) -> dict[str, Any]
             ),
             reranker=reranker,
             trace=trace,
+            scopes=scopes,
         )
     finally:
         fts_db.close()
@@ -139,6 +195,7 @@ def query(req: QueryRequest, request: Request, _auth: AuthDep) -> dict[str, Any]
             {
                 "chunk_id": r.chunk_id,
                 "source_id": r.source_id,
+                "project": r.project,
                 "heading_path": r.heading_path,
                 "text": wrap_untrusted(r.text, preamble=preamble) if wrap else r.text,
                 # The ordering score: rerank_score when reranked, else rrf_score.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import os
 import shutil
@@ -20,7 +21,7 @@ from fastapi import (
     Request,
     UploadFile,
 )
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from pipeline.api import (
     AuthDep,
@@ -31,13 +32,15 @@ from pipeline.api import (
     _ingest_options,
     _job_progress_cb,
     _job_slot,
-    _require_write_target,
+    _require_visible_document,
     _runtime,
     _save_upload_replay,
     _update_job,
     _update_job_progress,
+    _write_target,
 )
 from pipeline.config import Config
+from pipeline.doc_ids import check_external_id, external_doc_id
 from pipeline.document_store import (
     DocumentStore,
 )
@@ -67,6 +70,16 @@ def _tri_state(value: str) -> bool | None:
     raise HTTPException(status_code=422, detail=f"expected auto, true or false, got {value!r}")
 
 
+def _without_ai(config: Config, params: dict[str, Any]) -> Config:
+    """*config* for an ingest; with ``no_ai``, one under which no text goes to an AI provider
+    (neither to convert it nor for the security scan's second opinion)."""
+    if not params.get("no_ai"):
+        return config
+    return dataclasses.replace(
+        config, llm_converter_enabled=False, content_security_llm_enabled=False
+    )
+
+
 def _attribution(job_id: str, params: dict[str, Any]) -> Attribution:
     """What the gateway records for this job's LLM calls: who asked, the job, the project."""
     return Attribution(
@@ -75,6 +88,33 @@ def _attribution(job_id: str, params: dict[str, Any]) -> Attribution:
         trace=job_id,
         end_user=params.get("project") or _runtime.get("active_project") or None,
     )
+
+
+def _check_external(
+    external_id: str | None, project: str | None, supersedes: str | None, skip_index: bool
+) -> None:
+    """ValueError unless the options of an ingest with an ``external_id`` fit together."""
+    if external_id is None:
+        return
+    check_external_id(external_id)
+    if not project:
+        raise ValueError("external_id needs a project")
+    if supersedes:
+        raise ValueError("a document with an external_id is replaced, not superseded")
+    if skip_index:
+        # Its old chunks would keep answering searches for a text that is gone.
+        raise ValueError("a document with an external_id is always indexed")
+
+
+def _named(params: dict[str, Any]) -> dict[str, str]:
+    """The document id, when the caller named the document: known before the job runs."""
+    if not params.get("external_id"):
+        return {}
+    return {"doc_id": external_doc_id(params["project"], params["external_id"])}
+
+
+def _queued(job_id: str, params: dict[str, Any]) -> dict[str, str]:
+    return {"job_id": job_id, **_named(params)}
 
 
 class IngestUrlRequest(BaseModel):
@@ -93,6 +133,19 @@ class IngestUrlRequest(BaseModel):
     llm_convert: bool | None = None
     validate_language: bool | None = None
     trusted: bool = False
+    # Where the document goes; the active project when not given.
+    project: str | None = None
+    # The caller's own name for the document, unique in the project: replaces, never adds.
+    external_id: str | None = None
+    # Never fetch from a non-public address, whatever WEB_FETCH_ALLOW_PRIVATE says.
+    public_only: bool = False
+    # Send nothing of it to an AI provider, whatever the dashboard's switches say.
+    no_ai: bool = False
+
+    @model_validator(mode="after")
+    def _external(self) -> IngestUrlRequest:
+        _check_external(self.external_id, self.project, self.supersedes, self.skip_index)
+        return self
 
 
 def _run_ingest_url(
@@ -110,14 +163,14 @@ def _run_ingest_url(
 
         _store = store if config.storage_backend == "database" else None
         options = _ingest_options(
-            llm_convert=params.get("llm_convert"),
+            llm_convert=False if params.get("no_ai") else params.get("llm_convert"),
             validate_language=params.get("validate_language"),
             trusted=bool(params.get("trusted", False)),
         )
         _update_job_progress(job_id, current=0, total=0, message="fetching & parsing source")
         doc_id, folder = ingest_document(
             params["url"],
-            config,
+            _without_ai(config, params),
             url_only=True,
             doc_type=params["doc_type"],
             source_version=params["source_version"],
@@ -126,6 +179,8 @@ def _run_ingest_url(
             json_convert=params.get("json_convert", True),
             **options.kwargs(),
             project=params.get("project") or _runtime.get("active_project") or None,
+            public_only=bool(params.get("public_only", False)),
+            external_id=params.get("external_id"),
             attribution=_attribution(job_id, params),
         )
         chunks = 0
@@ -151,8 +206,11 @@ def ingest_url(
     request: Request,
     _auth: AuthDep,
 ) -> dict[str, str]:
-    _require_write_target(request)
-    params = {**req.model_dump(), "project": _runtime.get("active_project") or None}
+    if req.supersedes:
+        _require_visible_document(request, req.supersedes)
+    project, vector_store = _write_target(request, req.project)
+    params = {**req.model_dump(), "project": project}
+    params.update(_named(params))
     job_id = _create_job("ingest_url", params)
     _enqueue(
         _run_ingest_url,
@@ -160,10 +218,10 @@ def ingest_url(
         params,
         request.app.state.config,
         request.app.state.embedder,
-        request.app.state.vector_store,
+        vector_store,
         request.app.state.document_store,
     )
-    return {"job_id": job_id}
+    return _queued(job_id, params)
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +237,8 @@ class IngestUrlsRequest(BaseModel):
     llm_convert: bool | None = None
     validate_language: bool | None = None
     trusted: bool = False
+    project: str | None = None
+    public_only: bool = False
 
 
 def _run_ingest_urls(
@@ -216,6 +276,7 @@ def _run_ingest_urls(
                     store=_store,
                     **options.kwargs(),
                     project=params.get("project") or _runtime.get("active_project") or None,
+                    public_only=bool(params.get("public_only", False)),
                     attribution=_attribution(job_id, params),
                 )
                 chunks = 0
@@ -260,8 +321,8 @@ def ingest_urls(
 ) -> dict[str, str]:
     if not req.urls:
         raise HTTPException(status_code=422, detail="urls list is empty")
-    _require_write_target(request)
-    params = {**req.model_dump(), "project": _runtime.get("active_project") or None}
+    project, vector_store = _write_target(request, req.project)
+    params = {**req.model_dump(), "project": project}
     job_id = _create_job("ingest_urls", params)
     _enqueue(
         _run_ingest_urls,
@@ -269,7 +330,7 @@ def ingest_urls(
         params,
         request.app.state.config,
         request.app.state.embedder,
-        request.app.state.vector_store,
+        vector_store,
         request.app.state.document_store,
     )
     return {"job_id": job_id}
@@ -298,14 +359,14 @@ def _run_ingest_file(
 
             _store = store if config.storage_backend == "database" else None
             options = _ingest_options(
-                llm_convert=params.get("llm_convert"),
+                llm_convert=False if params.get("no_ai") else params.get("llm_convert"),
                 validate_language=params.get("validate_language"),
                 trusted=bool(params.get("trusted", False)),
             )
             _update_job_progress(job_id, current=0, total=0, message="parsing document")
             doc_id, folder = ingest_document(
                 tmp_path,
-                config,
+                _without_ai(config, params),
                 doc_type=params["doc_type"],
                 source_version=params["source_version"],
                 supersedes=params["supersedes"],
@@ -313,6 +374,7 @@ def _run_ingest_file(
                 json_convert=params.get("json_convert", True),
                 **options.kwargs(),
                 project=params.get("project") or _runtime.get("active_project") or None,
+                external_id=params.get("external_id"),
                 attribution=_attribution(job_id, params),
             )
             chunks = 0
@@ -360,8 +422,17 @@ async def ingest_file(
     json_convert: bool = Form(True),
     llm_convert: str = Form("auto"),
     validate_language: str = Form("auto"),
+    project: str | None = Form(None),
+    external_id: str | None = Form(None),
+    no_ai: bool = Form(False),
 ) -> dict[str, str]:
-    await asyncio.to_thread(_require_write_target, request)
+    try:
+        _check_external(external_id, project, supersedes, skip_index)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if supersedes:
+        await asyncio.to_thread(_require_visible_document, request, supersedes)
+    target, vector_store = await asyncio.to_thread(_write_target, request, project)
     config: Config = request.app.state.config
     raw_name = file.filename or "upload"
     filename = unicodedata.normalize(
@@ -384,8 +455,11 @@ async def ingest_file(
         "json_convert": json_convert,
         "llm_convert": _llm_convert,
         "validate_language": _validate_language,
-        "project": _runtime.get("active_project") or None,
+        "project": target,
+        "external_id": external_id,
+        "no_ai": no_ai,
     }
+    params.update(_named(params))
     job_id = _create_job("ingest_file", params)
     replay_relpath = _save_upload_replay(
         config,
@@ -403,7 +477,86 @@ async def ingest_file(
         params,
         config,
         request.app.state.embedder,
-        request.app.state.vector_store,
+        vector_store,
         request.app.state.document_store,
     )
-    return {"job_id": job_id}
+    return _queued(job_id, params)
+
+
+# ---------------------------------------------------------------------------
+# Ingest text
+# ---------------------------------------------------------------------------
+
+
+class IngestTextRequest(BaseModel):
+    """A short text another program keeps, stored as one Markdown document."""
+
+    text: str = Field(min_length=1, max_length=1_000_000)
+    title: str = Field(min_length=1, max_length=500)
+    project: str = Field(min_length=1, max_length=64)
+    external_id: str
+    doc_type: str = Field(default="generic", max_length=64)
+    language: str = Field(default="unknown", max_length=8)
+    source_uri: str = Field(default="", max_length=2000)
+    trusted: bool = False
+
+    @field_validator("external_id")
+    @classmethod
+    def _valid_external_id(cls, v: str) -> str:
+        return check_external_id(v)
+
+
+def _run_ingest_text(
+    job_id: str,
+    req: IngestTextRequest,
+    config: Config,
+    embedder: PipelineEmbedder,
+    vector_store: QdrantVectorStore,
+    store: DocumentStore,
+) -> None:
+    with _job_slot(job_id) as acquired:
+        if not acquired:
+            return
+        from pipeline.acquisition import ingest_text
+
+        _store = store if config.storage_backend == "database" else None
+        doc_id, folder = ingest_text(
+            req.text,
+            config,
+            title=req.title,
+            project=req.project,
+            external_id=req.external_id,
+            doc_type=req.doc_type,
+            language=req.language,
+            source_uri=req.source_uri,
+            trusted=_ingest_options(trusted=req.trusted).trusted,
+            store=_store,
+        )
+        chunks = _do_index(
+            folder, config, embedder, vector_store, None, store=_store, doc_id=doc_id
+        )
+        status = str(store.load_manifest(doc_id).get("status") or "ok")
+        _finish_job(job_id, result={"doc_id": doc_id, "chunks": chunks, "status": status})
+
+
+@router.post("/ingest/text")
+def ingest_text_api(req: IngestTextRequest, request: Request, _auth: AuthDep) -> dict[str, str]:
+    """Store a text as the document *external_id* of a project, replacing it.
+
+    The job's record names the document but holds neither its title nor its text, so the
+    job cannot be restarted: send the text again.
+    """
+    _project, vector_store = _write_target(request, req.project)
+    params: dict[str, Any] = {"project": req.project, "external_id": req.external_id}
+    params.update(_named(params))
+    job_id = _create_job("ingest_text", params)
+    _enqueue(
+        _run_ingest_text,
+        job_id,
+        req,
+        request.app.state.config,
+        request.app.state.embedder,
+        vector_store,
+        request.app.state.document_store,
+    )
+    return _queued(job_id, params)

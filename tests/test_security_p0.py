@@ -110,7 +110,8 @@ def test_redirect_to_private_host_blocked(
     fake_dns["internal.test"] = "10.1.2.3"
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "public.test":
+        # Connected by the checked address; the name is in the Host header.
+        if request.headers["host"] == "public.test":
             return httpx.Response(302, headers={"Location": "http://internal.test/secret"})
         return httpx.Response(200, content=b"internal data")
 
@@ -210,10 +211,10 @@ def test_api_key_constant_time_check(monkeypatch: pytest.MonkeyPatch) -> None:
     from pipeline import api
 
     monkeypatch.setattr(api, "_PIPELINE_API_SECRET", "s3cret")
-    api.require_api_key("s3cret")
+    assert api._caller_of("s3cret") == "shared"
     for bad in (None, "", "s3cre", "s3cret!"):
         with pytest.raises(HTTPException):
-            api.require_api_key(bad)
+            api._caller_of(bad)
 
 
 @pytest.mark.parametrize("value", ["", "change-me-session-secret"])

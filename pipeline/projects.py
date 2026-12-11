@@ -30,6 +30,15 @@ def _slug(name: str) -> str:
     return (s or "project")[:50]
 
 
+# Projects whose slug or collection starts with this are levels (pipeline/levels.py).
+LEVEL_PREFIX = "kbl_"
+
+
+def is_level(name: str | None) -> bool:
+    """Whether *name*, a project's slug or a collection's, is a level's."""
+    return (name or "").casefold().startswith(LEVEL_PREFIX)
+
+
 @dataclass
 class Project:
     slug: str
@@ -43,6 +52,7 @@ class ProjectStore:
     """Common interface implemented by both project registry backends."""
 
     def list(self) -> list[Project]:
+        """Every project, levels last: the first one is the default, which no level may be."""
         raise NotImplementedError
 
     def get(self, slug: str) -> Project | None:
@@ -99,7 +109,7 @@ class ProjectRegistry(ProjectStore):
         self._path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def list(self) -> list[Project]:
-        return list(self._projects.values())
+        return sorted(self._projects.values(), key=lambda p: is_level(p.slug))
 
     def get(self, slug: str) -> Project | None:
         return self._projects.get(slug)
@@ -146,7 +156,7 @@ class ProjectRegistry(ProjectStore):
 
     def ensure_default(self, collection_name: str) -> Project:
         """Return the first project, creating a default one from collection_name if empty."""
-        if not self._projects:
+        if all(is_level(slug) for slug in self._projects):
             default_collection = _slug(collection_name) if collection_name else "kb-default"
             slug = default_collection
             p = Project(
@@ -157,7 +167,7 @@ class ProjectRegistry(ProjectStore):
             )
             self._projects[slug] = p
             self._save()
-        return next(iter(self._projects.values()))
+        return self.list()[0]
 
 
 class DatabaseProjectRegistry(ProjectStore):
@@ -183,7 +193,7 @@ class DatabaseProjectRegistry(ProjectStore):
 
         with _session_scope(self._factory) as s:
             rows = s.execute(select(KbProject).order_by(KbProject.created_at)).scalars().all()
-            return [self._to_project(r) for r in rows]
+            return sorted((self._to_project(r) for r in rows), key=lambda p: is_level(p.slug))
 
     def get(self, slug: str) -> Project | None:
         from pipeline.db_models import KbProject
@@ -274,7 +284,8 @@ class DatabaseProjectRegistry(ProjectStore):
         from pipeline.document_store import _session_scope
 
         with _session_scope(self._factory) as s:
-            first = s.execute(select(KbProject).order_by(KbProject.created_at)).scalars().first()
+            rows = s.execute(select(KbProject).order_by(KbProject.created_at)).scalars()
+            first = next((r for r in rows if not is_level(r.slug)), None)
             if first is not None:
                 return self._to_project(first)
             default_collection = _slug(collection_name) if collection_name else "kb-default"

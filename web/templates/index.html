@@ -9,6 +9,14 @@
 </header>
 
 <ul class="figures">
+  {% if current_user.levels %}
+  <li>
+    <a class="stat-card" href="/kb/spaces">
+      <span class="stat-title">Spaces</span>
+      <span class="stat-note">Your organisations, workspaces and private space.</span>
+    </a>
+  </li>
+  {% endif %}
   <li>
     <a class="stat-card" href="/kb/pipeline/">
       <span class="stat-title">Dashboard</span>

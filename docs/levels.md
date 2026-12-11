@@ -1,0 +1,166 @@
+# Levels
+
+Beside the projects everyone with a kb role shares, the knowledge base can hold what belongs to
+one organisation, one workspace, or one person.
+
+| Level | What it is | Who reads it |
+|---|---|---|
+| **Shared** | Today's projects | Viewers, editors and admins of kb |
+| **Organisation** | One of pacod-id's organisations, the same ones the other products use | Its members and curators |
+| **Workspace** | A workspace of kb's own, inside an organisation | Its viewers, editors and curators, and the organisation's curators |
+| **Private** | One space per person and organisation | Its owner, nobody else |
+
+The service `kb-api` keeps the levels and decides who reads them. The pipeline stores and
+searches their documents.
+
+A level holds documents and [entries](entries.md): things with fields, such as suppliers or
+meetings. What is in one can be [shared](#sharing) with the one above. Of an organisation's and
+a workspace's, AI agents read [what is published](agents.md).
+
+## Turning them on
+
+Levels are off unless an installation asks for them:
+
+1. Add `kb-levels` to `COMPOSE_PROFILES` in `.env`.
+2. `make setup`, which fills in `PIPELINE_LEVELS_SECRET` and `KB_API_URL`.
+3. `make up`.
+
+`kb-api` keeps its data in a SQLite file in the volume `kb-api-data`, or in PostgreSQL when
+`KB_API_DB_HOST` names a server. On the stack's own (`pacod-postgres`), `pacod-db-init` makes the
+role and the database `kb_api` with the password `KB_API_DB_PASSWORD`; on another, make them
+yourself. **Back it up with the pipeline's data**: without it, nobody can tell whose a level's
+documents are.
+
+The UI then shows **Spaces**, **Explore**, **Review** and **Search** to everyone with a role in an organisation or
+workspace, and to pacod-id's administrators:
+
+1. An administrator of pacod-id opens Spaces, adds an organisation, and names its first curator
+   (or becomes one).
+2. The curator creates workspaces and invites people.
+3. Everybody finds their organisations, workspaces and private spaces under Spaces.
+
+Someone with such a role, and none of kb's own (`viewer`, `editor`, `admin`), sees these pages
+and nothing else.
+
+## Roles
+
+[web/authz/kb.yaml](../web/authz/kb.yaml) defines them;
+[tests/authz/kb_vectors.yaml](../tests/authz/kb_vectors.yaml) pins what each may do.
+
+| Role | Given at | May |
+|---|---|---|
+| `org_member` | an organisation | read the organisation's level, but not its workspaces |
+| `org_curator` | an organisation | read, change, approve and publish there and in all its workspaces; make types of entries; create workspaces; give the organisation's and the workspaces' roles; recover what someone who left has in their private space |
+| `ws_viewer` | a workspace | read it |
+| `ws_editor` | a workspace | also add, change and delete |
+| `ws_curator` | a workspace | also approve and publish, make types of entries, and give the workspace's roles |
+| `agent` | an organisation or a workspace | for an AI agent's service account: reads [what is published](agents.md); counts only at exactly the level it was given at |
+
+- Nobody has a role at a level unless someone gave it.
+- kb's own `viewer`, `editor` and `admin` reach no level. Only pacod-id's administrators can name
+  an organisation's first curator.
+- No role opens a private space, because it is not a place a role can be given at. Once its
+  owner has left, curators can [recover](#private-spaces) things from it for 30 days.
+- In pacod-id, whoever may give an organisation's roles administers the organisation. An
+  `org_curator` can therefore also manage the service accounts that belong to it, through
+  pacod-id's own interface. kb does not offer that.
+
+"Private" holds in the application. Whoever runs the server can read its databases.
+
+## Organisations and workspaces
+
+pacod-id's administrators add organisations to the knowledge base: one that another product
+already uses, which keeps its name, or a new one. They see the names of all organisations in kb,
+but nothing inside them, and they name each organisation's first curator.
+
+An organisation's curators create its workspaces. Roles can be given at a new workspace once
+pacod-id knows it, normally at once. When pacod-id cannot be reached, kb-api tells it later.
+
+| To remove | Who | What happens |
+|---|---|---|
+| a workspace | the organisation's curators | everything in it is erased |
+| an organisation | pacod-id's administrators | refused until it has no workspaces and no documents, in its members' private spaces included; other products keep the organisation |
+
+## Sharing
+
+Whoever may change an entry or a document can propose it to a level above its own: from a private
+space to a workspace or the organisation, from a workspace to the organisation. The level's
+curators find it under **Review**. When one of them approves, the level gets a **copy**.
+
+What is proposed:
+
+- is as it was at that moment; later changes have to be proposed again
+- leaves out the fields that only the owner of a private space sees, and says so beforehand
+- takes along the entry's files, but for those that whoever proposes it leaves out
+- leads only to entries that are at the same level or the organisation's, or have a copy there
+
+The curator can decline with a reason, or approve:
+
+- **as a new entry**. If the level does not have the entry's type, approving adds the type too, or
+  the curator chooses one that is there.
+- **into an entry that is there**: the page names entries that look like the same thing, and the
+  curator chooses field by field what to keep. If the level has a copy already, it is the one that
+  gets the changes.
+
+The original and the copy then live by themselves: changing or erasing one leaves the other. When
+the original has changed in something that the copy's readers see, its page offers to propose the
+changes. Nothing leaves a private space by itself.
+
+### When someone asks to be forgotten
+
+An organisation's curators can erase an entry **everywhere**: the entry, its copies and what it is
+a copy of, in locked private spaces too, and every proposal of them. People who lose an entry from
+their private space are told. The curator is told only that it is being erased, whether or not
+there was any other. Entries about the same thing that people wrote by themselves are no copies:
+kb cannot know of them, so ask.
+
+## Private spaces
+
+Everyone with a role in an organisation, or in one of its workspaces, has one there. What is in
+it is sent to no AI provider, neither to convert it nor for the security scan. Its owner alone can
+let the AI agents that work for them read it, which does send what they read to the agents' provider
+([agents.md](agents.md#private-spaces)).
+
+**When its owner leaves** the organisation (they lose their last role there, or their account is
+deleted):
+
+- an empty space is removed at once;
+- any other is locked: nobody can open it, its owner included. If they get a role there again
+  within 30 days, it is as before. After that it is erased for good.
+
+Until then the organisation's curators find it under **Who left**. They see what is in it, but
+not the fields that only its owner saw, and can copy things into the organisation or a workspace.
+kb-api's audit log keeps who looked and what they copied. Every private space's page says this
+to its owner from the start.
+
+A deleted account is reported to pacod-id as erased only once its last private space is gone.
+That makes it kb-api's task. kb-ui, which does it on an installation without levels, leaves it
+alone when `KB_API_URL` is set.
+
+## How the pipeline keeps levels apart
+
+Each level is a pipeline project whose name starts with `kbl_`. The pipeline has two keys:
+
+| Key | Held by | Reaches |
+|---|---|---|
+| `PIPELINE_API_SECRET` | kb-ui, scripts | the shared projects |
+| `PIPELINE_LEVELS_SECRET` | kb-api | everything |
+
+kb-api itself is reached only from the internal networks, and each request carries the signed-in
+person's own access token, or an agent's at `/mcp`.
+
+To a caller with the ordinary key a level does not exist: its project, documents, search results
+and jobs answer 404 or are left out, and no project can be given such a name. kb-ui's Qdrant pages
+leave the `kbl_` collections out too, for admins as well.
+
+- **The two secrets must differ.** If they are the same, neither opens a level and the pipeline
+  says so in its log at start.
+- **Without `PIPELINE_LEVELS_SECRET` there are no levels.** Levels that already exist stay hidden.
+- **AI calls** made while converting a level's document are still listed in AI Management with
+  their cost, without their texts.
+- **The archive's Git history** (`GIT_AUTOCOMMIT`) never gets a level's documents: a commit would
+  outlive the erasing of a document.
+
+`tests/test_levels_confinement.py` calls every route of the pipeline with the ordinary key. A new
+route makes it fail until the route is added to one of its lists. `tests/test_kb_api_access.py`
+does the same for kb-api, with every kind of person at every level.

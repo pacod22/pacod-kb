@@ -10,7 +10,6 @@ Set DROPZONE_INTERVAL_SECS=0 to disable the watcher.
 
 from __future__ import annotations
 
-import json
 import logging
 import shutil
 import threading
@@ -19,7 +18,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pipeline.acquisition import IngestOptions, ingest_document, sha256_of_bytes
+from pipeline.acquisition import (
+    IngestOptions,
+    ingest_document,
+    known_document,
+    sha256_of_bytes,
+)
 from pipeline.indexer import index_document, make_fts_db
 
 if TYPE_CHECKING:
@@ -34,24 +38,10 @@ _STABILITY_SECS = 2
 
 
 def _known_manifest(
-    sha256: str, config: Config, store: DocumentStore | None
+    sha256: str, config: Config, store: DocumentStore | None, project: str | None
 ) -> dict[str, Any] | None:
-    """Manifest of an already-ingested document with this sha256, or None."""
-    if store is not None:
-        if not store.sha256_exists(sha256):
-            return None
-        try:
-            return store.load_manifest(sha256)
-        except KeyError:
-            return {}
-    folder = _find_by_sha256(sha256, config)
-    if folder is None:
-        return None
-    try:
-        data: dict[str, Any] = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-        return data
-    except (OSError, ValueError):
-        return {}
+    """Manifest of *project*'s document with this content, or None."""
+    return known_document(sha256, project, config, store)[1]
 
 
 def _needs_index(manifest: dict[str, Any]) -> bool:
@@ -61,13 +51,6 @@ def _needs_index(manifest: dict[str, Any]) -> bool:
 def _is_candidate(path: Path) -> bool:
     """Regular, non-hidden file (skips .DS_Store, editor temp files, ...)."""
     return path.is_file() and not path.name.startswith(".")
-
-
-def _find_by_sha256(sha256: str, config: Config) -> Path | None:
-    """Return the archive folder whose doc_id matches *sha256*, or None."""
-    from pipeline.fs_layout import find_folder_by_doc_id
-
-    return find_folder_by_doc_id(config.documents_dir, sha256)
 
 
 def _move_safe(src: Path, dest_dir: Path) -> None:
@@ -142,7 +125,7 @@ def scan_dropzone(
             continue
 
         sha256 = sha256_of_bytes(source_bytes)
-        known = _known_manifest(sha256, config, store)
+        known = _known_manifest(sha256, config, store, project)
 
         # A known document that was acquired but never indexed (e.g. indexing
         # failed earlier) falls through: ingest dedups and we index it now.

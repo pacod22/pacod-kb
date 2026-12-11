@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/kb/users", dependencies=[Depends(require_role("admin"))])
 
 # pacod-id's ids: usr_…, svc_…, inv_… (letters and digits after the prefix).
-_ID = re.compile(r"^[a-z]{2,4}_[A-Za-z0-9]{1,64}$")
+ID = re.compile(r"^[a-z]{2,4}_[A-Za-z0-9]{1,64}$")
 _MEMBERS = "/scopes/platform/kb/members"
 
 _ERRORS = {
@@ -54,11 +54,11 @@ def _identity(request: Request) -> Identity:
     return identity
 
 
-def _message(exc: ApiError) -> str:
+def explain(exc: ApiError) -> str:
     return _ERRORS.get(exc.code, f"pacod-id refused: {exc.message or exc.code}")
 
 
-async def _token(request: Request) -> str:
+async def admin_token(request: Request) -> str:
     token = await fresh_access_token(request)
     if token is None:
         raise ApiError(401, "invalid_token", "")
@@ -78,16 +78,26 @@ async def _render(
     members: list[dict[str, Any]] = []
     invitations: list[dict[str, Any]] = []
     try:
-        token = await _token(request)
+        token = await admin_token(request)
         members = (await identity.admin("GET", _MEMBERS, token) or {}).get("members", [])
         invitations = (
-            await identity.admin("GET", "/invitations", token, params={"scope": "platform"}) or {}
+            await identity.admin(
+                "GET",
+                "/invitations",
+                token,
+                # Who is invited to an organisation or workspace is its curators' business.
+                params={"scope": "platform", "below": "false"},
+            )
+            or {}
         ).get("invitations", [])
     except ApiError as exc:
-        error = error or _message(exc)
+        error = error or explain(exc)
+    # pacod-id lists everyone with a role at the platform or below it: people who hold one only
+    # in an organisation or workspace are not members of what this page is about.
     for m in members:
-        roles = [r.get("role", "") for r in m.get("roles", []) if not r.get("inherited")]
+        roles = [r.get("role", "") for r in m.get("roles", []) if r.get("scope") == "platform"]
         m["kb_role"] = next((r.split(".", 1)[1] for r in roles if r.startswith("kb.")), "")
+    members = [m for m in members if m["kb_role"] in ROLES]
     known = {str(m.get("email", "")).lower() for m in members}
     known |= {str(i.get("email", "")).lower() for i in invitations}
     former = [
@@ -148,10 +158,10 @@ async def invite(
         "labels": {"role": _LABELS[role], "scope": "pacod-kb"},
     }
     try:
-        answer = await identity.admin("POST", "/invitations", await _token(request), json=body)
+        answer = await identity.admin("POST", "/invitations", await admin_token(request), json=body)
     except ApiError as exc:
         code = 409 if exc.status == 409 else 400
-        return await _render(request, me, error=_message(exc), status_code=code)
+        return await _render(request, me, error=explain(exc), status_code=code)
     link = (answer or {}).get("link")
     mailed = "" if link else " pacod-id mailed the invitation."
     notice = f"Invited {email} as {role}.{mailed}"
@@ -166,7 +176,7 @@ async def change_role(
     me: Principal = Depends(require_role("admin")),
 ) -> HTMLResponse:
     identity = _identity(request)
-    if not _ID.fullmatch(principal):
+    if not ID.fullmatch(principal):
         return await _render(request, me, error="Unknown member.", status_code=404)
     if principal == me.sub:
         return await _render(request, me, error="You cannot change your own role.", status_code=409)
@@ -174,11 +184,12 @@ async def change_role(
     if problem:
         return await _render(request, me, error=problem, status_code=422)
     try:
+        token = await admin_token(request)
         answer = await identity.admin(
-            "PUT", f"{_MEMBERS}/{principal}", await _token(request), json={"role": f"kb.{role}"}
+            "PUT", f"{_MEMBERS}/{principal}", token, json={"role": f"kb.{role}"}
         )
     except ApiError as exc:
-        return await _render(request, me, error=_message(exc), status_code=exc.status or 503)
+        return await _render(request, me, error=explain(exc), status_code=exc.status or 503)
     await identity.wait_for((answer or {}).get("seq"))
     return await _render(request, me, notice=f"Role changed to {role}.")
 
@@ -190,16 +201,17 @@ async def remove_member(
     me: Principal = Depends(require_role("admin")),
 ) -> HTMLResponse:
     identity = _identity(request)
-    if not _ID.fullmatch(principal):
+    if not ID.fullmatch(principal):
         return await _render(request, me, error="Unknown member.", status_code=404)
     if principal == me.sub:
         return await _render(request, me, error="You cannot remove yourself.", status_code=409)
     try:
+        token = await admin_token(request)
         answer = await identity.admin(
-            "DELETE", f"{_MEMBERS}/{principal}", await _token(request), params={"below": "false"}
+            "DELETE", f"{_MEMBERS}/{principal}", token, params={"below": "false"}
         )
     except ApiError as exc:
-        return await _render(request, me, error=_message(exc), status_code=exc.status or 503)
+        return await _render(request, me, error=explain(exc), status_code=exc.status or 503)
     await identity.wait_for((answer or {}).get("seq"))
     return await _render(request, me, notice="Removed from the knowledge base.")
 
@@ -210,14 +222,14 @@ async def revoke_invitation(
     invitation: str,
     me: Principal = Depends(require_role("admin")),
 ) -> HTMLResponse:
-    if not _ID.fullmatch(invitation):
+    if not ID.fullmatch(invitation):
         return await _render(request, me, error="Unknown invitation.", status_code=404)
     try:
         await _identity(request).admin(
-            "DELETE", f"/invitations/{invitation}", await _token(request)
+            "DELETE", f"/invitations/{invitation}", await admin_token(request)
         )
     except ApiError as exc:
-        return await _render(request, me, error=_message(exc), status_code=exc.status or 503)
+        return await _render(request, me, error=explain(exc), status_code=exc.status or 503)
     return await _render(request, me, notice="Invitation revoked.")
 
 
@@ -227,12 +239,12 @@ async def resend_invitation(
     invitation: str,
     me: Principal = Depends(require_role("admin")),
 ) -> HTMLResponse:
-    if not _ID.fullmatch(invitation):
+    if not ID.fullmatch(invitation):
         return await _render(request, me, error="Unknown invitation.", status_code=404)
     try:
         await _identity(request).admin(
-            "POST", f"/invitations/{invitation}/resend", await _token(request), json={}
+            "POST", f"/invitations/{invitation}/resend", await admin_token(request), json={}
         )
     except ApiError as exc:
-        return await _render(request, me, error=_message(exc), status_code=exc.status or 503)
+        return await _render(request, me, error=explain(exc), status_code=exc.status or 503)
     return await _render(request, me, notice="Invitation sent again.")

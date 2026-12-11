@@ -1,0 +1,383 @@
+"""The types entries can have: the folder's, and those people made in a space.
+
+The folder (``KB_TYPES_DIR``) holds one YAML file per type, read when kb-api starts; its types
+are there in every space. A type made in a space is there in that space, and when that is an
+organisation, in the workspaces and private spaces in it too.
+
+A type is never lost with the entries of it: one taken away that still has entries is only
+retired. Of fields that hold something, none goes (it is hidden instead) and none becomes another
+kind of field.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import ConfigDict, ValidationError
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
+
+from kb_api.access import Access
+from kb_api.db import Document, Entry, EntryLink, EntryType, Space, now, record
+from kb_api.errors import Refused, not_allowed, not_found
+from kb_api.fields import Definition, FieldDef, Key, definition
+from kb_api.spaces import new_id, visible
+
+logger = logging.getLogger(__name__)
+
+FOLDER = "folder"  # who changed a type that comes from there
+
+
+# ---- those a space has ---------------------------------------------------------------------
+
+
+def organisation_of(s: Session, space: Space) -> Space | None:
+    """The space of the organisation it is, or is in."""
+    if space.kind == "organisation":
+        return space
+    query = select(Space).where(
+        Space.kind == "organisation", Space.organisation_id == space.organisation_id
+    )
+    return s.scalars(query).first()
+
+
+def available(s: Session, space: Space) -> list[EntryType]:
+    """Every type entries in *space* can have, retired ones included."""
+    organisation = organisation_of(s, space)
+    places = [space.id, *([organisation.id] if organisation else [])]
+    query = select(EntryType).where(
+        or_(EntryType.space_id.is_(None), EntryType.space_id.in_(places))
+    )
+    return sorted(
+        s.scalars(query),
+        key=lambda t: (
+            t.space_id is not None,
+            t.position,
+            definition(t.definition).plural.casefold(),
+        ),
+    )
+
+
+def usable(s: Session, space: Space, type_id: str) -> EntryType:
+    """The type, for a new entry in *space*."""
+    for found in available(s, space):
+        if found.id == type_id and not found.retired:
+            return found
+    raise Refused(422, "bad_type", "There is no such type of entry here.")
+
+
+def shown(row: EntryType) -> dict[str, Any]:
+    """A type as kb-api says it."""
+    return {
+        "id": row.id,
+        "key": row.key,
+        "space": row.space_id,  # where it was made; None: in the folder of types
+        "retired": row.retired,
+        "version": row.version,
+        **definition(row.definition).model_dump(mode="json"),
+    }
+
+
+# ---- made in a space -----------------------------------------------------------------------
+
+
+def _key_from(name: str, taken: set[str]) -> str:
+    """A key like the name; a number makes it one nothing else here has."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    stem = re.sub(r"[^a-z0-9]+", "_", plain).strip("_")[:30]
+    if not stem or not stem[0].isalpha():
+        stem = f"x_{stem}".rstrip("_")
+    key, number = stem, 2
+    while key in taken:
+        key, number = f"{stem}_{number}", number + 1
+    return key
+
+
+def parse(body: dict[str, Any], before: Definition | None = None) -> Definition:
+    """What someone made on screen: a definition whose new fields may lack a key. Where it
+    names a field, ``#2`` is the third one."""
+    fields = body.get("fields")
+    if isinstance(fields, list):
+        taken = {str(f.get("key")) for f in fields if isinstance(f, dict) and f.get("key")}
+        taken |= {f.key for f in before.fields} if before else set()
+        for one in fields:
+            if isinstance(one, dict) and not one.get("key"):
+                one["key"] = _key_from(str(one.get("label") or ""), taken)
+                taken.add(one["key"])
+        for what in ("board_by", "starts", "ends"):
+            number = re.fullmatch(r"#(\d{1,3})", str(body.get(what)))
+            if number and int(number[1]) < len(fields) and isinstance(fields[int(number[1])], dict):
+                body[what] = fields[int(number[1])].get("key")
+    try:
+        return Definition.model_validate(body)
+    except ValidationError as exc:
+        raise Refused(422, "bad_definition", _wrong(exc)) from exc
+
+
+def _wrong(exc: ValidationError) -> str:
+    """What is wrong with a definition, for whoever wrote it."""
+    told = []
+    for error in exc.errors():
+        where = ".".join(str(x) for x in error["loc"])
+        what = error["msg"].removeprefix("Value error, ")
+        told.append(f"{where}: {what}" if where else what)
+    return "; ".join(dict.fromkeys(told))
+
+
+def add(s: Session, access: Access, space_id: str, made: Definition) -> EntryType:
+    space = visible(s, access, space_id, "define")
+    taken = {t.key for t in available(s, space)}
+    row = EntryType(
+        id=new_id("typ"),
+        space_id=space.id,
+        key=_key_from(made.plural, taken),
+        definition=made.model_dump_json(),
+        changed_at=now(),
+        changed_by=access.sub,
+    )
+    s.add(row)
+    s.flush()
+    record(s, access.sub, "type.added", space.id, row.id)
+    return row
+
+
+def without_owners(row: EntryType) -> Definition:
+    """The type without what only the owner of a private space sees."""
+    of = definition(row.definition)
+    fields = [f.model_dump() for f in of.here("workspace")]
+    left = {"", *(f["key"] for f in fields)}
+    names = {x: getattr(of, x) for x in ("board_by", "starts", "ends")}
+    named = {x: key if key in left else "" for x, key in names.items()}
+    return Definition.model_validate({**of.model_dump(), **named, "fields": fields})
+
+
+def adopt(s: Session, access: Access, space: Space, row: EntryType) -> EntryType:
+    """Make a type there like *row*, which is another space's: an entry of it comes."""
+    if not access.may("define", space):
+        raise not_allowed()
+    taken = {t.key for t in available(s, space)}
+    made = without_owners(row)
+    copy = EntryType(
+        id=new_id("typ"),
+        space_id=space.id,
+        key=row.key if row.key not in taken else _key_from(made.plural, taken),
+        definition=made.model_dump_json(),
+        changed_at=now(),
+        changed_by=access.sub,
+        copied_from=row.id,
+    )
+    s.add(copy)
+    s.flush()
+    record(s, access.sub, "type.added", space.id, copy.id)
+    return copy
+
+
+def _editable(s: Session, access: Access, type_id: str) -> tuple[EntryType, Space]:
+    row = s.get(EntryType, type_id, with_for_update=True)
+    if row is None or row.space_id is None or row.retired:
+        raise not_found()
+    space = s.get(Space, row.space_id)
+    if space is None or not access.may("read", space):
+        raise not_found()
+    if not access.may("define", space):
+        raise not_allowed()
+    return row, space
+
+
+def change(
+    s: Session, access: Access, type_id: str, version: int, body: dict[str, Any]
+) -> EntryType:
+    """Replace a type's definition. Its fields all stay, of the same kind; more may come.
+
+    Were a field only kept when it holds something, trying to remove one would tell what
+    others keep in their private spaces."""
+    row, space = _editable(s, access, type_id)
+    if row.version != version:
+        raise Refused(409, "changed", "Someone changed this type meanwhile.")
+    before = definition(row.definition)
+    made = parse(body, before)
+    for old in before.fields:
+        new = made.field(old.key)
+        if new is None:
+            raise Refused(422, "field_gone", f"“{old.label}” can be hidden, but not removed.")
+        if new.kind != old.kind:
+            raise Refused(
+                422, "field_kind", f"“{old.label}” stays a {old.kind.replace('_', ' ')} field."
+            )
+    _must_stay_visible(before, made, _held(s, row.id))
+    _set(s, row, made, access.sub)
+    record(s, access.sub, "type.changed", space.id, row.id)
+    return row
+
+
+def remove(s: Session, access: Access, type_id: str) -> None:
+    """Offer a type no more. Whether entries keep it here is not told: they may be private."""
+    row, space = _editable(s, access, type_id)
+    used = select(Entry.id).where(Entry.type_id == row.id).limit(1)
+    if s.scalars(used).first() is None:
+        s.delete(row)
+    else:
+        row.retired = True
+    record(s, access.sub, "type.removed", space.id, type_id)
+
+
+def _set(s: Session, row: EntryType, made: Definition, by: str) -> None:
+    from kb_api.entries import refresh  # entries are of a type: they import this module
+
+    row.definition = made.model_dump_json()
+    row.version += 1
+    row.changed_at, row.changed_by = now(), by
+    for entry, space in s.execute(
+        select(Entry, Space).join(Space, Space.id == Entry.space_id).where(
+            Entry.type_id == row.id
+        )
+    ):
+        refresh(entry, space, made)
+
+
+# ---- what holds something ------------------------------------------------------------------
+
+
+def _held(s: Session, type_id: str) -> dict[str, bool]:
+    """The fields in which some entry holds something: whether one in a shared space does."""
+    held: dict[str, bool] = {}
+
+    def _note(key: str, kind: str) -> None:
+        held[key] = held.get(key, False) or kind != "private"
+
+    of_type = Entry.type_id == type_id
+    home = Space.id == Entry.space_id
+    for data, kind in s.execute(
+        select(Entry.data, Space.kind).join(Space, home).where(of_type)
+    ):
+        for key in json.loads(data):
+            _note(key, kind)
+    linked = select(EntryLink.field, Space.kind).join(Entry, Entry.id == EntryLink.entry_id)
+    for key, kind in s.execute(linked.join(Space, home).where(of_type).distinct()):
+        _note(key, kind)
+    filed = select(Document.field, Space.kind).join(Entry, Entry.id == Document.entry_id)
+    for key, kind in s.execute(filed.join(Space, home).where(of_type).distinct()):
+        _note(key, kind)
+    return held
+
+
+def _must_stay_visible(before: Definition, made: Definition, held: dict[str, bool]) -> None:
+    for new in made.fields:
+        old = before.field(new.key)
+        if old is not None and new.shown_to == "owner" != old.shown_to and held.get(new.key):
+            raise Refused(
+                422, "field_shared",
+                f"“{new.label}” is filled in where colleagues see it: it cannot become the"
+                " owner's alone.",
+            )
+
+
+# ---- the folder ----------------------------------------------------------------------------
+
+
+class FolderType(Definition):
+    """A type as a file of the folder describes it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: Key
+
+
+@dataclass
+class Folder:
+    types: list[FolderType] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+
+
+def read_folder(path: Path | None) -> Folder:
+    """The types in *path*, in the order of the files' names."""
+    folder = Folder()
+    if path is None:
+        return folder
+    if not path.is_dir():
+        folder.problems.append(f"{path} is not a folder")
+        return folder
+    keys: set[str] = set()
+    for file in sorted(p for p in path.iterdir() if p.suffix in (".yaml", ".yml")):
+        try:
+            found = FolderType.model_validate(yaml.safe_load(file.read_text(encoding="utf-8")))
+        except ValidationError as exc:
+            folder.problems.append(f"{file.name}: {_wrong(exc)}")
+        except (yaml.YAMLError, OSError, ValueError) as exc:
+            folder.problems.append(f"{file.name}: {exc}")
+        else:
+            if found.key in keys:
+                folder.problems.append(f"{file.name}: another file has the key {found.key} too")
+                continue
+            keys.add(found.key)
+            folder.types.append(found)
+    return folder
+
+
+def sync_folder(s: Session, folder: Folder) -> list[str]:
+    """Make the database's types those of the folder; what is wrong with the folder."""
+    problems = list(folder.problems)
+    rows = {t.key: t for t in s.scalars(select(EntryType).where(EntryType.space_id.is_(None)))}
+    for position, found in enumerate(folder.types):
+        made = Definition.model_validate(found.model_dump(exclude={"key"}))
+        row = rows.get(found.key)
+        if row is None:
+            s.add(
+                EntryType(
+                    id=f"std_{found.key}",
+                    space_id=None,
+                    key=found.key,
+                    definition=made.model_dump_json(),
+                    position=position,
+                    changed_at=now(),
+                    changed_by=FOLDER,
+                )
+            )
+            continue
+        row.position, row.retired = position, False
+        try:
+            merged = _merged(s, row, made)
+        except Refused as exc:
+            problems.append(f"{found.key}: {exc.message}")
+            continue
+        except ValidationError as exc:
+            problems.append(f"{found.key}: with the fields still in use: {_wrong(exc)}")
+            continue
+        if merged != definition(row.definition):
+            _set(s, row, merged, FOLDER)
+    # A file nobody could read may be the one that describes a type that seems to be missing.
+    if not folder.problems:
+        kept = {t.key for t in folder.types}
+        for row in rows.values():
+            if row.key not in kept and not row.retired:
+                row.retired = True
+    for problem in problems:
+        logger.error("A type of entry in the folder is not as it should be: %s", problem)
+    return problems
+
+
+def _merged(s: Session, row: EntryType, made: Definition) -> Definition:
+    """The file's definition, with the fields it left out that still hold something."""
+    before, held = definition(row.definition), _held(s, row.id)
+    left: list[FieldDef] = []
+    for old in before.fields:
+        new = made.field(old.key)
+        if new is None:
+            if old.key in held:
+                left.append(old.model_copy(update={"hidden": True, "required": False}))
+        elif new.kind != old.kind and old.key in held:
+            raise Refused(
+                422, "field_kind",
+                f"the field {old.key} holds something and stays a {old.kind} field",
+            )
+    _must_stay_visible(before, made, held)
+    return Definition.model_validate(
+        {**made.model_dump(), "fields": [f.model_dump() for f in (*made.fields, *left)]}
+    )

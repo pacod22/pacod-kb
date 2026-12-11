@@ -1,0 +1,199 @@
+"""The documents of a space: files and web pages people add, to it or to one of its entries.
+
+A document goes through: ``sending`` (on its way to the pipeline), ``reading`` (the pipeline's
+job runs), then ``ok``, ``held`` (kept back by the security scan) or ``failed``; and
+``erasing`` until its last trace is gone. kb_api/worker.py moves it on from ``reading`` and
+``erasing``. One that is copied from another space (``copy_of``) begins as ``reading``, and the
+worker starts the pipeline's job too.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from dataclasses import dataclass
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from kb_api.access import Access
+from kb_api.db import Document, Entry, Proposal, Space, now, record
+from kb_api.errors import Refused, not_allowed, not_found
+from kb_api.spaces import new_id, visible
+
+NAME_MAX = 200
+URL_MAX = 2000
+ERROR_MAX = 300
+INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
+NO_ANSWER = "The document store did not answer. Add it again."
+NOT_COPIED = "The original was changed or erased before it could be copied."
+
+
+def file_name(given: str | None) -> str:
+    """An upload's name without any folders, as it will be shown."""
+    name = unicodedata.normalize("NFC", (given or "").replace("\\", "/").rsplit("/", 1)[-1])
+    name = "".join(c for c in name if unicodedata.category(c)[0] != "C").strip()
+    if not name or len(name) > NAME_MAX:
+        raise Refused(422, "bad_name", f"A file's name has 1 to {NAME_MAX} characters.")
+    return name
+
+
+def page_address(given: str) -> str:
+    url = given.strip()
+    if not url.lower().startswith(("http://", "https://")) or len(url) > URL_MAX:
+        raise Refused(422, "bad_url", "That is not a web address.")
+    return url
+
+
+@dataclass(frozen=True)
+class Sending:
+    """A document about to go to the pipeline, and what it was before."""
+
+    id: str
+    space_id: str
+    project: str
+    project_made: bool
+    private: bool
+    before: tuple[str, str] | None  # an existing document's status and error
+
+
+def begin(
+    s: Session,
+    access: Access,
+    space_id: str,
+    name: str,
+    *,
+    web: bool,
+    replace: bool,
+    entry_id: str | None = None,
+    field: str = "",
+) -> Sending:
+    """*entry_id* and *field*: the entry it is a file of."""
+    space = visible(s, access, space_id, "write")
+    doc = s.scalars(
+        select(Document).where(
+            Document.space_id == space.id,
+            Document.name == name,
+            Document.entry_id.is_(None) if entry_id is None else Document.entry_id == entry_id,
+        )
+    ).first()
+    before = None
+    if doc is None:
+        doc = Document(
+            id=new_id("doc"),
+            space_id=space.id,
+            doc_id="",
+            name=name,
+            web=web,
+            status="sending",
+            added_at=now(),
+            added_by=access.sub,
+            entry_id=entry_id,
+            field=field,
+        )
+        s.add(doc)
+    else:
+        must_be_settled(doc)
+        if not replace:
+            raise Refused(409, "name_taken", f"“{name}” is here already.")
+        before = (doc.status, doc.error)
+        doc.status, doc.field = "sending", field
+        doc.copy_of, doc.copy_stamp = None, ""
+    return Sending(
+        id=doc.id,
+        space_id=space.id,
+        project=space.project,
+        project_made=space.project_made,
+        private=space.kind == "private",
+        before=before,
+    )
+
+
+def must_be_settled(doc: Document) -> None:
+    if doc.status in ("sending", "reading"):
+        raise Refused(409, "busy", "It is being read just now. Try again in a moment.")
+    if doc.status == "erasing":
+        raise Refused(409, "busy", "It is being erased just now. Try again in a moment.")
+
+
+def project_made(s: Session, space_id: str) -> None:
+    space = s.get(Space, space_id)
+    if space is not None:
+        space.project_made = True
+
+
+def accepted(s: Session, sending: Sending, job_id: str, doc_id: str, actor: str) -> Document:
+    """The pipeline took it."""
+    doc = s.get(Document, sending.id)
+    if doc is None:
+        raise not_found()
+    doc.job_id, doc.doc_id, doc.error = job_id, doc_id, ""
+    doc.status, doc.added_at, doc.added_by = "reading", now(), actor
+    space = s.get(Space, doc.space_id)
+    entry = s.get(Entry, doc.entry_id) if doc.entry_id else None
+    if (
+        space is None
+        or space.status != "active"
+        or (entry is not None and entry.status != "active")
+    ):
+        doc.status = "erasing"  # what it was for went meanwhile
+    record(
+        s,
+        actor,
+        "document.added" if sending.before is None else "document.replaced",
+        doc.space_id,
+        doc.id,
+    )
+    return doc
+
+
+def refused(s: Session, sending: Sending) -> None:
+    """The pipeline did not take it: as if it had not been sent."""
+    doc = s.get(Document, sending.id)
+    if doc is None:
+        return
+    if sending.before is None:
+        s.delete(doc)
+    else:
+        doc.status, doc.error = sending.before
+
+
+def lost(s: Session, sending: Sending) -> None:
+    """Nobody knows whether the pipeline took it. It stays in sight, to be added again or
+    erased: what the pipeline may have of it must not be left behind unseen."""
+    doc = s.get(Document, sending.id)
+    if doc is not None:
+        doc.status, doc.error = "failed", NO_ANSWER
+
+
+def find(s: Session, access: Access, document_id: str) -> tuple[Document, Space]:
+    """The document and its space, when the person may read it."""
+    doc = s.get(Document, document_id)
+    if doc is None:
+        raise not_found()
+    return doc, visible(s, access, doc.space_id)
+
+
+def list_of(s: Session, space: Space) -> list[Document]:
+    """The documents of the space itself; those of its entries are shown there."""
+    docs = s.scalars(
+        select(Document).where(Document.space_id == space.id, Document.entry_id.is_(None))
+    )
+    return sorted(docs, key=lambda d: d.added_at, reverse=True)
+
+
+def files_of(s: Session, entry_id: str) -> list[Document]:
+    docs = s.scalars(select(Document).where(Document.entry_id == entry_id))
+    return sorted(docs, key=lambda d: (d.name.casefold(), d.id))
+
+
+def erase(s: Session, access: Access, document_id: str) -> Document:
+    doc, space = find(s, access, document_id)
+    if not access.may("write", space):
+        raise not_allowed()
+    if doc.status == "sending":
+        must_be_settled(doc)
+    if doc.status != "erasing":
+        doc.status, doc.job_id = "erasing", ""
+        s.execute(delete(Proposal).where(Proposal.document_id == doc.id))
+        record(s, access.sub, "document.erased", space.id, doc.id)
+    return doc

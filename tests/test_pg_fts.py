@@ -82,3 +82,18 @@ def test_as_of_and_current_filters(pg: PostgresFtsDb) -> None:
     assert "e#s#0" in _ids(pg, "erasure personal data", mode="or", as_of="2019-06-01")
     assert "e#s#0" not in _ids(pg, "erasure personal data", mode="or", as_of="2020-01-01")
     assert pg.valid_until_values_after("2019-12-31") == ["2020-01-01"]
+
+
+@pytest.mark.parametrize("mode", ["legacy", "or"])
+def test_scopes_limit_a_search_to_projects_and_documents(pg: PostgresFtsDb, mode: str) -> None:
+    pg.upsert_batch([_chunk("x#s#0", "personal data in another project")], "q")
+
+    def ids(scopes: Any) -> set[str]:
+        return set(_ids(pg, "personal data", mode=mode, scopes=scopes))
+
+    assert ids(None) == {"c#s#0", "x#s#0"}
+    assert ids([("p", None)]) == {"c#s#0"}
+    assert ids([("p", None), ("q", None)]) == {"c#s#0", "x#s#0"}
+    assert ids([("p", ["a"]), ("q", ["x"])]) == {"x#s#0"}
+    assert ids([("p", ["x"])]) == set()  # listed, but another project's
+    assert ids([("p", [])]) == ids([]) == set()

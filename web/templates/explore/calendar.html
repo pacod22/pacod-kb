@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "entries/_macros.html" as en with context %}
+{% import "explore/_macros.html" as ex with context %}
+{% block title %}Calendar{% endblock %}
+{% block content %}
+{{ ex.heading(current) }}
+<form class="toolbar-row" method="get" action="/kb/spaces/explore/calendar">
+  <input type="hidden" name="month" value="{{ month }}">
+  <select class="sm" name="space" aria-label="Where" onchange="this.form.submit()">
+    <option value="">Everywhere</option>
+    {% for id, place in places.items() %}<option value="{{ id }}"{% if id == space %} selected{% endif %}>{{ en.place_name(place) }}</option>{% endfor %}
+  </select>
+  <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
+</form>
+{% include "entries/_month.html" %}
+{% if not found %}<p class="small muted">Nothing is in {{ month_name }}.</p>{% endif %}
+{% endblock %}

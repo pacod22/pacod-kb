@@ -210,6 +210,21 @@ class Identity:
                 return role
         return None
 
+    def has_levels(self, sub: str) -> bool:
+        """Whether some organisation or workspace is open to *sub*, or theirs to set up: the
+        screens of the levels are for them. What they see there, kb-api decides."""
+        subject = self.subject(sub)
+        return self.is_id_admin(sub) or any(
+            self.catalog.allowed_somewhere(subject, permission)
+            for permission in ("kb.org.read", "kb.workspace.read")
+        )
+
+    def is_id_admin(self, sub: str) -> bool:
+        """An administrator of pacod-id, who adds organisations to the knowledge base."""
+        return any(
+            b.role == "id.admin" and tuple(b.path) == PLATFORM for b in self.cache.bindings_of(sub)
+        )
+
     # ---- the admin API, acting for a person (the members page) -------------------------
 
     async def admin_token(self, access_token: str) -> str:
