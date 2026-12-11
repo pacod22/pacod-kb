@@ -39,6 +39,14 @@ def _space(space_id: str, **more: object) -> Space:
     return Space(**{**values, **more})
 
 
+# A space as a database of any version takes it.
+OLD_SPACE = text(
+    "INSERT INTO spaces (id, kind, organisation_id, name, slug, project, project_made, in_step,"
+    " status, created_at, created_by) VALUES ('Sales', 'workspace', 'org_1', 'Sales', '',"
+    " 'kbl_Sales', false, false, 'active', '2026', 'usr_1')"
+)
+
+
 def test_the_migrations_make_what_the_classes_say(database: Database) -> None:
     database.migrate()
     database.migrate()  # nothing left to do
@@ -75,8 +83,7 @@ def test_documents_from_before_entries_stay(
     monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:1])
     database.migrate()
     with database.session() as s:
-        s.add(_space("Sales"))
-        s.flush()
+        s.execute(OLD_SPACE)
         s.execute(
             text(
                 "INSERT INTO documents VALUES"
@@ -104,8 +111,7 @@ def test_entries_from_before_sharing_stay(
     monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:2])
     database.migrate()
     with database.session() as s:
-        s.add(_space("Sales"))
-        s.flush()
+        s.execute(OLD_SPACE)
         for insert in (
             "INSERT INTO entry_types (id, space_id, key, definition, position, retired, version,"
             " changed_at, changed_by)"
@@ -122,6 +128,20 @@ def test_entries_from_before_sharing_stay(
     with database.session() as s:
         (entry,) = s.query(db_module.Entry)
         assert (entry.title, entry.family) == ("Bolt", "ent_1")
+
+
+def test_spaces_from_before_their_owners_could_lend_them_are_not_lent(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:4])
+    database.migrate()
+    with database.session() as s:
+        s.execute(OLD_SPACE)
+    monkeypatch.undo()
+    database.migrate()
+    with database.session() as s:
+        (space,) = s.query(Space)
+        assert space.for_agents is False
 
 
 def test_a_failing_migration_changes_nothing(

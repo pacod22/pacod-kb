@@ -17,11 +17,21 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from kb_api import statements
 from kb_api.db import Audit, Publication, Space
-from tests.levels_support import Agent, Levels, Person
+from tests.levels_support import PG_URL, Agent, Levels, Person
 from tests.test_kb_api_entries import CITY, NOTES, PAPERS, PHONE, SEE, _code
 from tests.test_kb_api_sharing import _shared
 
-pytestmark = pytest.mark.parametrize("kb", ["filesystem", "postgres"], indirect=True)
+pytestmark = pytest.mark.parametrize(
+    "kb",
+    [
+        "filesystem",
+        pytest.param(
+            "postgres",
+            marks=pytest.mark.skipif(not PG_URL, reason="KB_TEST_PG_URL is not set"),
+        ),
+    ],
+    indirect=True,
+)
 
 SECRET = "nightingale"
 MODERN = "2026-07-28"
