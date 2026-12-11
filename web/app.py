@@ -75,10 +75,14 @@ async def _erase_and_confirm(
 
 
 def _on_identity_event(
-    store: SessionStore, identity: Identity, pipeline: httpx.AsyncClient
+    store: SessionStore, identity: Identity, pipeline: httpx.AsyncClient, *, erases: bool
 ) -> Callable[[dict[str, Any]], None]:
     """Feed events that end UI sessions (the cache remembers ended sids only 15 minutes), and
-    account deletions (also re-announced from each snapshot until confirmed)."""
+    account deletions (also re-announced from each snapshot until confirmed).
+
+    *erases*: whether erasing a deleted account's traces is the UI's to do. Where kb-api runs
+    it is kb-api's: what the account kept in private spaces is held for a while first, and
+    pacod-id must not hear that all is gone before it is (docs/levels.md)."""
     erasing: set[str] = set()
 
     def listener(event: dict[str, Any]) -> None:
@@ -89,7 +93,7 @@ def _on_identity_event(
         elif kind in ("principal.disabled", "principal.deleted") and event.get("sub"):
             sub = str(event["sub"])
             loop.run_in_executor(None, store.delete_by_sub, sub)
-            if kind == "principal.deleted" and sub not in erasing:
+            if erases and kind == "principal.deleted" and sub not in erasing:
                 erasing.add(sub)
                 identity.spawn(_erase_and_confirm(pipeline, identity, sub, erasing))
 
@@ -169,7 +173,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.identity = identity
     if identity is not None:
-        identity.on_event(_on_identity_event(store, identity, pipeline_client))
+        erases = not os.environ.get("KB_API_URL", "").strip()
+        identity.on_event(_on_identity_event(store, identity, pipeline_client, erases=erases))
         identity.start()
     purge = asyncio.create_task(_purge_sessions(app, store))
 

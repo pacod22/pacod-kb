@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from pipeline import api
 from pipeline.ledger import ledger_session_factory
 from tests.fake_id import FakeId
-from tests.web_support import login_as, wait_until, web_client
+from tests.web_support import login_as, wait_for_seq, wait_until, web_client
 
 KEY = {"X-API-Key": "test-secret"}
 
@@ -203,6 +203,19 @@ def test_a_deleted_account_is_erased_then_confirmed() -> None:
         assert client.get("/kb", follow_redirects=False).status_code == 303  # signed out
     erases = [r for r in pipe.requests if r.url.path == f"/people/{sub}/erase"]
     assert erases and erases[0].method == "POST"
+
+
+def test_where_kb_api_runs_a_deletion_is_not_the_uis_to_confirm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("KB_API_URL", "http://kb-api:8000")
+    fake, pipe = FakeId(), _Pipeline()
+    with web_client(fake, httpx.MockTransport(pipe.handle)) as client:
+        sub = login_as(client, fake, "viewer")
+        wait_for_seq(client, fake.delete(sub))
+        assert client.get("/kb", follow_redirects=False).status_code == 303  # signed out
+    assert not [r for r in pipe.requests if r.url.path.endswith("/erase")]
+    assert fake.deletions_done == []
 
 
 def test_a_failed_erase_is_not_confirmed(monkeypatch: pytest.MonkeyPatch) -> None:

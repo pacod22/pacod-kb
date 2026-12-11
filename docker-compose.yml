@@ -197,6 +197,8 @@ services:
       - KB_QDRANT_COLLECTION_PREFIX=${KB_QDRANT_COLLECTION_PREFIX:-kb_}
       - PIPELINE_API_URL=${PIPELINE_API_URL:-http://kb-pipeline:8000}
       - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
+      # kb-api, where the levels are (docs/levels.md); blank = no levels.
+      - KB_API_URL=${KB_API_URL:-}
       - UI_SESSION_SECRET=${UI_SESSION_SECRET:-}
       - UI_SESSION_HTTPS_ONLY=${UI_SESSION_HTTPS_ONLY:-false}
       - UI_SESSION_MAX_AGE_SECS=${UI_SESSION_MAX_AGE_SECS:-43200}

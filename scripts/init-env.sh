@@ -13,8 +13,8 @@
 # KB_SETUP_NEW_ID_SECRETS=1 generates pacod-id's anyway, for a PostgreSQL pacod-id never used.
 #
 # Which secrets: always the pipeline's and the UI's and the kb database password; pacod-id's when
-# the id profile runs; the development gateway's key when dev-gateway runs; the levels' key when
-# kb-levels runs (COMPOSE_PROFILES, from the environment or .env).
+# the id profile runs; the development gateway's key when dev-gateway runs; the levels' key,
+# and kb-api's address, when kb-levels runs (COMPOSE_PROFILES, from the environment or .env).
 #
 # On macOS a new .env keeps its data in named volumes (KB_DATA, KB_MODEL_CACHE, KB_QDRANT_DATA,
 # KB_POSTGRES_DATA): Docker Desktop cannot share /data.
@@ -57,6 +57,7 @@ generate() {
     # pacod-id requires role holders' passwords to be 12+ characters and not common.
     password) openssl rand -base64 24 | tr -d '/+=\n' | cut -c1-24 ;;
     gw) printf 'pgw_kb_%s' "$(hex 24)" ;;
+    kb-api) printf 'http://kb-api:8000' ;;
   esac
 }
 
@@ -100,7 +101,7 @@ if has_profile dev-gateway; then
   SECRETS="$SECRETS PACOD_GW_API_KEY:gw:"
 fi
 if has_profile kb-levels; then
-  SECRETS="$SECRETS PIPELINE_LEVELS_SECRET:hex24:"
+  SECRETS="$SECRETS PIPELINE_LEVELS_SECRET:hex24: KB_API_URL:kb-api:"
 fi
 
 # bash 3.2 (macOS) calls an empty array unbound under set -u: expand as ${arr[@]+"${arr[@]}"}.
