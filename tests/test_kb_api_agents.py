@@ -154,6 +154,19 @@ def test_private_things_never_reach_an_agent(
         assert "nothing with the id" in robot.told("get", id=item)
 
 
+def test_not_even_if_one_could_be_published_and_given_a_role(
+    levels: Levels, curator: Person, sales: str, supplier: str
+) -> None:
+    mine = curator.private()
+    curator.writes(mine, supplier, f"My {SECRET}")
+    levels.settle()
+    made = curator.publishes(sales)
+    levels.set(Publication, made, space_id=mine)
+    intruder = levels.agent(levels.at(workspace=mine), name="intruder")
+    assert intruder.titles() == []
+    assert SECRET not in intruder.everything(SECRET)
+
+
 def test_a_role_taken_away_counts_at_once(
     levels: Levels, curator: Person, sales: str, supplier: str, robot: Agent
 ) -> None:
