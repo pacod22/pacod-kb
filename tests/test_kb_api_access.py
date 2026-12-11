@@ -25,16 +25,24 @@ MAY: dict[str, dict[str, set[str]]] = {
     "organisation": {
         "read": {"member", "colleague", "curator"},
         "write": {"curator"},
+        "define": {"curator"},
         "curate": {"curator"},
     },
     "workspace": {
         "read": {"curator", "ws_viewer", "ws_editor", "ws_curator"},
         "write": {"curator", "ws_editor", "ws_curator"},
+        "define": {"curator", "ws_curator"},
         "curate": {"curator", "ws_curator"},
         "remove": {"curator"},
     },
     # The owner is "member"; the colleague, who reads the organisation too, is not.
-    "private": {"read": {"member"}, "write": {"member"}, "curate": set(), "remove": set()},
+    "private": {
+        "read": {"member"},
+        "write": {"member"},
+        "define": {"member"},
+        "curate": set(),
+        "remove": set(),
+    },
 }
 PEOPLE = {
     # name: the roles they hold, each with the scope it is held at
@@ -76,6 +84,18 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/documents/{document_id}": ("read", 200),
     "GET /v1/documents/{document_id}/{kind}": ("read", 200),
     "DELETE /v1/documents/{document_id}": ("write", 202),
+    "GET /v1/spaces/{space_id}/types": ("read", 200),
+    "POST /v1/spaces/{space_id}/types": ("define", 201),
+    "PUT /v1/types/{type_id}": ("define", 200),
+    "DELETE /v1/types/{type_id}": ("define", 200),
+    "GET /v1/spaces/{space_id}/entries": ("read", 200),
+    "POST /v1/spaces/{space_id}/entries": ("write", 201),
+    "GET /v1/entries": ("open", 200),
+    "GET /v1/entries/{entry_id}": ("read", 200),
+    "GET /v1/entries/{entry_id}/history": ("read", 200),
+    "PUT /v1/entries/{entry_id}": ("write", 200),
+    "DELETE /v1/entries/{entry_id}": ("write", 202),
+    "POST /v1/entries/{entry_id}/files": ("write", 202),
 }
 _DOCS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 
@@ -91,7 +111,8 @@ def test_every_route_has_a_rule(kb: Any) -> None:
 
 
 class World:
-    """Two organisations; in Acme a workspace; a document in each space, the member's own too."""
+    """Two organisations; in Acme a workspace; in each space, the member's own too, a document,
+    a type of entry and an entry of it."""
 
     def __init__(self, levels: Levels) -> None:
         self.levels = levels
@@ -121,21 +142,46 @@ class World:
             )
             for kind, space in self.space.items()
         }
+        self.type, self.entry = {}, {}
+        for kind, space in self.space.items():
+            owner = member if kind == "private" else curator
+            made = owner.makes_type(space, *FIELDS, name=f"{SECRET} {kind}")
+            text = f"The {SECRET} of the {kind}."
+            self.type[kind] = made
+            self.entry[kind] = owner.writes(space, made, text, note=text)["id"]
+        levels.settle()
+
+
+FIELDS = [
+    {"key": "note", "label": "Note", "kind": "text"},
+    {"key": "papers", "label": "Papers", "kind": "file"},
+]
 
 
 def _ask(world: World, person: Person, route: str, level: str) -> Any:
     method, path = route.split(" ", 1)
     path = path.format(
-        space_id=world.space[level], document_id=world.document[level], kind="original"
-    )
+        space_id=world.space[level], document_id=world.document[level], kind="original",
+        type_id=world.type[level], entry_id=world.entry[level],
+    )  # fmt: skip
     if route.endswith("/documents") and method == "POST":
         return person.add(world.space[level], "New.", name=f"{person.sub}.md")
+    if route.endswith("/files"):
+        file = {"file": (f"{person.sub}.md", b"# New")}
+        return person.call(method, path, files=file, data={"field": "papers"})
     body: dict[str, Any] | None = None
     if method in ("POST", "PATCH"):
         body = {"name": f"Name by {person.sub}", "query": SECRET}
         body["slug"] = person.sub.replace("usr_", "new-")
         if route.endswith("/pages"):
             body = {"url": f"https://example.com/{person.sub}"}
+        if "entries" in path:
+            body = {"type": world.type[level], "title": "New", "values": {"note": "x"}}
+        if "types" in path:
+            body = {"name": "New", "plural": "News", "fields": FIELDS}
+    if method == "PUT":
+        body = {"version": 1, "title": "New", "values": {"note": "x"}}
+        body["definition"] = {"name": "New", "plural": "News", "fields": FIELDS}
     return person.call(method, path, json=body)
 
 
@@ -163,7 +209,7 @@ def _expected(route: str, name: str, level: str) -> int:
 # What changes the world comes last, what removes it at the very end.
 _ORDER = sorted(
     (r for r, (action, _) in RULES.items() if action not in (None, "open")),
-    key=lambda r: ("POST", "GET", "PATCH", "DELETE").index(r.split(" ")[0]),
+    key=lambda r: ("POST", "GET", "PATCH", "PUT", "DELETE").index(r.split(" ")[0]),
 )
 
 
@@ -187,8 +233,9 @@ def test_route(world: World, route: str) -> None:
             if expected >= 400:
                 assert SECRET not in r.text, (route, level, name)
                 assert "error" in r.json(), r.text
-            if method in ("DELETE", "POST") and expected < 300 and level != "organisation":
-                break  # it is done: the next one would find it gone, or there
+            if method in ("DELETE", "POST", "PUT") and expected < 300:
+                if level != "organisation":
+                    break  # it is done: the next one would find it gone, there or changed
 
 
 def test_signed_out(world: World) -> None:
@@ -270,6 +317,15 @@ def test_everyone_sees_and_finds_only_their_own(world: World) -> None:
         found = person.found(SECRET)
         for level in MAY:
             assert (f"of the {level}" in found) is (name in MAY[level]["read"]), (name, level)
+        for path in ("/v1/entries", "/v1/search"):
+            if path == "/v1/search":
+                r = person.post(path, {"query": SECRET, "top_k": 50})
+            else:
+                r = person.get(path, q=SECRET)
+            titles = {e["title"] for e in r.json()["entries"]}
+            assert titles == {
+                f"The {SECRET} of the {level}." for level in MAY if name in MAY[level]["read"]
+            }, (name, path)
         # Named outright, a space they may not read is not found.
         for level, space in world.space.items():
             r = person.post("/v1/search", {"query": SECRET, "spaces": [space]})
@@ -305,4 +361,8 @@ def test_a_locked_or_vanishing_space_is_closed_to_everyone(world: World) -> None
                 assert r.status_code == 404, (status, name, level)
                 r = person.get(f"/v1/documents/{world.document[level]}")
                 assert r.status_code == 404, (status, name, level)
+                r = person.get(f"/v1/entries/{world.entry[level]}")
+                assert r.status_code == 404, (status, name, level)
                 assert f"of the {level}" not in person.found(SECRET), (status, name)
+                for r in (person.get("/v1/entries"), person.post("/v1/search", {"query": SECRET})):
+                    assert f"of the {level}" not in r.text, (status, name)

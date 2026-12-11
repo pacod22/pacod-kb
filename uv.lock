@@ -1340,6 +1340,7 @@ kb-api = [
     { name = "pacod-id" },
     { name = "psycopg2-binary" },
     { name = "python-multipart" },
+    { name = "pyyaml" },
     { name = "sqlalchemy" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1417,6 +1418,7 @@ kb-api = [
     { name = "pacod-id", path = "vendor/wheels/pacod_id-0.1.0-py3-none-any.whl" },
     { name = "psycopg2-binary", specifier = ">=2.9" },
     { name = "python-multipart", specifier = ">=0.0.32" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "sqlalchemy", specifier = ">=2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
 ]

@@ -398,7 +398,7 @@ def test_settings(
     assert levels.fake.scopes[f"organisation:{ORG}"]["display_name"] == "Acme Ltd"
     curator.has(acme, "Something.")
     r = screens.post(f"/{acme}/remove", name="Acme Ltd")
-    assert r.status_code == 409 and "It still holds documents." in r.text
+    assert r.status_code == 409 and "It still holds documents or entries." in r.text
 
 
 def test_a_workspaces_curator(

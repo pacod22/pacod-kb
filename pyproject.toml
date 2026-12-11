@@ -94,6 +94,7 @@ kb-api = [
     "httpx>=0.28",
     "sqlalchemy>=2.1",
     "psycopg2-binary>=2.9",
+    "pyyaml>=6.0",
     "pacod-id",
 ]
 

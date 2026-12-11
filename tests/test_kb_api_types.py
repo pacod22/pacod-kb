@@ -1,0 +1,338 @@
+"""The types of entries in kb-api: the folder's, and those made on screen (kb_api/types.py)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from kb_api import types
+from kb_api.db import Audit, Entry, EntryType
+from kb_api.fields import definition
+from tests.levels_support import Levels, Person, levels_database, levels_running
+from tests.pipeline_support import Kb
+
+CITY = {"key": "city", "label": "City", "kind": "text"}
+NOTES = {"key": "notes", "label": "Notes", "kind": "text", "shown_to": "owner"}
+SEE = {"key": "see", "label": "See also", "kind": "link"}
+PAPERS = {"key": "papers", "label": "Papers", "kind": "file"}
+
+
+@pytest.fixture()
+def acme(levels: Levels) -> str:
+    return levels.add_organisation()
+
+
+@pytest.fixture()
+def curator(levels: Levels, acme: str) -> Person:
+    return levels.person("curator", "kb.org_curator", *levels.at())
+
+
+@pytest.fixture()
+def member(levels: Levels, acme: str) -> Person:
+    return levels.person("member", "kb.org_member", *levels.at())
+
+
+@pytest.fixture()
+def sales(levels: Levels, acme: str, curator: Person) -> str:
+    return levels.workspace(curator, acme)
+
+
+def _code(r: Any) -> tuple[int, str]:
+    return r.status_code, r.json()["error"]["code"]
+
+
+def _types(person: Person, space: str) -> dict[str, dict[str, Any]]:
+    found = person.ok("GET", f"/v1/spaces/{space}/types")["types"]
+    return {t["key"]: t for t in found}
+
+
+def _body(*fields: dict[str, Any], name: str = "Supplier", **more: Any) -> dict[str, Any]:
+    return {"name": name, "plural": f"{name}s", "fields": list(fields), **more}
+
+
+def _change(person: Person, kind: str, version: int, *fields: dict[str, Any]) -> Any:
+    body = {"version": version, "definition": _body(*fields)}
+    return person.call("PUT", f"/v1/types/{kind}", json=body)
+
+
+# ---- made on screen -------------------------------------------------------------------------
+
+
+def test_a_type_is_made_and_changed(levels: Levels, curator: Person, acme: str) -> None:
+    body = _body(
+        {"label": "Città di Roma!", "kind": "text"}, {"label": "città di roma", "kind": "date"},
+        {"label": "2nd", "kind": "number"}, {"label": "Град", "kind": "text"}, CITY,
+        about="Who sells to us", icon="truck", columns=["city"], views=["cards"],
+    )  # fmt: skip
+    made = curator.ok("POST", f"/v1/spaces/{acme}/types", json=body)
+    assert [f["key"] for f in made["fields"]] == [
+        "citta_di_roma", "citta_di_roma_2", "x_2nd", "x", "city",
+    ]  # fmt: skip
+    assert (made["key"], made["space"], made["version"]) == ("suppliers", acme, 1)
+    assert (made["about"], made["icon"], made["views"]) == ("Who sells to us", "truck", ["cards"])
+    again = curator.ok("POST", f"/v1/spaces/{acme}/types", json=_body(CITY))
+    assert again["key"] == "suppliers_2" and again["id"] != made["id"]
+
+    fields = [{**f, "hidden": f["key"] == "x"} for f in made["fields"]]
+    changed = _change(curator, made["id"], 1, *fields, {"label": "New", "kind": "tags"}).json()
+    assert changed["version"] == 2 and changed["fields"][-1]["key"] == "new"
+    assert [f["key"] for f in changed["fields"] if f["hidden"]] == ["x"]
+    assert _code(_change(curator, made["id"], 1, *fields)) == (409, "changed")
+    log = [a.action for a in levels.rows(Audit) if a.action.startswith("type.")]
+    assert log == ["type.added", "type.added", "type.changed"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {}, {"name": "X"}, {**_body(CITY), "fields": "none"}, {**_body(CITY), "fields": ["x"]},
+        _body({"label": "", "kind": "text"}), _body({"label": "A", "kind": "colour"}),
+        _body(CITY, CITY), _body(CITY, nonsense=1), _body({"kind": "text"}),
+    ],
+)  # fmt: skip
+def test_a_type_that_is_not_right(curator: Person, acme: str, body: dict[str, Any]) -> None:
+    assert _code(curator.post(f"/v1/spaces/{acme}/types", body)) == (422, "bad_definition")
+    assert _types(curator, acme) == {}
+
+
+def test_a_field_neither_goes_nor_becomes_another(curator: Person, acme: str) -> None:
+    kind = curator.makes_type(acme, CITY, SEE)
+    r = _change(curator, kind, 1, CITY)
+    assert _code(r) == (422, "field_gone") and "“See also” can be hidden" in r.text
+    r = _change(curator, kind, 1, {**CITY, "kind": "yes_no"}, SEE)
+    assert _code(r) == (422, "field_kind") and "“City” stays a text field." in r.text
+    assert _change(curator, kind, 1, SEE, {**CITY, "label": "Town"}).status_code == 200
+
+
+def test_what_colleagues_see_does_not_become_the_owners(
+    curator: Person, acme: str, sales: str
+) -> None:
+    """It would be there still, and nobody could see it or take it away."""
+    kind = curator.makes_type(acme, CITY, SEE, PAPERS, NOTES)
+    own = {f["key"]: {**f, "shown_to": "owner"} for f in (CITY, SEE, PAPERS)}
+    mine = curator.writes(curator.private(), kind, "Mine", city="Sofia")
+    shared = curator.writes(sales, kind, "Bolt", city="Sofia", see=[mine["id"]])
+    r = curator.call(
+        "POST", f"/v1/entries/{shared['id']}/files", data={"field": "papers"},
+        files={"file": ("a.md", b"# A\n\nText.\n")},
+    )  # fmt: skip
+    assert r.status_code == 202
+    for key in own:
+        fields = [own[key] if f["key"] == key else f for f in (CITY, SEE, PAPERS, NOTES)]
+        assert _code(_change(curator, kind, 1, *fields)) == (422, "field_shared"), key
+    assert curator.saves(shared, city=None).status_code == 200
+    r = _change(curator, kind, 1, own["city"], SEE, PAPERS, NOTES)
+    assert r.status_code == 200, r.text
+    assert curator.entry(mine["id"])["values"] == {"city": "Sofia"}
+
+
+def test_a_change_of_type_reaches_its_entries(
+    levels: Levels, curator: Person, acme: str, sales: str
+) -> None:
+    kind = curator.makes_type(acme, CITY, name="Supplier")
+    made = curator.writes(sales, kind, "Bolt", city="Sofia")
+    private = curator.writes(curator.private(), kind, "Own", city="Sofia")
+    levels.settle()
+    assert "Sofia" in curator.found("where?")
+    # For colleagues only: agents' search has it no longer, people's has.
+    assert _change(curator, kind, 1, {**CITY, "shown_to": "colleagues"}).status_code == 200
+    levels.settle()
+    assert "Sofia" not in curator.found("where?")
+    found = curator.ok("POST", "/v1/search", json={"query": "sofia"})["entries"]
+    assert {e["id"] for e in found} == {made["id"], private["id"]}
+    # Hidden: neither has.
+    assert _change(curator, kind, 2, {**CITY, "hidden": True}).status_code == 200
+    assert curator.ok("POST", "/v1/search", json={"query": "sofia"})["entries"] == []
+    assert curator.entry(made["id"])["values"] == {}
+    # Shown again, it is as it was.
+    assert _change(curator, kind, 3, CITY).status_code == 200
+    levels.settle()
+    assert curator.entry(made["id"])["values"] == {"city": "Sofia"}
+    assert "Sofia" in curator.found("where?")
+
+
+def test_a_removed_type_keeps_its_entries(
+    levels: Levels, curator: Person, member: Person, acme: str
+) -> None:
+    unused = curator.makes_type(acme, CITY, name="Unused")
+    used = curator.makes_type(acme, CITY, name="Used")
+    made = member.writes(member.private(), used, "Own", city="Sofia")
+    # Whether someone keeps entries of it in private is not told.
+    answers = [curator.ok("DELETE", f"/v1/types/{kind}") for kind in (unused, used)]
+    assert answers == [{"removed": unused}, {"removed": used}]
+    assert _types(curator, acme) == {}
+    assert [t.id for t in levels.rows(EntryType)] == [used]
+    for kind in (unused, used):
+        assert _code(curator.call("DELETE", f"/v1/types/{kind}"))[0] == 404
+        assert _change(curator, kind, 1, CITY).status_code == 404
+        r = member.post(f"/v1/spaces/{member.private()}/entries", {"type": kind, "title": "T"})
+        assert _code(r) == (422, "bad_type")
+    # Its owner goes on as before.
+    assert _types(member, member.private())["useds"]["retired"] is True
+    assert member.saves(made, city="Varna").json()["values"] == {"city": "Varna"}
+    assert _types(member, acme) == {}
+
+
+# ---- the folder -----------------------------------------------------------------------------
+
+
+def _file(folder: Path, name: str, *fields: dict[str, Any], **more: Any) -> None:
+    body = {"key": Path(name).stem.split("-")[-1], **_body(*fields), **more}
+    (folder / name).write_text(json.dumps(body))  # JSON is YAML
+
+
+def _sync(levels: Levels, folder: Path) -> list[str]:
+    with levels.service.db.session() as s:
+        return types.sync_folder(s, types.read_folder(folder))
+
+
+def test_the_folders_types_are_everywhere(
+    kb: Kb, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "types"
+    folder.mkdir()
+    _file(folder, "20-suppliers.yaml", CITY)
+    (folder / "10-ideas.yml").write_text(
+        "key: ideas\nname: Idea\nplural: Ideas\nfields:\n  - {key: a, label: A, kind: text}\n"
+    )
+    (folder / "README.md").write_text("not a type")
+    monkeypatch.setenv("KB_TYPES_DIR", str(folder))
+    with levels_database(kb.storage, tmp_path) as database:
+        with levels_running(kb, database, monkeypatch) as levels:
+            acme = levels.add_organisation()
+            curator = levels.person("curator", "kb.org_curator", *levels.at())
+            sales = levels.workspace(curator, acme)
+            fake = levels.fake
+            for space in (acme, sales, curator.private()):
+                assert list(_types(curator, space)) == ["ideas", "suppliers"]
+            found = _types(curator, sales)["suppliers"]
+            assert (found["id"], found["space"]) == ("std_suppliers", None)
+            made = curator.writes(sales, "std_suppliers", "Bolt", city="Sofia")
+            # They come from the files, and nobody changes them on screen.
+            assert _change(curator, "std_suppliers", 1, CITY).status_code == 404
+            assert curator.call("DELETE", "/v1/types/std_suppliers").status_code == 404
+            # One made on screen gets another key.
+            own = curator.ok("POST", f"/v1/spaces/{acme}/types", json=_body(CITY))
+            assert own["key"] == "suppliers_2"
+        # The files change, and kb-api starts again.
+        (folder / "10-ideas.yml").unlink()
+        _file(folder, "20-suppliers.yaml", {**CITY, "label": "Town"})
+        with levels_running(kb, database, monkeypatch, fake) as levels:
+            curator = Person(levels, curator.sub)
+            found = _types(curator, sales)
+            assert set(found) == {"suppliers", "suppliers_2"}
+            assert found["suppliers"]["fields"][0]["label"] == "Town"
+            assert curator.entry(made["id"])["values"] == {"city": "Sofia"}
+
+
+@pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
+def test_the_folder_changes(levels: Levels, curator: Person, sales: str, tmp_path: Path) -> None:
+    folder = tmp_path / "types"
+    folder.mkdir()
+    date = {"key": "since", "label": "Since", "kind": "date"}
+    _file(folder, "suppliers.yaml", CITY, date, SEE, PAPERS)
+    assert _sync(levels, folder) == []
+    made = curator.writes(sales, "std_suppliers", "Bolt", city="Sofia")
+
+    def _fields() -> dict[str, dict[str, Any]]:
+        (found,) = (t for k, t in _types(curator, sales).items() if k == "suppliers")
+        return {f["key"]: f for f in found["fields"]}
+
+    # A field that holds nothing may go, or become another; what another one holds stays.
+    _file(folder, "suppliers.yaml", {**date, "kind": "text"})
+    assert _sync(levels, folder) == []
+    assert list(_fields()) == ["since", "city"] and _fields()["since"]["kind"] == "text"
+    assert _fields()["city"]["hidden"] is True
+    assert curator.entry(made["id"])["values"] == {}
+    # It comes back as it was.
+    _file(folder, "suppliers.yaml", CITY, date)
+    assert _sync(levels, folder) == []
+    assert curator.entry(made["id"])["values"] == {"city": "Sofia"}
+    # What would lose something is left undone, and said.
+    before = _fields()
+    for fields, problem in (
+        ([{**CITY, "kind": "number"}, date], "suppliers: the field city holds something"),
+        ([{**CITY, "shown_to": "owner"}, date], "suppliers: “City” is filled in where"),
+    ):
+        _file(folder, "suppliers.yaml", *fields)
+        (told,) = _sync(levels, folder)
+        assert told.startswith(problem) and _fields() == before
+    # Nothing changed: nothing is written again.
+    _file(folder, "suppliers.yaml", CITY, date)
+    _sync(levels, folder)
+    (row,) = levels.rows(EntryType)
+    version = row.version
+    _sync(levels, folder)
+    assert levels.rows(EntryType)[0].version == version
+
+
+@pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
+def test_a_type_taken_from_the_folder(
+    levels: Levels, curator: Person, sales: str, tmp_path: Path
+) -> None:
+    folder = tmp_path / "types"
+    folder.mkdir()
+    _file(folder, "suppliers.yaml", CITY)
+    _file(folder, "ideas.yaml", CITY)
+    assert _sync(levels, folder) == []
+    made = curator.writes(sales, "std_suppliers", "Bolt")
+    (folder / "suppliers.yaml").write_text("key: [")
+    (folder / "ideas.yaml").unlink()
+    (told,) = _sync(levels, folder)
+    assert told.startswith("suppliers.yaml: ")
+    # With a file nobody can read, none counts as taken away.
+    assert set(_types(curator, sales)) == {"suppliers", "ideas"}
+    (folder / "suppliers.yaml").unlink()
+    assert _sync(levels, folder) == []
+    found = _types(curator, sales)
+    assert set(found) == {"suppliers"} and found["suppliers"]["retired"] is True
+    assert curator.saves(made, city="Sofia").status_code == 200
+    r = curator.post(f"/v1/spaces/{sales}/entries", {"type": "std_suppliers", "title": "T"})
+    assert _code(r) == (422, "bad_type")
+    _file(folder, "suppliers.yaml", CITY)
+    assert _sync(levels, folder) == []
+    assert _types(curator, sales)["suppliers"]["retired"] is False
+    assert [e.title for e in levels.rows(Entry)] == ["Bolt"]
+
+
+def test_a_folder_with_mistakes(tmp_path: Path) -> None:
+    folder = tmp_path / "types"
+    assert types.read_folder(None) == types.Folder()
+    assert types.read_folder(folder).problems == [f"{folder} is not a folder"]
+    folder.mkdir()
+    _file(folder, "1-good.yaml", CITY)
+    _file(folder, "2-twice.yaml", CITY, key="good")
+    _file(folder, "3-kind.yaml", {**CITY, "kind": "colour"})
+    _file(folder, "4-key.yaml", CITY, key="A B")
+    _file(folder, "5-more.yaml", CITY, nonsense=1)
+    (folder / "6-empty.yaml").write_text("")
+    (folder / "7-list.yaml").write_text("- a\n- b\n")
+    (folder / "8-code.yaml").write_text("!!python/object/apply:os.system ['true']\n")
+    (folder / "9-bytes.yaml").write_bytes(b"\xff\xfe\x00")
+    found = types.read_folder(folder)
+    assert [t.key for t in found.types] == ["good"]
+    assert [p.split(":")[0] for p in found.problems] == [
+        "2-twice.yaml", "3-kind.yaml", "4-key.yaml", "5-more.yaml", "6-empty.yaml",
+        "7-list.yaml", "8-code.yaml", "9-bytes.yaml",
+    ]  # fmt: skip
+    assert "fields.0.kind" in found.problems[1]
+
+
+def test_more_fields_than_a_type_may_have(levels: Levels, curator: Person, sales: str) -> None:
+    """Those a file left out that hold something count too."""
+    many = [{**CITY, "key": f"k{n}"} for n in range(60)]
+    first = types.Folder([types.FolderType(key="big", **_body(*many))])
+    second = types.Folder([types.FolderType(key="big", **_body(*(
+        {**CITY, "key": f"n{n}"} for n in range(60)
+    )))])  # fmt: skip
+    with levels.service.db.session() as s:
+        assert types.sync_folder(s, first) == []
+    curator.writes(sales, "std_big", "Bolt", k0="x")
+    with levels.service.db.session() as s:
+        (told,) = types.sync_folder(s, second)
+    assert told.startswith("big: with the fields still in use")
+    (row,) = levels.rows(EntryType)
+    assert definition(row.definition).fields[0].key == "k0"

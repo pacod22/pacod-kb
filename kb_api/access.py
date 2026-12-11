@@ -1,10 +1,11 @@
 """Who may do what with which space.
 
 Roles come from pacod-id's feed and kb's rules (web/authz/kb.yaml); the one thing decided here
-alone is the private space, which no role reaches. Four actions:
+alone is the private space, which no role reaches. Five actions:
 
 * ``read``: see the space, what it holds and find it in searches;
-* ``write``: add, replace and erase documents;
+* ``write``: add, replace and erase documents and entries;
+* ``define``: make types of entries for it;
 * ``curate``: shape the level (rename it; an organisation's: its workspaces);
 * ``members``: give and take its roles (pacod-id decides; this says whether to offer it).
 """
@@ -17,9 +18,11 @@ from pacod_id.authz import Catalog, Subject
 
 from kb_api.db import Space
 
-Action = Literal["read", "write", "curate", "members"]
-ACTIONS: tuple[Action, ...] = ("read", "write", "curate", "members")
-_OWNERS_ACTIONS: tuple[Action, ...] = ("read", "write")
+Action = Literal["read", "write", "define", "curate", "members"]
+ACTIONS: tuple[Action, ...] = ("read", "write", "define", "curate", "members")
+_OWNERS_ACTIONS: tuple[Action, ...] = ("read", "write", "define")
+# The rules know no "define": whoever shapes a level decides on its types.
+_PERMISSIONS: dict[Action, str] = {"define": "curate"}
 
 PLATFORM = "platform"
 
@@ -77,7 +80,8 @@ class Access:
                 and self.member_of(space.organisation_id)
             )
         level = "org" if space.kind == "organisation" else "workspace"
-        return self._catalog.allowed(self._subject, f"kb.{level}.{action}", path_of(space))
+        permission = f"kb.{level}.{_PERMISSIONS.get(action, action)}"
+        return self._catalog.allowed(self._subject, permission, path_of(space))
 
     def may_make_workspaces(self, organisation: Space) -> bool:
         return self.may("curate", organisation)

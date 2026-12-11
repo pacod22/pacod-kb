@@ -1,4 +1,4 @@
-"""The documents of a space: files and web pages people add.
+"""The documents of a space: files and web pages people add, to it or to one of its entries.
 
 A document goes through: ``sending`` (on its way to the pipeline), ``reading`` (the pipeline's
 job runs), then ``ok``, ``held`` (kept back by the security scan) or ``failed``; and
@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kb_api.access import Access
-from kb_api.db import Document, Space, now, record
+from kb_api.db import Document, Entry, Space, now, record
 from kb_api.errors import Refused, not_allowed, not_found
 from kb_api.spaces import new_id, visible
 
@@ -55,11 +55,24 @@ class Sending:
 
 
 def begin(
-    s: Session, access: Access, space_id: str, name: str, *, web: bool, replace: bool
+    s: Session,
+    access: Access,
+    space_id: str,
+    name: str,
+    *,
+    web: bool,
+    replace: bool,
+    entry_id: str | None = None,
+    field: str = "",
 ) -> Sending:
+    """*entry_id* and *field*: the entry it is a file of."""
     space = visible(s, access, space_id, "write")
     doc = s.scalars(
-        select(Document).where(Document.space_id == space.id, Document.name == name)
+        select(Document).where(
+            Document.space_id == space.id,
+            Document.name == name,
+            Document.entry_id.is_(None) if entry_id is None else Document.entry_id == entry_id,
+        )
     ).first()
     before = None
     if doc is None:
@@ -72,6 +85,8 @@ def begin(
             status="sending",
             added_at=now(),
             added_by=access.sub,
+            entry_id=entry_id,
+            field=field,
         )
         s.add(doc)
     else:
@@ -79,7 +94,7 @@ def begin(
         if not replace:
             raise Refused(409, "name_taken", f"“{name}” is here already.")
         before = (doc.status, doc.error)
-        doc.status = "sending"
+        doc.status, doc.field = "sending", field
     return Sending(
         id=doc.id,
         space_id=space.id,
@@ -111,8 +126,13 @@ def accepted(s: Session, sending: Sending, job_id: str, doc_id: str, actor: str)
     doc.job_id, doc.doc_id, doc.error = job_id, doc_id, ""
     doc.status, doc.added_at, doc.added_by = "reading", now(), actor
     space = s.get(Space, doc.space_id)
-    if space is None or space.status != "active":
-        doc.status = "erasing"  # the space went meanwhile
+    entry = s.get(Entry, doc.entry_id) if doc.entry_id else None
+    if (
+        space is None
+        or space.status != "active"
+        or (entry is not None and entry.status != "active")
+    ):
+        doc.status = "erasing"  # what it was for went meanwhile
     record(
         s,
         actor,
@@ -151,8 +171,16 @@ def find(s: Session, access: Access, document_id: str) -> tuple[Document, Space]
 
 
 def list_of(s: Session, space: Space) -> list[Document]:
-    docs = s.scalars(select(Document).where(Document.space_id == space.id))
+    """The documents of the space itself; those of its entries are shown there."""
+    docs = s.scalars(
+        select(Document).where(Document.space_id == space.id, Document.entry_id.is_(None))
+    )
     return sorted(docs, key=lambda d: d.added_at, reverse=True)
+
+
+def files_of(s: Session, entry_id: str) -> list[Document]:
+    docs = s.scalars(select(Document).where(Document.entry_id == entry_id))
+    return sorted(docs, key=lambda d: (d.name.casefold(), d.id))
 
 
 def erase(s: Session, access: Access, document_id: str) -> Document:

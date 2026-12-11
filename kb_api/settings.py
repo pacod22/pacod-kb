@@ -21,11 +21,13 @@ class Settings:
     id_internal_url: str
     id_client_id: str
     id_client_secret: str
+    types_dir: Path | None = None  # the folder of types of entries (kb_api/types.py)
     max_staleness: float = 60.0  # seconds after which the copy of pacod-id's feed is too old
 
     @classmethod
     def from_env(cls) -> Settings | None:
         """None when kb-api is not set up: it then answers only its health check."""
+        types = os.environ.get("KB_TYPES_DIR", "").strip()
         settings = cls(
             database=database_url(),
             pipeline_url=os.environ.get("PIPELINE_API_URL", "http://kb-pipeline:8000").rstrip("/"),
@@ -36,6 +38,7 @@ class Settings:
             ).rstrip("/"),
             id_client_id=os.environ.get("PACOD_ID_SERVICE_CLIENT_ID", "pacod-kb-service"),
             id_client_secret=os.environ.get("PACOD_ID_SERVICE_SECRET", "").strip(),
+            types_dir=Path(types) if types else None,
         )
         missing = [
             name

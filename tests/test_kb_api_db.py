@@ -69,6 +69,35 @@ def test_a_later_migration_keeps_what_is_there(
         assert con.execute(text("SELECT name, extra FROM spaces")).one() == ("Sales", None)
 
 
+def test_documents_from_before_entries_stay(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:1])
+    database.migrate()
+    with database.session() as s:
+        s.add(_space("Sales"))
+        s.flush()
+        s.execute(
+            text(
+                "INSERT INTO documents VALUES"
+                " ('doc_1', 'Sales', 'abc', 'a.md', 'A', false, 'ok', '', '', '2026', 'usr_1')"
+            )
+        )
+    monkeypatch.undo()
+    database.migrate()
+    with database.session() as s:
+        (doc,) = s.query(db_module.Document)
+        assert (doc.name, doc.entry_id, doc.field) == ("a.md", None, "")
+    # A name is still there once in a space.
+    with pytest.raises(IntegrityError), database.session() as s:
+        s.add(
+            db_module.Document(
+                id="doc_2", space_id="Sales", doc_id="", name="a.md", title="", web=False,
+                status="ok", error="", job_id="", added_at=now(), added_by="usr_1",
+            )
+        )  # fmt: skip
+
+
 def test_a_failing_migration_changes_nothing(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:

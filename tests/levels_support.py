@@ -64,6 +64,28 @@ class Person:
         assert doc["status"] == "ok", doc
         return str(doc["id"])
 
+    def makes_type(self, space: str, *fields: dict[str, Any], name: str = "Thing") -> str:
+        """A type of entry in *space*; its id."""
+        body = {"name": name, "plural": f"{name}s", "fields": list(fields)}
+        return str(self.ok("POST", f"/v1/spaces/{space}/types", json=body)["id"])
+
+    def writes(self, space: str, type_id: str, title: str, **values: Any) -> dict[str, Any]:
+        """An entry in *space*, as kb-api shows it."""
+        body = {"type": type_id, "title": title, "values": values}
+        entry: dict[str, Any] = self.ok("POST", f"/v1/spaces/{space}/entries", json=body)
+        return entry
+
+    def entry(self, entry_id: str) -> dict[str, Any]:
+        entry: dict[str, Any] = self.ok("GET", f"/v1/entries/{entry_id}")
+        return entry
+
+    def saves(self, entry: dict[str, Any], title: str = "", **values: Any) -> httpx.Response:
+        """Change *entry*, as it was when it was read."""
+        body = {
+            "version": entry["version"], "title": title or entry["title"], "values": values,
+        }
+        return self.call("PUT", f"/v1/entries/{entry['id']}", json=body)
+
     def tree(self) -> dict[str, Any]:
         tree: dict[str, Any] = self.ok("GET", "/v1/spaces")
         return tree
@@ -246,7 +268,10 @@ def screens_running(
 
 @contextmanager
 def levels_running(
-    kb: Kb, database: dict[str, str], monkeypatch: pytest.MonkeyPatch, fake: FakeId | None = None
+    kb: Kb,
+    database: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    fake: FakeId | None = None,
 ) -> Iterator[Levels]:
     """The fixture ``levels`` (conftest.py). *database*: kb-api's settings for it; with that
     of an earlier run and its *fake*, kb-api starts again where it stopped."""

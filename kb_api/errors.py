@@ -1,6 +1,7 @@
 """What kb-api refuses, and how it says so: ``{"error": {"code", "message"}}``.
 
-``code`` is for programs (kb-ui words some of them itself), ``message`` for people.
+``code`` is for programs (kb-ui words some of them itself), ``message`` for people. What is wrong
+with single fields of a form comes with it as ``fields``: key -> message.
 """
 
 from __future__ import annotations
@@ -9,9 +10,12 @@ from __future__ import annotations
 class Refused(Exception):  # noqa: N818 - an answer, not a fault
     """A request that is answered with *status*, *code* and a sentence for the person."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(
+        self, status: int, code: str, message: str, fields: dict[str, str] | None = None
+    ) -> None:
         super().__init__(f"{status} {code}: {message}")
         self.status, self.code, self.message = status, code, message
+        self.fields = fields
 
 
 def not_found() -> Refused:

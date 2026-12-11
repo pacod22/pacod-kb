@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any
 
 import httpx
-from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from pacod_id.client import ApiError
 from pydantic import BaseModel, Field
@@ -19,10 +19,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import kblog
-from kb_api import documents, spaces
+from kb_api import documents, entries, spaces, types
 from kb_api.access import ACTIONS, Access
-from kb_api.db import Database, Document, Person, Space
+from kb_api.db import Database, Document, Entry, EntryType, Person, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
+from kb_api.fields import definition
 from kb_api.identity import Caller, Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused
 from kb_api.registry import Organisation, refusal
@@ -56,6 +57,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Tests stand in for pacod-id and the pipeline through these two.
     db = Database(settings.database)
     await asyncio.to_thread(db.migrate)
+    folder = await asyncio.to_thread(types.read_folder, settings.types_dir)
+    await db.run(lambda s: types.sync_folder(s, folder))
     identity = Identity(settings, transport=getattr(app.state, "id_transport", None))
     pipeline = Pipeline(
         settings.pipeline_url,
@@ -82,13 +85,18 @@ router = APIRouter(prefix="/v1")
 # ---- errors ----------------------------------------------------------------------------------
 
 
-def _answer(status: int, code: str, message: str) -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+def _answer(
+    status: int, code: str, message: str, fields: dict[str, str] | None = None
+) -> JSONResponse:
+    error: dict[str, Any] = {"code": code, "message": message}
+    if fields:
+        error["fields"] = fields
+    return JSONResponse({"error": error}, status_code=status)
 
 
 @app.exception_handler(Refused)
 async def _refused(_request: Request, exc: Refused) -> JSONResponse:
-    return _answer(exc.status, exc.code, exc.message)
+    return _answer(exc.status, exc.code, exc.message, exc.fields)
 
 
 @app.exception_handler(PipelineRefused)
@@ -157,10 +165,33 @@ def _space(access: Access, space: Space) -> dict[str, Any]:
     }
 
 
+def _count(
+    access: Access, space: Space, counts: dict[str, spaces.Count]
+) -> dict[str, int | None]:
+    """How much is in the space, for those who may read it."""
+    if not access.may("read", space):
+        return {"documents": None, "entries": None}
+    count = counts.get(space.id, spaces.Count())
+    return {"documents": count.documents, "entries": count.entries}
+
+
+def _type(row: EntryType) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "key": row.key,
+        "space": row.space_id,  # where it was made; None: in the folder of types
+        "retired": row.retired,
+        "version": row.version,
+        **definition(row.definition).model_dump(mode="json"),
+    }
+
+
 def _document(doc: Document, names: dict[str, str]) -> dict[str, Any]:
     return {
         "id": doc.id,
         "space": doc.space_id,
+        "entry": doc.entry_id,
+        "field": doc.field,
         "name": doc.name,
         "title": doc.title or doc.name,
         "web": doc.web,
@@ -198,8 +229,7 @@ async def list_spaces(ask: Asks) -> dict[str, Any]:
         counts = spaces.counts(s)
 
         def _counted(space: Space) -> dict[str, Any]:
-            count = counts.get(space.id, 0) if access.may("read", space) else None
-            return {**_space(access, space), "documents": count}
+            return {**_space(access, space), **_count(access, space, counts)}
 
         out = []
         for organisation in spaces.organisations(s):
@@ -231,7 +261,8 @@ async def list_spaces(ask: Asks) -> dict[str, Any]:
 async def get_space(space_id: str, ask: Asks) -> dict[str, Any]:
     def _one(s: Session) -> dict[str, Any]:
         space = spaces.visible(s, ask.access, space_id)
-        return {**_space(ask.access, space), "documents": spaces.holds(s, space)}
+        counts = spaces.counts(s, space.id)
+        return {**_space(ask.access, space), **_count(ask.access, space, counts)}
 
     return await ask.kb.db.run(_one)
 
@@ -399,6 +430,12 @@ async def add_file(
     sending = await ask.kb.db.run(
         lambda s: documents.begin(s, ask.access, space_id, name, web=False, replace=replace)
     )
+    return await _send_file(ask, sending, name, file)
+
+
+async def _send_file(
+    ask: Asking, sending: documents.Sending, name: str, file: UploadFile
+) -> dict[str, Any]:
     send = _Send(ask, sending)
     async with send:
         job_id, doc_id = await ask.kb.pipeline.send_file(
@@ -485,6 +522,197 @@ async def erase_document(document_id: str, ask: Asks) -> dict[str, Any]:
     return {"erased": document_id}
 
 
+# ---- types of entries ----------------------------------------------------------------------------
+
+
+@router.get("/spaces/{space_id}/types")
+async def list_types(space_id: str, ask: Asks) -> dict[str, Any]:
+    """The types entries here have or can have, and how many there are of each."""
+
+    def _list(s: Session) -> list[dict[str, Any]]:
+        space = spaces.visible(s, ask.access, space_id)
+        counts = entries.counts(s, space)
+        return [
+            {**_type(row), "entries": counts.get(row.id, 0)}
+            for row in types.available(s, space)
+            if not row.retired or row.id in counts
+        ]
+
+    return {"types": await ask.kb.db.run(_list)}
+
+
+@router.post("/spaces/{space_id}/types", status_code=201)
+async def add_type(space_id: str, body: dict[str, Any], ask: Asks) -> dict[str, Any]:
+    def _add(s: Session) -> dict[str, Any]:
+        spaces.visible(s, ask.access, space_id, "define")
+        return _type(types.add(s, ask.access, space_id, types.parse(body)))
+
+    return await ask.kb.db.run(_add)
+
+
+class TypeChange(BaseModel):
+    version: int  # the one that was changed
+    definition: dict[str, Any]
+
+
+@router.put("/types/{type_id}")
+async def change_type(type_id: str, body: TypeChange, ask: Asks) -> dict[str, Any]:
+    changed = await ask.kb.db.run(
+        lambda s: _type(types.change(s, ask.access, type_id, body.version, body.definition))
+    )
+    ask.kb.worker.wake()
+    return changed
+
+
+@router.delete("/types/{type_id}")
+async def remove_type(type_id: str, ask: Asks) -> dict[str, Any]:
+    await ask.kb.db.run(lambda s: types.remove(s, ask.access, type_id))
+    return {"removed": type_id}
+
+
+# ---- entries -------------------------------------------------------------------------------------
+
+
+@router.get("/spaces/{space_id}/entries")
+async def list_entries(
+    space_id: str,
+    ask: Asks,
+    type: str = "",
+    q: Annotated[str, Query(max_length=4000)] = "",
+    where: Annotated[list[str] | None, Query(max_length=20)] = None,
+    sort: str = "title",
+    start: Annotated[int, Query(ge=0)] = 0,
+    count: Annotated[int, Query(ge=1, le=entries.PAGE_MAX)] = entries.PAGE_MAX,
+) -> dict[str, Any]:
+    """*where*: ``field:value`` each, for what the entries must hold."""
+    parts = [x.partition(":") for x in where or []]
+    listing = entries.Listing(
+        type, q, tuple((key, value) for key, _, value in parts), sort, start, count
+    )
+
+    def _list(s: Session) -> dict[str, Any]:
+        space = spaces.visible(s, ask.access, space_id)
+        page, total = entries.listed(s, ask.access, space, listing)
+        return {"entries": entries.Reader(s, ask.access).many(page), "total": total}
+
+    return await ask.kb.db.run(_list)
+
+
+class NewEntry(BaseModel):
+    type: str = Field(max_length=100)
+    title: str = Field(max_length=2000)
+    values: dict[str, Any] = {}
+
+
+@router.post("/spaces/{space_id}/entries", status_code=201)
+async def add_entry(space_id: str, body: NewEntry, ask: Asks) -> dict[str, Any]:
+    filled = entries.Filled(body.title, body.values)
+
+    def _add(s: Session) -> dict[str, Any]:
+        entry = entries.add(s, ask.access, space_id, body.type, filled)
+        return _entry(s, ask, entry)
+
+    added = await ask.kb.db.run(_add)
+    ask.kb.worker.wake()
+    return added
+
+
+def _entry(s: Session, ask: Asking, entry: Entry) -> dict[str, Any]:
+    """Everything of one entry."""
+    reader = entries.Reader(s, ask.access)
+    (shown,) = reader.many([entry])
+    space = reader.spaces[entry.space_id]
+    files = documents.files_of(s, entry.id)
+    names = _names(s, files)
+    here = {f.key for f in definition(reader.type(entry.type_id).definition).here(space.kind)}
+    return {
+        **shown,
+        "type": _type(reader.type(entry.type_id)),
+        "files": [_document(d, names) for d in files if d.field in here],
+        "linked_from": reader.linked_from(entry),
+        "may_write": ask.access.may("write", space),
+    }
+
+
+@router.get("/entries")
+async def find_entries(
+    ask: Asks,
+    q: Annotated[str, Query(max_length=4000)] = "",
+    to: str = "",
+    count: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> dict[str, Any]:
+    """Entries a link may lead to: in every space the person may read. *to*: types' keys."""
+    wanted = [x for x in to.split(",") if x]
+    return {
+        "entries": await ask.kb.db.run(
+            lambda s: entries.choices(s, ask.access, q, wanted, count)
+        )
+    }
+
+
+@router.get("/entries/{entry_id}")
+async def get_entry(entry_id: str, ask: Asks) -> dict[str, Any]:
+    return await ask.kb.db.run(
+        lambda s: _entry(s, ask, entries.find(s, ask.access, entry_id)[0])
+    )
+
+
+class EntryChange(BaseModel):
+    version: int  # the one that was changed
+    title: str = Field(max_length=2000)
+    values: dict[str, Any] = {}  # fields that are not named stay as they are
+
+
+@router.put("/entries/{entry_id}")
+async def change_entry(entry_id: str, body: EntryChange, ask: Asks) -> dict[str, Any]:
+    filled = entries.Filled(body.title, body.values)
+
+    def _change(s: Session) -> dict[str, Any]:
+        entry = entries.change(s, ask.access, entry_id, body.version, filled)
+        return _entry(s, ask, entry)
+
+    changed = await ask.kb.db.run(_change)
+    ask.kb.worker.wake()
+    return changed
+
+
+@router.delete("/entries/{entry_id}", status_code=202)
+async def erase_entry(entry_id: str, ask: Asks) -> dict[str, Any]:
+    await ask.kb.db.run(lambda s: entries.erase(s, ask.access, entry_id))
+    ask.kb.worker.wake()
+    return {"erased": entry_id}
+
+
+@router.get("/entries/{entry_id}/history")
+async def entry_history(entry_id: str, ask: Asks) -> dict[str, Any]:
+    return {
+        "versions": await ask.kb.db.run(
+            lambda s: entries.history(s, ask.access, *entries.find(s, ask.access, entry_id))
+        )
+    }
+
+
+@router.post("/entries/{entry_id}/files", status_code=202)
+async def add_entry_file(
+    entry_id: str,
+    ask: Asks,
+    file: Annotated[UploadFile, File()],
+    field: Annotated[str, Form()],
+    replace: Annotated[bool, Form()] = False,
+) -> dict[str, Any]:
+    """*field*: which of the entry's fields for files it goes to."""
+    name = documents.file_name(file.filename)
+
+    def _begin(s: Session) -> documents.Sending:
+        entry, space = entries.file_field(s, ask.access, entry_id, field)
+        return documents.begin(
+            s, ask.access, space.id, name,
+            web=False, replace=replace, entry_id=entry.id, field=field,
+        )  # fmt: skip
+
+    return await _send_file(ask, await ask.kb.db.run(_begin), name, file)
+
+
 # ---- search --------------------------------------------------------------------------------------
 
 
@@ -499,6 +727,9 @@ class Search(BaseModel):
 
 @router.post("/search")
 async def search(body: Search, ask: Asks) -> dict[str, Any]:
+    """``entries``: those with every one of the words in them. ``results``: the passages that
+    mean something like the query, of documents and of other entries."""
+
     def _where(s: Session) -> list[Space]:
         if body.spaces is None:
             return spaces.readable(s, ask.access)
@@ -516,38 +747,57 @@ async def search(body: Search, ask: Asks) -> dict[str, Any]:
         )
     hits.sort(key=lambda h: -float(h["score"]))
 
-    def _documents(s: Session) -> dict[tuple[str, str], Document]:
-        ids = {str(h["source_id"]) for h in hits}
-        found = s.scalars(select(Document).where(Document.doc_id.in_(ids)))
-        return {(d.space_id, d.doc_id): d for d in found}
+    def _shown(s: Session) -> dict[str, Any]:
+        reader = entries.Reader(s, ask.access)
+        exact = entries.by_words(s, chosen, body.query, body.top_k)
+        return {
+            "entries": reader.many([e for e in exact if reader.may_read(e)]),
+            "results": _results(s, reader, hits, space_of, {e.id for e in exact})[: body.top_k],
+        }
 
-    known = await ask.kb.db.run(_documents)
+    return await ask.kb.db.run(_shown)
+
+
+def _results(
+    s: Session,
+    reader: entries.Reader,
+    hits: list[dict[str, Any]],
+    space_of: dict[str, Space],
+    listed: set[str],
+) -> list[dict[str, Any]]:
+    """The pipeline's *hits*, as the documents and entries they are; without those *listed*."""
+    ids = {str(h["source_id"]) for h in hits}
+    docs = {
+        (d.space_id, d.doc_id): d
+        for d in s.scalars(select(Document).where(Document.doc_id.in_(ids)))
+    }
+    found = {
+        (e.space_id, e.doc_id): e for e in s.scalars(select(Entry).where(Entry.doc_id.in_(ids)))
+    }
     results = []
     for hit in hits:
-        space = space_of.get(str(hit["project"]))
-        shown = {
+        shown: dict[str, Any] = {
             "text": hit["text"],
             "heading_path": hit["heading_path"],
             "score": hit["score"],
+            "space": None,
+            "project": None,
+            "document": None,
+            "entry": None,
         }
+        space = space_of.get(str(hit["project"]))
         if space is None:
-            results.append(
-                {**shown, "space": None, "project": hit["project"], "document": hit["source_id"]}
-            )
+            results.append({**shown, "project": hit["project"], "document": hit["source_id"]})
             continue
-        doc = known.get((space.id, str(hit["source_id"])))
-        if doc is None or doc.status == "erasing":
-            continue  # gone, as far as anyone may know
-        results.append(
-            {
-                **shown,
-                "space": space.id,
-                "project": None,
-                "document": doc.id,
-                "title": doc.title or doc.name,
-            }
-        )
-    return {"results": results[: body.top_k]}
+        shown["space"] = space.id
+        where = (space.id, str(hit["source_id"]))
+        doc, entry = docs.get(where), found.get(where)
+        if doc is not None and doc.status != "erasing":
+            results.append({**shown, "document": doc.id, "title": doc.title or doc.name})
+        elif entry is not None and entry.id not in listed and reader.may_read(entry):
+            results.append({**shown, "entry": reader.brief(entry), "title": entry.title})
+        # What neither table has is gone, as far as anyone may know.
+    return results
 
 
 app.include_router(router)

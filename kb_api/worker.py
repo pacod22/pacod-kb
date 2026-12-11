@@ -22,9 +22,23 @@ from sqlalchemy.orm import Session
 
 from kb_api import leavers
 from kb_api.access import Access
-from kb_api.db import Audit, Database, Deletion, Document, Person, Space, now, record
-from kb_api.documents import ERROR_MAX, INTERRUPTED
+from kb_api.db import (
+    Audit,
+    Database,
+    Deletion,
+    Document,
+    Entry,
+    EntryType,
+    EntryVersion,
+    Person,
+    Space,
+    now,
+    record,
+)
+from kb_api.documents import ERROR_MAX, INTERRUPTED, project_made
+from kb_api.entries import fingerprint, text_for_index
 from kb_api.errors import Refused
+from kb_api.fields import definition
 from kb_api.identity import Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused
 from kb_api.registry import Registry
@@ -36,6 +50,10 @@ IDLE_SECS = 30.0
 NAMES_EVERY_SECS = 600.0  # organisations' names are read from pacod-id again
 RETRY_FIRST_SECS, RETRY_MAX_SECS = 2.0, 300.0
 DELETED = "deleted-user"  # as the pipeline calls them
+# So many entries are on their way to the search index at once: the pipeline remembers the
+# last 100 jobs only.
+INDEXING_MAX = 20
+BLOCKED = "Content security check failed"  # how the pipeline refuses a text for good
 
 
 class Worker:
@@ -120,13 +138,28 @@ class Worker:
         for doc, project in unread:
             step = self._read if doc.status == "reading" else self._erase
             await self._try(f"{doc.status} {doc.id}", partial(step, doc, project))
+        at = time.monotonic()
+        # Those that failed lately wait, and must not keep the others waiting too.
+        failed = [
+            key.removeprefix("index ")
+            for key, (due, _) in self._later.items()
+            if key.startswith("index ") and due > at
+        ]
+        unindexed = await self._db.run(lambda s: _unindexed(s, failed))
+        for entry in unindexed:
+            await self._try(f"index {entry.id}", partial(self._index, entry))
+        leaving = await self._db.run(_erasing_entries)
+        for entry, project in leaving:
+            await self._try(
+                f"erase {entry.id}", partial(self._erase_entry, entry, project)
+            )
         doomed = await self._db.run(_erasing_spaces)
         for space in doomed:
             await self._try(f"erase {space.id}", partial(self._erase_space, space))
         deleted = await self._db.run(lambda s: [d.sub for d in s.scalars(select(Deletion))])
         for sub in deleted:
             await self._try(f"delete {sub}", partial(self._erase_person, sub))
-        return bool(waiting or unread or doomed)
+        return bool(waiting or unread or unindexed or failed or leaving or doomed)
 
     async def _try(self, key: str, work: Callable[[], Awaitable[None]]) -> None:
         due, wait = self._later.get(key, (0.0, RETRY_FIRST_SECS))
@@ -232,6 +265,103 @@ class Worker:
 
         await self._db.run(_gone)
 
+    # ---- entries ---------------------------------------------------------------------------
+
+    async def _index(self, entry: Entry) -> None:
+        """Bring what the search index has of an entry one step nearer to what it should have.
+
+        One job at a time for each, so that an older text never overtakes a newer one."""
+        if entry.job_id:
+            await self._follow(entry)
+        else:
+            await self._send(entry)
+
+    async def _send(self, entry: Entry) -> None:
+        def _text(s: Session) -> tuple[Space, str, str] | None:
+            current, space = s.get(Entry, entry.id), s.get(Space, entry.space_id)
+            if current is None or space is None or current.status != "active":
+                return None
+            of = definition(s.get_one(EntryType, current.type_id).definition)
+            return space, current.title, text_for_index(current, space, of)
+
+        found = await self._db.run(_text)
+        if found is None:
+            return
+        space, title, text = found
+        if not space.project_made:
+            await self._pipeline.make_project(space.project)
+            await self._db.run(lambda s: project_made(s, space.id))
+        job_id, doc_id = await self._pipeline.send_text(space.project, entry.id, title, text)
+
+        def _sent(s: Session) -> None:
+            current = s.get(Entry, entry.id)
+            if current is not None:
+                current.job_id, current.doc_id = job_id, doc_id
+                current.sent = fingerprint(text)
+
+        await self._db.run(_sent)
+
+    async def _follow(self, entry: Entry) -> None:
+        job = await self._pipeline.job(entry.job_id)
+        if job is not None and job["status"] in ("pending", "running"):
+            return
+        error, held = "", False
+        if job is None:
+            error = "the pipeline was restarted"
+        elif job["status"] == "error":
+            error = str(job.get("error") or "the pipeline failed")
+            held = error.startswith(BLOCKED)
+        else:
+            held = (job.get("result") or {}).get("status") not in (None, "ok")
+        if held and error:
+            # What the pipeline has of it is an earlier text.
+            project = await self._db.run(lambda s: s.get_one(Space, entry.space_id).project)
+            if not await self._erased(
+                entry.id, lambda: self._pipeline.erase_document(project, entry.doc_id)
+            ):
+                return
+        read = held or not error
+
+        def _save(s: Session) -> None:
+            current = s.get(Entry, entry.id)
+            if current is None:
+                return
+            if read:
+                current.indexed, current.held = current.sent, held
+            current.job_id = current.sent = ""
+
+        await self._db.run(_save)
+        if job is not None:
+            await self._pipeline.forget_job(entry.job_id)
+        if not read:
+            raise PipelineRefused(0, error)  # sent again, after a while
+
+    async def _erase_entry(self, entry: Entry, project: str) -> None:
+        """Its files first, each by itself (:meth:`_erase`); then its text; then the entry."""
+
+        def _files(s: Session) -> bool:
+            files = s.scalars(select(Document).where(Document.entry_id == entry.id)).all()
+            for doc in files:
+                if doc.status not in ("sending", "erasing"):
+                    doc.status, doc.job_id = "erasing", ""
+            return bool(files)
+
+        if await self._db.run(_files):
+            return
+        if not await self._erased(entry.id, lambda: self._erase_text(entry, project)):
+            return
+
+        def _gone(s: Session) -> None:
+            current = s.get(Entry, entry.id)
+            if current is not None:
+                s.delete(current)
+
+        await self._db.run(_gone)
+
+    async def _erase_text(self, entry: Entry, project: str) -> str | None:
+        doc_id = entry.doc_id or await self._pipeline.find(project, entry.id)
+        return await self._pipeline.erase_document(project, doc_id) if doc_id else None
+
     async def _erase_document(self, doc: Document, project: str) -> str | None:
         # Blank when kb-api was stopped before it heard that the pipeline took it.
         doc_id = doc.doc_id or await self._pipeline.find(project, doc.id)
@@ -297,6 +427,10 @@ class Worker:
                 s.delete(person)
             s.execute(update(Space).where(Space.created_by == sub).values(created_by=DELETED))
             s.execute(update(Document).where(Document.added_by == sub).values(added_by=DELETED))
+            for column in (
+                Entry.created_by, Entry.changed_by, EntryVersion.by, EntryType.changed_by,
+            ):
+                s.execute(update(column.class_).where(column == sub).values({column: DELETED}))
             s.execute(update(Audit).where(Audit.actor == sub).values(actor=DELETED))
 
         await self._db.run(_forget)
@@ -326,6 +460,31 @@ def _unsettled(s: Session) -> list[tuple[Document, str]]:
         .where(or_(Document.status == "reading", Document.status == "erasing"))
     )
     return [(doc, project) for doc, project in s.execute(query)]
+
+
+def _unindexed(s: Session, failed: list[str]) -> list[Entry]:
+    """The entries whose text in the search index is not what it should be: those on their way,
+    and as many others as may join them, but not the *failed*."""
+    ready = (
+        select(Entry)
+        .join(Space, Space.id == Entry.space_id)
+        .where(Entry.status == "active", Space.status == "active")
+    )
+    on_their_way = list(s.scalars(ready.where(Entry.job_id != "")))
+    room = max(0, INDEXING_MAX - len(on_their_way))
+    waiting = ready.where(
+        Entry.job_id == "", Entry.wanted != Entry.indexed, Entry.id.not_in(failed)
+    )
+    return [*on_their_way, *s.scalars(waiting.order_by(Entry.changed_at).limit(room))]
+
+
+def _erasing_entries(s: Session) -> list[tuple[Entry, str]]:
+    query = (
+        select(Entry, Space.project)
+        .join(Space, Space.id == Entry.space_id)
+        .where(Entry.status == "erasing", Space.status != "erasing")
+    )
+    return [(entry, project) for entry, project in s.execute(query)]
 
 
 def _erasing_spaces(s: Session) -> list[Space]:

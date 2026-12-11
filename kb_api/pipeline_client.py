@@ -116,6 +116,14 @@ class Pipeline:
         answer = await self._call("POST", "/ingest/url", json=body, actor=actor)
         return str(answer["job_id"]), str(answer["doc_id"])
 
+    async def send_text(
+        self, project: str, external_id: str, title: str, text: str
+    ) -> tuple[str, str]:
+        """Ingest a short text: the job's id and the document's."""
+        body = {"project": project, "external_id": external_id, "title": title, "text": text}
+        answer = await self._call("POST", "/ingest/text", json=body)
+        return str(answer["job_id"]), str(answer["doc_id"])
+
     async def document(self, project: str, doc_id: str) -> dict[str, Any] | None:
         """``manifest`` and ``body``; None when the pipeline does not have it."""
         try:

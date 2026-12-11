@@ -65,6 +65,76 @@ class Document(Base):
     job_id: Mapped[str] = mapped_column(default="")
     added_at: Mapped[str]
     added_by: Mapped[str]
+    entry_id: Mapped[str | None]  # the entry it belongs to
+    field: Mapped[str] = mapped_column(default="")  # and that entry's field
+
+
+class EntryType(Base):
+    """A kind of entry: its fields and views (kb_api/fields.py), as JSON."""
+
+    __tablename__ = "entry_types"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    space_id: Mapped[str | None]  # where it was made; None: from the folder of types
+    key: Mapped[str]  # what links and the folder's files call it
+    definition: Mapped[str]
+    position: Mapped[int] = mapped_column(default=0)  # its place among the folder's types
+    retired: Mapped[bool] = mapped_column(default=False)  # its entries stay; no new ones
+    version: Mapped[int] = mapped_column(default=1)
+    changed_at: Mapped[str]
+    changed_by: Mapped[str]
+
+
+class Entry(Base):
+    """Something of an entry type: a title and a value for some of the type's fields."""
+
+    __tablename__ = "entries"
+
+    id: Mapped[str] = mapped_column(primary_key=True)  # the pipeline's external_id for it
+    space_id: Mapped[str]
+    type_id: Mapped[str]
+    title: Mapped[str]
+    data: Mapped[str]  # JSON: field -> value; links and files have tables of their own
+    version: Mapped[int] = mapped_column(default=1)
+    status: Mapped[str] = mapped_column(default="active")  # active | erasing
+    # Everything in it, casefolded, for finding it by its words. Only for who may read it all.
+    search_text: Mapped[str]
+    # The text the pipeline should have of it, and the one it has: SHA-256, the latter blank
+    # when none. kb_api/worker.py sends it again when they differ.
+    wanted: Mapped[str]
+    indexed: Mapped[str] = mapped_column(default="")
+    sent: Mapped[str] = mapped_column(default="")  # the one on its way, by the job
+    job_id: Mapped[str] = mapped_column(default="")
+    doc_id: Mapped[str] = mapped_column(default="")  # the pipeline's id of it
+    held: Mapped[bool] = mapped_column(default=False)  # the security scan keeps it from searches
+    created_at: Mapped[str]
+    created_by: Mapped[str]
+    changed_at: Mapped[str]
+    changed_by: Mapped[str]
+
+
+class EntryVersion(Base):
+    """An entry as it was saved once, the newest included."""
+
+    __tablename__ = "entry_versions"
+
+    entry_id: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    data: Mapped[str]  # as Entry.data, and with the links: field -> ids
+    at: Mapped[str]
+    by: Mapped[str]
+
+
+class EntryLink(Base):
+    """A field of an entry names another entry, which may be in another space."""
+
+    __tablename__ = "entry_links"
+
+    entry_id: Mapped[str] = mapped_column(primary_key=True)
+    field: Mapped[str] = mapped_column(primary_key=True)
+    target_id: Mapped[str] = mapped_column(primary_key=True)
+    position: Mapped[int]
 
 
 class Person(Base):
@@ -156,6 +226,75 @@ MIGRATIONS: list[list[str]] = [
             subject text NOT NULL
         )
         """,
+    ],
+    [
+        """
+        CREATE TABLE entry_types (
+            id text NOT NULL PRIMARY KEY,
+            space_id text REFERENCES spaces (id) ON DELETE CASCADE,
+            key text NOT NULL,
+            definition text NOT NULL,
+            position integer NOT NULL,
+            retired boolean NOT NULL,
+            version integer NOT NULL,
+            changed_at text NOT NULL,
+            changed_by text NOT NULL
+        )
+        """,
+        "CREATE UNIQUE INDEX entry_types_key ON entry_types (coalesce(space_id, ''), key)",
+        """
+        CREATE TABLE entries (
+            id text NOT NULL PRIMARY KEY,
+            space_id text NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+            type_id text NOT NULL REFERENCES entry_types (id),
+            title text NOT NULL,
+            data text NOT NULL,
+            version integer NOT NULL,
+            status text NOT NULL,
+            search_text text NOT NULL,
+            wanted text NOT NULL,
+            indexed text NOT NULL,
+            sent text NOT NULL,
+            job_id text NOT NULL,
+            doc_id text NOT NULL,
+            held boolean NOT NULL,
+            created_at text NOT NULL,
+            created_by text NOT NULL,
+            changed_at text NOT NULL,
+            changed_by text NOT NULL
+        )
+        """,
+        "CREATE INDEX entries_space ON entries (space_id, type_id)",
+        "CREATE INDEX entries_type ON entries (type_id)",
+        "CREATE INDEX entries_doc ON entries (doc_id)",
+        """
+        CREATE TABLE entry_versions (
+            entry_id text NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+            version integer NOT NULL,
+            title text NOT NULL,
+            data text NOT NULL,
+            at text NOT NULL,
+            by text NOT NULL,
+            PRIMARY KEY (entry_id, version)
+        )
+        """,
+        """
+        CREATE TABLE entry_links (
+            entry_id text NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+            field text NOT NULL,
+            target_id text NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+            position integer NOT NULL,
+            PRIMARY KEY (entry_id, field, target_id)
+        )
+        """,
+        "CREATE INDEX entry_links_target ON entry_links (target_id)",
+        # Without ON DELETE: an entry goes only once its files are gone from the pipeline.
+        "ALTER TABLE documents ADD COLUMN entry_id text REFERENCES entries (id)",
+        "ALTER TABLE documents ADD COLUMN field text NOT NULL DEFAULT ''",
+        "DROP INDEX documents_name",
+        "CREATE UNIQUE INDEX documents_name"
+        " ON documents (space_id, coalesce(entry_id, ''), name)",
+        "CREATE INDEX documents_entry ON documents (entry_id)",
     ],
 ]
 

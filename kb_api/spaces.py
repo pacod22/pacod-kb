@@ -10,12 +10,13 @@ from __future__ import annotations
 import re
 import secrets
 import unicodedata
+from dataclasses import dataclass
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from kb_api.access import Access, Action
-from kb_api.db import Document, Space, now, record
+from kb_api.db import Document, Entry, Space, now, record
 from kb_api.errors import Refused, not_allowed, not_found
 
 NAME_MAX = 80
@@ -110,16 +111,35 @@ def make_own_spaces(s: Session, access: Access) -> None:
             _new(s, "private", oid, access.sub, owner=access.sub)
 
 
-def holds(s: Session, space: Space) -> int:
-    """How many documents the space holds."""
-    count = select(func.count()).select_from(Document).where(Document.space_id == space.id)
-    return int(s.scalar(count) or 0)
+def holds(s: Session, space: Space) -> bool:
+    """Whether anything is in the space."""
+    return any(
+        s.scalars(select(kind.id).where(kind.space_id == space.id).limit(1)).first() is not None
+        for kind in (Document, Entry)
+    )
 
 
-def counts(s: Session) -> dict[str, int]:
-    """How many documents each space holds that holds any."""
-    query = select(Document.space_id, func.count()).group_by(Document.space_id)
-    return {str(space_id): int(count) for space_id, count in s.execute(query)}
+@dataclass(frozen=True)
+class Count:
+    documents: int = 0  # without the files of entries
+    entries: int = 0
+
+
+def counts(s: Session, space_id: str | None = None) -> dict[str, Count]:
+    """What each space holds that holds anything; or what the one does."""
+
+    def _count(kind: type[Document] | type[Entry], *only: ColumnElement[bool]) -> dict[str, int]:
+        query = select(kind.space_id, func.count()).where(*only).group_by(kind.space_id)
+        if space_id is not None:
+            query = query.where(kind.space_id == space_id)
+        return {str(space): int(count) for space, count in s.execute(query)}
+
+    documents = _count(Document, Document.entry_id.is_(None))
+    entries = _count(Entry, Entry.status == "active")
+    return {
+        space: Count(documents.get(space, 0), entries.get(space, 0))
+        for space in documents.keys() | entries.keys()
+    }
 
 
 # ---- organisations ---------------------------------------------------------------------------
@@ -161,9 +181,9 @@ def remove_organisation(s: Session, access: Access, space: Space) -> None:
     if any(x.kind == "workspace" for x in inside):
         raise Refused(409, "not_empty", "Remove its workspaces first.")
     if holds(s, space):
-        raise Refused(409, "not_empty", "It still holds documents.")
+        raise Refused(409, "not_empty", "It still holds documents or entries.")
     if any(holds(s, x) for x in inside):
-        raise Refused(409, "not_empty", "People still keep documents in their own space there.")
+        raise Refused(409, "not_empty", "People still keep something in their own space there.")
     for x in inside:
         x.status = "erasing"
     space.status = "erasing"
