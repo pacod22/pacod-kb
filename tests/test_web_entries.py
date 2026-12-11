@@ -540,6 +540,7 @@ def _type(**more: Any) -> dict[str, Any]:
     return {
         "do": "save", "type_id": "", "version": "0", "name": "Deal", "plural": "Deals",
         "about": "What we sell", "icon": "truck", "title_label": "Name", "view": "cards",
+        "views": ["table", "cards"],
         "field.0.key": "", "field.0.label": "City", "field.0.kind": "text",
         "field.0.shown_to": "colleagues", "field.0.hint": "Where", "field.0.required": "1",
         "field.0.in_lists": "1",

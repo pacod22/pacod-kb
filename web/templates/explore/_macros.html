@@ -1,0 +1,22 @@
+{% macro heading(current) %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Explore</h1>
+    <p class="page-subtitle">Everything you may read, in one picture.</p>
+  </div>
+</header>
+<nav class="tabs line" aria-label="Explore">
+  {% for key, path, name in (("map", "", "Where"), ("links", "/links", "Links"), ("calendar", "/calendar", "When")) %}
+  <a class="tab" href="/kb/spaces/explore{{ path }}"{% if current == key %} aria-current="page"{% endif %}>{{ name }}</a>
+  {% endfor %}
+</nav>
+{% endmacro %}
+
+{# Which colour says what. #}
+{% macro legend(levels, used) %}
+<ul class="list-plain row legend">
+  {% for key, name in levels.items() if key in used %}
+  <li class="row tight small"><span class="swatch level-{{ key }}" aria-hidden="true"></span> {{ name }}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}

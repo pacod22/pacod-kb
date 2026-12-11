@@ -11,14 +11,17 @@
     <h1 class="page-title break">{{ entry.title }}</h1>
     <div class="row tight small muted">{{ type_icon(of.icon, 14) }} {{ of.name }}</div>
   </div>
-  {% if entry.may_write %}
+  {% if entry.may_write or entry.links or entry.linked_from %}
   <div class="page-actions">
+    {% if entry.links or entry.linked_from %}<a class="btn btn-sm" href="/kb/spaces/explore/links?entry={{ entry.id }}">{{ icon("waypoints", 14) }} Links</a>{% endif %}
+    {% if entry.may_write %}
     <a class="btn btn-sm" href="/kb/spaces/entries/{{ entry.id }}/edit">{{ icon("pencil", 14) }} Change</a>
     {% if entry.sharing %}<a class="btn btn-sm" href="/kb/spaces/entries/{{ entry.id }}/share">{{ icon("share-2", 14) }} Share</a>{% endif %}
     <form method="post" action="/kb/spaces/entries/{{ entry.id }}/erase"
           onsubmit="return confirm('Erase this entry for good, with its files? It cannot be undone.');">
       <button class="btn btn-sm btn-quiet danger" type="submit">{{ icon("trash", 14) }} Erase</button>
     </form>
+    {% endif %}
   </div>
   {% endif %}
 </header>

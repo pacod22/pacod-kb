@@ -8,13 +8,15 @@
   {% include "_head_assets.html" %}
   {# htmx 1.9.12, vendored (sha256 449317ad…a2a452) — no runtime CDN dependency #}
   <script src="/kb/static/htmx.min.js" defer></script>
+  {% block head %}{% endblock %}
 </head>
 <body>
 {% set _path = request.url.path %}
 {%- set _levels = current_user and current_user.levels -%}
 {%- set _nav = ([
   {"items": [
-    {"label": "Spaces", "href": "/kb/spaces", "icon": "layers", "current": _path.startswith("/kb/spaces") and not _path.startswith(("/kb/spaces/search", "/kb/spaces/review", "/kb/spaces/proposals"))},
+    {"label": "Spaces", "href": "/kb/spaces", "icon": "layers", "current": _path.startswith("/kb/spaces") and not _path.startswith(("/kb/spaces/search", "/kb/spaces/review", "/kb/spaces/proposals", "/kb/spaces/explore"))},
+    {"label": "Explore", "href": "/kb/spaces/explore", "icon": "map", "current": _path.startswith("/kb/spaces/explore")},
     {"label": "Review", "href": "/kb/spaces/review", "icon": "inbox", "current": _path.startswith(("/kb/spaces/review", "/kb/spaces/proposals"))},
     {"label": "Search", "href": "/kb/spaces/search", "icon": "search", "current": _path.startswith("/kb/spaces/search")},
   ]},

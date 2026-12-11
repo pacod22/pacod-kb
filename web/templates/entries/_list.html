@@ -7,7 +7,9 @@
 {% for field, tag in tagged %}
 <div class="row tight"><span class="chip">{{ field.label }}: {{ tag }} <a href="{{ link(**{"f." ~ field.key: none, "at": none}) }}" aria-label="Show all again">{{ icon("x", 12) }}</a></span></div>
 {% endfor %}
-{% if not entries %}
+{% if view == "calendar" %}
+  {% include "entries/_calendar.html" %}
+{% elif not entries %}
   <div class="empty">
     {% if q or asked %}Nothing matches.{% else %}Nothing is here yet.{% endif %}
   </div>
@@ -23,6 +25,12 @@
     </article>
   {% endfor %}
   </div>
+{% elif view == "board" %}
+  {% include "entries/_board.html" %}
+{% elif view == "timeline" %}
+  {% include "entries/_timeline.html" %}
+{% elif view == "glossary" %}
+  {% include "entries/_glossary.html" %}
 {% else %}
   <div class="table-shell">
     <table class="compact stack-table">
@@ -54,5 +62,5 @@
     {% if at < pages %}<a class="btn btn-sm" href="{{ link(at=at + 1) }}">More</a>{% endif %}
   </nav>
 {% endif %}
-{% if entries %}<p class="small muted">{{ total }} in all</p>{% endif %}
+{% if entries and view != "calendar" %}<p class="small muted">{% if pages == 1 and total > entries | length %}The first {{ entries | length }} of {{ total }}: narrow them down to see the others{% else %}{{ total }} in all{% endif %}</p>{% endif %}
 </div>

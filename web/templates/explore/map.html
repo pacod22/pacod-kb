@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "explore/_macros.html" as ex with context %}
+{% block title %}Explore{% endblock %}
+{% block head %}
+<script src="/kb/static/d3/d3-hierarchy.min.js" defer></script>
+<script src="/kb/static/explore.js" defer></script>
+{% endblock %}
+{% block content %}
+{{ ex.heading(current) }}
+{% set kinds = [] %}
+{% for o in organisations %}{% for s in o.spaces %}{% set _ = kinds.append(s.kind) %}{% endfor %}{% endfor %}
+{% if not organisations %}
+<div class="empty">There is nothing to see yet.</div>
+{% else %}
+{{ ex.legend(levels, kinds) }}
+{% for o in organisations %}
+<section class="section-card">
+  <div class="sc-header"><h2>{{ o.name }}</h2></div>
+  <div class="sc-body">
+    {# Drawn by explore.js, the larger the more there is. #}
+    <div class="treemap" hidden></div>
+    <script type="application/json">{{ o | tojson }}</script>
+    <details open>
+      <summary class="small muted">As a list</summary>
+      <div class="table-shell">
+        <table class="compact stack-table">
+          <thead><tr><th>Where</th><th>What</th><th class="num">How many</th></tr></thead>
+          <tbody>
+          {% for s in o.spaces %}
+            {% for p in s.parts %}
+            <tr>
+              <td data-label="Where"><a class="plain-link row tight" href="{{ s.href }}">{{ ui.kind_icon(s.kind) }} {{ s.name }}</a></td>
+              <td data-label="What"><a class="strong row tight" href="{{ p.href }}">{{ icon("file-text", 14) if p.name == "Documents" else type_icon(p.icon, 14) }} {{ p.name }}</a></td>
+              <td data-label="How many" class="num">{{ p.count }}</td>
+            </tr>
+            {% else %}
+            <tr>
+              <td data-label="Where"><a class="plain-link row tight" href="{{ s.href }}">{{ ui.kind_icon(s.kind) }} {{ s.name }}</a></td>
+              <td data-label="What" class="muted">nothing yet</td>
+              <td data-label="How many" class="num">0</td>
+            </tr>
+            {% endfor %}
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

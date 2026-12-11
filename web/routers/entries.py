@@ -7,13 +7,15 @@ shows are those of the entry's type (web/entry_fields.py).
 from __future__ import annotations
 
 import asyncio
+import unicodedata
+from datetime import UTC, date, datetime
 from typing import Annotated, Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from web import entry_fields
+from web import days, entry_fields
 from web.entry_fields import Field
 from web.kb_api import KbApiError, Levels, LevelsDep, not_allowed, not_found
 from web.routers.spaces import Place, back, check_id, find, page, places, readable
@@ -21,9 +23,11 @@ from web.templates_config import templates
 
 router = APIRouter(prefix="/kb/spaces")
 templates.env.filters.update(grouped=entry_fields.grouped, site=entry_fields.site)
+templates.env.globals.update(said=days.said, VIEWS=entry_fields.VIEWS, WEEKDAYS=days.WEEKDAYS)
 
 PER_PAGE = 50
-VIEWS = ("table", "cards")
+# A board, a month or a glossary has no pages; what is beyond this is not there.
+MOST = 500
 
 
 async def type_of(levels: Levels, space_id: str, type_id: str) -> dict[str, Any]:
@@ -47,8 +51,10 @@ async def entries(
     view: str = "",
     sort: str = "title",
     at: int = 1,
+    month: str = "",
 ) -> HTMLResponse:
-    """*at*: which page of them. A field's filter is the parameter ``f.`` and its key."""
+    """*at*: which page of them; *month*: which one a calendar shows, like 2026-03. A field's
+    filter is the parameter ``f.`` and its key."""
     place = await readable(levels, space_id)
     of = await type_of(levels, space_id, check_id(type))
     fields = entry_fields.here(of["fields"], place.kind)
@@ -58,14 +64,27 @@ async def entries(
         for name, value in request.query_params.items()
         if name.startswith("f.") and value and name[2:] in known
     }
+    views = entry_fields.views(of, place.kind)
+    view = view if view in views and view != "graph" else next(v for v in views if v != "graph")
     at = max(1, min(at, 10_000))
+    today = datetime.now(UTC).date()
+    shown = days.month_of(month, today)
+    wanted: dict[str, Any] = {"sort": sort, "start": 0, "count": MOST}
+    if view in ("table", "cards"):
+        wanted |= {"start": (at - 1) * PER_PAGE, "count": PER_PAGE}
+    elif view == "calendar":
+        first, last = days.grid(shown)
+        wanted |= {"first": first.isoformat(), "last": last.isoformat()}
+    elif view == "glossary":
+        wanted["sort"] = "title"
+    elif view == "timeline":
+        # The latest are the ones to see, when there are too many.
+        wanted["sort"] = f"-{entry_fields.starts(of, place.kind)}"
     found = await levels.get(
-        "spaces", space_id, "entries",
-        type=of["id"], q=q[:4000], sort=sort, start=(at - 1) * PER_PAGE, count=PER_PAGE,
-        where=[f"{key}:{value}" for key, value in asked.items()],
+        "spaces", space_id, "entries", type=of["id"], q=q[:4000],
+        where=[f"{key}:{value}" for key, value in asked.items()], **wanted,
     )  # fmt: skip
-    view = view if view in of["views"] else of["views"][0]
-    params = {"type": of["id"], "q": q, "view": view, "sort": sort}
+    params = {"type": of["id"], "q": q, "view": view, "sort": sort, "month": month}
     params |= {f"f.{key}": value for key, value in asked.items()}
 
     def _link(**changes: Any) -> str:
@@ -83,15 +102,89 @@ async def entries(
         "entries": found["entries"],
         "total": found["total"],
         "at": at,
-        "pages": -(-found["total"] // PER_PAGE),
+        "pages": -(-found["total"] // PER_PAGE) if view in ("table", "cards") else 1,
         "q": q,
         "view": view,
+        "views": views,
         "sort": sort,
+        "month": month,
         "link": _link,
+        **_arranged(view, found["entries"], of, place.kind, shown, today),
     }
     # While someone types, htmx asks for the list alone.
     alone = request.headers.get("HX-Target") == "entries"
     return page(request, "entries/_list.html" if alone else "entries/list.html", context)
+
+
+def _arranged(
+    view: str, entries: list[dict[str, Any]], of: dict[str, Any], kind: str, month: date,
+    today: date,
+) -> dict[str, Any]:  # fmt: skip
+    """What a view shows besides the entries: its columns, days or letters."""
+    if view == "board":
+        by = entry_fields.columns_by(of, kind)
+        return {"by": by, "columns_of": _board(entries, by) if by else []}
+    if view == "glossary":
+        return {"letters": _letters(entries), "text": entry_fields.main_text(of, kind)}
+    if view not in ("calendar", "timeline"):
+        return {}
+    spans = [(e, entry_fields.span(of, kind, e["values"])) for e in entries]
+    dated = [(e, *span) for e, span in spans if span is not None]
+    if view == "calendar":
+        return {
+            "weeks": days.weeks(month, dated, today),
+            "going_on": days.going_on(month, dated),
+            "month_name": days.name_of(month),
+            "before": days.key_of(days.beside(month, -1)),
+            "after": days.key_of(days.beside(month, 1)),
+        }
+    lasting = entry_fields.lasts(of, kind)
+    return {
+        "bars": days.bars(dated, today) if lasting else None,
+        "months": days.by_month(dated) if not lasting else [],
+        "undated": [e for e, span in spans if span is None],
+    }
+
+
+def _board(entries: list[dict[str, Any]], by: Field) -> list[tuple[str, list[dict[str, Any]]]]:
+    """The entries by the choice they hold; last those with one that is no longer offered, and
+    those without any."""
+    columns: dict[str, list[dict[str, Any]]] = {choice: [] for choice in by["choices"]}
+    for entry in entries:
+        held = entry["values"].get(by["key"])
+        columns.setdefault("" if held is None else str(held), []).append(entry)
+    blank = columns.pop("", None)
+    return [*columns.items(), *([("", blank)] if blank else [])]
+
+
+def _letters(entries: list[dict[str, Any]]) -> list[tuple[str, list[dict[str, Any]]]]:
+    """The entries by the letter they begin with; those that begin with none come first."""
+    found: dict[str, list[dict[str, Any]]] = {}
+    for entry in entries:
+        letter = unicodedata.normalize("NFD", entry["title"][:1].upper())[:1]
+        found.setdefault(letter if letter.isalpha() else "#", []).append(entry)
+    return sorted(found.items(), key=lambda x: (x[0] != "#", x[0]))
+
+
+@router.post("/{space_id}/entries/move")
+async def move(
+    request: Request,
+    levels: LevelsDep,
+    space_id: str,
+    entry: Annotated[str, Form()],
+    to: Annotated[str, Form()] = "",
+) -> Response:
+    """Put an entry into another column of a board: give one field another value."""
+    shown = await levels.get("entries", check_id(entry))
+    place = await readable(levels, space_id)
+    by = entry_fields.columns_by(shown["type"], place.kind)
+    if shown["space"] != place.id or by is None:
+        raise not_found()
+    body = {"version": shown["version"], "title": shown["title"], "values": {by["key"]: to}}
+    await levels.call("PUT", "entries", entry, json=body)
+    return RedirectResponse(
+        f"/kb/spaces/{space_id}/entries?{request.url.query}", status_code=303
+    )
 
 
 # ---- choosing what a link leads to -------------------------------------------------------------

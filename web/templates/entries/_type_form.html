@@ -22,11 +22,20 @@
           <input class="sm" type="text" id="type-title" name="title_label" value="{{ of.title_label }}" maxlength="60">
         </div>
         <div class="field">
-          <label for="type-view">Shown as</label>
+          <label for="type-view">Shown at first as</label>
           <select class="sm" id="type-view" name="view">
-            {% for v in views %}<option value="{{ v }}"{% if of.views[0] == v %} selected{% endif %}>{{ v | capitalize }}</option>{% endfor %}
+            {% for v, (name, _) in views.items() if v != "graph" %}<option value="{{ v }}"{% if of.views[0] == v %} selected{% endif %}>{{ name }}</option>{% endfor %}
           </select>
         </div>
+        <fieldset class="span-all">
+          <legend>Can also be shown as</legend>
+          <div class="row loose">
+            {% for v, (name, icon_name) in views.items() %}
+            <label class="check"><input type="checkbox" name="views" value="{{ v }}"{% if v in of.views %} checked{% endif %}> {{ icon(icon_name, 14) }} {{ name }}</label>
+            {% endfor %}
+          </div>
+          <p class="hint">A board needs a choice, a calendar and a timeline need a date.</p>
+        </fieldset>
         <div class="field span-all">
           <label for="type-about">What it is for</label>
           <input class="sm" type="text" id="type-about" name="about" value="{{ of.about }}" maxlength="300">
@@ -99,6 +108,13 @@
           {% if f.kind not in ("file", "yes_no") %}<label class="check"><input type="checkbox" name="{{ at }}required" value="1"{% if f.required %} checked{% endif %}> must be filled in</label>{% endif %}
           {% if f.kind == "text" %}<label class="check"><input type="checkbox" name="{{ at }}long" value="1"{% if f.long %} checked{% endif %}> several lines</label>{% endif %}
           {% if f.kind != "file" %}<label class="check"><input type="checkbox" name="{{ at }}in_lists" value="1"{% if f.in_lists %} checked{% endif %}> shown in lists</label>{% endif %}
+          {% if f.kind == "choice" %}<label class="check"><input type="checkbox" name="{{ at }}marks" value="board_by"{% if f.marks == "board_by" %} checked{% endif %}> the columns of the board</label>{% endif %}
+          {% if f.kind == "date" %}<label class="check">On calendars:
+            <select class="sm w-auto" name="{{ at }}marks">
+              <option value="">—</option>
+              <option value="starts"{% if f.marks == "starts" %} selected{% endif %}>it begins then</option>
+              <option value="ends"{% if f.marks == "ends" %} selected{% endif %}>it ends then</option>
+            </select></label>{% endif %}
           {% if f.key %}<label class="check"><input type="checkbox" name="{{ at }}hidden" value="1"{% if f.hidden %} checked{% endif %}> no longer used</label>{% endif %}
           <span class="row tight push">
             {% if not loop.first %}<button class="icon-button" type="submit" name="do" value="up-{{ loop.index0 }}" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types" aria-label="Move up">{{ icon("arrow-up", 14) }}</button>{% endif %}

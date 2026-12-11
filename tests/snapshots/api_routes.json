@@ -438,6 +438,85 @@
      "summary": "Health"
     }
    },
+   "/v1/calendar": {
+    "get": {
+     "description": "Entries with a day between *first* and *last*, both included.",
+     "operationId": "calendar_v1_calendar_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "first",
+       "required": true,
+       "schema": {
+        "format": "date",
+        "title": "First",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "last",
+       "required": true,
+       "schema": {
+        "format": "date",
+        "title": "Last",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "space",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Space",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Calendar V1 Calendar Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Calendar"
+    }
+   },
    "/v1/documents/{document_id}": {
     "delete": {
      "operationId": "erase_document_v1_documents__document_id__delete",
@@ -1056,6 +1135,85 @@
      "summary": "Entry History"
     }
    },
+   "/v1/graph": {
+    "get": {
+     "description": "Entries and their links. *type*: a type's key; *entry*: what is around that one.",
+     "operationId": "graph_v1_graph_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "space",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Space",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "entry",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Entry",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Graph V1 Graph Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Graph"
+    }
+   },
    "/v1/leavers/{space_id}": {
     "get": {
      "operationId": "look_at_leaver_v1_leavers__space_id__get",
@@ -1388,6 +1546,55 @@
       }
      },
      "summary": "Add Organisation"
+    }
+   },
+   "/v1/overview": {
+    "get": {
+     "description": "How much is where.",
+     "operationId": "overview_v1_overview_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Overview V1 Overview Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Overview"
     }
    },
    "/v1/proposals": {
@@ -2233,7 +2440,7 @@
    },
    "/v1/spaces/{space_id}/entries": {
     "get": {
-     "description": "*where*: ``field:value`` each, for what the entries must hold.",
+     "description": "*where*: ``field:value`` each, for what the entries must hold. *first*, *last*: only what\nis on these days or between them.",
      "operationId": "list_entries_v1_spaces__space_id__entries_get",
      "parameters": [
       {
@@ -2313,10 +2520,44 @@
        "required": false,
        "schema": {
         "default": 100,
-        "maximum": 100,
+        "maximum": 500,
         "minimum": 1,
         "title": "Count",
         "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "first",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "format": "date",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "First"
+       }
+      },
+      {
+       "in": "query",
+       "name": "last",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "format": "date",
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Last"
        }
       },
       {
@@ -3090,6 +3331,27 @@
     "POST"
    ],
    "search"
+  ],
+  [
+   "/v1/calendar",
+   [
+    "GET"
+   ],
+   "calendar"
+  ],
+  [
+   "/v1/graph",
+   [
+    "GET"
+   ],
+   "graph"
+  ],
+  [
+   "/v1/overview",
+   [
+    "GET"
+   ],
+   "overview"
   ],
   [
    "/v1/proposals",

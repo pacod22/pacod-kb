@@ -25,6 +25,7 @@
   <input type="hidden" name="type" value="{{ of.id }}">
   <input type="hidden" name="view" value="{{ view }}">
   <input type="hidden" name="sort" value="{{ sort }}">
+  {% if month %}<input type="hidden" name="month" value="{{ month }}">{% endif %}
   {% for field, tag in tagged %}<input type="hidden" name="f.{{ field.key }}" value="{{ tag }}">{% endfor %}
   <input class="sm toolbar-grow" type="search" name="q" id="filter-words" value="{{ q }}" placeholder="Find" aria-label="Find among {{ of.plural }}" maxlength="200">
   {% for f in filters %}
@@ -33,13 +34,14 @@
     {% for choice in (f.choices if f.kind == "choice" else ["yes", "no"]) %}<option value="{{ choice }}"{% if asked.get(f.key) == choice %} selected{% endif %}>{% if f.kind == "yes_no" %}{{ f.label }}: {% endif %}{{ choice }}</option>{% endfor %}
   </select>
   {% endfor %}
-  {% if of.views | length > 1 %}
+  {% if views | length > 1 %}
   <div class="tabs pills" aria-label="View">
-    {% for v in of.views %}<a class="tab" href="{{ link(view=v) }}"{% if v == view %} aria-current="page"{% endif %}>{{ icon("table" if v == "table" else "layout-grid", 14) }} {{ v | capitalize }}</a>{% endfor %}
+    {% for v in views %}<a class="tab" href="{% if v == "graph" %}/kb/spaces/explore/links?space={{ place.id }}&amp;type={{ of.key }}{% else %}{{ link(view=v, at=none) }}{% endif %}"{% if v == view %} aria-current="page"{% endif %}>{{ icon(VIEWS[v][1], 14) }} {{ VIEWS[v][0] }}</a>{% endfor %}
   </div>
   {% endif %}
   <noscript><button class="btn btn-sm" type="submit">Find</button></noscript>
 </form>
 
 {% include "entries/_list.html" %}
+{% if view == "board" and place.space.may.write %}<script src="/kb/static/board.js" defer></script>{% endif %}
 {% endblock %}

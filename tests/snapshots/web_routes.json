@@ -350,6 +350,24 @@
      "title": "Body_invite_kb_users_invite_post",
      "type": "object"
     },
+    "Body_move_kb_spaces__space_id__entries_move_post": {
+     "properties": {
+      "entry": {
+       "title": "Entry",
+       "type": "string"
+      },
+      "to": {
+       "default": "",
+       "title": "To",
+       "type": "string"
+      }
+     },
+     "required": [
+      "entry"
+     ],
+     "title": "Body_move_kb_spaces__space_id__entries_move_post",
+     "type": "object"
+    },
     "Body_notices_read_kb_spaces_notices_read_post": {
      "properties": {
       "up_to": {
@@ -4075,6 +4093,135 @@
      "summary": "Share Entry"
     }
    },
+   "/kb/spaces/explore": {
+    "get": {
+     "operationId": "overview_kb_spaces_explore_get",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Overview"
+    }
+   },
+   "/kb/spaces/explore/calendar": {
+    "get": {
+     "operationId": "calendar_kb_spaces_explore_calendar_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "month",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Month",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "space",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Space",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Calendar"
+    }
+   },
+   "/kb/spaces/explore/links": {
+    "get": {
+     "description": "*type*: a type's key; *entry*: what is around that one alone.",
+     "operationId": "links_kb_spaces_explore_links_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "space",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Space",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "entry",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Entry",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Links"
+    }
+   },
    "/kb/spaces/leavers/{space_id}": {
     "get": {
      "operationId": "leaver_kb_spaces_leavers__space_id__get",
@@ -4655,7 +4802,7 @@
    },
    "/kb/spaces/{space_id}/entries": {
     "get": {
-     "description": "*at*: which page of them. A field's filter is the parameter ``f.`` and its key.",
+     "description": "*at*: which page of them; *month*: which one a calendar shows, like 2026-03. A field's\nfilter is the parameter ``f.`` and its key.",
      "operationId": "entries_kb_spaces__space_id__entries_get",
      "parameters": [
       {
@@ -4715,6 +4862,16 @@
         "default": 1,
         "title": "At",
         "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "month",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Month",
+        "type": "string"
        }
       }
      ],
@@ -4786,6 +4943,54 @@
       }
      },
      "summary": "Add"
+    }
+   },
+   "/kb/spaces/{space_id}/entries/move": {
+    "post": {
+     "description": "Put an entry into another column of a board: give one field another value.",
+     "operationId": "move_kb_spaces__space_id__entries_move_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_move_kb_spaces__space_id__entries_move_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Move"
     }
    },
    "/kb/spaces/{space_id}/entries/new": {
@@ -6485,6 +6690,27 @@
    "change_invitation"
   ],
   [
+   "/kb/spaces/explore",
+   [
+    "GET"
+   ],
+   "overview"
+  ],
+  [
+   "/kb/spaces/explore/links",
+   [
+    "GET"
+   ],
+   "links"
+  ],
+  [
+   "/kb/spaces/explore/calendar",
+   [
+    "GET"
+   ],
+   "calendar"
+  ],
+  [
    "/kb/spaces/entries/{source_id}/share",
    [
     "GET"
@@ -6588,6 +6814,13 @@
     "GET"
    ],
    "entries"
+  ],
+  [
+   "/kb/spaces/{space_id}/entries/move",
+   [
+    "POST"
+   ],
+   "move"
   ],
   [
    "/kb/spaces/entries/choices",

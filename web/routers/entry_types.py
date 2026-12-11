@@ -13,15 +13,17 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 from starlette.datastructures import FormData
 
-from web.entry_fields import KINDS, SHOWN_TO
+from web.entry_fields import KINDS, SHOWN_TO, VIEWS
 from web.html import TYPE_ICONS
 from web.kb_api import KbApiError, Levels, LevelsDep, not_allowed, not_found
-from web.routers.entries import VIEWS, type_of
+from web.routers.entries import type_of
 from web.routers.spaces import Place, back, check_id, page, readable
 
 router = APIRouter(prefix="/kb/spaces")
 
 FIELDS_MAX = 60
+# What a field of each kind can be marked as: some views go by it.
+_MARKS = {"choice": ("board_by",), "date": ("starts", "ends")}
 
 
 async def _definable(levels: Levels, space_id: str) -> Place:
@@ -57,13 +59,14 @@ def _blank_field() -> dict[str, Any]:
     return {
         "key": "", "label": "", "kind": "text", "required": False, "shown_to": "agents",
         "hidden": False, "hint": "", "long": False, "choices": [], "to": [], "in_lists": False,
+        "marks": "",
     }  # fmt: skip
 
 
 def _blank_type() -> dict[str, Any]:
     return {
         "name": "", "plural": "", "about": "", "icon": "tag", "title_label": "Title",
-        "views": list(VIEWS), "fields": [_blank_field()],
+        "views": ["table", "cards"], "fields": [_blank_field()],
     }  # fmt: skip
 
 
@@ -93,19 +96,39 @@ def _read(form: FormData) -> dict[str, Any]:
                 ] if kind == "choice" else [],
                 "to": [str(x) for x in form.getlist(f"{at}to")] if kind == "link" else [],
                 "in_lists": f"{at}in_lists" in form,
+                "marks": _text(f"{at}marks") if _text(f"{at}marks") in _MARKS.get(kind, ()) else "",
             }
         )  # fmt: skip
         number += 1
-    first = _text("view") if _text("view") in VIEWS else VIEWS[0]
+    ticked = [v for v in VIEWS if v in form.getlist("views")]
+    first = _text("view") if _text("view") in VIEWS else next(iter(ticked), "table")
     return {
         "name": _text("name"),
         "plural": _text("plural"),
         "about": _text("about"),
         "icon": _text("icon") or "tag",
         "title_label": _text("title_label") or "Title",
-        "views": [first, *(v for v in VIEWS if v != first)],
+        "views": [first, *(v for v in ticked if v != first)],
         "fields": fields,
     }
+
+
+def _kept(of: dict[str, Any]) -> dict[str, Any]:
+    """The type as kb-api keeps it: it names the fields that are marked for something, those
+    without a key yet by their number."""
+    named = {}
+    for what in ("board_by", "starts", "ends"):
+        marked = (n for n, f in enumerate(of["fields"]) if f["marks"] == what)
+        number = next(marked, None)
+        named[what] = "" if number is None else of["fields"][number]["key"] or f"#{number}"
+    fields = [{k: v for k, v in f.items() if k != "marks"} for f in of["fields"]]
+    return {**of, **named, "fields": fields}
+
+
+def _marked(of: dict[str, Any]) -> dict[str, Any]:
+    """The other way round, for the form."""
+    marks = {of[what]: what for what in ("board_by", "starts", "ends") if of[what]}
+    return {**of, "fields": [{**f, "marks": marks.get(f["key"], "")} for f in of["fields"]]}
 
 
 def _do(of: dict[str, Any], what: str) -> None:
@@ -189,7 +212,7 @@ async def edit(
     place = await _definable(levels, space_id)
     of = await _own(levels, place, type_id)
     return await _form(
-        request, levels, place, of, type_id=of["id"], version=of["version"]
+        request, levels, place, _marked(of), type_id=of["id"], version=of["version"]
     )
 
 
@@ -218,10 +241,10 @@ async def save(request: Request, levels: LevelsDep, space_id: str) -> Response:
         return await _again(KbApiError(422, "bad_definition", "\n".join(told)))
     try:
         if type_id:
-            body = {"version": version, "definition": of}
+            body = {"version": version, "definition": _kept(of)}
             await levels.call("PUT", "types", type_id, json=body)
         else:  # kb-api gives the fields their keys
-            await levels.call("POST", "spaces", place.id, "types", json=of)
+            await levels.call("POST", "spaces", place.id, "types", json=_kept(of))
     except KbApiError as exc:
         if exc.status not in (409, 422):
             raise
