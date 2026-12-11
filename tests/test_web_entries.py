@@ -215,7 +215,9 @@ def test_a_form_that_is_not_right_comes_back_as_it_was(
 def test_someone_else_saved_it_first(
     screens: Screens, curator: Person, sales: str, supplier: str
 ) -> None:
-    made = curator.writes(sales, supplier, "Bolt", city="Sofia")
+    made = curator.writes(sales, supplier, "Bolt", city="Plovdiv")
+    curator.saves(made, city="Sofia")
+    made = curator.entry(made["id"])
     screens.sign_in(curator)
     mine = _filled_in(screens.page(f"/entries/{made['id']}/edit"))
     assert curator.saves(made, city="Varna", staff="5").status_code == 200
@@ -223,9 +225,10 @@ def test_someone_else_saved_it_first(
     assert r.status_code == 409
     text = _text(r.text)
     assert "Someone changed this while you did" in text and "curator: City Sofia Varna" in text
+    assert "Plovdiv" not in text  # what was there when the form was opened is no news
     assert curator.entry(made["id"])["values"]["city"] == "Varna"
     again = _filled_in(r.text)
-    assert again["f.city"] == "Ruse" and again["version"] == "2"
+    assert again["f.city"] == "Ruse" and again["version"] == "3"
     screens.done(f"/entries/{made['id']}", **again)
     assert curator.entry(made["id"])["values"] == {"city": "Ruse"}
     for version in ("", "x", "²", "9" * 20, "-1"):
@@ -279,7 +282,7 @@ def test_an_entry_for_someone_who_only_reads(
     assert "Nightingale" in page and "Acme / Your private space" in _text(page)
     screens.sign_in(viewer)
     page = screens.page(f"/entries/{made['id']}")
-    assert "Bolt" in page and "ightingale" not in page
+    assert "Bolt" in page and "ightingale" not in page and "Papers" not in page
     for word in ("/edit", "/erase", "Upload", "entries/new"):
         assert word not in page, word
     assert "entries/new" not in _list(screens, sales, supplier)
@@ -300,6 +303,26 @@ def test_an_entry_for_someone_who_only_reads(
         assert r.status_code == 404 and "ightingale" not in r.text, path
     assert "ightingale" not in screens.page("/entries/choices?field=see&q=night")
     assert [e.title for e in levels.rows(Entry)] == ["Nightingale", "Bolt"]
+
+
+def test_a_field_no_longer_used(screens: Screens, curator: Person, sales: str) -> None:
+    city = {"key": "city", "label": "City", "kind": "text"}
+    kind = curator.makes_type(sales, city, {"key": "x", "label": "Other", "kind": "file"})
+    made = curator.writes(sales, kind, "Bolt", city="Sofia")
+    body = {"name": "Thing", "plural": "Things", "fields": [
+        {**city, "hidden": True}, {"key": "x", "label": "Other", "kind": "file"}]}  # fmt: skip
+    curator.ok("PUT", f"/v1/types/{kind}", json={"version": 1, "definition": body})
+    screens.sign_in(curator)
+    for path in (f"/{sales}/entries?type={kind}", f"/entries/{made['id']}",
+                 f"/entries/{made['id']}/edit", f"/{sales}/entries/new?type={kind}"):  # fmt: skip
+        text = _text(screens.page(path))
+        assert "City" not in text and "Sofia" not in text, path
+    # Saving it keeps what is in it.
+    form = _filled_in(screens.page(f"/entries/{made['id']}/edit"))
+    screens.done(f"/entries/{made['id']}", **form | {"title": "Nuts"})
+    curator.ok("PUT", f"/v1/types/{kind}", json={"version": 2, "definition": {
+        **body, "fields": [city, *body["fields"][1:]]}})  # fmt: skip
+    assert curator.entry(made["id"])["values"] == {"city": "Sofia"}
 
 
 def test_an_owners_own_fields(screens: Screens, curator: Person, supplier: str) -> None:
@@ -596,6 +619,22 @@ def test_a_type_is_built_field_by_field(
     r = screens.post(f"/{sales}/types", **_type(do="add"))
     assert r.status_code == 200 and "<html" in r.text
     assert levels.rows(EntryType) == []
+
+
+def test_a_field_that_becomes_another_kind(
+    screens: Screens, curator: Person, sales: str
+) -> None:
+    """What only its earlier kind has is left behind."""
+    left = {"long": "1", "required": "1", "choices": "a\r\nb", "to": "suppliers"}
+    form = _type(**{"field.1.kind": "yes_no", "field.2.kind": "number"})
+    for n in (1, 2):
+        form |= {f"field.{n}.{k}": v for k, v in left.items()}
+    screens.sign_in(curator)
+    screens.done(f"/{sales}/types", **form)
+    (made,) = curator.ok("GET", f"/v1/spaces/{sales}/types")["types"]
+    for field in made["fields"][1:]:
+        assert not field["long"] and not field["choices"] and not field["to"], field
+    assert [f["required"] for f in made["fields"]] == [True, False, True]
 
 
 @pytest.mark.parametrize(

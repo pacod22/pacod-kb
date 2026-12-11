@@ -323,7 +323,6 @@ async def change(request: Request, levels: LevelsDep, entry_id: str) -> Response
             )
         if exc.status != 422:
             raise
-        shown = {**shown, "version": int(version)}
         return await _form(
             request, levels, place, shown["type"], shown, title=title, typed=typed, error=exc
         )

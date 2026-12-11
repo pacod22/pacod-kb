@@ -140,12 +140,6 @@ def _problems(of: dict[str, Any]) -> list[str]:
     return told
 
 
-def _definition(of: dict[str, Any]) -> dict[str, Any]:
-    """The type as kb-api takes it, which gives new fields their keys."""
-    fields = [{k: v for k, v in f.items() if k != "key" or v} for f in of["fields"]]
-    return {**of, "fields": fields}
-
-
 async def _form(
     request: Request,
     levels: Levels,
@@ -224,10 +218,10 @@ async def save(request: Request, levels: LevelsDep, space_id: str) -> Response:
         return await _again(KbApiError(422, "bad_definition", "\n".join(told)))
     try:
         if type_id:
-            body = {"version": version, "definition": _definition(of)}
+            body = {"version": version, "definition": of}
             await levels.call("PUT", "types", type_id, json=body)
-        else:
-            await levels.call("POST", "spaces", place.id, "types", json=_definition(of))
+        else:  # kb-api gives the fields their keys
+            await levels.call("POST", "spaces", place.id, "types", json=of)
     except KbApiError as exc:
         if exc.status not in (409, 422):
             raise
