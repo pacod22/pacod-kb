@@ -21,6 +21,8 @@ LAST_DAY = date(LAST_YEAR - 1, 12, 31)
 LONG = 14
 # A bar that ends later than this many days after everything else runs out of the picture.
 OPEN = 10 * 365
+# How many months apart the marks of a scale can be.
+STEPS = (1, 3, 6, 12, 24, 60, 120, 240, 600, 1200, 6000, 12000)
 
 
 def month_of(text: str, today: date) -> date:
@@ -156,7 +158,7 @@ def bars(dated: list[Dated], today: date) -> Bars | None:
 def _ticks(first: date, last: date) -> Iterator[tuple[str, date]]:
     """Where a scale is labelled: months, quarters or years, at most a dozen or so."""
     months = (last.year - first.year) * 12 + last.month - first.month
-    step = next((n for n in (1, 3, 6, 12, 24, 60) if months <= 12 * n), months // 10 or 1)
+    step = next((n for n in STEPS if months <= 12 * n), STEPS[-1])
     day = first
     while day < last:
         if step >= 12 and day.month == 1 or (step < 12 and (day.month - 1) % step == 0):

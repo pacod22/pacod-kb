@@ -2454,6 +2454,10 @@ svg.graph {
   cursor: grab;
 }
 
+svg.graph.zoomed {
+  touch-action: none;
+}
+
 svg.graph.moving {
   cursor: grabbing;
 }
@@ -2493,7 +2497,7 @@ svg.graph.moving {
   stroke-linejoin: round;
 }
 
-.graph.far .graph-node:not(.big, .near) text {
+.graph-node.unnamed:not(.near) text {
   display: none;
 }
 

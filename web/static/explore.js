@@ -41,7 +41,7 @@
 
     function draw() {
       const width = box.clientWidth;
-      const height = Math.round(Math.min(Math.max(width * 0.45, 240), 460));
+      const height = Math.round(width < 500 ? 360 : Math.min(width * 0.45, 460));
       box.style.height = height + 'px';
       const root = d3.hierarchy({ children: data.spaces }, (d) => d.children || d.parts)
         .sum((d) => (d.count ? Math.max(d.count, least) : 0))
@@ -102,7 +102,7 @@
   // ── What leads where ───────────────────────────────────────────────
 
   const LABEL = 24; // characters
-  const NAMED = 12; // this many are named even from far away
+  const LETTER = 6.5, LINE = 16; // the size of a name on screen, about: a letter's width, a line
 
   function graph(picture, data, icons, section) {
     const nodes = data.nodes.map((n) => ({ ...n, near: new Set([n.id]), links: 0 }));
@@ -119,17 +119,17 @@
     const links = [...pairs.values()];
     for (const n of nodes) n.r = Math.min(11 + Math.sqrt(n.near.size - 1) * 1.5, 18);
 
+    // As wide, or as high, as the place it is drawn in.
+    const shape = Math.sqrt(picture.clientWidth / picture.clientHeight) || 1;
     d3.forceSimulation(nodes)
       .force('link', d3.forceLink(links).id((n) => n.id).distance(80))
       .force('charge', d3.forceManyBody().strength(-240).distanceMax(500))
-      .force('x', d3.forceX().strength(0.05))
-      .force('y', d3.forceY().strength(0.08))
+      .force('x', d3.forceX().strength(0.06 / shape))
+      .force('y', d3.forceY().strength(0.06 * shape))
       .force('apart', d3.forceCollide((n) => n.r + 16))
       .stop()
       .tick(300);
 
-    const far = [...nodes].sort((a, b) => b.near.size - a.near.size).slice(0, NAMED);
-    for (const n of far) n.big = true;
     for (const link of links) {
       link.line = svg('line', {
         class: 'graph-link',
@@ -140,7 +140,7 @@
     }
     for (const n of nodes) {
       n.mark = svg('a', {
-        class: 'graph-node level-' + n.level + (n.big || n.about ? ' big' : '') + (n.about ? ' about' : ''),
+        class: 'graph-node level-' + n.level + (n.about ? ' about' : ''),
         href: n.href,
         transform: 'translate(' + n.x + ' ' + n.y + ')',
       });
@@ -158,6 +158,21 @@
       picture.append(n.mark);
     }
 
+    // Names that would cover others are left out, those of the most linked last of all.
+    const ranked = [...nodes].sort((a, b) => b.about - a.about || b.near.size - a.near.size);
+
+    function name(unit) {
+      const taken = [];
+      for (const n of ranked) {
+        const half = short(n.title, LABEL).length * LETTER / 2, top = (n.y + n.r) / unit;
+        const box = { left: n.x / unit - half, right: n.x / unit + half, top, bottom: top + LINE };
+        const free = taken.every((t) => box.right < t.left || box.left > t.right
+          || box.bottom < t.top || box.top > t.bottom);
+        if (free) taken.push(box);
+        n.mark.classList.toggle('unnamed', !free);
+      }
+    }
+
     function pick(one) {
       picture.classList.toggle('picked', one !== null);
       for (const n of nodes) n.mark.classList.toggle('near', one !== null && one.near.has(n.id));
@@ -167,15 +182,17 @@
     }
 
     // What of it is seen: the whole at first, then as it is moved and made larger.
-    let view;
+    let view, whole, named;
 
     function look(x, y, width, height) {
       view = { x, y, width, height };
       picture.setAttribute('viewBox', [x, y, width, height].join(' '));
-      // Names keep their size on screen; from far away only the most linked have one.
+      // Names keep their size on screen.
       const unit = Math.max(width / picture.clientWidth, height / picture.clientHeight) || 1;
       picture.style.setProperty('--unit', unit);
-      picture.classList.toggle('far', unit > 1.25);
+      if (unit !== named) name(named = unit);
+      // A finger moves the picture once there is more of it than is seen; before, the page.
+      picture.classList.toggle('zoomed', width < whole * 0.99);
     }
 
     function all() {
@@ -185,6 +202,7 @@
       const width = Math.max(...xs) + room - left, height = Math.max(...ys) + room - top;
       // A few entries need not fill the whole picture.
       const w = Math.max(width, picture.clientWidth * 0.8), h = Math.max(height, picture.clientHeight * 0.8);
+      whole = w;
       look(left - (w - width) / 2, top - (h - height) / 2, w, h);
     }
 
@@ -210,7 +228,8 @@
 
     let from = null;
     picture.addEventListener('pointerdown', (event) => {
-      if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('a')) return;
+      const moves = event.pointerType === 'mouse' || picture.classList.contains('zoomed');
+      if (!moves || event.button !== 0 || event.target.closest('a')) return;
       from = { x: event.clientX, y: event.clientY, view };
       picture.setPointerCapture(event.pointerId);
       picture.classList.add('moving');

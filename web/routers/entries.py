@@ -181,10 +181,16 @@ async def move(
     if shown["space"] != place.id or by is None:
         raise not_found()
     body = {"version": shown["version"], "title": shown["title"], "values": {by["key"]: to}}
-    await levels.call("PUT", "entries", entry, json=body)
-    return RedirectResponse(
-        f"/kb/spaces/{space_id}/entries?{request.url.query}", status_code=303
-    )
+    try:
+        await levels.call("PUT", "entries", entry, json=body)
+    except KbApiError as exc:
+        if exc.status != 422:
+            raise
+        # Another field may be what is wrong: one that must be filled in since a while.
+        labels = {f["key"]: f["label"] for f in shown["type"]["fields"]}
+        wrong = [f"{labels.get(key, key)}: {what}" for key, what in exc.fields.items()]
+        raise KbApiError(422, exc.code, " ".join(wrong) or exc.message) from exc
+    return RedirectResponse(f"/kb/spaces/{space_id}/entries?{request.url.query}", status_code=303)
 
 
 # ---- choosing what a link leads to -------------------------------------------------------------
