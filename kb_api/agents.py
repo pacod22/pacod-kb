@@ -13,6 +13,7 @@ Whatever the security scan holds back, or has not seen yet, is not there either.
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -31,7 +32,7 @@ from kb_api.fields import ELSEWHERE, Definition, FieldDef, definition, fold, pla
 ROLE = "kb.agent"
 DOCUMENTS = "documents"  # the category of what is in no entry
 PASSAGES = 3  # of one document, in what a search finds
-PEOPLE_MAX = 5
+PEOPLE_MAX, GUESSES_MAX = 5, 3
 TEXT_MAX = 20_000  # characters of one text in an answer
 SHORT_MAX = 300  # characters of a field in a list
 
@@ -518,9 +519,31 @@ class Library:
             "files": [self.brief(d) | {"name": d.name} for d in files],
         }
 
-    def who(self, found: list[Found]) -> list[dict[str, Any]]:
-        """People one can ask about what was *found*: those found themselves, and those that
-        what was found names, or who name it."""
+    def who(self, found: list[Found], topic: str) -> tuple[bool, list[dict[str, Any]]]:
+        """People one can ask about the topic, of what was *found* for it; and whether what
+        speaks for them has the topic's words in it. Else they are only what comes closest:
+        a search by meaning always finds something."""
+        people = self._people([x for x in found if self._speaks_of(x, topic)], "fits")
+        if people:
+            return True, people[:PEOPLE_MAX]
+        return False, self._people(found, "comes closest")[:GUESSES_MAX]
+
+    def _speaks_of(self, found: Found, topic: str) -> bool:
+        """Whether at least half of the topic's words are in it, whatever their ending. Short
+        words, as a rule, only hold the others together; not those like RAN or 5G."""
+        words = re.findall(r"\w+", topic)
+        wanted = [w for w in words if len(w) > 3 or not w.islower()] or words
+        item = found.item
+        if isinstance(item, Entry):
+            text = search_text(item.title, self.values(item), self.kind(item).fields)
+        else:
+            text = "\n".join([item.title or item.name, *found.texts])
+        there = set(re.findall(r"\w+", fold(text)))
+        starts = [fold(w)[: max(4, len(w) - 2)] for w in wanted]
+        return 2 * sum(any(t.startswith(w) for t in there) for w in starts) >= len(starts)
+
+    def _people(self, found: list[Found], how: str) -> list[dict[str, Any]]:
+        """Those found themselves, and those that what was found names, or who name it."""
         people = {e.id for e in self.entries.values() if self.kind(e).people}
         points: dict[str, float] = defaultdict(float)
         why: dict[str, list[str]] = defaultdict(list)
@@ -530,7 +553,7 @@ class Library:
             about = item.entry_id or "" if isinstance(item, Document) else item.id
             if about in people:
                 points[about] += 1.5 * worth
-                why[about].insert(0, "Their own entry fits.")
+                why[about].insert(0, f"Their own entry {how}.")
             for source, target, label in self.links:
                 other, words = "", ""
                 if source == about and target in people:
@@ -549,7 +572,7 @@ class Library:
                 "because": why[x][:PASSAGES],
                 **self.page(self.entries[x]),
             }
-            for x in best[:PEOPLE_MAX]
+            for x in best
         ]
 
 

@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from kb_api import agents
+from kb_api import agents, mcp_tools
 from kb_api.db import Document, Entry, Publication, Space
 from tests.levels_support import Agent, Levels, Person
 from tests.test_kb_api_entries import (
@@ -549,6 +549,48 @@ def test_who_to_ask(shelf: dict[str, str], robot: Agent) -> None:
     assert {p["title"] for p in robot.ask("who_to_ask", topic="anything")["people"]} <= {
         "Ann", "Bob",
     }  # fmt: skip
+
+
+def test_who_to_ask_says_when_it_only_guesses(
+    levels: Levels, curator: Person, sales: str, robot: Agent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    body = {"name": "Person", "plural": "People", "people": True, "fields": [CITY]}
+    person = curator.ok("POST", f"/v1/spaces/{sales}/types", json=body)["id"]
+    ids = {
+        name: curator.writes(sales, person, name, city=city)["id"]
+        for name, city in (
+            ("Ann", "Submarine cables"), ("Bob", "The cable ships of Oslo"), ("Cid", "Nets"),
+            ("Dan", "5G"), ("Eve", "Painting"),
+        )
+    }  # fmt: skip
+    levels.settle()
+    curator.publishes(sales)
+    everyone = [
+        agents.Passage(sales, e.doc_id, "") for e in levels.rows(Entry) if e.id in ids.values()
+    ]
+
+    # A search by meaning gives all of them, as there are so few.
+    async def _look(*_args: object, **_kw: object) -> list[agents.Passage]:
+        return everyone
+
+    monkeypatch.setattr(mcp_tools, "_look", _look)
+
+    def _asked(topic: str) -> tuple[set[str], bool]:
+        told = robot.ask("who_to_ask", topic=topic)
+        guesses = "come closest" in told["note"]
+        for one in told["people"]:
+            assert one["because"] == [
+                "Their own entry comes closest." if guesses else "Their own entry fits."
+            ]
+        return {p["title"] for p in told["people"]}, guesses
+
+    assert _asked("submarine cables") == ({"Ann", "Bob"}, False)
+    assert _asked("a cable") == ({"Ann", "Bob"}, False)
+    assert _asked("the 5G") == ({"Dan"}, False)
+    assert _asked("ships") == ({"Bob"}, False)
+    guessed, guesses = _asked("gardening")
+    assert guesses
+    assert len(guessed) == agents.GUESSES_MAX
 
 
 def test_nobody_to_ask(

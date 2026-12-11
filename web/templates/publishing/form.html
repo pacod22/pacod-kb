@@ -44,7 +44,7 @@
 
   <section class="section-card">
     <div class="sc-header"><h2 id="which">Which part</h2></div>
-    <div class="sc-body">
+    <div class="sc-body stack-sm">
       <div class="stack-xs" role="radiogroup" aria-labelledby="which">
         <label class="check"><input type="radio" name="part" value="whole"{% if rule.whole %} checked{% endif %}> Everything in this space, also what is added later</label>
         <label class="check"><input type="radio" name="part" value="some"{% if not rule.whole %} checked{% endif %}> Only this:</label>
