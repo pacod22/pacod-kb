@@ -57,6 +57,7 @@ async def overview(request: Request, levels: LevelsDep) -> HTMLResponse:
         parts = [
             {
                 "name": t["name"], "icon": t["icon"], "count": t["entries"],
+                "published": t["published"],
                 "href": f"{base}/entries?{urlencode({'type': t['id']})}",
             }
             for t in types
@@ -65,6 +66,7 @@ async def overview(request: Request, levels: LevelsDep) -> HTMLResponse:
             parts.append(
                 {
                     "name": "Documents", "icon": "file-text", "count": documents,
+                    "published": held[place.id]["documents_published"],
                     "href": f"{base}/documents",
                 }
             )  # fmt: skip

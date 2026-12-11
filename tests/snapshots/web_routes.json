@@ -390,6 +390,22 @@
      "title": "Body_ping_gateway_kb_pipeline_ai_ping_post",
      "type": "object"
     },
+    "Body_put_item_kb_spaces_publications__publication_id__items_post": {
+     "properties": {
+      "how": {
+       "default": "",
+       "title": "How",
+       "type": "string"
+      },
+      "item": {
+       "default": "",
+       "title": "Item",
+       "type": "string"
+      }
+     },
+     "title": "Body_put_item_kb_spaces_publications__publication_id__items_post",
+     "type": "object"
+    },
     "Body_query_submit_kb_pipeline_query_post": {
      "properties": {
       "query": {
@@ -478,6 +494,22 @@
       "query"
      ],
      "title": "Body_search_kb_qdrant__collection__search_post",
+     "type": "object"
+    },
+    "Body_seen_kb_spaces_entries__entry_id__seen_post": {
+     "properties": {
+      "field": {
+       "default": "",
+       "title": "Field",
+       "type": "string"
+      },
+      "looked_at": {
+       "default": "",
+       "title": "Looked At",
+       "type": "string"
+      }
+     },
+     "title": "Body_seen_kb_spaces_entries__entry_id__seen_post",
      "type": "object"
     },
     "Body_switch_collection_kb_pipeline_settings_collection_post": {
@@ -4054,6 +4086,53 @@
      "summary": "History"
     }
    },
+   "/kb/spaces/entries/{entry_id}/seen": {
+    "post": {
+     "description": "The news on one of the entry's web pages have been seen.",
+     "operationId": "seen_kb_spaces_entries__entry_id__seen_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_seen_kb_spaces_entries__entry_id__seen_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Seen"
+    }
+   },
    "/kb/spaces/entries/{source_id}/share": {
     "get": {
      "operationId": "share_entry_kb_spaces_entries__source_id__share_get",
@@ -4564,6 +4643,169 @@
       }
      },
      "summary": "Withdraw"
+    }
+   },
+   "/kb/spaces/publications/{publication_id}": {
+    "get": {
+     "description": "What is in one.",
+     "operationId": "publication_kb_spaces_publications__publication_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Publication"
+    }
+   },
+   "/kb/spaces/publications/{publication_id}/edit": {
+    "get": {
+     "operationId": "edit_kb_spaces_publications__publication_id__edit_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Edit"
+    }
+   },
+   "/kb/spaces/publications/{publication_id}/end": {
+    "post": {
+     "operationId": "end_kb_spaces_publications__publication_id__end_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "End"
+    }
+   },
+   "/kb/spaces/publications/{publication_id}/items": {
+    "post": {
+     "description": "Have an entry or a document in a publication, or keep it out.",
+     "operationId": "put_item_kb_spaces_publications__publication_id__items_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_put_item_kb_spaces_publications__publication_id__items_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Put Item"
     }
    },
    "/kb/spaces/review": {
@@ -5539,6 +5781,159 @@
       }
      },
      "summary": "Add Page"
+    }
+   },
+   "/kb/spaces/{space_id}/published": {
+    "get": {
+     "operationId": "published_kb_spaces__space_id__published_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Published"
+    },
+    "post": {
+     "operationId": "save_kb_spaces__space_id__published_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Save"
+    }
+   },
+   "/kb/spaces/{space_id}/published/new": {
+    "get": {
+     "operationId": "new_kb_spaces__space_id__published_new_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "New"
+    }
+   },
+   "/kb/spaces/{space_id}/published/preview": {
+    "post": {
+     "description": "What agents would get of what is chosen in the form, for htmx.",
+     "operationId": "preview_kb_spaces__space_id__published_preview_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Preview"
     }
    },
    "/kb/spaces/{space_id}/remove": {
@@ -6796,6 +7191,69 @@
     "GET"
    ],
    "calendar"
+  ],
+  [
+   "/kb/spaces/{space_id}/published",
+   [
+    "GET"
+   ],
+   "published"
+  ],
+  [
+   "/kb/spaces/{space_id}/published/new",
+   [
+    "GET"
+   ],
+   "new"
+  ],
+  [
+   "/kb/spaces/publications/{publication_id}",
+   [
+    "GET"
+   ],
+   "publication"
+  ],
+  [
+   "/kb/spaces/publications/{publication_id}/edit",
+   [
+    "GET"
+   ],
+   "edit"
+  ],
+  [
+   "/kb/spaces/{space_id}/published/preview",
+   [
+    "POST"
+   ],
+   "preview"
+  ],
+  [
+   "/kb/spaces/{space_id}/published",
+   [
+    "POST"
+   ],
+   "save"
+  ],
+  [
+   "/kb/spaces/publications/{publication_id}/end",
+   [
+    "POST"
+   ],
+   "end"
+  ],
+  [
+   "/kb/spaces/publications/{publication_id}/items",
+   [
+    "POST"
+   ],
+   "put_item"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}/seen",
+   [
+    "POST"
+   ],
+   "seen"
   ],
   [
    "/kb/spaces/entries/{source_id}/share",

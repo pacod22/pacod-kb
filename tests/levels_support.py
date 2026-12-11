@@ -20,7 +20,7 @@ from kb_api.app import app
 from kb_api.db import Space
 from kb_api.repeating import Repeating
 from pipeline import api
-from tests.fake_id import INTERNAL_URL, ISSUER, SERVICE_CLIENT, FakeId
+from tests.fake_id import INTERNAL_URL, ISSUER, SERVICE_CLIENT, UI_ORIGIN, FakeId
 from tests.pipeline_support import LEVELS_KEY, PG_URL, Kb
 from tests.web_support import login_as, wait_for_seq, wait_until, web_client
 
@@ -354,7 +354,7 @@ def levels_running(
         ("PACOD_ID_INTERNAL_URL", INTERNAL_URL),
         ("PACOD_ID_SERVICE_CLIENT_ID", SERVICE_CLIENT[0]),
         ("PACOD_ID_SERVICE_SECRET", SERVICE_CLIENT[1]),
-        ("KB_UI_ORIGIN", "https://kb.test"),
+        ("KB_UI_ORIGIN", UI_ORIGIN),
     ):
         monkeypatch.setenv(name, value)
     # The background work runs when a test says so (Levels.settle), and tries again at once.

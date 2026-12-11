@@ -43,6 +43,12 @@ _DONE = {
     "decided": "That is no longer waiting: it was decided or withdrawn meanwhile.",
     "erased-everywhere": "It is being erased, with every copy there may be.",
     "recovered": "Copied.",
+    "published": "Published. Agents can read it from now on.",
+    "unpublished": "Unpublished. Agents cannot read it any more.",
+    "in": "Published.",
+    "out": "Held back. Agents do not get it there any more.",
+    "last": "It holds nothing else. To hold this back, unpublish it.",
+    "more-news": "There is more news on the page by now.",
 }
 
 
@@ -159,11 +165,13 @@ async def _all(
         by_organisation.setdefault(str(place.organisation["id"]), []).append(place)
     waiting = sum(p.space["waiting"] for p in places(tree))
     notices = (await levels.get("notices"))["notices"]
+    news = (await levels.get("watched"))["entries"]
     context = {
         "organisations": by_organisation.values(),
         "id_admin": tree["id_admin"],
         "waiting": waiting,
         "notices": notices,
+        "news": len(news),
     }
     return page(request, "index.html", context, error=error)
 

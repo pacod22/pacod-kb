@@ -2016,6 +2016,11 @@ a.chip:hover {
   box-shadow: var(--focus-ring);
 }
 
+/* What a choice just above is made of. */
+.part-of {
+  padding-left: var(--space-6);
+}
+
 /* Who changed what. */
 .history > summary {
   cursor: pointer;
@@ -2437,6 +2442,17 @@ dl.glossary dd {
   color: var(--text);
   font-size: var(--text-xs);
   line-height: 1.25;
+}
+
+/* How much of it AI agents may read. */
+.treemap-agents {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 700;
 }
 
 .treemap-part:hover,

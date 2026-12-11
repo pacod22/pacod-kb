@@ -10,13 +10,13 @@
 <header class="page-header">
   <div>
     <h1 class="page-title">Review</h1>
-    <p class="page-subtitle">What others would like to share, and what became of what you proposed.</p>
+    <p class="page-subtitle">What others would like to share, what became of what you proposed, and what is new on the web pages you keep.</p>
   </div>
 </header>
 
 {{ ui.messages(done, error) }}
 
-{% if not to_decide and not mine %}
+{% if not to_decide and not mine and not news %}
 <div class="empty">Nothing is proposed. To share something, open it and choose “Share”.</div>
 {% endif %}
 
@@ -31,6 +31,24 @@
           <span class="row tight">{{ named(p) }}</span>
           <span class="small muted">{% if places.get(p.space) %}{{ en.place_name(places[p.space]) }}, {% endif %}
             {{- p.made_by.name or "someone" }}, {{ p.made_at[:10] }}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if news %}
+<section class="section-card">
+  <div class="sc-header"><h2>New on web pages</h2></div>
+  <div class="sc-body">
+    <div class="list">
+      {% for e in news %}
+      <a href="/kb/spaces/entries/{{ e.id }}">
+        <span class="spread">
+          <span class="row tight">{{ type_icon(e.type.icon) }} <span class="strong break">{{ e.title }}</span> <span class="small muted">{{ e.type.name }}</span></span>
+          <span class="small muted">{% if places.get(e.space) %}{{ en.place_name(places[e.space]) }}, {% endif %}since {{ e.since[:10] }}</span>
         </span>
       </a>
       {% endfor %}

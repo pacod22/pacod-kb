@@ -48,6 +48,7 @@
 </header>
 {% set tabs = [] %}
 {% if place.readable %}{% set _ = tabs.extend([("overview", "", "Overview"), ("documents", "/documents", "Documents")]) %}{% endif %}
+{% if place.readable and place.kind != "private" %}{% set _ = tabs.append(("published", "/published", "Published")) %}{% endif %}
 {% if place.space.may.define %}{% set _ = tabs.append(("types", "/types", "Types")) %}{% endif %}
 {% if place.has_members %}{% set _ = tabs.append(("members", "/members", "Members")) %}{% endif %}
 {% if place.leavers %}{% set _ = tabs.append(("leavers", "/leavers", "Who left")) %}{% endif %}

@@ -34,6 +34,12 @@
 </div>
 {% endif %}
 
+{% if news %}
+<div class="notice info" role="status">{{ icon("newspaper") }}
+  <div class="notice-text"><p>There is <a href="/kb/spaces/review">something new on {{ "a web page" if news == 1 else "web pages" }}</a> you keep.</p></div>
+</div>
+{% endif %}
+
 {% macro count(place) -%}
   {%- set n, m = place.space.entries, place.space.documents -%}
   {%- if n is not none %}<span class="small muted nowrap">{{ n }} {{ "entry" if n == 1 else "entries" }}, {{ m }} {{ "document" if m == 1 else "documents" }}</span>{% endif -%}

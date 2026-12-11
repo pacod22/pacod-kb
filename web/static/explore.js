@@ -36,6 +36,7 @@
 
   function treemap(box, data) {
     const total = data.spaces.reduce((n, s) => n + s.parts.reduce((m, p) => m + p.count, 0), 0);
+    const bot = document.getElementById('icon-bot');
     // What is nearly nothing is still there to see.
     const least = Math.max(total * 0.02, 1);
 
@@ -69,9 +70,17 @@
         for (const part of space.children || []) {
           const tile = place(html('a', 'treemap-part'), part, space);
           tile.href = part.data.href;
-          tile.title = part.data.name + ': ' + part.data.count;
-          if (part.x1 - part.x0 > 56 && part.y1 - part.y0 > 24) {
+          const agents = part.data.published;
+          tile.title = part.data.name + ': ' + part.data.count
+            + (agents ? ', ' + agents + ' for agents' : '');
+          const width = part.x1 - part.x0, height = part.y1 - part.y0;
+          if (width > 56 && height > 24) {
             tile.append(html('span', 'break', part.data.name), ' ', html('b', '', part.data.count));
+            if (agents && bot && width > 72 && height > 44) {
+              const mark = html('span', 'treemap-agents', agents);
+              mark.prepend(bot.content.cloneNode(true));
+              tile.append(mark);
+            }
           } else {
             tile.setAttribute('aria-label', tile.title);
           }

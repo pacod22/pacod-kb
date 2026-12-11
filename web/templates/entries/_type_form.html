@@ -40,6 +40,10 @@
           <label for="type-about">What it is for</label>
           <input class="sm" type="text" id="type-about" name="about" value="{{ of.about }}" maxlength="300">
         </div>
+        <div class="field span-all">
+          <label class="check"><input type="checkbox" name="people" value="1"{% if of.people %} checked{% endif %}> These are people, whom one can ask something</label>
+          <p class="hint">Agents name them when they are asked who knows about a topic.</p>
+        </div>
         <fieldset class="span-all">
           <legend>Icon</legend>
           <div class="row tight">
@@ -108,6 +112,7 @@
           {% if f.kind not in ("file", "yes_no") %}<label class="check"><input type="checkbox" name="{{ at }}required" value="1"{% if f.required %} checked{% endif %}> must be filled in</label>{% endif %}
           {% if f.kind == "text" %}<label class="check"><input type="checkbox" name="{{ at }}long" value="1"{% if f.long %} checked{% endif %}> several lines</label>{% endif %}
           {% if f.kind != "file" %}<label class="check"><input type="checkbox" name="{{ at }}in_lists" value="1"{% if f.in_lists %} checked{% endif %}> shown in lists</label>{% endif %}
+          {% if f.kind == "web" %}<label class="check"><input type="checkbox" name="{{ at }}watched" value="1"{% if f.watched %} checked{% endif %}> looked at every day for news</label>{% endif %}
           {% if f.kind == "choice" %}<label class="check"><input type="checkbox" name="{{ at }}marks" value="board_by"{% if f.marks == "board_by" %} checked{% endif %}> the columns of the board</label>{% endif %}
           {% if f.kind == "date" %}<label class="check">On calendars:
             <select class="sm w-auto" name="{{ at }}marks">

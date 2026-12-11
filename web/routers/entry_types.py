@@ -59,14 +59,14 @@ def _blank_field() -> dict[str, Any]:
     return {
         "key": "", "label": "", "kind": "text", "required": False, "shown_to": "agents",
         "hidden": False, "hint": "", "long": False, "choices": [], "to": [], "in_lists": False,
-        "marks": "",
+        "marks": "", "watched": False,
     }  # fmt: skip
 
 
 def _blank_type() -> dict[str, Any]:
     return {
         "name": "", "plural": "", "about": "", "icon": "tag", "title_label": "Title",
-        "views": ["table", "cards"], "fields": [_blank_field()],
+        "views": ["table", "cards"], "people": False, "fields": [_blank_field()],
     }  # fmt: skip
 
 
@@ -96,6 +96,7 @@ def _read(form: FormData) -> dict[str, Any]:
                 ] if kind == "choice" else [],
                 "to": [str(x) for x in form.getlist(f"{at}to")] if kind == "link" else [],
                 "in_lists": f"{at}in_lists" in form,
+                "watched": f"{at}watched" in form and kind == "web",
                 "marks": _text(f"{at}marks") if _text(f"{at}marks") in _MARKS.get(kind, ()) else "",
             }
         )  # fmt: skip
@@ -109,6 +110,7 @@ def _read(form: FormData) -> dict[str, Any]:
         "icon": _text("icon") or "tag",
         "title_label": _text("title_label") or "Title",
         "views": [first, *(v for v in ticked if v != first)],
+        "people": "people" in form,
         "fields": fields,
     }
 

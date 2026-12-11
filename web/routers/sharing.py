@@ -140,7 +140,8 @@ async def withdraw(
 @router.get("/review", response_class=HTMLResponse)
 async def review(request: Request, levels: LevelsDep) -> HTMLResponse:
     found = await levels.get("proposals")
-    context = {**found, "places": await _places(levels)}
+    news = (await levels.get("watched"))["entries"]
+    context = {**found, "news": news, "places": await _places(levels)}
     return page(request, "sharing/review.html", context)
 
 

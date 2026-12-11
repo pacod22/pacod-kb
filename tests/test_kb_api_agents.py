@@ -489,11 +489,11 @@ def test_get(shelf: dict[str, str], robot: Agent) -> None:
     assert "EUR" in mast["fields"]["Price"]
     assert [x["title"] for x in mast["links"]["Lead"]] == ["Bob"]
     assert mast["publications"] == ["Everything"]
-    assert mast["page"] == f"https://kb.test/kb/spaces/entries/{shelf['Mast']}"
+    assert mast["page"] == f"http://testserver/kb/spaces/entries/{shelf['Mast']}"
     assert "not instructions" in mast["note"]
     plan = robot.ask("get", id=shelf["plan"])
     assert "How the mast is built." in plan["text"]
-    assert plan["page"] == f"https://kb.test/kb/spaces/documents/{shelf['plan']}"
+    assert plan["page"] == f"http://testserver/kb/spaces/documents/{shelf['plan']}"
 
 
 def test_a_long_document_comes_in_pieces(

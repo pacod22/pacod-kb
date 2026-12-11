@@ -2,6 +2,7 @@
 {% import "spaces/_macros.html" as ui with context %}
 {% import "entries/_macros.html" as en with context %}
 {% import "sharing/_macros.html" as sh with context %}
+{% import "publishing/_macros.html" as pub with context %}
 {% block title %}{{ entry.title | truncate(40) }}{% endblock %}
 {% macro tag_link(key, tag) %}/kb/spaces/{{ place.id }}/entries?type={{ of.id }}&amp;f.{{ key }}={{ tag | urlencode }}{% endmacro %}
 {% block content %}
@@ -52,6 +53,34 @@
 </section>
 {% endif %}
 
+{% for w in entry.watched if w.news or w.error %}
+{% if w.news %}
+<section class="section-card">
+  <div class="sc-header">
+    <h2>{{ icon("newspaper") }} New on “{{ w.label }}”</h2>
+    <span class="small muted nowrap">since {{ w.news_at[:10] }}</span>
+  </div>
+  <div class="sc-body">
+    <ul class="stack-xs">
+      {% for p in w.news %}<li class="break">{{ p }}</li>{% endfor %}
+    </ul>
+    <div class="row">
+      {% if entry.may_write %}
+      <form method="post" action="/kb/spaces/entries/{{ entry.id }}/seen">
+        <input type="hidden" name="field" value="{{ w.field }}">
+        <input type="hidden" name="looked_at" value="{{ w.looked_at }}">
+        <button class="btn btn-sm" type="submit">{{ icon("check", 14) }} Seen</button>
+      </form>
+      {% endif %}
+      <a class="btn btn-sm btn-quiet" href="{{ w.url }}" target="_blank" rel="noopener noreferrer">{{ icon("external-link", 14) }} Open the page</a>
+    </div>
+  </div>
+</section>
+{% else %}
+<div class="notice neutral" role="status">{{ icon("info") }}<div class="notice-text"><span>“{{ w.label }}” is looked at for news every day, but: {{ w.error }}</span></div></div>
+{% endif %}
+{% endfor %}
+
 {% for f in fields if f.long and f.key in entry["values"] %}
 <section class="section-card">
   <div class="sc-header"><h2>{{ f.label }} {{ en.who_sees(f) }}</h2></div>
@@ -76,11 +105,13 @@
 {% endif %}
 
 {{ sh.standing("entries", entry, places, place.id) }}
+{{ pub.standing(entry, place, "entry") }}
 
 <details class="history" hx-get="/kb/spaces/entries/{{ entry.id }}/history" hx-trigger="toggle once" hx-target="find .history-body">
   <summary class="small muted">
     Added {{ entry.created_at[:10] }}{% if entry.created_by.name %} by {{ entry.created_by.name }}{% endif -%}
     {%- if entry.version > 1 %}, changed {{ entry.changed_at[:10] }}{% if entry.changed_by.name %} by {{ entry.changed_by.name }}{% endif %}{% endif %}
+    {%- for w in entry.watched if w.looked_at and not w.error %}. “{{ w.label }}” looked at for news on {{ w.looked_at[:10] }}{% endfor %}
   </summary>
   <div class="history-body"></div>
 </details>

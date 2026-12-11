@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "spaces/_macros.html" as ui with context %}
 {% import "sharing/_macros.html" as sh with context %}
+{% import "publishing/_macros.html" as pub with context %}
 {% block title %}{{ doc.title | truncate(40) }}{% endblock %}
 {% block content %}
 <header class="page-header">
@@ -59,6 +60,7 @@
 </section>
 
 {{ sh.standing("documents", doc, {}, place.id) }}
+{{ pub.standing(doc, place, "document") }}
 
 {% if doc.text %}
 <section class="section-card">
