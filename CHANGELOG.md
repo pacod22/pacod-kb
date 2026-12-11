@@ -36,6 +36,14 @@ All notable changes to this project are recorded here. The format follows
   suppliers or meetings, with links between them, files, a history, lists that are searched,
   filtered and sorted, and a place in the search. What fields there are is up to their type;
   types are made on screen, or come from a folder of YAML files (`KB_TYPES`).
+- Sharing between levels (docs/levels.md): whoever may change an entry or a document proposes it
+  to a workspace or the organisation, whose curators approve it as a copy, put it together with an
+  entry that is there, or decline. Organisation curators can recover things from a private space
+  for 30 days after its owner left, and erase an entry with all its copies on request.
+- Views of entries: board, calendar, timeline and glossary, and **Explore**, which shows all one
+  may read as a map, a graph of links and a calendar. D3's `d3-force` and `d3-hierarchy` are
+  vendored (`scripts/vendor-d3.sh`).
+- Import of entries from CSV files.
 - `no_ai` on `/ingest/url` and `/ingest/file`: send nothing of the document to an AI provider,
   neither to convert it nor for the security scan's second opinion.
 - `PACOD_GW_AGENT_ID` names the agent kb's calls to the AI gateway are made as: `x-gw-agent-id`

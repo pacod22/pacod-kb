@@ -14,7 +14,7 @@ The service `kb-api` keeps the levels and decides who reads them. The pipeline s
 searches their documents.
 
 A level holds documents and [entries](entries.md): things with fields, such as suppliers or
-meetings.
+meetings. What is in one can be [shared](#sharing) with the one above.
 
 ## Turning them on
 
@@ -30,7 +30,7 @@ role and the database `kb_api` with the password `KB_API_DB_PASSWORD`; on anothe
 yourself. **Back it up with the pipeline's data**: without it, nobody can tell whose a level's
 documents are.
 
-The UI then shows **Spaces** and **Search** to everyone with a role in an organisation or
+The UI then shows **Spaces**, **Explore**, **Review** and **Search** to everyone with a role in an organisation or
 workspace, and to pacod-id's administrators:
 
 1. An administrator of pacod-id opens Spaces, adds an organisation, and names its first curator
@@ -49,7 +49,7 @@ and nothing else.
 | Role | Given at | May |
 |---|---|---|
 | `org_member` | an organisation | read the organisation's level, but not its workspaces |
-| `org_curator` | an organisation | read, change, approve and publish there and in all its workspaces; make types of entries; create workspaces; give the organisation's and the workspaces' roles |
+| `org_curator` | an organisation | read, change, approve and publish there and in all its workspaces; make types of entries; create workspaces; give the organisation's and the workspaces' roles; recover what someone who left has in their private space |
 | `ws_viewer` | a workspace | read it |
 | `ws_editor` | a workspace | also add, change and delete |
 | `ws_curator` | a workspace | also approve and publish, make types of entries, and give the workspace's roles |
@@ -58,7 +58,8 @@ and nothing else.
 - Nobody has a role at a level unless someone gave it.
 - kb's own `viewer`, `editor` and `admin` reach no level. Only pacod-id's administrators can name
   an organisation's first curator.
-- No role opens a private space, because it is not a place a role can be given at.
+- No role opens a private space, because it is not a place a role can be given at. Once its
+  owner has left, curators can [recover](#private-spaces) things from it for 30 days.
 - In pacod-id, whoever may give an organisation's roles administers the organisation. An
   `org_curator` can therefore also manage the service accounts that belong to it, through
   pacod-id's own interface. kb does not offer that.
@@ -79,6 +80,39 @@ pacod-id knows it, normally at once. When pacod-id cannot be reached, kb-api tel
 | a workspace | the organisation's curators | everything in it is erased |
 | an organisation | pacod-id's administrators | refused until it has no workspaces and no documents, in its members' private spaces included; other products keep the organisation |
 
+## Sharing
+
+Whoever may change an entry or a document can propose it to a level above its own: from a private
+space to a workspace or the organisation, from a workspace to the organisation. The level's
+curators find it under **Review**. When one of them approves, the level gets a **copy**.
+
+What is proposed:
+
+- is as it was at that moment; later changes have to be proposed again
+- leaves out the fields that only the owner of a private space sees, and says so beforehand
+- takes along the entry's files, but for those that whoever proposes it leaves out
+- leads only to entries that are at the same level or the organisation's, or have a copy there
+
+The curator can decline with a reason, or approve:
+
+- **as a new entry**. If the level does not have the entry's type, approving adds the type too, or
+  the curator chooses one that is there.
+- **into an entry that is there**: the page names entries that look like the same thing, and the
+  curator chooses field by field what to keep. If the level has a copy already, it is the one that
+  gets the changes.
+
+The original and the copy then live by themselves: changing or erasing one leaves the other. When
+the original has changed in something that the copy's readers see, its page offers to propose the
+changes. Nothing leaves a private space by itself.
+
+### When someone asks to be forgotten
+
+An organisation's curators can erase an entry **everywhere**: the entry, its copies and what it is
+a copy of, in locked private spaces too, and every proposal of them. People who lose an entry from
+their private space are told. The curator is told only that it is being erased, whether or not
+there was any other. Entries about the same thing that people wrote by themselves are no copies:
+kb cannot know of them, so ask.
+
 ## Private spaces
 
 Everyone with a role in an organisation, or in one of its workspaces, has one there. What is in
@@ -90,6 +124,11 @@ deleted):
 - an empty space is removed at once;
 - any other is locked: nobody can open it, its owner included. If they get a role there again
   within 30 days, it is as before. After that it is erased for good.
+
+Until then the organisation's curators find it under **Who left**. They see what is in it, but
+not the fields that only its owner saw, and can copy things into the organisation or a workspace.
+kb-api's audit log keeps who looked and what they copied. Every private space's page says this
+to its owner from the start.
 
 A deleted account is reported to pacod-id as erased only once its last private space is gone.
 That makes it kb-api's task. kb-ui, which does it on an installation without levels, leaves it

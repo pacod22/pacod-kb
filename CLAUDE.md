@@ -286,7 +286,10 @@ Source (file / URL)
 | `web/routers/members.py` | Admin-only members page (`/kb/users`): pacod-id's admin API acting for the admin (`Identity.admin`: the person's access token exchanged for a 60 s admin token, cached 50 s, re-exchanged once on 401) — list platform members and pending invitations, invite (`scope: platform`, mailed or as a link shown once), change role, remove, revoke/resend; only `Identity.grantable(me)` roles are offered, never on the admin's own row; each write waits for its `seq` in the feed; pacod-id's codes map to messages (`last_holder`, `invitation_exists`, …) |
 | `web/kb_api.py` | kb-api as the signed-in person: `LevelsDep` gives a route its `Levels` (`call`, `open`, `tree`), 404 without `KB_API_URL`; `KbApiError` (kb-api's refusal, with its message) is shown by a handler in `web/app.py` |
 | `web/routers/spaces.py` | The levels' pages (`/kb/spaces…`): spaces, documents, search, settings. They only show what kb-api allows; a route here needs `LevelsDep`, not `require_user`, because its visitors may have no role of kb's own |
-| `web/routers/entries.py`, `web/routers/entry_types.py` | Entries and their types on screen. Form controls are named `f.<key>`; `web/entry_fields.py` turns them into what kb-api takes |
+| `web/routers/entries.py`, `web/routers/entry_types.py` | Entries and their types on screen. Form controls are named `f.<key>`; `web/entry_fields.py` turns them into what kb-api takes. A list's views are one template each (`entries/_board.html` …); `web/days.py` is the dates of calendars and timelines |
+| `web/routers/sharing.py` | Proposing, reviewing, what people who left have left, erasing everywhere. Before the routers of entries and spaces in `web/app.py`: `/kb/spaces/{space_id}` takes any word |
+| `web/routers/explore.py` | Everything one may read as a map, a graph and a calendar. `web/static/explore.js` draws the first two with D3 (`web/static/d3/`, `scripts/vendor-d3.sh`) from JSON in the page; what people typed becomes text there, never markup |
+| `web/routers/importing.py`, `web/tables.py` | Entries from a CSV file: the file is read and its columns matched here, the cells by kb-api |
 | `web/routers/space_members.py` | `/kb/spaces/{id}/members`: pacod-id's admin API at an organisation or workspace, acting for the person; roles in `web/level_roles.py` |
 | `web/legacy_users.py` | `former_accounts()`: active rows of the old `ui_users` table not yet members or invited, offered for invitation with their old role |
 | `web/routers/auth_routes.py` | `GET /kb/login`, `GET /kb/auth/callback`, `POST /kb/logout`, `GET /kb/healthz`; `_safe_next` |
@@ -302,8 +305,11 @@ Source (file / URL)
 | `kb_api/fields.py` | What a type of entry is made of (`Definition`, `FieldDef`) and what its fields hold (`read()`); `index_text()` is the text the search by meaning gets: only fields shown to agents, and no link's title |
 | `kb_api/types.py` | The types a space has; `read_folder()` / `sync_folder()` (`KB_TYPES_DIR`, at start). A field that holds something never goes and never changes its kind |
 | `kb_api/entries.py` | Entries: `Reader` (what one person sees of one, so every answer goes through it), lists, changes, history, `file_field()`. A changed entry is indexed by the worker (`wanted` / `indexed`) |
+| `kb_api/sharing.py` | Proposals and copies. A proposal holds an `Offer`, what is proposed as it was then without the owner's fields; who decides sees that, never the original. `Copy` remembers which came from which |
+| `kb_api/explore.py` | What one may read as a whole: calendar, graph, overview |
+| `kb_api/importing.py` | `take_in()`: rows of text become entries; each row is refused or kept by itself. A dry run is the same, undone |
 | `kb_api/worker.py` | `Worker.round()`: brings those states about (pacod-id told, jobs followed, erasures), and again until it worked |
-| `kb_api/leavers.py` | `sweep()`: locks, unlocks and expires private spaces |
+| `kb_api/leavers.py` | `sweep()`: locks, unlocks and expires private spaces; what curators see and copy of a locked one |
 | `kb_api/pipeline_client.py`, `kb_api/registry.py`, `kb_api/settings.py` | The pipeline with the levels' key; organisations and workspaces at pacod-id; the environment. `kb_api` imports neither `pipeline` nor `web` |
 | `eval/run_eval.py` | Legacy fixtures smoke (Recall@5 / MRR, `_MockEmbedder`); `--suite v2` dispatches to `eval/suite_v2.py` |
 | `eval/suite_v2.py` | v2 evaluation: cached index build, corpus and golden validation, metrics, latency (idle / `IngestLoad`), `--compare` |

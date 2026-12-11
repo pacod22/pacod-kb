@@ -30,7 +30,7 @@ plural: Suppliers          # of many
 icon: truck
 about: Whom we buy from.
 title_label: Company       # what an entry's title is called; "Title" if left out
-views: [cards, table]      # the first is shown at first
+views: [cards, table]      # the first is shown at first; see Views
 fields:
   - {key: city, label: City, kind: text, required: true, in_lists: true}
   - {key: rating, label: Rating, kind: choice, choices: [Good, Fair, Poor], in_lists: true}
@@ -69,6 +69,28 @@ Every field can also have:
   - `colleagues`: everyone who can read the entry, but no agent
   - `owner`: the field is there in private spaces only
 
+### Views
+
+`views` names the ways a list of the type's entries can be shown:
+
+| View | Shows | Needs |
+|---|---|---|
+| `table`, `cards` | one entry per line, or per card | |
+| `board` | a column for each choice of a field; a card that is moved to another one gets that choice | a `choice` field |
+| `calendar` | a month | a `date` field |
+| `timeline` | bars from the first to the last day; without a last day, the entries month by month | a `date` field |
+| `glossary` | the entries by their first letter, with the first of their long texts | |
+| `graph` | the entries and what they lead to, under Explore | |
+
+One that needs a field the type does not have is left out. Three more settings say which fields
+the views go by:
+
+```yaml
+board_by: rating           # the columns of a board; left out, the first choice field
+starts: from               # the day of calendars and timelines; left out, the first date field
+ends: until                # the last day, for what takes several; left out, there is none
+```
+
 ### What cannot change
 
 What entries hold is never lost by a change to their type:
@@ -90,6 +112,30 @@ What entries hold is never lost by a change to their type:
 - The **security scan** reads entries as it does documents. One that looks like spam, or like
   text meant to mislead an AI, is held back from the search by meaning and from agents; its page
   says so.
+
+## Importing
+
+A type's list has **Import**, for whoever may add entries there: it takes in a CSV file that a
+spreadsheet or an address book exported, of up to 2,000 rows. The first line names the columns.
+The page guesses which field each column goes to, shows what would be added or changed and what
+would be left out, and does nothing until told to.
+
+- **The title** can come from several columns, such as a first and a last name.
+- **What is there already**: an entry of the type with the same title, in the same space. If both
+  have an email address, it must be the same too. Such an entry stays as it is, or gets what the
+  file says; what the file does not say stays.
+- **What cannot be read is left out**, and listed with its line in the file. A row is left out if
+  it has no title or lacks a field that is required.
+- **Dates** can be written like 2026-03-31, 31.3.2026 or 31 March 2026. For 3/4/2026 the rest of
+  the column decides whether the day or the month comes first; if it does not say, the date is
+  left out. So is a number like 1,250, which is one thing in London and another in Berlin.
+- **Links** are the titles of other entries, with semicolons between them.
+- Files are not imported, nor, into a shared space, fields for the owner alone.
+
+## Explore
+
+**Explore** shows everything its user may read, across all spaces: how much is where, which
+entries lead to which, and what is when. Each picture is also there as a list.
 
 ## Links
 
