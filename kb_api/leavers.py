@@ -53,6 +53,7 @@ def sweep(s: Session, is_member: Callable[[str, str], bool], at: datetime | None
         elif not here and space.status == "active":
             if holds(s, space):
                 space.status, space.locked_at = "locked", stamp
+                space.for_agents = False  # should they return, they decide anew
                 space.erase_after = (at + HELD_FOR).isoformat(timespec="seconds")
                 record(s, SYSTEM, "space.locked", space.id)
             else:

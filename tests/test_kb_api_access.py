@@ -121,6 +121,9 @@ RULES: dict[str, tuple[str | None, int]] = {
     "PUT /v1/publications/{publication_id}": ("publish", 200),
     "POST /v1/publications/{publication_id}/items": ("publish", 200),
     "DELETE /v1/publications/{publication_id}": ("publish", 200),
+    # A private space's, and its owner's alone (test_kb_api_own_agents.py).
+    "GET /v1/spaces/{space_id}/agents": ("own", 200),
+    "PUT /v1/spaces/{space_id}/agents": ("own", 200),
     # No person's: AI agents' alone (test_kb_api_mcp.py).
     "GET /mcp": ("own", 405),
     "DELETE /mcp": ("own", 405),

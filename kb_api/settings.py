@@ -11,6 +11,8 @@ from sqlalchemy import URL
 
 logger = logging.getLogger(__name__)
 
+TOOLS_URL = "http://kb-api:8000/mcp"
+
 
 @dataclass(frozen=True)
 class Broker:
@@ -36,6 +38,9 @@ class Settings:
     broker_url: str = ""
     broker_token: str = ""  # of a service account with the role broker.provider
     mcp_url: str = ""
+    # pacod-gw, which says whom an agent works for: blank: nobody does.
+    gateway_url: str = ""
+    tools_url: str = TOOLS_URL  # where the gateway finds the tools, as it is set there
     max_staleness: float = 60.0  # seconds after which the copy of pacod-id's feed is too old
 
     @classmethod
@@ -57,6 +62,8 @@ class Settings:
             broker_url=os.environ.get("KB_ANNOUNCE_URL", "").strip().rstrip("/"),
             broker_token=os.environ.get("KB_ANNOUNCE_TOKEN", "").strip(),
             mcp_url=os.environ.get("KB_MCP_URL", "").strip(),
+            gateway_url=os.environ.get("KB_GATEWAY_URL", "").strip().rstrip("/"),
+            tools_url=os.environ.get("KB_TOOLS_URL", "").strip() or TOOLS_URL,
         )
         missing = [
             name

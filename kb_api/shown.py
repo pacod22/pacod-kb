@@ -22,6 +22,8 @@ def space(access: Access, space: Space) -> dict[str, Any]:
         "name": space.name,
         # False until pacod-id knows it: nobody can be given a role there yet.
         "ready": space.in_step,
+        # private: whether the agents that work for its owner read it.
+        "for_agents": space.for_agents,
         "may": {action: access.may(action, space) for action in ACTIONS},
     }
 

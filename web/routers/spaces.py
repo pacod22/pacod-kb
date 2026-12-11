@@ -48,6 +48,8 @@ _DONE = {
     "in": "Published.",
     "out": "Held back. Agents do not get it there any more.",
     "last": "It holds nothing else. To hold this back, unpublish it.",
+    "agents-on": "Switched on. Agents that work for you can read this space from now on.",
+    "agents-off": "Switched off. Agents cannot read this space any more.",
     "more-news": "There is more news on the page by now.",
 }
 

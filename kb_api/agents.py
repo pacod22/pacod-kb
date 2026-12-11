@@ -4,6 +4,9 @@ An agent comes with the token of a service account of pacod-id, which holds the 
 workspaces and organisations (kb_api/identity.py). It reads the publications of exactly these,
 and those of the organisations its workspaces are in. Its other roles, if any, count for nothing.
 
+While it works for a person of these organisations, it also reads their private space there, if
+they let it (kb_api/own_agents.py).
+
 Of an entry an agent gets the fields that are shown to agents, the links to entries it gets too,
 and the files that can be read. It does not get what colleagues alone see, nor that it exists:
 searching for it finds nothing, and asking for it is asking for a field that is not there.
@@ -24,8 +27,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kb_api import entries, publications
-from kb_api.access import path_of
+from kb_api import entries, own_agents, publications
+from kb_api.access import Access, path_of
 from kb_api.db import Document, Entry, EntryLink, EntryType, Publication, Space
 from kb_api.fields import ELSEWHERE, Definition, FieldDef, definition, fold, plain, search_text
 
@@ -47,6 +50,7 @@ class Agent:
 
     sub: str
     scopes: frozenset[tuple[str, ...]]
+    person: Access | None = None  # whom it works for
 
 
 def reach(s: Session, agent: Agent) -> list[Space]:
@@ -94,8 +98,16 @@ class Library:
 
     def __init__(self, s: Session, agent: Agent, origin: str = "") -> None:
         self.s, self.origin = s, origin
-        self.spaces = {x.id: x for x in reach(s, agent)}
-        self.publications = publications.of_spaces(s, self.spaces)
+        shared, own = reach(s, agent), []
+        if agent.person is not None:
+            around = {x.organisation_id for x in shared}
+            own = own_agents.lent(s, agent.person, around)
+        self.has_private = bool(own)
+        self.spaces = {x.id: x for x in (*own, *shared)}  # the nearest first
+        self.publications = [
+            *(own_agents.as_publication(x) for x in own),
+            *publications.of_spaces(s, [x.id for x in shared]),
+        ]
         shelf = publications.shelf(s, self.publications)
         self._types: dict[str, EntryType] = {}
         self._kinds: dict[tuple[str, str], Definition] = {}
@@ -241,10 +253,12 @@ class Library:
     # ---- what is told --------------------------------------------------------------------
 
     def brief(self, item: Entry | Document) -> dict[str, Any]:
+        own = {"private": True} if self.spaces[item.space_id].kind == "private" else {}
         if isinstance(item, Entry):
-            return {"id": item.id, "title": item.title, "category": self.kind(item).plural}
+            kind = self.kind(item).plural
+            return {"id": item.id, "title": item.title, "category": kind, **own}
         told: dict[str, Any] = {
-            "id": item.id, "title": item.title or item.name, "category": "Documents",
+            "id": item.id, "title": item.title or item.name, "category": "Documents", **own,
         }  # fmt: skip
         if item.entry_id is not None:
             told["file_of"] = self.brief(self.entries[item.entry_id])
@@ -345,6 +359,7 @@ class Library:
                 {
                     "id": publication.id, "title": publication.title,
                     "summary": publication.summary, "from": space.name,
+                    **({"private": True} if space.kind == "private" else {}),
                     "entries": sum(x in self.entries for x in by),
                     "documents": sum(x in self.documents for x in by),
                 }

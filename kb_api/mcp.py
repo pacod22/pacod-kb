@@ -9,7 +9,8 @@ own server does it:
 - **2025-11-25 and before.** ``initialize`` is answered without a session; errors come with
   status 200.
 
-A request needs a service account's token (:meth:`kb_api.identity.Identity.agent`). What a tool
+A request needs a service account's token (:meth:`kb_api.identity.Identity.agent`); one that is
+made for a person has the gateway's statement of it too (kb_api/statements.py). What a tool
 cannot do is an answer with ``isError``, which the agent reads; of any other status than 200 the
 gateway passes on only the number.
 """
@@ -26,7 +27,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-from kb_api import mcp_tools
+from kb_api import mcp_tools, statements
 from kb_api.agents import Agent, Unclear
 from kb_api.asking import Kb
 from kb_api.errors import Refused, unavailable
@@ -180,7 +181,9 @@ async def mcp(request: Request) -> Response:
     try:
         if kb is None:
             raise unavailable("The knowledge base")
-        agent = await kb.identity.agent(request.headers.get("authorization"))
+        agent = await kb.identity.agent(
+            request.headers.get("authorization"), request.headers.get(statements.HEADER)
+        )
     except Refused as exc:
         wrong = _Wrong(INVALID_REQUEST, exc.message, status=exc.status)
         asks = {"www-authenticate": 'Bearer realm="pacod-kb"'} if exc.status == 401 else None
@@ -248,6 +251,7 @@ async def _call(kb: Kb, agent: Agent, params: dict[str, Any]) -> dict[str, Any]:
                 "tool": name,
                 "outcome": outcome,
                 "agent": agent.sub,
+                "person": agent.person.sub if agent.person is not None else "",
                 "duration_ms": round((time.perf_counter() - started) * 1000),
             },
         )

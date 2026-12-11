@@ -49,6 +49,9 @@ All notable changes to this project are recorded here. The format follows
   pacod-gw; an agent's service account has the role `agent` at the space. With
   `KB_ANNOUNCE_URL`, `KB_ANNOUNCE_TOKEN` and `KB_MCP_URL` (blank by default) it announces what is
   published on pacod-broker.
+- Private spaces for the AI agents of their owners (docs/agents.md): everyone may let the agents that
+  work for them read their private space, with a switch that is off at first. pacod-gw says whom an
+  agent works for; kb-api believes it once `KB_GATEWAY_URL` (blank by default) names the gateway.
 - Watched pages (docs/entries.md): a web address in a field with `watched` is looked at once a
   day; paragraphs that are new on it are shown until someone has seen them.
 - `no_ai` on `/ingest/url` and `/ingest/file`: send nothing of the document to an AI provider,

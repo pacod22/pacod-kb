@@ -61,13 +61,17 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings is None:
         yield
         return
-    # Tests stand in for pacod-id and the pipeline through these two.
+    # Tests stand in for pacod-id, the gateway and the pipeline through these.
     db = Database(settings.database)
     await asyncio.to_thread(db.migrate)
     folder = await asyncio.to_thread(types.read_folder, settings.types_dir)
     await db.run(lambda s: types.sync_folder(s, folder))
     logger.info("%d types of entries in the folder", len(folder.types))
-    identity = Identity(settings, transport=getattr(app.state, "id_transport", None))
+    identity = Identity(
+        settings,
+        transport=getattr(app.state, "id_transport", None),
+        gateway_transport=getattr(app.state, "gateway_transport", None),
+    )
     pipeline = Pipeline(
         settings.pipeline_url,
         settings.pipeline_secret,

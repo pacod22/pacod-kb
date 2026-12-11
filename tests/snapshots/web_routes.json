@@ -525,6 +525,17 @@
      "title": "Body_switch_collection_kb_pipeline_settings_collection_post",
      "type": "object"
     },
+    "Body_switch_kb_spaces__space_id__agents_post": {
+     "properties": {
+      "on": {
+       "default": "",
+       "title": "On",
+       "type": "string"
+      }
+     },
+     "title": "Body_switch_kb_spaces__space_id__agents_post",
+     "type": "object"
+    },
     "Body_switch_project_kb_pipeline_settings_project_post": {
      "properties": {
       "project": {
@@ -4963,6 +4974,90 @@
      "summary": "Space"
     }
    },
+   "/kb/spaces/{space_id}/agents": {
+    "get": {
+     "description": "Whether the agents that work for the person read their private space.",
+     "operationId": "own_agents_kb_spaces__space_id__agents_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Own Agents"
+    },
+    "post": {
+     "operationId": "switch_kb_spaces__space_id__agents_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_switch_kb_spaces__space_id__agents_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Switch"
+    }
+   },
    "/kb/spaces/{space_id}/documents": {
     "get": {
      "operationId": "documents_kb_spaces__space_id__documents_get",
@@ -7240,6 +7335,20 @@
     "POST"
    ],
    "end"
+  ],
+  [
+   "/kb/spaces/{space_id}/agents",
+   [
+    "GET"
+   ],
+   "own_agents"
+  ],
+  [
+   "/kb/spaces/{space_id}/agents",
+   [
+    "POST"
+   ],
+   "switch"
   ],
   [
    "/kb/spaces/publications/{publication_id}/items",

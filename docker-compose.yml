@@ -226,7 +226,7 @@ services:
         required: false
 
   # The levels: organisations, workspaces and private spaces (docs/levels.md). Reached only by
-  # kb-ui, so it publishes nothing.
+  # kb-ui and, for AI agents, by pacod-gw, so it publishes nothing.
   kb-api:
     profiles: [kb-levels]
     build:
@@ -267,6 +267,10 @@ services:
       - KB_ANNOUNCE_URL=${KB_ANNOUNCE_URL:-}
       - KB_ANNOUNCE_TOKEN=${KB_ANNOUNCE_TOKEN:-}
       - KB_MCP_URL=${KB_MCP_URL:-}
+      # The gateway, as kb-api reaches it: it says whom an AI agent works for, who may then let
+      # it read their private space. And kb-api's own address, as the gateway has it.
+      - KB_GATEWAY_URL=${KB_GATEWAY_URL:-}
+      - KB_TOOLS_URL=${KB_TOOLS_URL:-http://kb-api:8000/mcp}
       - SERVICE_NAME=kb-api
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FORMAT=${LOG_FORMAT:-json}

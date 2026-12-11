@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "publishing/_macros.html" as pub with context %}
+{% block title %}AI agents{% endblock %}
+{% block content %}
+{{ ui.heading(place, "agents") }}
+{{ ui.messages(done, error) }}
+
+<section class="section-card">
+  <div class="sc-header">
+    <h2>{{ icon("bot") }} Agents that work for you</h2>
+    {% if seen.on %}<span class="badge good">may read this space</span>{% else %}<span class="badge neutral">may not read this space</span>{% endif %}
+  </div>
+  <div class="sc-body">
+    {% if not seen.possible %}
+    <p>{{ icon("info", 14) }} This knowledge base is not told whom an agent works for, so no agent reads this space,
+      whatever you choose here. Whoever runs it can set that up.</p>
+    {% endif %}
+    <p>If you switch this on, an AI agent you ask something may look for the answer here too, not only in what is
+      published. It may do so only while it answers you. It never does for somebody else, nor when it works by itself,
+      for example on a schedule.</p>
+    <p>What it reads here leaves this space:</p>
+    <ul>
+      <li>the AI provider the agent uses gets it;</li>
+      <li>it stays in your conversation with the agent, which the administrators of that application may be able to read;</li>
+      <li>it stays in the records of the AI gateway, where that keeps what agents read.</li>
+    </ul>
+    <p>You can switch it off at any time. That does not take back what agents have read before.</p>
+    <form method="post" action="/kb/spaces/{{ place.id }}/agents">
+      <input type="hidden" name="on" value="{{ "" if seen.on else "yes" }}">
+      {% if seen.on %}<button class="btn btn-sm" type="submit">Switch off</button>
+      {% else %}<button class="btn btn-sm btn-primary" type="submit">Let my agents read this space</button>{% endif %}
+    </form>
+  </div>
+</section>
+
+<section class="section-card">
+  <div class="sc-header"><h2>{{ "What they get" if seen.on else "What they would get" }}</h2></div>
+  <div class="sc-body">{% include "publishing/_contents.html" %}</div>
+</section>
+{% endblock %}

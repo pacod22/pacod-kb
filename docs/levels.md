@@ -117,7 +117,9 @@ kb cannot know of them, so ask.
 ## Private spaces
 
 Everyone with a role in an organisation, or in one of its workspaces, has one there. What is in
-it is sent to no AI provider, neither to convert it nor for the security scan.
+it is sent to no AI provider, neither to convert it nor for the security scan. Its owner alone can
+let the AI agents that work for them read it, which does send what they read to the agents' provider
+([agents.md](agents.md#private-spaces)).
 
 **When its owner leaves** the organisation (they lose their last role there, or their account is
 deleted):

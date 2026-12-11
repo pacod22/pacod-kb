@@ -43,6 +43,8 @@ class Space(Base):
     status: Mapped[str] = mapped_column(default="active")
     locked_at: Mapped[str | None]
     erase_after: Mapped[str | None]
+    # private: the AI agents that work for its owner read it (kb_api/own_agents.py).
+    for_agents: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[str]
     created_by: Mapped[str]
 
@@ -473,6 +475,9 @@ MIGRATIONS: list[list[str]] = [
         )
         """,
         "CREATE INDEX watched_pages_url ON watched_pages (url)",
+    ],
+    [
+        "ALTER TABLE spaces ADD COLUMN for_agents boolean NOT NULL DEFAULT false",
     ],
 ]
 

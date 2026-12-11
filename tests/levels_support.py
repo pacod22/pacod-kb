@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -10,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import jwt
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, make_url, text
 from starlette.concurrency import run_in_threadpool
@@ -25,6 +30,7 @@ from tests.pipeline_support import LEVELS_KEY, PG_URL, Kb
 from tests.web_support import login_as, wait_for_seq, wait_until, web_client
 
 ORG = "org_acme"
+GATEWAY_URL = "http://gateway.test"
 
 
 class Person:
@@ -113,18 +119,60 @@ class Person:
         return "\n".join(r["text"] for r in answer["results"])
 
 
+class Gateway:
+    """pacod-gw, as far as it says whom an agent works for."""
+
+    def __init__(self) -> None:
+        self.key, self.kid, self.up, self.asked = Ed25519PrivateKey.generate(), "gw-1", True, 0
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == f"{GATEWAY_URL}/.well-known/jwks.json"
+        self.asked += 1
+        if not self.up:
+            return httpx.Response(503)
+        x = base64.urlsafe_b64encode(self.key.public_key().public_bytes_raw()).rstrip(b"=")
+        key = {"kty": "OKP", "crv": "Ed25519", "x": x.decode(), "kid": self.kid}
+        return httpx.Response(200, json={"keys": [{**key, "use": "sig", "alg": "EdDSA"}]})
+
+    def claims(self, sub: str, token: str, **changed: Any) -> dict[str, Any]:
+        digest = hashlib.sha256(token.encode()).digest()
+        claims = {
+            "iss": "pacod-gw", "aud": "http://kb-api:8000/mcp", "sub": sub,
+            "iat": int(time.time()), "exp": int(time.time()) + 60, "jti": uuid.uuid4().hex,
+            "ath": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
+            "organisation": "org_at_the_gateway", "workspace": "wsp_x",
+        }  # fmt: skip
+        return {k: v for k, v in {**claims, **changed}.items() if v is not None}
+
+    def says(self, sub: str, token: str, **changed: Any) -> str:
+        """The statement that the holder of *token* is asked by *sub*."""
+        header = {"typ": "pacod-gw-user+jwt", "kid": self.kid}
+        claims = self.claims(sub, token, **changed)
+        return jwt.encode(claims, self.key, algorithm="EdDSA", headers=header)
+
+
 class Agent:
     """An AI agent, asking with the token of its service account."""
 
-    def __init__(self, levels: Levels, sub: str) -> None:
-        self.levels, self.sub = levels, sub
+    def __init__(self, levels: Levels, sub: str, person: str = "") -> None:
+        self.levels, self.sub, self.person = levels, sub, person
         self.token = levels.fake.service_token(sub)
+
+    def working_for(self, person: Person) -> Agent:
+        """The same one, while *person* asks it something."""
+        agent = Agent(self.levels, self.sub, person.sub)
+        agent.token = self.token
+        return agent
 
     def rpc(self, method: str, params: Any = None, **headers: str) -> httpx.Response:
         body = {"jsonrpc": "2.0", "id": 7, "method": method}
         if params is not None:
             body["params"] = params
         sent = {"Authorization": f"Bearer {self.token}", **headers}
+        if self.person:
+            sent.setdefault(
+                "x-gw-user-statement", self.levels.gateway.says(self.person, self.token)
+            )
         return self.levels.client.post("/mcp", json=body, headers=sent)
 
     def call(self, tool: str, **given: Any) -> dict[str, Any]:
@@ -170,6 +218,7 @@ class Agent:
 class Levels:
     def __init__(self, client: TestClient, fake: FakeId, kb: Kb) -> None:
         self.client, self.fake, self.kb = client, fake, kb
+        self.gateway: Gateway = app.state.gateway
 
     @property
     def service(self) -> Any:
@@ -355,6 +404,7 @@ def levels_running(
         ("PACOD_ID_SERVICE_CLIENT_ID", SERVICE_CLIENT[0]),
         ("PACOD_ID_SERVICE_SECRET", SERVICE_CLIENT[1]),
         ("KB_UI_ORIGIN", UI_ORIGIN),
+        ("KB_GATEWAY_URL", GATEWAY_URL),
     ):
         monkeypatch.setenv(name, value)
     # The background work runs when a test says so (Levels.settle), and tries again at once.
@@ -365,9 +415,12 @@ def levels_running(
     monkeypatch.setattr(Repeating, "start", lambda _self: None)
     app.state.id_transport = httpx.MockTransport(fake.handle)
     app.state.pipeline_transport = httpx.ASGITransport(app=api.app)
+    app.state.gateway = Gateway()
+    app.state.gateway_transport = httpx.MockTransport(app.state.gateway.handle)
     try:
         with TestClient(app) as client:
             wait_until(lambda: app.state.kb.identity.cache.ready)
             yield Levels(client, fake, kb)
     finally:
         del app.state.id_transport, app.state.pipeline_transport
+        del app.state.gateway_transport, app.state.gateway

@@ -1,5 +1,6 @@
-"""What AI agents may read of a space: its publications (kb_api/publications.py), and the news
-on the web pages its entries lead to (kb_api/watching.py).
+"""What AI agents may read of a space: its publications (kb_api/publications.py), or of one's
+private space, whether one's own may (kb_api/own_agents.py); and the news on the web pages its
+entries lead to (kb_api/watching.py).
 
 Its routes come before the other levels' in web/app.py: some of theirs would match too.
 """
@@ -172,6 +173,33 @@ async def end(levels: LevelsDep, publication_id: str) -> Response:
     shown = await levels.get("publications", check_id(publication_id))
     await levels.call("DELETE", "publications", publication_id)
     return back(f"/{shown['space']}/published", "unpublished")
+
+
+# ---- one's private space ----------------------------------------------------------------------
+
+
+async def _own(levels: Levels, space_id: str) -> Place:
+    place = await readable(levels, space_id)
+    if place.kind != "private":
+        raise not_found()
+    return place
+
+
+@router.get("/{space_id}/agents", response_class=HTMLResponse)
+async def own_agents(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
+    """Whether the agents that work for the person read their private space."""
+    place = await _own(levels, space_id)
+    seen = await levels.get("spaces", space_id, "agents")
+    return page(request, "publishing/own.html", {"place": place, "seen": seen})
+
+
+@router.post("/{space_id}/agents")
+async def switch(
+    levels: LevelsDep, space_id: str, on: Annotated[str, Form()] = ""
+) -> Response:
+    place = await _own(levels, space_id)
+    await levels.call("PUT", "spaces", place.id, "agents", json={"on": on == "yes"})
+    return back(f"/{place.id}/agents", "agents-on" if on == "yes" else "agents-off")
 
 
 # ---- on the page of an entry or a document ----------------------------------------------------

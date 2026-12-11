@@ -581,6 +581,19 @@
      "title": "Seen",
      "type": "object"
     },
+    "Switch": {
+     "properties": {
+      "on": {
+       "title": "On",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "on"
+     ],
+     "title": "Switch",
+     "type": "object"
+    },
     "TypeChange": {
      "properties": {
       "definition": {
@@ -2859,6 +2872,129 @@
      "summary": "Rename Space"
     }
    },
+   "/v1/spaces/{space_id}/agents": {
+    "get": {
+     "description": "Whether agents that work for the person read their private space.",
+     "operationId": "get_own_agents_v1_spaces__space_id__agents_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Own Agents V1 Spaces  Space Id  Agents Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Own Agents"
+    },
+    "put": {
+     "operationId": "switch_own_agents_v1_spaces__space_id__agents_put",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Switch"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Switch Own Agents V1 Spaces  Space Id  Agents Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Switch Own Agents"
+    }
+   },
    "/v1/spaces/{space_id}/documents": {
     "get": {
      "operationId": "list_documents_v1_spaces__space_id__documents_get",
@@ -4258,6 +4394,20 @@
     "POST"
    ],
    "preview"
+  ],
+  [
+   "/v1/spaces/{space_id}/agents",
+   [
+    "GET"
+   ],
+   "get_own_agents"
+  ],
+  [
+   "/v1/spaces/{space_id}/agents",
+   [
+    "PUT"
+   ],
+   "switch_own_agents"
   ],
   [
    "/v1/publications/{publication_id}",

@@ -358,8 +358,13 @@ def preview(s: Session, access: Access, space_id: str, rule: Rule) -> dict[str, 
     """What a publication with this rule would hold."""
     space = _publishes(s, access, space_id)
     draft = Publication(id="", space_id=space.id, title="", rule=rule.model_dump_json())
-    held = shelf(s, [draft])
-    return {**_counted(held, ""), **_contents(s, access, space, held)}
+    return seen(s, access, space, draft)
+
+
+def seen(s: Session, access: Access, space: Space, publication: Publication) -> dict[str, Any]:
+    """What agents get, or would get, of one of *space*."""
+    held = shelf(s, [publication])
+    return {**_counted(held, publication.id), **_contents(s, access, space, held)}
 
 
 def about(s: Session, space: Space, item_id: str) -> list[dict[str, Any]]:

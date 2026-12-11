@@ -22,10 +22,12 @@ from pacod_id.cache import AuthzCache
 from pacod_id.client import ApiError, IdClient, IdConfig
 from pacod_id.verify import InvalidToken, JwtVerifier, KeysUnavailable
 
+from kb_api.access import Access
 from kb_api.agents import ROLE as AGENT
 from kb_api.agents import Agent
 from kb_api.errors import Refused, unavailable
 from kb_api.settings import Settings
+from kb_api.statements import Statements
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +52,11 @@ class Caller:
 
 class Identity:
     def __init__(
-        self, settings: Settings, *, transport: httpx.AsyncBaseTransport | None = None
+        self,
+        settings: Settings,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+        gateway_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         config = IdConfig(
             issuers=(settings.issuer,),
@@ -70,6 +76,12 @@ class Identity:
         # A token's hash -> when it was asked about, and the account it is of ("": none).
         self._tokens: dict[str, tuple[float, str]] = {}
         self.cache.on_event(self._forget_tokens)
+        # None: nothing says whom an agent works for.
+        self.statements: Statements | None = None
+        if settings.gateway_url:
+            self.statements = Statements(
+                settings.gateway_url, settings.tools_url, transport=gateway_transport
+            )
 
     def on_event(self, listener: Callable[[dict[str, Any]], None]) -> None:
         self.cache.on_event(listener)
@@ -80,6 +92,8 @@ class Identity:
     async def stop(self) -> None:
         await self.cache.stop()
         await self.client.aclose()
+        if self.statements is not None:
+            await self.statements.aclose()
 
     @property
     def fresh(self) -> bool:
@@ -117,9 +131,9 @@ class Identity:
             email=str(extra.get("email") or ""),
         )
 
-    async def agent(self, authorization: str | None) -> Agent:
-        """The AI agent whose service account's token this is; refuses (401, 403, 503)
-        otherwise."""
+    async def agent(self, authorization: str | None, statement: str | None = None) -> Agent:
+        """The AI agent whose service account's token this is, and whom it works for, if a
+        *statement* of the gateway says so; refuses (401, 403, 503) otherwise."""
         scheme, _, token = (authorization or "").partition(" ")
         token = token.strip()
         if scheme.lower() != "bearer" or not token:
@@ -134,7 +148,16 @@ class Identity:
         scopes = frozenset(tuple(b.path) for b in self.cache.bindings_of(sub) if b.role == AGENT)
         if not scopes:
             raise Refused(403, "no_agent", "This service account is no agent of any space.")
-        return Agent(sub, scopes)
+        return Agent(sub, scopes, await self._person(statement, token))
+
+    async def _person(self, statement: str | None, token: str) -> Access | None:
+        """The person the agent with this *token* works for."""
+        if statement is None or self.statements is None:
+            return None
+        person = await self.statements.person(statement, token)
+        if self.cache.is_disabled(person):
+            raise Refused(403, "bad_statement", "Whom this is asked for has no account here.")
+        return Access(self.catalog, person, self.subject(person))
 
     async def _service(self, token: str) -> str:
         """The service account a token is of; blank for none."""

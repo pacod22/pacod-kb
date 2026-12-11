@@ -1,4 +1,5 @@
-"""kb-api's routes for what AI agents may read of a space (kb_api/publications.py)."""
+"""kb-api's routes for what AI agents may read of a space (kb_api/publications.py,
+kb_api/own_agents.py)."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from kb_api import publications
+from kb_api import own_agents, publications
 from kb_api.asking import Asks
 from kb_api.publications import Rule, Wanted
 
@@ -61,6 +62,24 @@ async def preview(space_id: str, body: Draft, ask: Asks) -> dict[str, Any]:
     return await ask.kb.db.run(
         lambda s: publications.preview(s, ask.access, space_id, body.rule)
     )
+
+
+class Switch(BaseModel):
+    on: bool
+
+
+@router.get("/spaces/{space_id}/agents")
+async def get_own_agents(space_id: str, ask: Asks) -> dict[str, Any]:
+    """Whether agents that work for the person read their private space."""
+    told = await ask.kb.db.run(lambda s: own_agents.state(s, ask.access, space_id))
+    # False: nothing tells kb-api whom an agent works for.
+    return {**told, "possible": ask.kb.identity.statements is not None}
+
+
+@router.put("/spaces/{space_id}/agents")
+async def switch_own_agents(space_id: str, body: Switch, ask: Asks) -> dict[str, Any]:
+    await ask.kb.db.run(lambda s: own_agents.switch(s, ask.access, space_id, body.on))
+    return {}
 
 
 @router.get("/publications/{publication_id}")

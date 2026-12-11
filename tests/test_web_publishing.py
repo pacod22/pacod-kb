@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from kb_api.db import Entry, WatchedPage
+from kb_api.db import Entry, Space, WatchedPage
 from tests.levels_support import Levels, Person, Screens
 from tests.test_web_entries import EVIL, _text
 
@@ -353,3 +353,65 @@ def test_a_type_says_that_it_is_of_people_and_which_pages_are_watched(
     assert 'name="people" value="1" checked' in again.text
     assert 'name="field.0.watched" value="1" checked' in again.text
     assert {e.title for e in levels.rows(Entry)} == set()
+
+
+# ---- one's private space ----------------------------------------------------------------------
+
+
+def test_letting_ones_agents_read_ones_private_space(
+    levels: Levels, screens: Screens, acme: str, curator: Person, sales: str, ada: Person
+) -> None:
+    mine = ada.private()
+    ada.writes(mine, curator.makes_type(acme, *FIELDS, name="Firm"), "Bolt")
+    levels.settle()
+    agent = levels.agent(levels.at(workspace=sales)).working_for(ada)
+    screens.sign_in(ada)
+
+    front = screens.page(f"/{mine}")
+    assert f'href="/kb/spaces/{mine}/agents"' in front
+    assert "Only you see what is here, and it goes to no AI provider. If you leave" in _text(front)
+    assert "/agents" not in screens.page(f"/{sales}")
+
+    off = screens.page(f"/{mine}/agents")
+    assert "may not read this space" in off
+    assert "the AI provider the agent uses gets it" in off
+    assert "which the administrators of that application may be able to read" in off
+    assert "What they would get Agents get 1 entry, 0 documents." in _text(off)
+    assert "Not given to agents: Phone" in _text(off)
+    assert agent.titles() == []
+
+    on = screens.done(f"/{mine}/agents", on="yes")
+    assert "Switched on. Agents that work for you can read this space from now on." in on
+    assert "may read this space" in on
+    assert "What they get Agents get 1 entry" in _text(on)
+    assert (
+        "Only you see what is here, and the AI agents that work for you, as you allowed them."
+        " If you leave"
+    ) in _text(on)
+    assert "no AI provider" not in on
+    assert agent.titles() == ["Bolt"]
+
+    again = screens.done(f"/{mine}/agents", on="")
+    assert "Switched off." in again
+    assert "may not read this space" in again
+    assert agent.titles() == []
+
+
+def test_where_nothing_says_whom_an_agent_works_for(
+    levels: Levels, screens: Screens, sales: str, ada: Person
+) -> None:
+    levels.service.identity.statements = None
+    mine = ada.private()
+    screens.sign_in(ada)
+    assert "is not told whom an agent works for" in screens.page(f"/{mine}/agents")
+
+
+def test_other_spaces_have_no_such_switch(
+    levels: Levels, screens: Screens, curator: Person, acme: str, sales: str, ada: Person
+) -> None:
+    mine = ada.private()
+    screens.sign_in(curator)
+    for space in (acme, sales, mine, "spc_none"):
+        assert screens.get(f"/{space}/agents").status_code == 404
+        assert screens.post(f"/{space}/agents", on="yes").status_code == 404
+    assert not any(x.for_agents for x in levels.rows(Space))

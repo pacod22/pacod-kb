@@ -1,9 +1,11 @@
 # What AI agents read
 
-An AI agent reads what is **published** of the [levels](levels.md), and nothing else. It reads:
-the knowledge base offers agents no way to change anything.
+An AI agent reads what is **published** of the [levels](levels.md). While it works for a person who
+allows that, it also reads their **private space**. It reads nothing else, and it only reads: the
+knowledge base offers agents no way to change anything.
 
 - [Publishing](#publishing)
+- [Private spaces](#private-spaces)
 - [The tools](#the-tools)
 - [Connecting agents](#connecting-agents)
 - [Announcing on pacod-broker](#announcing-on-pacod-broker)
@@ -24,10 +26,32 @@ page say under **For AI agents** whether it is published, and by what.
 | the fields of an entry that are shown to `agents` | fields for `colleagues` or the `owner` alone, not even that they exist |
 | links to entries it gets too | links to others, or their number |
 | files and documents that were read successfully | what the security scan holds back, or has not seen yet |
-| | private spaces: nothing in them can be published |
+| | private spaces: nothing in them can be published (but see [below](#private-spaces)) |
 
 Unpublishing, like erasing, counts from the next question an agent asks. What it read before, it
 has read: that may be in its conversations, and its AI provider has seen it.
+
+## Private spaces
+
+Everyone's private space has a page **AI agents**, with a switch that is off at first. Switched on,
+the agents that work for that person read the space too, as if all of it were published to them
+alone: the same fields, links and files as in the table above. What comes from there is marked
+`private` in the tools' answers.
+
+| An agent asks | It reads |
+|---|---|
+| for a person whose switch is on | what is published, and that person's private space in the organisations the agent is connected to |
+| for a person whose switch is off, or who has left the organisation | what is published |
+| for nobody: on a schedule, in the background, or from an application that does not say | what is published |
+
+Only the owner sees and uses the switch; kb-api's audit log keeps when. It goes off when the space
+is locked because its owner left.
+
+What an agent has read leaves the space: its AI provider gets it, it stays in the conversation,
+which the administrators of that application may be able to read, and in the gateway's records, if
+those keep what agents read. The page says so.
+
+It needs a gateway that says whom an agent works for: [below](#whom-an-agent-works-for).
 
 ## The tools
 
@@ -77,6 +101,25 @@ workspace of the gateway at a time:
    keys and agents that may use it.
 
 Everyone with such a key reads what is published, whether or not they have a role in kb.
+
+### Whom an agent works for
+
+For [private spaces](#private-spaces) kb-api has to know which person an agent works for. An
+application that signs people in with the same pacod-id, such as pacod-ap, tells the gateway with
+each call; the gateway makes sure, and tells kb-api in a statement it signs. To set that up:
+
+1. **kb-api** gets the gateway's address, where it reads the key the statements are signed with:
+   `KB_GATEWAY_URL`, for example `http://pacod-gw:8080`. Without it, statements count for nothing.
+   If the tool server is registered by another address than `http://kb-api:8000/mcp`, `KB_TOOLS_URL`
+   is that address, to the letter.
+2. **The tool server** at the gateway gets the setting `identify_users`.
+3. **The key** the application calls the gateway with gets `user_token_audiences`: the audience of
+   the tokens the application holds, `pacod-api` for pacod-ap.
+4. **The application** is told to send them: `GATEWAY_USER_TOKENS=true` for pacod-ap.
+
+The gateway's runbook says what it checks (section 21.5). A statement counts only for the address in
+it, for a minute, and with the service account's token it was made for. One that does not hold is
+refused, with 403; an agent that comes without one gets what is published.
 
 ## Announcing on pacod-broker
 
