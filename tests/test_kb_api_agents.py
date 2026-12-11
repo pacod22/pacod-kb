@@ -533,6 +533,22 @@ def test_list(shelf: dict[str, str], robot: Agent) -> None:
     assert robot.titles(publication="Everything", category="people") == ["Ann", "Bob"]
 
 
+def test_one_publication_alone(
+    levels: Levels, curator: Person, sales: str, supplier: str, robot: Agent
+) -> None:
+    for name in ("Ann", "Bob"):
+        one = curator.writes(sales, supplier, name, city="Graz")["id"]
+        levels.settle()
+        curator.publishes(sales, f"About {name}", items=[one])
+    paper = curator.has(sales, "The plan for Graz.", "plan.md")
+    levels.settle()
+    made = curator.publishes(sales, "Papers", items=[paper])
+    assert robot.titles(publication="about ann") == ["Ann"]
+    assert robot.finds("Graz", publication="About Bob") == ["Bob"]
+    assert robot.finds("Graz", publication=made) == ["plan.md"]
+    assert len(robot.finds("Graz")) == 3
+
+
 def test_list_in_pages(shelf: dict[str, str], robot: Agent) -> None:
     got, start = [], 0
     while True:
