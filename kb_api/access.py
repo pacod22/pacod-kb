@@ -1,0 +1,83 @@
+"""Who may do what with which space.
+
+Roles come from pacod-id's feed and kb's rules (web/authz/kb.yaml); the one thing decided here
+alone is the private space, which no role reaches. Four actions:
+
+* ``read``: see the space, what it holds and find it in searches;
+* ``write``: add, replace and erase documents;
+* ``curate``: shape the level (rename it; an organisation's: its workspaces);
+* ``members``: give and take its roles (pacod-id decides; this says whether to offer it).
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pacod_id.authz import Catalog, Subject
+
+from kb_api.db import Space
+
+Action = Literal["read", "write", "curate", "members"]
+ACTIONS: tuple[Action, ...] = ("read", "write", "curate", "members")
+_OWNERS_ACTIONS: tuple[Action, ...] = ("read", "write")
+
+PLATFORM = "platform"
+
+
+def path_of(space: Space) -> tuple[str, ...]:
+    """The space's scope at pacod-id, from the platform down."""
+    path = (PLATFORM, f"organisation:{space.organisation_id}")
+    return path if space.kind == "organisation" else (*path, f"kb.workspace:{space.id}")
+
+
+class Access:
+    """What one person may do, as of now."""
+
+    def __init__(self, catalog: Catalog, sub: str, subject: Subject) -> None:
+        self._catalog, self.sub, self._subject = catalog, sub, subject
+
+    @property
+    def id_admin(self) -> bool:
+        """An administrator of pacod-id, who adds organisations and names their first curator.
+        (pacod-id's own roles are not in kb's rules, so the rules engine ignores them.)"""
+        return any(
+            b.role == "id.admin" and tuple(b.path) == (PLATFORM,) for b in self._subject.bindings
+        )
+
+    @property
+    def reads_shared(self) -> bool:
+        """Whether they read kb's shared projects (viewer, editor or admin)."""
+        return self._catalog.allowed(self._subject, "kb.docs.read", (PLATFORM,))
+
+    def member_of(self, organisation_id: str) -> bool:
+        """Whether they hold a role in the organisation or one of its workspaces.
+
+        A role at the platform does not count, and neither does ``agent``, which grants
+        nothing."""
+        here = Subject(
+            self._subject.kind,
+            tuple(
+                b
+                for b in self._subject.bindings
+                if tuple(b.path[:2]) == (PLATFORM, f"organisation:{organisation_id}")
+            ),
+        )
+        return any(
+            self._catalog.allowed_somewhere(here, permission)
+            for permission in ("kb.org.read", "kb.workspace.read")
+        )
+
+    def may(self, action: Action, space: Space) -> bool:
+        if space.status != "active":
+            return False
+        if space.kind == "private":
+            return (
+                space.owner == self.sub
+                and action in _OWNERS_ACTIONS
+                and self.member_of(space.organisation_id)
+            )
+        level = "org" if space.kind == "organisation" else "workspace"
+        return self._catalog.allowed(self._subject, f"kb.{level}.{action}", path_of(space))
+
+    def may_make_workspaces(self, organisation: Space) -> bool:
+        return self.may("curate", organisation)

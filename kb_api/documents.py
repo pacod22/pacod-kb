@@ -1,0 +1,158 @@
+"""The documents of a space: files and web pages people add.
+
+A document goes through: ``sending`` (on its way to the pipeline), ``reading`` (the pipeline's
+job runs), then ``ok``, ``held`` (kept back by the security scan) or ``failed``; and
+``erasing`` until its last trace is gone. kb_api/worker.py moves it on from ``reading`` and
+``erasing``.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from kb_api.access import Access
+from kb_api.db import Document, Space, now, record
+from kb_api.errors import Refused, not_allowed, not_found
+from kb_api.spaces import new_id, visible
+
+NAME_MAX = 200
+URL_MAX = 2000
+ERROR_MAX = 300
+INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
+
+
+def file_name(given: str | None) -> str:
+    """An upload's name without any folders, as it will be shown."""
+    name = unicodedata.normalize("NFC", (given or "").replace("\\", "/").rsplit("/", 1)[-1])
+    name = "".join(c for c in name if unicodedata.category(c)[0] != "C").strip()
+    if not name or len(name) > NAME_MAX:
+        raise Refused(422, "bad_name", f"A file's name has 1 to {NAME_MAX} characters.")
+    return name
+
+
+def page_address(given: str) -> str:
+    url = given.strip()
+    if not url.lower().startswith(("http://", "https://")) or len(url) > URL_MAX:
+        raise Refused(422, "bad_url", "That is not a web address.")
+    return url
+
+
+@dataclass(frozen=True)
+class Sending:
+    """A document about to go to the pipeline, and what it was before."""
+
+    id: str
+    space_id: str
+    project: str
+    project_made: bool
+    private: bool
+    before: tuple[str, str] | None  # an existing document's status and error
+
+
+def begin(
+    s: Session, access: Access, space_id: str, name: str, *, web: bool, replace: bool
+) -> Sending:
+    space = visible(s, access, space_id, "write")
+    doc = s.scalars(
+        select(Document).where(Document.space_id == space.id, Document.name == name)
+    ).first()
+    before = None
+    if doc is None:
+        doc = Document(
+            id=new_id("doc"),
+            space_id=space.id,
+            doc_id="",
+            name=name,
+            web=web,
+            status="sending",
+            added_at=now(),
+            added_by=access.sub,
+        )
+        s.add(doc)
+    else:
+        _must_be_settled(doc)
+        if not replace:
+            raise Refused(409, "name_taken", f"“{name}” is here already.")
+        before = (doc.status, doc.error)
+        doc.status = "sending"
+    return Sending(
+        id=doc.id,
+        space_id=space.id,
+        project=space.project,
+        project_made=space.project_made,
+        private=space.kind == "private",
+        before=before,
+    )
+
+
+def _must_be_settled(doc: Document) -> None:
+    if doc.status in ("sending", "reading"):
+        raise Refused(409, "busy", "It is being read just now. Try again in a moment.")
+    if doc.status == "erasing":
+        raise Refused(409, "busy", "It is being erased just now. Try again in a moment.")
+
+
+def project_made(s: Session, space_id: str) -> None:
+    space = s.get(Space, space_id)
+    if space is not None:
+        space.project_made = True
+
+
+def accepted(s: Session, sending: Sending, job_id: str, doc_id: str, actor: str) -> Document:
+    """The pipeline took it."""
+    doc = s.get(Document, sending.id)
+    if doc is None:
+        raise not_found()
+    doc.job_id, doc.doc_id, doc.error = job_id, doc_id, ""
+    doc.status, doc.added_at, doc.added_by = "reading", now(), actor
+    space = s.get(Space, doc.space_id)
+    if space is None or space.status != "active":
+        doc.status = "erasing"  # the space went meanwhile
+    record(
+        s,
+        actor,
+        "document.added" if sending.before is None else "document.replaced",
+        doc.space_id,
+        doc.id,
+    )
+    return doc
+
+
+def refused(s: Session, sending: Sending) -> None:
+    """The pipeline did not take it: as if it had not been sent."""
+    doc = s.get(Document, sending.id)
+    if doc is None:
+        return
+    if sending.before is None:
+        s.delete(doc)
+    else:
+        doc.status, doc.error = sending.before
+
+
+def find(s: Session, access: Access, document_id: str) -> tuple[Document, Space]:
+    """The document and its space, when the person may read it."""
+    doc = s.get(Document, document_id)
+    if doc is None:
+        raise not_found()
+    return doc, visible(s, access, doc.space_id)
+
+
+def list_of(s: Session, space: Space) -> list[Document]:
+    docs = s.scalars(select(Document).where(Document.space_id == space.id))
+    return sorted(docs, key=lambda d: d.added_at, reverse=True)
+
+
+def erase(s: Session, access: Access, document_id: str) -> Document:
+    doc, space = find(s, access, document_id)
+    if not access.may("write", space):
+        raise not_allowed()
+    if doc.status == "sending":
+        _must_be_settled(doc)
+    if doc.status != "erasing":
+        doc.status, doc.job_id = "erasing", ""
+        record(s, access.sub, "document.erased", space.id, doc.id)
+    return doc

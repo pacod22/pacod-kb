@@ -64,6 +64,9 @@ class FakeId:
         self.grants: dict[str, dict[str, Any]] = {}  # live refresh token -> grant
         self.spent: dict[str, tuple[str, float, dict[str, Any]]] = {}  # replaced -> successor
         self.invitations: list[dict[str, Any]] = []
+        # Organisations and kb's workspaces, by scope ("organisation:…", "kb.workspace:…").
+        self.scopes: dict[str, dict[str, Any]] = {}
+        self.unreachable = False  # answer nothing at all
         self.catalog: dict[str, Any] | None = None
         self.catalog_failures = 0  # refuse this many catalogue pushes first
         self.token_failures = 0  # answer this many token-endpoint calls with 503 first
@@ -101,6 +104,25 @@ class FakeId:
             self.bindings.remove(b)
             seq = self._event(kind="binding.removed", principal_kind="user", source="manual", **b)
         return seq
+
+    def organisation(
+        self, oid: str, name: str, slug: str = "", products: tuple[str, ...] = (), **more: Any
+    ) -> None:
+        self.scopes[f"organisation:{oid}"] = {
+            "type": "organisation",
+            "id": oid,
+            "slug": slug or oid,
+            "display_name": name,
+            "status": "active",
+            "system": False,
+            "products": list(products),
+            "path": ["platform", f"organisation:{oid}"],
+            **more,
+        }
+
+    def forget(self, sub: str) -> None:
+        """Take a person's roles without an event, as one kb never heard of."""
+        self.bindings = [b for b in self.bindings if b["principal"] != sub]
 
     def disable(self, sub: str) -> int:
         self.disabled.add(sub)
@@ -168,6 +190,8 @@ class FakeId:
     # ---- the transport ----------------------------------------------------------------------
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
+        if self.unreachable:
+            raise httpx.ConnectError("refused")
         path = request.url.path
         if path == "/oidc/jwks":
             return httpx.Response(200, json=self.jwks())
@@ -293,8 +317,11 @@ class FakeId:
                     "disabled": sorted(self.disabled),
                     "deleted": sorted(self.deleted - set(self.deletions_done)),
                     "revoked_sids": [{"sid": s} for s in sorted(self.revoked_sids)],
+                    "scopes": list(self.scopes.values()),
                 },
             )
+        if path.startswith(("/internal/v1/organisations/", "/internal/v1/scopes/")):
+            return self._scope(request, path)
         if path == "/internal/v1/authz/changes":
             await asyncio.sleep(self.feed_wait)
             after = int(request.url.params.get("after", "0"))
@@ -310,6 +337,54 @@ class FakeId:
             self.deletions_done.append(unquote(path.split("/")[4]))
             return httpx.Response(204)
         return _error(404, "not_found")
+
+    def _scope(self, request: httpx.Request, path: str) -> httpx.Response:
+        """Organisations and kb's workspaces (docs/api.md 4.4)."""
+        self.calls[f"{request.method} {path}"] += 1
+        parts = path.split("/")  # ['', 'internal', 'v1', 'organisations'|'scopes', …]
+        if parts[3] == "organisations":
+            scope, above = f"organisation:{unquote(parts[4])}", ["platform"]
+        elif self.catalog is None:
+            return _error(409, "catalog_missing")
+        else:
+            scope = f"{parts[4]}:{unquote(parts[5])}"
+            above = self.scopes.get(scope, {}).get("path", ["platform", "?"])[:-1]
+        if request.method == "DELETE":
+            for name in [n for n, x in self.scopes.items() if scope in x["path"]]:
+                if parts[3] == "organisations" and name == scope:
+                    products = self.scopes[name]["products"]
+                    self.scopes[name]["products"] = [x for x in products if x != "kb"]
+                    if self.scopes[name]["products"]:
+                        continue  # another product keeps it
+                del self.scopes[name]
+            # kb's roles there and below go.
+            for b in [b for b in self.bindings if scope in b["path"]]:
+                self.bindings.remove(b)
+                self._event(kind="binding.removed", principal_kind="user", source="manual", **b)
+            return httpx.Response(200, json={"seq": self.seq})
+        body = json.loads(request.content)
+        name = body.get("display_name", "")
+        if parts[3] == "organisations":
+            oid = scope.partition(":")[2]
+            slug = body.get("slug", oid)
+            if any(x.get("slug") == slug and n != scope for n, x in self.scopes.items()):
+                return _error(409, "slug_taken")
+            had = self.scopes.get(scope, {}).get("products", [])
+            self.organisation(oid, name, slug, tuple({*had, "kb"}))
+        else:
+            if body["parent"] not in self.scopes:
+                return _error(409, "scope_unknown")
+            above = self.scopes[body["parent"]]["path"]
+            self.scopes[scope] = {
+                "type": parts[4],
+                "id": unquote(parts[5]),
+                "parent": body["parent"],
+                "display_name": name,
+                "system": False,
+                "path": [*above, scope],
+            }
+        self._event(kind="scope.upserted", **self.scopes[scope])
+        return httpx.Response(200, json={"seq": self.seq})
 
     # ---- the admin API, through the kb product (members of the platform) --------------------
 

@@ -1,0 +1,231 @@
+"""Spaces: finding the ones a person may see, making, renaming and removing them.
+
+Everything here works inside one database transaction (a ``Session``). What has to happen
+elsewhere afterwards (pacod-id, the pipeline) is left as a state of the row, which
+kb_api/worker.py brings about and repeats until it has happened.
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+import unicodedata
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from kb_api.access import Access, Action
+from kb_api.db import Document, Space, now, record
+from kb_api.errors import Refused, not_allowed, not_found
+
+NAME_MAX = 80
+_SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
+
+
+def new_id(kind: str) -> str:
+    return f"{kind}_{secrets.token_hex(10)}"
+
+
+def clean_name(name: str) -> str:
+    """A level's name as typed, tidied; refuses one nobody could read."""
+    tidy = " ".join(unicodedata.normalize("NFC", name).split())
+    if not tidy or len(tidy) > NAME_MAX or any(unicodedata.category(c)[0] == "C" for c in tidy):
+        raise Refused(422, "bad_name", f"A name has 1 to {NAME_MAX} characters.")
+    return tidy
+
+
+def clean_slug(slug: str) -> str:
+    if not _SLUG.fullmatch(slug):
+        raise Refused(
+            422, "bad_id", "A short name has up to 40 small letters, digits and hyphens."
+        )
+    return slug
+
+
+def _new(
+    s: Session, kind: str, organisation_id: str, by: str, *, name: str = "", slug: str = "",
+    owner: str | None = None,
+) -> Space:
+    space = Space(
+        id=new_id("spc"),
+        kind=kind,
+        organisation_id=organisation_id,
+        owner=owner,
+        name=name,
+        slug=slug,
+        project=new_id("kbl"),
+        project_made=False,
+        # A private space is nobody's business but ours: no scope, no role.
+        in_step=kind == "private",
+        status="active",
+        created_at=now(),
+        created_by=by,
+    )
+    s.add(space)
+    s.flush()
+    return space
+
+
+# ---- finding -------------------------------------------------------------------------------
+
+
+def visible(s: Session, access: Access, space_id: str, action: Action = "read") -> Space:
+    """The space, when the person may see it (404) and may do *action* there (403)."""
+    space = s.get(Space, space_id)
+    if space is None or not access.may("read", space):
+        raise not_found()
+    if not access.may(action, space):
+        raise not_allowed()
+    return space
+
+
+def organisations(s: Session) -> list[Space]:
+    """Every organisation in the knowledge base that is not being removed."""
+    query = select(Space).where(Space.kind == "organisation", Space.status == "active")
+    return sorted(s.scalars(query), key=lambda o: o.name.casefold())
+
+
+def readable(s: Session, access: Access) -> list[Space]:
+    """Every space the person may read."""
+    return [x for x in s.scalars(select(Space)) if access.may("read", x)]
+
+
+def own_space(s: Session, access: Access, organisation_id: str) -> Space | None:
+    return s.scalars(
+        select(Space).where(
+            Space.kind == "private",
+            Space.organisation_id == organisation_id,
+            Space.owner == access.sub,
+        )
+    ).first()
+
+
+def make_own_spaces(s: Session, access: Access) -> None:
+    """Give the person their private space in each organisation they are in.
+
+    Only a row: the pipeline hears of it with the first document."""
+    for organisation in organisations(s):
+        oid = organisation.organisation_id
+        if access.member_of(oid) and own_space(s, access, oid) is None:
+            _new(s, "private", oid, access.sub, owner=access.sub)
+
+
+def holds(s: Session, space: Space) -> int:
+    """How many documents the space holds."""
+    count = select(func.count()).select_from(Document).where(Document.space_id == space.id)
+    return int(s.scalar(count) or 0)
+
+
+# ---- organisations ---------------------------------------------------------------------------
+
+
+def add_organisation(
+    s: Session, access: Access, *, organisation_id: str, name: str, slug: str
+) -> Space:
+    """Take an organisation into the knowledge base (pacod-id's administrators only)."""
+    if not access.id_admin:
+        raise not_allowed()
+    taken = select(Space).where(
+        Space.kind == "organisation", Space.organisation_id == organisation_id
+    )
+    if s.scalars(taken).first() is not None:
+        raise Refused(409, "organisation_exists", "The knowledge base has it already.")
+    space = _new(s, "organisation", organisation_id, access.sub, name=name, slug=slug)
+    record(s, access.sub, "organisation.added", space.id, organisation_id)
+    return space
+
+
+def _organisation(s: Session, space_id: str) -> Space:
+    space = s.get(Space, space_id)
+    if space is None or space.kind != "organisation" or space.status != "active":
+        raise not_found()
+    return space
+
+
+def remove_organisation(s: Session, access: Access, space: Space) -> None:
+    """Only an empty one: its workspaces, documents and people's private spaces go first, each
+    by whoever may decide about it."""
+    if not access.id_admin:
+        raise not_allowed()
+    inside = s.scalars(
+        select(Space).where(
+            Space.organisation_id == space.organisation_id, Space.kind != "organisation"
+        )
+    ).all()
+    if any(x.kind == "workspace" for x in inside):
+        raise Refused(409, "not_empty", "Remove its workspaces first.")
+    if holds(s, space):
+        raise Refused(409, "not_empty", "It still holds documents.")
+    if any(x.status != "active" or holds(s, x) for x in inside):
+        raise Refused(409, "not_empty", "People still keep documents in their own space there.")
+    for x in inside:
+        x.status = "erasing"
+    space.status = "erasing"
+    record(s, access.sub, "organisation.removed", space.id, space.organisation_id)
+
+
+# ---- workspaces ------------------------------------------------------------------------------
+
+
+def _name_is_free(s: Session, organisation_id: str, name: str, but: str = "") -> None:
+    query = select(Space.id).where(
+        Space.kind == "workspace",
+        Space.organisation_id == organisation_id,
+        func.lower(Space.name) == func.lower(name),
+        Space.id != but,
+    )
+    if s.scalars(query).first() is not None:
+        raise Refused(409, "name_taken", "Another workspace here has this name.")
+
+
+def add_workspace(s: Session, access: Access, organisation_id: str, name: str) -> Space:
+    """*organisation_id*: of the organisation's space."""
+    organisation = visible(s, access, organisation_id)
+    if organisation.kind != "organisation" or not access.may_make_workspaces(organisation):
+        raise not_allowed()
+    name = clean_name(name)
+    _name_is_free(s, organisation.organisation_id, name)
+    space = _new(s, "workspace", organisation.organisation_id, access.sub, name=name)
+    record(s, access.sub, "workspace.added", space.id)
+    return space
+
+
+def rename(s: Session, access: Access, space_id: str, name: str) -> Space:
+    """A workspace: its curators. An organisation: pacod-id's administrators, since every
+    product shows its name."""
+    name = clean_name(name)
+    target = s.get(Space, space_id)
+    if target is not None and target.kind == "organisation" and access.id_admin:
+        space = _organisation(s, space_id)
+    else:
+        space = visible(s, access, space_id, "curate")
+        if space.kind != "workspace":
+            raise not_allowed()
+        _name_is_free(s, space.organisation_id, name, but=space.id)
+    space.name, space.in_step = name, False
+    record(s, access.sub, "space.renamed", space.id)
+    return space
+
+
+def remove(s: Session, access: Access, space_id: str) -> Space:
+    """Remove a workspace with everything in it, or an empty organisation."""
+    target = s.get(Space, space_id)
+    if target is not None and target.kind == "organisation" and access.id_admin:
+        space = _organisation(s, space_id)
+        remove_organisation(s, access, space)
+        return space
+    space = visible(s, access, space_id)
+    organisation = s.scalars(
+        select(Space).where(
+            Space.kind == "organisation", Space.organisation_id == space.organisation_id
+        )
+    ).first()
+    if (
+        space.kind != "workspace"
+        or organisation is None
+        or not access.may_make_workspaces(organisation)
+    ):
+        raise not_allowed()
+    space.status = "erasing"
+    record(s, access.sub, "workspace.removed", space.id)
+    return space
