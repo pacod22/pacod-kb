@@ -12,7 +12,7 @@ from fastapi.routing import iter_route_contexts
 
 from tests.fake_id import FakeId
 from tests.levels_support import ORG, Levels, Person, Screens, screens_running
-from tests.web_support import login_as, web_client
+from tests.web_support import login_as, wait_for_seq, web_client
 
 pytestmark = pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
 
@@ -53,7 +53,7 @@ def test_without_kb_api_nothing_is_new(kb: Any) -> None:
         assert "Spaces" not in home and "Shared" not in home
         assert browser.get("/kb/spaces").status_code == 404
         sub = login_as(browser, fake, None)
-        fake.bind(sub, "kb.org_member", ("platform", "organisation:o1"))
+        wait_for_seq(browser, fake.bind(sub, "kb.org_member", ("platform", "organisation:o1")))
         r = browser.get("/kb")
         assert r.status_code == 403 and "no\n        role" in r.text
 
@@ -94,6 +94,14 @@ def test_someone_with_kbs_own_role_alone(screens: Screens, levels: Levels, acme:
     nav = _nav(screens.browser.get("/kb").text)
     assert nav[0] == "Dashboard" and "Spaces" not in nav
     assert "No organisation is open to you." in screens.page()
+
+
+def test_an_administrator_of_one_organisations_accounts_sets_nothing_up(
+    screens: Screens, levels: Levels, acme: str
+) -> None:
+    screens.sign_in(levels.person("root", "id.admin", *levels.at()))
+    assert screens.browser.get("/kb").status_code == 403
+    assert screens.get().status_code == 403
 
 
 def test_signed_out(screens: Screens, member: Person, acme: str) -> None:
@@ -493,11 +501,11 @@ def test_invitations(
     assert "jane@example.test" not in screens.page(f"/{acme}/members")  # the workspace's
     (invitation,) = levels.fake.invitations
     path = f"/{sales}/members/invitations/{invitation['id']}"
+    assert screens.post(f"{path}/accept").status_code == 404
     assert "sent again" in screens.done(f"{path}/resend")
     assert "revoked" in screens.done(f"{path}/revoke")
     assert levels.fake.invitations == []
     assert screens.post(f"{path}/revoke").status_code == 404
-    assert screens.post(f"{path}/accept").status_code == 404
 
 
 def test_pacod_id_has_the_last_word_on_roles(
