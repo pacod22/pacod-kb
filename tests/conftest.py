@@ -152,3 +152,12 @@ def levels(kb, tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
     with levels_database(kb.storage, tmp_path) as database:
         with levels_running(kb, database, monkeypatch) as levels_:
             yield levels_
+
+
+@pytest.fixture()
+def screens(levels, monkeypatch):  # type: ignore[no-untyped-def]
+    """The UI over the kb-api of ``levels`` (levels_support.Screens)."""
+    from tests.levels_support import screens_running
+
+    with screens_running(levels, monkeypatch) as screens_:
+        yield screens_

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}Search{% endblock %}
+{% macro where_name(place) -%}
+  {{ place.organisation.name }}{% if place.kind == "workspace" %} / {{ place.space.name }}{% elif place.kind == "private" %} / Your private space{% else %} / For everyone{% endif %}
+{%- endmacro %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Search</h1>
+    <p class="page-subtitle">Everything you may read: your spaces{% if user_can("viewer") %} and the shared projects{% endif %}.</p>
+  </div>
+</header>
+
+{{ ui.messages(none, error) }}
+
+<section class="section-card">
+  <div class="sc-body">
+    <form method="get" action="/kb/spaces/search" class="grid-form">
+      <div class="field span-all">
+        <label for="q">What are you looking for?</label>
+        <input type="search" id="q" name="q" value="{{ q }}" maxlength="4000" required{% if not q %} autofocus{% endif %}>
+      </div>
+      <div class="field">
+        <label for="where">Where</label>
+        <select id="where" name="where">
+          <option value="">Everywhere</option>
+          {% for id, place in places.items() %}
+          <option value="{{ id }}"{% if id == where %} selected{% endif %}>{{ where_name(place) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div><button type="submit" class="btn btn-primary">Search</button></div>
+    </form>
+  </div>
+</section>
+
+{% if results is not none %}
+{% if not results %}
+<p class="muted">Nothing was found.</p>
+{% else %}
+<div class="stack-sm">
+  {% for r in results %}
+  <article class="card">
+    <div class="spread top">
+      {% if r.space %}
+      <a class="strong break" href="/kb/spaces/documents/{{ r.document }}">{{ r.title }}</a>
+      <span class="small muted row tight nowrap">
+        {%- set place = places.get(r.space) %}
+        {% if place %}{{ ui.kind_icon(place.kind) }} {{ where_name(place) }}{% endif %}
+      </span>
+      {% else %}
+      <a class="strong break" href="/kb/pipeline/documents/{{ r.document }}">{{ r.heading_path[0] if r.heading_path else r.document[:12] }}</a>
+      <span class="small muted row tight nowrap">{{ icon("folders") }} {{ r.project }}</span>
+      {% endif %}
+    </div>
+    {% if r.heading_path %}<span class="q-result-breadcrumb">{{ r.heading_path | join(' › ') }}</span>{% endif %}
+    <pre>{{ r.text }}</pre>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}

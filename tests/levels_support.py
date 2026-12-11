@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, make_url, text
+from starlette.concurrency import run_in_threadpool
 
 from kb_api import worker as worker_module
 from kb_api.app import app
@@ -19,7 +20,7 @@ from kb_api.db import Space
 from pipeline import api
 from tests.fake_id import INTERNAL_URL, ISSUER, SERVICE_CLIENT, FakeId
 from tests.pipeline_support import LEVELS_KEY, PG_URL, Kb
-from tests.web_support import wait_until
+from tests.web_support import login_as, wait_for_seq, wait_until, web_client
 
 ORG = "org_acme"
 
@@ -171,6 +172,75 @@ def levels_database(storage: str, tmp_path: Path) -> Iterator[dict[str, str]]:
         with server.connect() as con:
             con.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
         server.dispose()
+
+
+class _Through(httpx.AsyncBaseTransport):
+    """The UI's calls to kb-api, which runs in its own test client and event loop."""
+
+    def __init__(self, client: TestClient) -> None:
+        self.client = client
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        content = await request.aread()
+        headers = [(k, v) for k, v in request.headers.items() if k != "host"]
+        path = request.url.raw_path.decode()
+        r = await run_in_threadpool(
+            self.client.request, request.method, path, headers=dict(headers), content=content
+        )
+        return httpx.Response(r.status_code, headers=r.headers, content=r.content)
+
+
+class Screens:
+    """The UI over kb-api, in one browser."""
+
+    def __init__(self, levels: Levels, browser: TestClient) -> None:
+        self.levels, self.browser = levels, browser
+
+    def sign_in(self, person: Person) -> None:
+        email = self.levels.fake.accounts[person.sub]["email"]
+        wait_for_seq(self.browser, self.levels.fake.seq)
+        login_as(self.browser, self.levels.fake, None, sub=person.sub, email=email)
+
+    def get(self, path: str = "", **kwargs: Any) -> httpx.Response:
+        return self.browser.get(f"/kb/spaces{path}", **kwargs)
+
+    def page(self, path: str = "") -> str:
+        r = self.get(path)
+        assert r.status_code == 200, (r.status_code, r.text)
+        return r.text
+
+    def post(self, path: str, **form: Any) -> httpx.Response:
+        files = form.pop("files", None)
+        return self.browser.post(
+            f"/kb/spaces{path}", data=form, files=files, follow_redirects=False
+        )
+
+    def done(self, path: str, **form: Any) -> str:
+        """A form that works: the page it leads to."""
+        r = self.post(path, **form)
+        assert r.status_code == 303, (r.status_code, r.text)
+        shown = self.browser.get(r.headers["location"])
+        assert shown.status_code == 200, shown.text
+        return shown.text
+
+
+@contextmanager
+def screens_running(
+    levels: Levels, monkeypatch: pytest.MonkeyPatch, transport: Any = None
+) -> Iterator[Screens]:
+    """The fixture ``screens`` (conftest.py)."""
+    from web.app import app as web_app
+
+    def _no_pipeline(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    monkeypatch.setenv("KB_API_URL", "http://kb-api.test")
+    web_app.state.kb_api_transport = transport or _Through(levels.client)
+    try:
+        with web_client(levels.fake, httpx.MockTransport(_no_pipeline)) as browser:
+            yield Screens(levels, browser)
+    finally:
+        del web_app.state.kb_api_transport
 
 
 @contextmanager

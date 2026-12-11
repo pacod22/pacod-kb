@@ -11,8 +11,14 @@
 </head>
 <body>
 {% set _path = request.url.path %}
-{%- set _nav = [
+{%- set _levels = current_user and current_user.levels -%}
+{%- set _nav = ([
   {"items": [
+    {"label": "Spaces", "href": "/kb/spaces", "icon": "layers", "current": _path.startswith("/kb/spaces") and not _path.startswith("/kb/spaces/search")},
+    {"label": "Search", "href": "/kb/spaces/search", "icon": "search", "current": _path.startswith("/kb/spaces/search")},
+  ]},
+] if _levels else []) + ([
+  {"label": "Shared" if _levels else "", "items": [
     {"label": "Dashboard", "href": "/kb/pipeline/", "icon": "layout-dashboard", "current": _path == "/kb/pipeline/"},
   ]},
   {"label": "Knowledge", "items": [
@@ -27,11 +33,11 @@
     {"label": "AI Management", "href": "/kb/pipeline/ai-management", "icon": "sparkles", "current": _path.startswith("/kb/pipeline/ai-management")},
     {"label": "Broker", "href": "/kb/broker", "icon": "network", "current": _path.startswith("/kb/broker")},
   ] if user_can("admin") else [])},
-] + ([
+] if user_can("viewer") else []) + ([
   {"label": "Qdrant", "items": [
     {"label": "Collections", "href": "/kb/qdrant/", "icon": "database", "current": _path.startswith("/kb/qdrant")},
   ]},
-] if qdrant_enabled else []) + ([
+] if qdrant_enabled and user_can("viewer") else []) + ([
   {"label": "Administration", "items": [
     {"label": "Members", "href": "/kb/users", "icon": "users", "current": _path.startswith("/kb/users")},
   ]},
@@ -96,7 +102,7 @@
         <summary{% if current_user.name %} title="{{ current_user.email }}"{% endif %}>
           <span class="who">
             <span class="who-name">{{ _display }}</span>
-            <span class="who-role">{{ current_user.role }}</span>
+            {% if current_user.role %}<span class="who-role">{{ current_user.role }}</span>{% endif %}
           </span>
           <span class="avatar" aria-hidden="true">{{ (_display | trim)[:1] | upper or "?" }}</span>
           <span class="chevron">{{ icon("chevron-down", 14) }}</span>
@@ -105,7 +111,7 @@
         <div class="account-panel">
           <div class="panel-head">
             <p class="panel-name">{{ _display }}</p>
-            <p class="panel-roles"><span class="fmt-badge">{{ current_user.role }}</span></p>
+            {% if current_user.role %}<p class="panel-roles"><span class="fmt-badge">{{ current_user.role }}</span></p>{% endif %}
           </div>
           <div class="panel-actions">
             {% if id_account_url %}

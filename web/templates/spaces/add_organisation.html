@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}Add an organisation{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/kb/spaces">Spaces</a>
+      <span aria-hidden="true">/</span>
+      <span>Add an organisation</span>
+    </nav>
+    <h1 class="page-title">Add an organisation</h1>
+    <p class="page-subtitle">Organisations are shared by all pacod products.</p>
+  </div>
+</header>
+
+{{ ui.messages(done, error) }}
+
+<section class="section-card">
+  <div class="sc-header"><h2>One that another product uses</h2></div>
+  <div class="sc-body">
+    {% if available %}
+    <form method="post" action="/kb/spaces/add-organisation" class="row">
+      <select class="sm w-lg" name="organisation" aria-label="Organisation">
+        {% for o in available %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+      </select>
+      <button class="btn btn-sm btn-primary" type="submit">Add</button>
+    </form>
+    {% else %}
+    <p class="muted small">The knowledge base has them all.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section-card">
+  <div class="sc-header"><h2>A new one</h2></div>
+  <div class="sc-body">
+    <form method="post" action="/kb/spaces/add-organisation" class="grid-form">
+      <div class="field">
+        <label for="org-name">Name</label>
+        <input class="sm" type="text" id="org-name" name="name" maxlength="80" required value="{{ typed.name or '' }}">
+      </div>
+      <div class="field">
+        <label for="org-slug">Short name</label>
+        <input class="sm" type="text" id="org-slug" name="slug" maxlength="40" required
+               pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" aria-describedby="org-slug-hint" value="{{ typed.slug or '' }}">
+        <p class="hint" id="org-slug-hint">Small letters, digits and hyphens.</p>
+      </div>
+      <div><button class="btn btn-sm btn-primary" type="submit">Add</button></div>
+    </form>
+  </div>
+</section>
+{% endblock %}

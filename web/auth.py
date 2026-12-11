@@ -15,7 +15,8 @@ Each request resolves the person once (:func:`current_principal`, kept on ``requ
 
 Role model (least -> most privileged): ``viewer`` < ``editor`` < ``admin`` (``web.roles``).
 Dependencies: ``require_user``, ``require_role(r)``, ``require_write`` (reads for any role,
-mutations for editors).
+mutations for editors); ``require_person``, also for those whose only role is in an
+organisation or workspace (the pages of web/routers/spaces.py).
 """
 
 from __future__ import annotations
@@ -62,6 +63,8 @@ class Principal:
     email: str
     name: str
     role: str  # "admin" | "editor" | "viewer" | "" (no kb role)
+    # Has a role in an organisation or workspace (docs/levels.md), where there are any.
+    levels: bool = False
 
     @property
     def id(self) -> str:
@@ -198,6 +201,10 @@ async def current_principal(request: Request) -> Principal | None:
                     email=rec.email,
                     name=rec.name,
                     role=identity.role_of(rec.sub) or "",
+                    levels=(
+                        getattr(request.app.state, "kb_api", None) is not None
+                        and identity.has_levels(rec.sub)
+                    ),
                 )
                 request.state.session_secret = cookie_secret
                 current_actor.set(rec.sub)
@@ -205,7 +212,7 @@ async def current_principal(request: Request) -> Principal | None:
     return principal
 
 
-def _login_redirect(request: Request) -> HTTPException:
+def login_redirect(request: Request) -> HTTPException:
     next_path = request.url.path
     if request.url.query:
         next_path = f"{next_path}?{request.url.query}"
@@ -222,8 +229,18 @@ async def require_user(request: Request) -> Principal:
     """Any signed-in person with a kb role (sign-in otherwise; no role: the 403 page)."""
     principal = await current_principal(request)
     if principal is None:
-        raise _login_redirect(request)
+        raise login_redirect(request)
     if not principal.role:
+        raise NoKbAccess(principal)
+    return principal
+
+
+async def require_person(request: Request) -> Principal:
+    """Anyone with a role in kb, be it in one organisation or workspace alone."""
+    principal = await current_principal(request)
+    if principal is None:
+        raise login_redirect(request)
+    if not principal.role and not principal.levels:
         raise NoKbAccess(principal)
     return principal
 

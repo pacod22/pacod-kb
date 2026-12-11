@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}{{ doc.title | truncate(40) }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/kb/spaces">Spaces</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ place.organisation.name }}</span>
+      <span aria-hidden="true">/</span>
+      <a href="/kb/spaces/{{ place.id }}">{{ "For everyone" if place.kind == "organisation" else place.title }}</a>
+    </nav>
+    <h1 class="page-title break">{{ doc.title }}</h1>
+    <div class="row tight">{{ ui.status_badge(doc) }}</div>
+  </div>
+  {% if doc.status != "erasing" %}
+  <div class="page-actions">
+    {% if doc.status in ("ok", "held") %}
+    <a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/original">{{ icon("download", 14) }} Original</a>
+    <a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/markdown">{{ icon("download", 14) }} Markdown</a>
+    {% endif %}
+    {% if doc.may_write %}
+    <form method="post" action="/kb/spaces/documents/{{ doc.id }}/erase"
+          onsubmit="return confirm('Erase this for good? It cannot be undone.');">
+      <button class="btn btn-sm btn-quiet danger" type="submit">{{ icon("trash", 14) }} Erase</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</header>
+
+{% if doc.error %}
+<div class="notice bad" role="alert">{{ icon("circle-alert") }}<div class="notice-text"><span>{{ doc.error }}</span></div></div>
+{% endif %}
+{% if doc.status == "held" %}
+<div class="notice warn" role="status">{{ icon("triangle-alert") }}
+  <div class="notice-text"><p>The security scan held this back: it looks like spam, or like text meant to mislead an AI.
+    It can be read here, but no search finds it.</p></div>
+</div>
+{% endif %}
+
+<section class="section-card">
+  <div class="sc-body">
+    <dl class="facts">
+      <dt>{{ "Web page" if doc.web else "File" }}</dt>
+      <dd>{% if doc.web %}<a href="{{ doc.name }}" target="_blank" rel="noopener noreferrer" class="break">{{ doc.name }}</a>{% else %}<span class="break">{{ doc.name }}</span>{% endif %}</dd>
+      <dt>Added</dt>
+      <dd>{{ doc.added_at[:10] }}{% if doc.added_by.name %}, by {{ doc.added_by.name }}{% endif %}</dd>
+    </dl>
+  </div>
+</section>
+
+{% if doc.text %}
+<section class="section-card">
+  <div class="sc-header"><h2>Text</h2></div>
+  <div class="sc-body"><pre class="doc-body-pre">{{ doc.text }}</pre></div>
+</section>
+{% endif %}
+{% endblock %}

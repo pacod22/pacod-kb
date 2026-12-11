@@ -1,0 +1,381 @@
+"""The levels' pages: organisations, workspaces, private spaces, their documents and search.
+
+Everything shown comes from kb-api, which decides what the person may see and do. A page that
+changed something answers with a redirect, whose ``?done=`` names a sentence of :data:`_DONE`.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Annotated, Any
+
+from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
+
+from web.kb_api import KbApiError, Levels, LevelsDep, not_allowed, not_found
+from web.templates_config import templates
+
+router = APIRouter(prefix="/kb/spaces")
+
+# kb-api's ids: spc_…, doc_….
+_ID = re.compile(r"[a-z]{3}_[a-z0-9]{1,64}")
+
+_DONE = {
+    "added": "Added. It can be found as soon as it has been read.",
+    "erased": "It is being erased.",
+    "workspace": "The workspace is there. Give it members next.",
+    "organisation": "The organisation is in the knowledge base. Name its first curator next.",
+    "renamed": "Renamed.",
+    "removed": "It is being removed, with everything in it.",
+}
+
+
+@dataclass
+class Place:
+    """A space as kb-api shows it, and the organisation it is, or is in."""
+
+    space: dict[str, Any]
+    organisation: dict[str, Any]
+    id_admin: bool
+
+    @property
+    def id(self) -> str:
+        return str(self.space["id"])
+
+    @property
+    def kind(self) -> str:
+        return str(self.space["kind"])
+
+    @property
+    def title(self) -> str:
+        if self.kind == "private":
+            return "Your private space"
+        return str(self.space["name"])
+
+    @property
+    def readable(self) -> bool:
+        return bool(self.space["may"]["read"])
+
+    @property
+    def has_members(self) -> bool:
+        """Whether its members page is for this person."""
+        if self.kind == "private":
+            return False
+        return bool(self.space["may"]["members"]) or (
+            self.kind == "organisation" and self.id_admin
+        )
+
+    @property
+    def has_settings(self) -> bool:
+        if self.kind == "organisation":
+            return self.id_admin
+        return bool(self.space["may"]["curate"])
+
+    @property
+    def removable(self) -> bool:
+        if self.kind == "organisation":
+            return self.id_admin
+        return self.kind == "workspace" and bool(self.organisation["may"]["curate"])
+
+
+def places(tree: dict[str, Any]) -> list[Place]:
+    """Every space of *tree*, an organisation's before those inside it."""
+    found = []
+    for organisation in tree["organisations"]:
+        own = [organisation["private"]] if organisation["private"] else []
+        for space in (organisation, *own, *organisation["workspaces"]):
+            found.append(Place(space, organisation, tree["id_admin"]))
+    return found
+
+
+def check_id(value: str) -> str:
+    if not _ID.fullmatch(value):
+        raise not_found()
+    return value
+
+
+async def find(levels: Levels, space_id: str) -> Place:
+    tree = await levels.tree()
+    for place in places(tree):
+        if place.id == space_id:
+            return place
+    raise not_found()
+
+
+def back(path: str, done: str) -> RedirectResponse:
+    return RedirectResponse(f"/kb/spaces{path}?done={done}", status_code=303)
+
+
+def page(
+    request: Request, template: str, context: dict[str, Any], *, error: KbApiError | None = None
+) -> HTMLResponse:
+    context.setdefault("done", _DONE.get(request.query_params.get("done", "")))
+    context["error"] = error.message if error is not None else None
+    return templates.TemplateResponse(
+        request,
+        f"spaces/{template}",
+        context,
+        status_code=error.status if error is not None else 200,
+    )
+
+
+# ---- all of them -----------------------------------------------------------------------------
+
+
+@router.get("", response_class=HTMLResponse)
+async def all_spaces(request: Request, levels: LevelsDep) -> HTMLResponse:
+    return await _all(request, levels)
+
+
+async def _all(
+    request: Request, levels: Levels, error: KbApiError | None = None
+) -> HTMLResponse:
+    tree = await levels.tree()
+    by_organisation: dict[str, list[Place]] = {}
+    for place in places(tree):
+        by_organisation.setdefault(str(place.organisation["id"]), []).append(place)
+    context = {"organisations": by_organisation.values(), "id_admin": tree["id_admin"]}
+    return page(request, "index.html", context, error=error)
+
+
+# ---- organisations ---------------------------------------------------------------------------
+
+
+@router.get("/add-organisation", response_class=HTMLResponse)
+async def organisation_form(request: Request, levels: LevelsDep) -> HTMLResponse:
+    return await _organisation_form(request, levels)
+
+
+async def _organisation_form(
+    request: Request, levels: Levels, error: KbApiError | None = None, **typed: str
+) -> HTMLResponse:
+    available = (await levels.get("organisations"))["organisations"]
+    context = {"available": available, "typed": typed}
+    return page(request, "add_organisation.html", context, error=error)
+
+
+@router.post("/add-organisation")
+async def add_organisation(
+    request: Request,
+    levels: LevelsDep,
+    organisation: Annotated[str, Form()] = "",
+    name: Annotated[str, Form()] = "",
+    slug: Annotated[str, Form()] = "",
+) -> Response:
+    body = {"id": organisation} if organisation else {"name": name, "slug": slug}
+    try:
+        added = await levels.call("POST", "organisations", json=body)
+    except KbApiError as exc:
+        return await _organisation_form(request, levels, exc, name=name, slug=slug)
+    return back(f"/{added['id']}/members", "organisation")
+
+
+# ---- search ----------------------------------------------------------------------------------
+
+
+@router.get("/search", response_class=HTMLResponse)
+async def search(
+    request: Request, levels: LevelsDep, q: str = "", where: str = ""
+) -> HTMLResponse:
+    """*where*: one space; blank: everywhere the person may read."""
+    known = {p.id: p for p in places(await levels.tree()) if p.readable}
+    context: dict[str, Any] = {"q": q, "where": where, "places": known, "results": None}
+    if not q.strip():
+        return page(request, "search.html", context)
+    body: dict[str, Any] = {"query": q, "top_k": 20}
+    if where:
+        body["spaces"], body["shared"] = [where], False
+    try:
+        answer = await levels.call("POST", "search", json=body)
+    except KbApiError as exc:
+        if exc.status not in (404, 422):
+            raise
+        return page(request, "search.html", context, error=exc)
+    return page(request, "search.html", {**context, "results": answer["results"]})
+
+
+# ---- one document ----------------------------------------------------------------------------
+
+
+@router.get("/documents/{document_id}", response_class=HTMLResponse)
+async def document(request: Request, levels: LevelsDep, document_id: str) -> HTMLResponse:
+    doc = await levels.get("documents", check_id(document_id))
+    place = await find(levels, doc["space"])
+    return page(request, "document.html", {"doc": doc, "place": place})
+
+
+@router.get("/documents/{document_id}/{kind}")
+async def download(levels: LevelsDep, document_id: str, kind: str) -> StreamingResponse:
+    if kind not in ("original", "markdown"):
+        raise not_found()
+    opened = levels.open("documents", check_id(document_id), kind)
+    answer = await opened.__aenter__()
+
+    async def _pieces() -> AsyncIterator[bytes]:
+        try:
+            async for piece in answer.aiter_bytes():
+                yield piece
+        finally:
+            await opened.__aexit__(None, None, None)
+
+    # Never shown in the browser: a page someone added would run as a page of the UI.
+    disposition = answer.headers.get("content-disposition", "")
+    if not disposition.lower().startswith("attachment"):
+        disposition = "attachment"
+    return StreamingResponse(
+        _pieces(),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": disposition, "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.post("/documents/{document_id}/erase")
+async def erase(levels: LevelsDep, document_id: str) -> Response:
+    doc = await levels.get("documents", check_id(document_id))
+    await levels.call("DELETE", "documents", document_id)
+    return back(f"/{doc['space']}", "erased")
+
+
+# ---- one space -------------------------------------------------------------------------------
+
+
+@router.get("/{space_id}", response_class=HTMLResponse)
+async def space(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
+    return await _space(request, levels, space_id)
+
+
+async def _space(
+    request: Request, levels: Levels, space_id: str, error: KbApiError | None = None
+) -> HTMLResponse:
+    place = await find(levels, check_id(space_id))
+    if not place.readable:
+        raise not_found()
+    docs = (await levels.get("spaces", space_id, "documents"))["documents"]
+    return page(request, "space.html", {"place": place, **_table(place, docs)}, error=error)
+
+
+def _table(place: Place, docs: list[dict[str, Any]]) -> dict[str, Any]:
+    # While something is under way the table asks for itself again.
+    busy = any(d["status"] in ("sending", "reading", "erasing") for d in docs)
+    return {"place": place, "docs": docs, "busy": busy}
+
+
+@router.get("/{space_id}/documents", response_class=HTMLResponse)
+async def documents(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
+    """The table alone, for the page that shows it."""
+    place = await find(levels, check_id(space_id))
+    docs = (await levels.get("spaces", space_id, "documents"))["documents"]
+    return templates.TemplateResponse(request, "spaces/_documents.html", _table(place, docs))
+
+
+@router.post("/{space_id}/files")
+async def add_files(
+    request: Request,
+    levels: LevelsDep,
+    space_id: str,
+    files: Annotated[list[UploadFile], File()],
+    replace: Annotated[bool, Form()] = False,
+) -> Response:
+    refused: list[KbApiError] = []
+    for file in files:
+        try:
+            await levels.call(
+                "POST", "spaces", check_id(space_id), "documents",
+                files={"file": (file.filename or "", file.file)},
+                data={"replace": str(replace).lower()},
+            )
+        except KbApiError as exc:
+            if exc.status not in (409, 413, 422):
+                raise
+            message = f"{file.filename}: {exc.message}"
+            if exc.code == "name_taken":
+                message += " Tick “Replace” to put this one in its place."
+            refused.append(KbApiError(exc.status, exc.code, message))
+    if refused:
+        # Those that were taken are in the table by now.
+        told = KbApiError(refused[0].status, "refused", "\n".join(e.message for e in refused))
+        return await _space(request, levels, space_id, told)
+    return back(f"/{space_id}", "added")
+
+
+@router.post("/{space_id}/pages")
+async def add_page(
+    request: Request,
+    levels: LevelsDep,
+    space_id: str,
+    url: Annotated[str, Form()] = "",
+    replace: Annotated[bool, Form()] = False,
+) -> Response:
+    body = {"url": url, "replace": replace}
+    try:
+        await levels.call("POST", "spaces", check_id(space_id), "pages", json=body)
+    except KbApiError as exc:
+        if exc.status not in (409, 422):
+            raise
+        return await _space(request, levels, space_id, exc)
+    return back(f"/{space_id}", "added")
+
+
+@router.post("/{space_id}/workspaces")
+async def add_workspace(
+    request: Request, levels: LevelsDep, space_id: str, name: Annotated[str, Form()] = ""
+) -> Response:
+    try:
+        added = await levels.call(
+            "POST", "spaces", check_id(space_id), "workspaces", json={"name": name}
+        )
+    except KbApiError as exc:
+        if exc.status not in (409, 422):
+            raise
+        return await _all(request, levels, exc)
+    return back(f"/{added['id']}/members", "workspace")
+
+
+# ---- a space's name, and its end -------------------------------------------------------------
+
+
+@router.get("/{space_id}/settings", response_class=HTMLResponse)
+async def settings(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
+    return await _settings(request, levels, space_id)
+
+
+async def _settings(
+    request: Request, levels: Levels, space_id: str, error: KbApiError | None = None
+) -> HTMLResponse:
+    place = await find(levels, check_id(space_id))
+    if not place.has_settings:
+        raise not_allowed()
+    return page(request, "settings.html", {"place": place}, error=error)
+
+
+@router.post("/{space_id}/rename")
+async def rename(
+    request: Request, levels: LevelsDep, space_id: str, name: Annotated[str, Form()] = ""
+) -> Response:
+    try:
+        await levels.call("PATCH", "spaces", check_id(space_id), json={"name": name})
+    except KbApiError as exc:
+        if exc.status not in (409, 422):
+            raise
+        return await _settings(request, levels, space_id, exc)
+    return back(f"/{space_id}/settings", "renamed")
+
+
+@router.post("/{space_id}/remove")
+async def remove(
+    request: Request, levels: LevelsDep, space_id: str, name: Annotated[str, Form()] = ""
+) -> Response:
+    """*name*: typed again, so that nothing is removed by a slip."""
+    place = await find(levels, check_id(space_id))
+    if " ".join(name.split()).casefold() != str(place.space["name"]).casefold():
+        wrong = KbApiError(422, "bad_name", "That is not its name. Nothing was removed.")
+        return await _settings(request, levels, space_id, wrong)
+    try:
+        await levels.call("DELETE", "spaces", space_id)
+    except KbApiError as exc:
+        if exc.status != 409:
+            raise
+        return await _settings(request, levels, space_id, exc)
+    return back("", "removed")

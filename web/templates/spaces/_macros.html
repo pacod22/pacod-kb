@@ -1,0 +1,61 @@
+{# What the levels' pages share. Names people typed never go into inline scripts: a quote in
+   one would end the string there. #}
+
+{% macro kind_icon(kind) -%}
+  {{ icon({"organisation": "building", "workspace": "users", "private": "lock"}[kind]) }}
+{%- endmacro %}
+
+{% macro status_badge(doc) -%}
+  {%- set tone, word = {
+    "sending": ("info", "being read"),
+    "reading": ("info", "being read"),
+    "ok": ("good", "ready"),
+    "held": ("warn", "held back"),
+    "failed": ("bad", "not read"),
+    "erasing": ("neutral", "being erased"),
+  }[doc.status] -%}
+  <span class="badge {{ tone }}">{{ word }}</span>
+{%- endmacro %}
+
+{% macro messages(done, error) %}
+{% if done %}<div class="notice good" role="status">{{ icon("circle-check") }}<div class="notice-text"><span>{{ done }}</span></div></div>{% endif %}
+{% if error %}<div class="notice bad" role="alert">{{ icon("circle-alert") }}<div class="notice-text"><span class="pre-wrap">{{ error }}</span></div></div>{% endif %}
+{% endmacro %}
+
+{# A space's heading: where it is, its name, its pages. #}
+{% macro heading(place, current) %}
+<header class="page-header">
+  <div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/kb/spaces">Spaces</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ place.organisation.name }}</span>
+      {% if place.kind == "workspace" %}
+      <span aria-hidden="true">/</span>
+      <span>{{ place.space.name }}</span>
+      {% endif %}
+    </nav>
+    <h1 class="page-title">{{ place.title }}</h1>
+    <p class="page-subtitle">
+      {%- if place.kind == "organisation" %}For everyone in {{ place.organisation.name }}.
+      {%- elif place.kind == "private" %}Only you see what is here, and it goes to no AI provider. If you leave
+      {{ place.organisation.name }}, it is locked, and erased after 30 days.
+      {%- else %}A workspace of {{ place.organisation.name }}.
+      {%- endif -%}
+    </p>
+  </div>
+</header>
+{% if place.has_members or place.has_settings %}
+<nav class="tabs" aria-label="{{ place.title }}">
+  {% if place.readable %}
+  <a class="tab" href="/kb/spaces/{{ place.id }}"{% if current == "documents" %} aria-current="page"{% endif %}>Documents</a>
+  {% endif %}
+  {% if place.has_members %}
+  <a class="tab" href="/kb/spaces/{{ place.id }}/members"{% if current == "members" %} aria-current="page"{% endif %}>Members</a>
+  {% endif %}
+  {% if place.has_settings %}
+  <a class="tab" href="/kb/spaces/{{ place.id }}/settings"{% if current == "settings" %} aria-current="page"{% endif %}>Settings</a>
+  {% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
