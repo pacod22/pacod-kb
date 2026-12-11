@@ -31,7 +31,7 @@ ELSEWHERE: frozenset[str] = frozenset({"link", "file"})
 # Who sees a field: the owner alone (so it is there only in private spaces), everyone who sees
 # the entry, or agents too.
 ShownTo = Literal["owner", "colleagues", "agents"]
-View = Literal["table", "cards"]
+View = Literal["table", "cards", "board", "calendar", "timeline", "glossary", "graph"]
 
 TITLE_MAX = 200
 TEXT_MAX, LONG_TEXT_MAX = 500, 50_000
@@ -42,6 +42,7 @@ Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
 _Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 _Choice = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 _Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+_MaybeKey = Annotated[str, StringConstraints(pattern=r"^([a-z][a-z0-9_]{0,39})?$")]
 
 
 # ---- types ---------------------------------------------------------------------------------
@@ -91,6 +92,10 @@ class Definition(BaseModel):
     title_label: _Label = "Title"
     fields: tuple[FieldDef, ...] = Field(default=(), max_length=60)
     views: tuple[View, ...] = ("table", "cards")  # the first is shown at first
+    # The fields some views go by; left out, the first of that kind.
+    board_by: _MaybeKey = ""  # choice: the columns of a board
+    starts: _MaybeKey = ""  # date: the day calendars and timelines show an entry on
+    ends: _MaybeKey = ""  # date: the last day, of what takes several; none when left out
 
     @model_validator(mode="after")
     def _is_whole(self) -> Definition:
@@ -99,6 +104,12 @@ class Definition(BaseModel):
             raise ValueError("two fields have the same key")
         if not self.views or len(set(self.views)) != len(self.views):
             raise ValueError("views names each view once, and one at least")
+        for what, kind in (("board_by", "choice"), ("starts", "date"), ("ends", "date")):
+            named = getattr(self, what)
+            if named and ((one := self.field(named)) is None or one.kind != kind):
+                raise ValueError(f"{what}: “{named}” is no {kind} field")
+        if self.ends and self.ends == self.starts:
+            raise ValueError("starts and ends name the same field")
         return self
 
     def field(self, key: str) -> FieldDef | None:
@@ -111,6 +122,17 @@ class Definition(BaseModel):
             for f in self.fields
             if not f.hidden and (f.shown_to != "owner" or space_kind == "private")
         ]
+
+    def span(self, space_kind: str, values: dict[str, Any]) -> tuple[str, str] | None:
+        """The first and the last day of an entry with these *values*; None without one."""
+        dates = [f.key for f in self.here(space_kind) if f.kind == "date"]
+        ends = self.ends if self.ends in dates else ""
+        starts = self.starts if self.starts in dates else ""
+        starts = starts or next((key for key in dates if key != ends), "")
+        first, last = values.get(starts), values.get(ends)
+        if not first:
+            return None
+        return first, max(first, last or first)
 
 
 @lru_cache(maxsize=512)

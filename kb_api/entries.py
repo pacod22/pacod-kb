@@ -56,7 +56,7 @@ from kb_api.fields import (
 from kb_api.spaces import new_id, visible
 from kb_api.types import available, usable
 
-PAGE_MAX = 100
+PAGE_MAX = 500
 DATA_MAX = 200_000  # characters of one entry's values
 WORDS_MAX = 12  # of a search, that are looked for one by one
 FOUND_MAX = 1000  # entries by a search's words, before the best are taken
@@ -207,22 +207,28 @@ class Listing:
     where: tuple[tuple[str, str], ...] = ()  # field, and what it must hold
     sort: str = "title"  # a field, "title" or "changed"; with "-" before it, the other way round
     start: int = 0
-    count: int = PAGE_MAX
+    count: int = 100
+    days: tuple[str, str] | None = None  # only what is between these two, both included
 
 
 def listed(s: Session, access: Access, space: Space, wanted: Listing) -> tuple[list[Entry], int]:
-    """A page of the entries of *space*, and how many there are in all."""
+    """A page of the entries of *space*, and how many there are in all. *days* need a type."""
     query = select(Entry).where(
         Entry.space_id == space.id, Entry.status == "active", *with_words(wanted.words)
     )
     shown: dict[str, FieldDef] = {}
+    of: Definition | None = None
     if wanted.type_id:
         query = query.where(Entry.type_id == wanted.type_id)
         row = next((t for t in available(s, space) if t.id == wanted.type_id), None)
         if row is None:
             raise not_found()
-        shown = {f.key: f for f in definition(row.definition).here(space.kind)}
+        of = definition(row.definition)
+        shown = {f.key: f for f in of.here(space.kind)}
     found = list(s.scalars(query))
+    if wanted.days is not None:
+        days, kind = wanted.days, space.kind
+        found = [e for e in found if of and within(of.span(kind, json.loads(e.data)), days)]
     for key, value in wanted.where:
         if key not in shown:
             raise Refused(422, "bad_field", "There is no such field here.")
@@ -236,6 +242,11 @@ def listed(s: Session, access: Access, space: Space, wanted: Listing) -> tuple[l
     elif key == "title" and backwards:
         found.reverse()
     return found[wanted.start : wanted.start + wanted.count], len(found)
+
+
+def within(span: tuple[str, str] | None, days: tuple[str, str]) -> bool:
+    """Whether a part of *span* is between the two *days*."""
+    return span is not None and span[0] <= days[1] and span[1] >= days[0]
 
 
 def _holds(value: Any, wanted: str) -> bool:

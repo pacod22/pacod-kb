@@ -101,7 +101,8 @@ def _key_from(name: str, taken: set[str]) -> str:
 
 
 def parse(body: dict[str, Any], before: Definition | None = None) -> Definition:
-    """What someone made on screen: a definition whose new fields may lack a key."""
+    """What someone made on screen: a definition whose new fields may lack a key. Where it
+    names a field, ``#2`` is the third one."""
     fields = body.get("fields")
     if isinstance(fields, list):
         taken = {str(f.get("key")) for f in fields if isinstance(f, dict) and f.get("key")}
@@ -110,6 +111,10 @@ def parse(body: dict[str, Any], before: Definition | None = None) -> Definition:
             if isinstance(one, dict) and not one.get("key"):
                 one["key"] = _key_from(str(one.get("label") or ""), taken)
                 taken.add(one["key"])
+        for what in ("board_by", "starts", "ends"):
+            number = re.fullmatch(r"#(\d{1,3})", str(body.get(what)))
+            if number and int(number[1]) < len(fields) and isinstance(fields[int(number[1])], dict):
+                body[what] = fields[int(number[1])].get("key")
     try:
         return Definition.model_validate(body)
     except ValidationError as exc:
@@ -147,7 +152,10 @@ def without_owners(row: EntryType) -> Definition:
     """The type without what only the owner of a private space sees."""
     of = definition(row.definition)
     fields = [f.model_dump() for f in of.here("workspace")]
-    return Definition.model_validate({**of.model_dump(), "fields": fields})
+    left = {"", *(f["key"] for f in fields)}
+    names = {x: getattr(of, x) for x in ("board_by", "starts", "ends")}
+    named = {x: key if key in left else "" for x, key in names.items()}
+    return Definition.model_validate({**of.model_dump(), **named, "fields": fields})
 
 
 def adopt(s: Session, access: Access, space: Space, row: EntryType) -> EntryType:

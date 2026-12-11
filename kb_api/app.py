@@ -6,6 +6,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Annotated, Any
 
 from fastapi import APIRouter, FastAPI, File, Form, Query, Request, UploadFile
@@ -21,6 +22,7 @@ from kb_api import (
     documents,
     downloads,
     entries,
+    explore_routes,
     leavers,
     sharing,
     sharing_routes,
@@ -483,13 +485,17 @@ async def list_entries(
     where: Annotated[list[str] | None, Query(max_length=20)] = None,
     sort: str = "title",
     start: Annotated[int, Query(ge=0)] = 0,
-    count: Annotated[int, Query(ge=1, le=entries.PAGE_MAX)] = entries.PAGE_MAX,
+    count: Annotated[int, Query(ge=1, le=entries.PAGE_MAX)] = 100,
+    first: date | None = None,
+    last: date | None = None,
 ) -> dict[str, Any]:
-    """*where*: ``field:value`` each, for what the entries must hold."""
+    """*where*: ``field:value`` each, for what the entries must hold. *first*, *last*: only what
+    is on these days or between them."""
     parts = [x.partition(":") for x in where or []]
     listing = entries.Listing(
-        type, q, tuple((key, value) for key, _, value in parts), sort, start, count
-    )
+        type, q, tuple((key, value) for key, _, value in parts), sort, start, count,
+        (first.isoformat(), last.isoformat()) if first and last else None,
+    )  # fmt: skip
 
     def _list(s: Session) -> dict[str, Any]:
         space = spaces.visible(s, ask.access, space_id)
@@ -685,4 +691,5 @@ def _results(
 
 
 app.include_router(router)
+app.include_router(explore_routes.router)
 app.include_router(sharing_routes.router)

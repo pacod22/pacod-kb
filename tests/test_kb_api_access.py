@@ -108,6 +108,9 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/spaces/{space_id}/leavers": ("own", 200),
     "GET /v1/leavers/{space_id}": ("own", 200),
     "POST /v1/leavers/{space_id}/recover": ("own", 200),
+    "GET /v1/calendar": ("own", 200),
+    "GET /v1/graph": ("own", 200),
+    "GET /v1/overview": ("own", 200),
     "GET /v1/notices": ("own", 200),
     "DELETE /v1/notices": ("own", 200),
 }
@@ -340,10 +343,21 @@ def test_everyone_sees_and_finds_only_their_own(world: World) -> None:
             assert titles == {
                 f"The {SECRET} of the {level}." for level in MAY if name in MAY[level]["read"]
             }, (name, path)
+        seen = {x["space"] for x in person.ok("GET", "/v1/overview")["spaces"]}
+        assert seen & set(world.space.values()) == expected, name
+        for path in (f"/v1/graph?entry={x}" for x in world.entry.values()):
+            r = person.call("GET", path)
+            assert (SECRET in r.text) is (r.status_code == 200), (name, path)
         # Named outright, a space they may not read is not found.
         for level, space in world.space.items():
             r = person.post("/v1/search", {"query": SECRET, "spaces": [space]})
-            assert r.status_code == (200 if name in MAY[level]["read"] else 404), (name, level)
+            status = 200 if name in MAY[level]["read"] else 404
+            assert r.status_code == status, (name, level)
+            for path in ("/v1/graph?", "/v1/calendar?first=2026-01-01&last=2026-12-31&"):
+                r = person.call("GET", f"{path}space={space}")
+                assert r.status_code == status, (name, level)
+            r = person.call("GET", f"/v1/graph?entry={world.entry[level]}")
+            assert r.status_code == status, (name, level)
 
 
 def test_only_members_learn_that_an_organisation_is_there(world: World) -> None:
