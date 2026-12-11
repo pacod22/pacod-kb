@@ -219,6 +219,7 @@ class Screens:
         """A form that works: the page it leads to."""
         r = self.post(path, **form)
         assert r.status_code == 303, (r.status_code, r.text)
+        self.levels.heard(self.levels.fake.seq)  # a change of roles reaches it by itself
         shown = self.browser.get(r.headers["location"])
         assert shown.status_code == 200, shown.text
         return shown.text
