@@ -35,6 +35,11 @@
        "title": "Llm Convert",
        "type": "string"
       },
+      "no_ai": {
+       "default": false,
+       "title": "No Ai",
+       "type": "boolean"
+      },
       "project": {
        "anyOf": [
         {
@@ -298,6 +303,11 @@
         }
        ],
        "title": "Llm Convert"
+      },
+      "no_ai": {
+       "default": false,
+       "title": "No Ai",
+       "type": "boolean"
       },
       "project": {
        "anyOf": [

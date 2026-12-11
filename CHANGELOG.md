@@ -29,6 +29,8 @@ All notable changes to this project are recorded here. The format follows
   change, and the existing roles reach no level. The pipeline takes a second key,
   `PIPELINE_LEVELS_SECRET`, which alone reaches the projects that hold levels (`kbl_…`); to the
   ordinary key they do not exist. Blank by default, which turns levels off.
+- `no_ai` on `/ingest/url` and `/ingest/file`: send nothing of the document to an AI provider,
+  neither to convert it nor for the security scan's second opinion.
 - `PACOD_GW_AGENT_ID` names the agent kb's calls to the AI gateway are made as: `x-gw-agent-id`
   on every call, the model list included. It is blank by default, which sends none; set, it must
   be the agent the key is bound to at the gateway, which refuses a call naming another (403). A

@@ -233,6 +233,41 @@ def test_text_is_stored_as_given(kb: Kb, monkeypatch: pytest.MonkeyPatch) -> Non
         assert kb.get(f"/documents/{result['doc_id']}").json()["body"].strip() == text
 
 
+@pytest.mark.parametrize("no_ai", [True, False])
+def test_no_ai_keeps_a_document_from_every_provider(
+    kb: Kb, monkeypatch: pytest.MonkeyPatch, no_ai: bool
+) -> None:
+    """Neither converted nor second-guessed; a restarted job keeps to it."""
+    from pipeline.gateway import Gateway, GatewayError
+
+    asked: list[str] = []
+
+    def _complete(*_: Any, **kw: Any) -> Any:
+        asked.append(str(kw.get("attribution") and kw["attribution"].task))
+        raise GatewayError("no provider in tests")
+
+    monkeypatch.setattr(Gateway, "complete", _complete)
+    api.app.state.config = dataclasses.replace(
+        kb.config,
+        content_security_llm_enabled=True,
+        gateway_url="http://127.0.0.1:9",
+        gateway_api_key="pgw_test",
+    )
+    api._runtime.update(llm_converter_enabled=True)
+    job = kb.job(
+        kb.upload(
+            "# Notes\n\nWords to keep here.\n",
+            project="alpha",
+            external_id="f-1",
+            llm_convert="true",
+            no_ai=str(no_ai).lower(),
+        )
+    )
+    assert job["status"] == "done", job
+    kb.job(kb.post(f"/jobs/{job['job_id']}/restart"))
+    assert bool(asked) is not no_ai, asked
+
+
 def test_the_jobs_record_holds_no_text(kb: Kb) -> None:
     job = kb.job(kb.text("e-1", "a private remark", title="About Jane"))
     assert job["params"] == {

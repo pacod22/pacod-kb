@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import os
 import shutil
@@ -69,6 +70,16 @@ def _tri_state(value: str) -> bool | None:
     raise HTTPException(status_code=422, detail=f"expected auto, true or false, got {value!r}")
 
 
+def _without_ai(config: Config, params: dict[str, Any]) -> Config:
+    """*config* for an ingest; with ``no_ai``, one under which no text goes to an AI provider
+    (neither to convert it nor for the security scan's second opinion)."""
+    if not params.get("no_ai"):
+        return config
+    return dataclasses.replace(
+        config, llm_converter_enabled=False, content_security_llm_enabled=False
+    )
+
+
 def _attribution(job_id: str, params: dict[str, Any]) -> Attribution:
     """What the gateway records for this job's LLM calls: who asked, the job, the project."""
     return Attribution(
@@ -128,6 +139,8 @@ class IngestUrlRequest(BaseModel):
     external_id: str | None = None
     # Never fetch from a non-public address, whatever WEB_FETCH_ALLOW_PRIVATE says.
     public_only: bool = False
+    # Send nothing of it to an AI provider, whatever the dashboard's switches say.
+    no_ai: bool = False
 
     @model_validator(mode="after")
     def _external(self) -> IngestUrlRequest:
@@ -150,14 +163,14 @@ def _run_ingest_url(
 
         _store = store if config.storage_backend == "database" else None
         options = _ingest_options(
-            llm_convert=params.get("llm_convert"),
+            llm_convert=False if params.get("no_ai") else params.get("llm_convert"),
             validate_language=params.get("validate_language"),
             trusted=bool(params.get("trusted", False)),
         )
         _update_job_progress(job_id, current=0, total=0, message="fetching & parsing source")
         doc_id, folder = ingest_document(
             params["url"],
-            config,
+            _without_ai(config, params),
             url_only=True,
             doc_type=params["doc_type"],
             source_version=params["source_version"],
@@ -346,14 +359,14 @@ def _run_ingest_file(
 
             _store = store if config.storage_backend == "database" else None
             options = _ingest_options(
-                llm_convert=params.get("llm_convert"),
+                llm_convert=False if params.get("no_ai") else params.get("llm_convert"),
                 validate_language=params.get("validate_language"),
                 trusted=bool(params.get("trusted", False)),
             )
             _update_job_progress(job_id, current=0, total=0, message="parsing document")
             doc_id, folder = ingest_document(
                 tmp_path,
-                config,
+                _without_ai(config, params),
                 doc_type=params["doc_type"],
                 source_version=params["source_version"],
                 supersedes=params["supersedes"],
@@ -411,6 +424,7 @@ async def ingest_file(
     validate_language: str = Form("auto"),
     project: str | None = Form(None),
     external_id: str | None = Form(None),
+    no_ai: bool = Form(False),
 ) -> dict[str, str]:
     try:
         _check_external(external_id, project, supersedes, skip_index)
@@ -443,6 +457,7 @@ async def ingest_file(
         "validate_language": _validate_language,
         "project": target,
         "external_id": external_id,
+        "no_ai": no_ai,
     }
     params.update(_named(params))
     job_id = _create_job("ingest_file", params)
