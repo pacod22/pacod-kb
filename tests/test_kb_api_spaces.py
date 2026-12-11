@@ -123,6 +123,33 @@ def test_renaming_an_organisation(
     )
 
 
+def test_a_new_name_is_not_lost_to_the_old_one(
+    levels: Levels, acme: str, root: Person, curator: Person, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # pacod-id still has the old name when kb-api next reads the organisations' names.
+    levels.fake.unreachable = True
+    root.ok("PATCH", f"/v1/spaces/{acme}", json={"name": "Acme Ltd"})
+    levels.fake.unreachable = False
+    worker = levels.service.worker
+    worker._names_at = None
+    levels.settle()
+    assert levels.fake.scopes[SCOPE]["display_name"] == "Acme Ltd"
+    assert root.tree()["organisations"][0]["name"] == "Acme Ltd"
+
+    # It is renamed again while pacod-id is being told.
+    put = worker.registry.put
+
+    async def _slowly(space: Space) -> None:
+        await put(space)
+        monkeypatch.undo()
+        await levels.service.db.run(lambda s: setattr(s.get_one(Space, acme), "name", "Last"))
+
+    monkeypatch.setattr(worker.registry, "put", _slowly)
+    levels.set(Space, acme, name="Acme AG", in_step=False)
+    levels.settle()
+    assert levels.fake.scopes[SCOPE]["display_name"] == "Last"
+
+
 def test_only_an_empty_organisation_is_removed(
     levels: Levels, acme: str, root: Person, curator: Person
 ) -> None:

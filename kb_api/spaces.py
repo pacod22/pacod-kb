@@ -116,6 +116,12 @@ def holds(s: Session, space: Space) -> int:
     return int(s.scalar(count) or 0)
 
 
+def counts(s: Session) -> dict[str, int]:
+    """How many documents each space holds that holds any."""
+    query = select(Document.space_id, func.count()).group_by(Document.space_id)
+    return {str(space_id): int(count) for space_id, count in s.execute(query)}
+
+
 # ---- organisations ---------------------------------------------------------------------------
 
 
@@ -156,7 +162,7 @@ def remove_organisation(s: Session, access: Access, space: Space) -> None:
         raise Refused(409, "not_empty", "Remove its workspaces first.")
     if holds(s, space):
         raise Refused(409, "not_empty", "It still holds documents.")
-    if any(x.status != "active" or holds(s, x) for x in inside):
+    if any(holds(s, x) for x in inside):
         raise Refused(409, "not_empty", "People still keep documents in their own space there.")
     for x in inside:
         x.status = "erasing"

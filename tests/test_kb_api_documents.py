@@ -114,6 +114,10 @@ def test_the_same_file_again(levels: Levels, curator: Person, sales: str, acme: 
     assert "nightingale" not in curator.found(spaces=[sales])
     assert "nightingale" in curator.found(spaces=[acme])
     assert len(_at_pipeline(levels, sales)) == 1
+    (organisation,) = curator.tree()["organisations"]
+    counts = [organisation[k]["documents"] for k in ("private",)]
+    counts += [x["documents"] for x in (organisation, *organisation["workspaces"])]
+    assert counts == [0, 1, 1]
 
 
 @filesystem_only
@@ -204,6 +208,25 @@ def test_a_restart_of_kb_api(levels: Levels, curator: Person, sales: str) -> Non
     levels.client.portal.call(levels.service.worker.begin)
     assert curator.get(f"/v1/documents/{doc}").json()["status"] == "failed"
     assert curator.add(sales, "Again.", replace="true").status_code == 202
+
+
+@filesystem_only
+def test_the_outcome_of_a_job_is_not_put_down_to_the_next_one(
+    levels: Levels, curator: Person, sales: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doc = curator.add(sales, "The nightingale sings.").json()["id"]
+    pipeline = levels.service.pipeline
+    job = pipeline.job
+
+    async def _meanwhile(job_id: str) -> Any:
+        answer = await job(job_id)
+        levels.set(Document, doc, job_id="job_next")  # it is replaced
+        return answer
+
+    with monkeypatch.context() as m:
+        m.setattr(pipeline, "job", _meanwhile)
+        levels.round()
+    assert curator.get(f"/v1/documents/{doc}").json()["status"] == "reading"
 
 
 @filesystem_only

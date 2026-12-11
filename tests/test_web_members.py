@@ -76,6 +76,19 @@ def test_roles_in_an_organisation_are_not_roles_in_the_knowledge_base(
     assert "org_member" not in r.text
 
 
+def test_invitations_to_an_organisation_are_not_listed(
+    client: TestClient, fake: FakeId, admin: str
+) -> None:
+    fake.organisation("o1", "Acme")
+    fake.invitations.append(
+        {
+            "id": "inv_1", "email": "secret@example.test", "role": "kb.org_member",
+            "scope": "organisation:o1", "emailed": True, "expired": False,
+        }
+    )
+    assert "secret@example.test" not in client.get("/kb/users").text
+
+
 def test_invite_by_mail_and_by_link(client: TestClient, fake: FakeId, admin: str) -> None:
     r = client.post("/kb/users/invite", data={"email": "new@example.test", "role": "editor"})
     assert r.status_code == 200

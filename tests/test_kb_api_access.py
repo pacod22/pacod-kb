@@ -52,8 +52,10 @@ PEOPLE = {
     "ws_editor": [("kb.ws_editor", "workspace")],
     "ws_curator": [("kb.ws_curator", "workspace")],
     "outsider": [("kb.org_curator", "elsewhere")],
-    # A role with a name, at a scope, that kb's rules do not know together.
-    "odd": [("kb.admin", "organisation"), ("kb.org_curator", "platform")],
+    # Roles at scopes they are not for.
+    "odd": [
+        ("kb.admin", "organisation"), ("kb.org_curator", "platform"), ("id.admin", "elsewhere"),
+    ],
 }
 
 # route: (the action it takes, the status of success); "open" needs a sign-in only,
@@ -288,7 +290,7 @@ def test_only_members_learn_that_an_organisation_is_there(world: World) -> None:
     (acme,) = [
         o for o in world.people["id_admin"].tree()["organisations"] if o["organisation_id"] == ORG
     ]
-    assert acme["workspaces"] == [] and acme["private"] is None
+    assert acme["workspaces"] == [] and acme["private"] is None and acme["documents"] is None
     assert not any(acme["may"].values())
 
 

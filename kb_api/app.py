@@ -195,6 +195,12 @@ async def list_spaces(ask: Asks) -> dict[str, Any]:
     def _tree(s: Session) -> list[dict[str, Any]]:
         spaces.make_own_spaces(s, access)
         everything = spaces.readable(s, access)
+        counts = spaces.counts(s)
+
+        def _counted(space: Space) -> dict[str, Any]:
+            count = counts.get(space.id, 0) if access.may("read", space) else None
+            return {**_space(access, space), "documents": count}
+
         out = []
         for organisation in spaces.organisations(s):
             oid = organisation.organisation_id
@@ -207,9 +213,9 @@ async def list_spaces(ask: Asks) -> dict[str, Any]:
             own = next((x for x in inside if x.kind == "private"), None)
             out.append(
                 {
-                    **_space(access, organisation),
-                    "workspaces": [_space(access, w) for w in workspaces],
-                    "private": None if own is None else _space(access, own),
+                    **_counted(organisation),
+                    "workspaces": [_counted(w) for w in workspaces],
+                    "private": None if own is None else _counted(own),
                 }
             )
         return out
