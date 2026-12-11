@@ -112,6 +112,17 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/calendar": ("own", 200),
     "GET /v1/graph": ("own", 200),
     "GET /v1/overview": ("own", 200),
+    "GET /v1/spaces/{space_id}/publications": ("read", 200),
+    "POST /v1/spaces/{space_id}/publications": ("publish", 201),
+    "POST /v1/spaces/{space_id}/publications/preview": ("publish", 200),
+    "GET /v1/publications/{publication_id}": ("read", 200),
+    "PUT /v1/publications/{publication_id}": ("publish", 200),
+    "POST /v1/publications/{publication_id}/items": ("publish", 200),
+    "DELETE /v1/publications/{publication_id}": ("publish", 200),
+    # No person's: AI agents' alone (test_kb_api_mcp.py).
+    "GET /mcp": ("own", 405),
+    "DELETE /mcp": ("own", 405),
+    "POST /mcp": ("own", 200),
     "GET /v1/notices": ("own", 200),
     "DELETE /v1/notices": ("own", 200),
 }
@@ -167,6 +178,11 @@ class World:
             text = f"The {SECRET} of the {kind}."
             self.type[kind] = made
             self.entry[kind] = owner.writes(space, made, text, note=text)["id"]
+        # Nobody's own space has one.
+        self.publication = {"private": "pub_none"}
+        for kind in ("organisation", "workspace"):
+            title = f"The {SECRET}s of the {kind}"
+            self.publication[kind] = curator.publishes(self.space[kind], title)
         levels.settle()
 
 
@@ -181,6 +197,7 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
     path = path.format(
         space_id=world.space[level], document_id=world.document[level], kind="original",
         type_id=world.type[level], entry_id=world.entry[level],
+        publication_id=world.publication[level],
     )  # fmt: skip
     if route.endswith("/documents") and method == "POST":
         return person.add(world.space[level], "New.", name=f"{person.sub}.md")
@@ -202,6 +219,12 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
     if method == "PUT":
         body = {"version": 1, "title": "New", "values": {"note": "x"}}
         body["definition"] = {"name": "New", "plural": "News", "fields": FIELDS}
+    if "publications" in path and method != "GET":
+        body = {"title": f"By {person.sub}", "rule": {"whole": True}, "version": 1}
+        if route.endswith("/preview"):
+            body = {"rule": {"whole": True}}
+        if route.endswith("/items"):
+            body = {"id": world.entry[level], "how": "out"}
     return person.call(method, path, json=body)
 
 
@@ -217,8 +240,10 @@ def _expected(route: str, name: str, level: str) -> int:
         return success  # an organisation's name is every product's
     if level == "organisation" and id_admin and action == "remove":
         return 409  # it is not empty
-    if name not in readers:
+    if name not in readers or ("{publication_id}" in route and level == "private"):
         return 404
+    if action == "publish":
+        return success if name in MAY[level]["curate"] else 403
     if action == "workspaces":
         return success if level == "organisation" and name in MAY[level]["curate"] else 403
     if level == "organisation" and action in ("curate", "remove"):
@@ -272,9 +297,9 @@ def test_signed_out(world: World) -> None:
         "not an access token": (_bearer(fake, member, typ="JWT"), 401),
     }
     for route, (action, _success) in RULES.items():
-        if action is None:
-            continue
         method, path = route.split(" ", 1)
+        if action is None or path == "/mcp":
+            continue
         for what, (headers, status) in refused.items():
             r = client.request(method, path, headers=headers, json={})
             assert r.status_code == status, (route, what, r.text)

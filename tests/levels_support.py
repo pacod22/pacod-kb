@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -46,6 +47,12 @@ class Person:
         r = self.call(method, path, **kwargs)
         assert r.is_success, (r.status_code, r.text)
         return r.json()
+
+    def publishes(self, space: str, title: str = "Open", **rule: Any) -> str:
+        """Let AI agents read part of *space*: all of it, unless *rule* says which. Its id."""
+        body = {"title": title, "rule": rule or {"whole": True}}
+        made = self.ok("POST", f"/v1/spaces/{space}/publications", json=body)
+        return str(made["id"])
 
     def add(self, space: str, text: str, name: str = "note.md", **form: Any) -> httpx.Response:
         return self.call(
@@ -105,6 +112,60 @@ class Person:
         return "\n".join(r["text"] for r in answer["results"])
 
 
+class Agent:
+    """An AI agent, asking with the token of its service account."""
+
+    def __init__(self, levels: Levels, sub: str) -> None:
+        self.levels, self.sub = levels, sub
+        self.token = levels.fake.service_token(sub)
+
+    def rpc(self, method: str, params: Any = None, **headers: str) -> httpx.Response:
+        body = {"jsonrpc": "2.0", "id": 7, "method": method}
+        if params is not None:
+            body["params"] = params
+        sent = {"Authorization": f"Bearer {self.token}", **headers}
+        return self.levels.client.post("/mcp", json=body, headers=sent)
+
+    def call(self, tool: str, **given: Any) -> dict[str, Any]:
+        """A tool's whole answer."""
+        r = self.rpc("tools/call", {"name": tool, "arguments": given})
+        assert r.status_code == 200, (r.status_code, r.text)
+        answer: dict[str, Any] = r.json()["result"]
+        return answer
+
+    def ask(self, tool: str, **given: Any) -> dict[str, Any]:
+        """What a tool that works says."""
+        answer = self.call(tool, **given)
+        assert not answer["isError"], answer
+        (text,) = answer["content"]
+        said: dict[str, Any] = json.loads(text["text"])
+        return said
+
+    def told(self, tool: str, **given: Any) -> str:
+        """What the agent is told when a tool does not work."""
+        answer = self.call(tool, **given)
+        assert answer["isError"], answer
+        return str(answer["content"][0]["text"])
+
+    def titles(self, **given: Any) -> list[str]:
+        """What it finds when it lists everything."""
+        return [e["title"] for e in self.ask("list", limit=100, **given)["entries"]]
+
+    def finds(self, query: str, **given: Any) -> list[str]:
+        return [x["title"] for x in self.ask("search", query=query, limit=20, **given)["found"]]
+
+    def everything(self, query: str = "anything") -> str:
+        """All that it can get to read."""
+        catalogue = self.ask("catalogue")
+        rows = self.ask("list", limit=100)["entries"]
+        rows += [f for p in rows if "fields" in p for f in self.ask("get", id=p["id"])["files"]]
+        said = [catalogue, rows, self.ask("search", query=query, limit=20)]
+        said += [self.ask("get", id=x["id"]) for x in rows]
+        said += [self.ask("related", id=x["id"]) for x in rows]
+        said.append(self.ask("who_to_ask", topic=query))
+        return json.dumps(said, ensure_ascii=False)
+
+
 class Levels:
     def __init__(self, client: TestClient, fake: FakeId, kb: Kb) -> None:
         self.client, self.fake, self.kb = client, fake, kb
@@ -125,6 +186,12 @@ class Levels:
 
     def give(self, sub: str, role: str, *path: str) -> None:
         self.heard(self.fake.bind(sub, role, ("platform", *path)))
+
+    def agent(self, *paths: tuple[str, ...], name: str = "agent") -> Agent:
+        """A service account that is an agent at these scopes."""
+        for path in paths:
+            self.give(f"svc_{name}", "kb.agent", *path)
+        return Agent(self, f"svc_{name}")
 
     def workspace(self, curator: Person, organisation: str, name: str = "Sales") -> str:
         """A workspace in the organisation whose space is *organisation*; its own space's id."""
@@ -286,6 +353,7 @@ def levels_running(
         ("PACOD_ID_INTERNAL_URL", INTERNAL_URL),
         ("PACOD_ID_SERVICE_CLIENT_ID", SERVICE_CLIENT[0]),
         ("PACOD_ID_SERVICE_SECRET", SERVICE_CLIENT[1]),
+        ("KB_UI_ORIGIN", "https://kb.test"),
     ):
         monkeypatch.setenv(name, value)
     # The background work runs when a test says so (Levels.settle), and tries again at once.

@@ -12,7 +12,7 @@ What it does, as pacod-id does (docs/api.md):
   exchange for the admin API (``audience=pacod-id``, a 60-second ``adm_`` token);
 * ``/oidc/jwks``, ``/oidc/revoke``;
 * the internal API: catalogue PUT, snapshot, long-polled changes, session revocation,
-  deletion confirmations;
+  deletion confirmations, introspection of service accounts' tokens;
 * the admin API through a product: a scope's members and invitations, by kb's grant rules.
 """
 
@@ -69,6 +69,7 @@ class FakeId:
         self.grants: dict[str, dict[str, Any]] = {}  # live refresh token -> grant
         self.spent: dict[str, tuple[str, float, dict[str, Any]]] = {}  # replaced -> successor
         self.invitations: list[dict[str, Any]] = []
+        self.tokens: dict[str, str] = {}  # service accounts' live tokens -> the account
         # Organisations and kb's workspaces, by scope ("organisation:…", "kb.workspace:…").
         self.scopes: dict[str, dict[str, Any]] = {}
         self.unreachable = False  # answer nothing at all
@@ -102,6 +103,16 @@ class FakeId:
         }
         self.bindings.append(binding)
         return self._event(kind="binding.added", principal_kind="user", source="manual", **binding)
+
+    def service_token(self, sub: str) -> str:
+        """A token of the service account *sub*."""
+        token = f"pidt_{sub}{next(self._ids)}"
+        self.tokens[token] = sub
+        return token
+
+    def revoke_token(self, token: str) -> int:
+        sub = self.tokens.pop(token)
+        return self._event(kind="credential.revoked", sub=sub)
 
     def unbind(self, sub: str) -> int:
         seq = self.seq
@@ -327,6 +338,13 @@ class FakeId:
             )
         if path.startswith(("/internal/v1/organisations/", "/internal/v1/scopes/")):
             return self._scope(request, path)
+        if path == "/internal/v1/introspect":
+            self.calls["introspect"] += 1
+            sub = self.tokens.get(self._form(request).get("token", ""))
+            if sub is None or sub in self.disabled or sub in self.deleted:
+                return httpx.Response(200, json={"active": False})
+            kind = "service" if sub.startswith("svc_") else "user"
+            return httpx.Response(200, json={"active": True, "sub": sub, "pid_kind": kind})
         if path == "/internal/v1/authz/changes":
             await asyncio.sleep(self.feed_wait)
             after = int(request.url.params.get("after", "0"))

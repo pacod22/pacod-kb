@@ -99,6 +99,35 @@
      "title": "Body_add_file_v1_spaces__space_id__documents_post",
      "type": "object"
     },
+    "Changed": {
+     "properties": {
+      "rule": {
+       "$ref": "#/components/schemas/Rule"
+      },
+      "summary": {
+       "default": "",
+       "maxLength": 2000,
+       "title": "Summary",
+       "type": "string"
+      },
+      "title": {
+       "maxLength": 1000,
+       "title": "Title",
+       "type": "string"
+      },
+      "version": {
+       "title": "Version",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "title",
+      "rule",
+      "version"
+     ],
+     "title": "Changed",
+     "type": "object"
+    },
     "Declining": {
      "properties": {
       "reason": {
@@ -109,6 +138,42 @@
       }
      },
      "title": "Declining",
+     "type": "object"
+    },
+    "Described": {
+     "properties": {
+      "rule": {
+       "$ref": "#/components/schemas/Rule"
+      },
+      "summary": {
+       "default": "",
+       "maxLength": 2000,
+       "title": "Summary",
+       "type": "string"
+      },
+      "title": {
+       "maxLength": 1000,
+       "title": "Title",
+       "type": "string"
+      }
+     },
+     "required": [
+      "title",
+      "rule"
+     ],
+     "title": "Described",
+     "type": "object"
+    },
+    "Draft": {
+     "properties": {
+      "rule": {
+       "$ref": "#/components/schemas/Rule"
+      }
+     },
+     "required": [
+      "rule"
+     ],
+     "title": "Draft",
      "type": "object"
     },
     "EntryChange": {
@@ -184,6 +249,29 @@
       "rows"
      ],
      "title": "Import",
+     "type": "object"
+    },
+    "Item": {
+     "properties": {
+      "how": {
+       "enum": [
+        "in",
+        "out"
+       ],
+       "title": "How",
+       "type": "string"
+      },
+      "id": {
+       "maxLength": 100,
+       "title": "Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "how"
+     ],
+     "title": "Item",
      "type": "object"
     },
     "Naming": {
@@ -367,6 +455,68 @@
       "title"
      ],
      "title": "Row",
+     "type": "object"
+    },
+    "Rule": {
+     "additionalProperties": false,
+     "description": "Which part of its space a publication is.\n\n``whole``: everything. Otherwise entries of one of the *types* with one of the *tags* (either\nmay be left out), and the space's *documents* if those are to be in it. And *items*: single\nentries and documents, whatever the rest says. Never what is in *without*.",
+     "properties": {
+      "documents": {
+       "default": false,
+       "title": "Documents",
+       "type": "boolean"
+      },
+      "items": {
+       "default": [],
+       "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 1000,
+       "title": "Items",
+       "type": "array"
+      },
+      "tags": {
+       "default": [],
+       "items": {
+        "maxLength": 50,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 50,
+       "title": "Tags",
+       "type": "array"
+      },
+      "types": {
+       "default": [],
+       "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 100,
+       "title": "Types",
+       "type": "array"
+      },
+      "whole": {
+       "default": false,
+       "title": "Whole",
+       "type": "boolean"
+      },
+      "without": {
+       "default": [],
+       "items": {
+        "maxLength": 100,
+        "minLength": 1,
+        "type": "string"
+       },
+       "maxItems": 1000,
+       "title": "Without",
+       "type": "array"
+      }
+     },
+     "title": "Rule",
      "type": "object"
     },
     "Search": {
@@ -2091,6 +2241,251 @@
      "summary": "Proposed File"
     }
    },
+   "/v1/publications/{publication_id}": {
+    "delete": {
+     "operationId": "unpublish_v1_publications__publication_id__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Unpublish V1 Publications  Publication Id  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Unpublish"
+    },
+    "get": {
+     "operationId": "get_publication_v1_publications__publication_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Publication V1 Publications  Publication Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Publication"
+    },
+    "put": {
+     "operationId": "change_v1_publications__publication_id__put",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Changed"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Change V1 Publications  Publication Id  Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Change"
+    }
+   },
+   "/v1/publications/{publication_id}/items": {
+    "post": {
+     "description": "Have one entry or document in it, or keep it out.",
+     "operationId": "put_item_v1_publications__publication_id__items_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "publication_id",
+       "required": true,
+       "schema": {
+        "title": "Publication Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Item"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Put Item V1 Publications  Publication Id  Items Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Put Item"
+    }
+   },
    "/v1/search": {
     "post": {
      "description": "``entries``: those with every one of the words in them. ``results``: the passages that\nmean something like the query, of documents and of other entries.",
@@ -2921,6 +3316,196 @@
      "summary": "Add Page"
     }
    },
+   "/v1/spaces/{space_id}/publications": {
+    "get": {
+     "operationId": "list_publications_v1_spaces__space_id__publications_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Publications V1 Spaces  Space Id  Publications Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Publications"
+    },
+    "post": {
+     "operationId": "publish_v1_spaces__space_id__publications_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Described"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Publish V1 Spaces  Space Id  Publications Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Publish"
+    }
+   },
+   "/v1/spaces/{space_id}/publications/preview": {
+    "post": {
+     "description": "What a publication would hold; nothing is published.",
+     "operationId": "preview_v1_spaces__space_id__publications_preview_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Draft"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Preview V1 Spaces  Space Id  Publications Preview Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Preview"
+    }
+   },
    "/v1/spaces/{space_id}/types": {
     "get": {
      "description": "The types entries here have or can have, and how many there are of each.",
@@ -3486,6 +4071,70 @@
     "POST"
    ],
    "take_in"
+  ],
+  [
+   "/mcp",
+   [
+    "DELETE",
+    "GET"
+   ],
+   "no_stream"
+  ],
+  [
+   "/mcp",
+   [
+    "POST"
+   ],
+   "mcp"
+  ],
+  [
+   "/v1/spaces/{space_id}/publications",
+   [
+    "GET"
+   ],
+   "list_publications"
+  ],
+  [
+   "/v1/spaces/{space_id}/publications",
+   [
+    "POST"
+   ],
+   "publish"
+  ],
+  [
+   "/v1/spaces/{space_id}/publications/preview",
+   [
+    "POST"
+   ],
+   "preview"
+  ],
+  [
+   "/v1/publications/{publication_id}",
+   [
+    "GET"
+   ],
+   "get_publication"
+  ],
+  [
+   "/v1/publications/{publication_id}",
+   [
+    "PUT"
+   ],
+   "change"
+  ],
+  [
+   "/v1/publications/{publication_id}",
+   [
+    "DELETE"
+   ],
+   "unpublish"
+  ],
+  [
+   "/v1/publications/{publication_id}/items",
+   [
+    "POST"
+   ],
+   "put_item"
   ],
   [
    "/v1/proposals",

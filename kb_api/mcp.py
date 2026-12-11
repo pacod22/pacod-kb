@@ -49,7 +49,7 @@ HEADER_MISMATCH = -32020
 UNSUPPORTED_VERSION = -32022
 
 BODY_MAX = 256 * 1024
-RESULT_MAX = 400 * 1024  # the gateway refuses more than a megabyte
+RESULT_MAX = 400 * 1024  # bytes; the gateway refuses more than a megabyte
 
 _SERVER_INFO = {"name": "pacod-kb", "version": "1"}
 
@@ -86,11 +86,7 @@ def _told(value: dict[str, Any]) -> dict[str, Any]:
     text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     if len(text.encode()) > RESULT_MAX:
         raise Unclear("That is too much for one answer. Ask for less: a lower limit.")
-    return {
-        "content": [{"type": "text", "text": text}],
-        "structuredContent": value,
-        "isError": False,
-    }
+    return {"content": [{"type": "text", "text": text}], "isError": False}
 
 
 def _refused(message: str) -> dict[str, Any]:
