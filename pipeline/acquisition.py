@@ -651,9 +651,16 @@ def copy_document(
     *,
     project: str,
     external_id: str,
+    trusted: bool = False,
+    attribution: Attribution | None = None,
+    llm_runtime_config: dict[str, Any] | None = None,
     store: DocumentStore | None = None,
 ) -> tuple[str, Path | None]:
-    """Copy a stored document into *project* as *external_id*, replacing an earlier copy."""
+    """Copy a stored document into *project* as *external_id*, replacing an earlier copy.
+
+    The copy is scanned as a new document is (unless *trusted*): the original may have come in
+    without the scan's second opinion, or before the scan was on.
+    """
     check_external_id(external_id)
     source = _existing(doc_id, config, store)
     if source is None:
@@ -683,6 +690,26 @@ def copy_document(
         valid_until=None,
     )
     replaces = _existing(copy_id, config, store)
+    status = str(manifest.get("status") or "ok")
+    events = [("copied", "from another project")]
+    if status == "ok" and config.content_security_enabled and not trusted:
+        from pipeline.content_security import scan_content
+        from pipeline.ledger import ledger_session_factory
+
+        scan = scan_content(
+            body,
+            str(manifest.get("title") or "untitled"),
+            config,
+            session_factory=ledger_session_factory(config, store),
+            runtime_config=llm_runtime_config,
+            attribution=attribution,
+        )
+        if scan.verdict == "block":
+            raise ValueError(f"Content security check failed: {scan.summary()}")
+        if scan.verdict == "quarantine":
+            status = "review"
+            events.append(("security_flagged", f"quarantined for review: {scan.summary()}"))
+            logger.warning("Content security: %s quarantined (not indexed)", copy_id[:8])
     target = _persist(
         config,
         store,
@@ -690,8 +717,8 @@ def copy_document(
         body,
         snapshot,
         ext,
-        status=str(manifest.get("status") or "ok"),
-        events=[("copied", "from another project")],
+        status=status,
+        events=events,
         replaces=replaces,
     )
     return copy_id, target

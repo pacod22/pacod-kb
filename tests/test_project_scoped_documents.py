@@ -474,6 +474,52 @@ def test_a_held_back_document_is_held_back_as_a_copy(kb: Kb) -> None:
     assert kb.found("beta") == ""
 
 
+def test_a_copy_is_scanned_as_a_new_document_is(
+    kb: Kb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The original came in without the scan's second opinion: its copy gets one."""
+    from pipeline import content_security
+    from pipeline.gateway import Gateway, GatewayError
+
+    asked: list[Any] = []
+
+    def _complete(*_: Any, **kw: Any) -> Any:
+        asked.append(kw["attribution"])
+        raise GatewayError("no provider in tests")
+
+    monkeypatch.setattr(Gateway, "complete", _complete)
+    api.app.state.config = dataclasses.replace(
+        kb.config,
+        content_security_llm_enabled=True,
+        gateway_url="http://127.0.0.1:9",
+        gateway_api_key="pgw_test",
+    )
+    source = kb.result(kb.upload(DOC, project="alpha", external_id="f-1", no_ai="true"))["doc_id"]
+    assert asked == []
+    copy = kb.result(_copy(kb, source, source="alpha", target="beta"))
+    assert (copy["status"], [(a.task, a.end_user) for a in asked]) == (
+        "ok", [("content_security", "beta")],
+    )
+
+    def _verdict(verdict: str) -> None:
+        finding = content_security.Finding("llm", "llm", "medium", "")
+        monkeypatch.setattr(
+            content_security, "scan_content",
+            lambda *_, **__: content_security.ScanResult(verdict, 1.0, [finding]),
+        )
+
+    _verdict("quarantine")
+    copy = kb.result(_copy(kb, source, source="alpha", target="beta"))
+    assert (copy["status"], copy["chunks"], kb.found("beta")) == ("review", 0, "")
+    _verdict("block")
+    job = kb.job(_copy(kb, source, source="alpha", target="beta", external_id="c-2"))
+    assert job["status"] == "error" and "security check failed" in job["error"]
+    # With the scan off, or for what is held back already, there is nothing to scan.
+    api._runtime["content_security_enabled"] = False
+    copy = kb.result(_copy(kb, source, source="alpha", target="beta"))
+    assert copy["status"] == "ok" and "zebra" in kb.found("beta")
+
+
 # ---------------------------------------------------------------------------
 # Erasing
 # ---------------------------------------------------------------------------

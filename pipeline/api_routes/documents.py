@@ -28,6 +28,7 @@ from pipeline.api import (
     _enqueue,
     _exclusive,
     _finish_job,
+    _ingest_options,
     _job_slot,
     _now_iso,
     _project_vector_store,
@@ -40,6 +41,7 @@ from pipeline.document_store import (
     _sources_to_csv,
 )
 from pipeline.erasure import erase_document_traces
+from pipeline.gateway import Attribution
 from pipeline.indexer import PipelineEmbedder, make_fts_db
 from pipeline.vectorstore import QdrantVectorStore
 
@@ -213,8 +215,18 @@ def _run_copy_document(
         from pipeline.acquisition import copy_document
 
         _store = store if config.storage_backend == "database" else None
+        options = _ingest_options()
         copy_id, folder = copy_document(
-            doc_id, config, project=req.project, external_id=req.external_id, store=_store
+            doc_id,
+            config,
+            project=req.project,
+            external_id=req.external_id,
+            trusted=options.trusted,
+            attribution=Attribution(
+                task="content_security", trace=job_id, end_user=req.project
+            ),
+            llm_runtime_config=options.llm_runtime_config,
+            store=_store,
         )
         chunks = _do_index(
             folder, config, embedder, vector_store, None, store=_store, doc_id=copy_id
