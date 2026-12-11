@@ -1,6 +1,7 @@
 """The levels' pages: organisations, workspaces, private spaces, their documents and search.
 
-Entries and their types have routers of their own (entries.py, entry_types.py).
+Entries, their types and what is shared have routers of their own (entries.py,
+entry_types.py, sharing.py).
 
 Everything shown comes from kb-api, which decides what the person may see and do. A page that
 changed something answers with a redirect, whose ``?done=`` names a sentence of :data:`_DONE`.
@@ -34,6 +35,14 @@ _DONE = {
     "saved": "Saved.",
     "file": "Added. It can be read here as soon as it has been processed.",
     "type-removed": "The type is no longer offered. Entries of it stay as they are.",
+    "proposed": "Proposed. Those who decide on it find it under Review.",
+    "yours": "This is yours to decide: look it over and approve it.",
+    "withdrawn": "Withdrawn.",
+    "approved": "Approved. It is there now.",
+    "declined": "Declined. Whoever proposed it is told.",
+    "decided": "That is no longer waiting: it was decided or withdrawn meanwhile.",
+    "erased-everywhere": "It is being erased, with every copy there may be.",
+    "recovered": "Copied.",
 }
 
 
@@ -71,6 +80,11 @@ class Place:
         return bool(self.space["may"]["members"]) or (
             self.kind == "organisation" and self.id_admin
         )
+
+    @property
+    def leavers(self) -> int:
+        """How many left something behind that this person may recover."""
+        return int(self.space.get("leavers", 0))
 
     @property
     def has_settings(self) -> bool:
@@ -111,7 +125,8 @@ async def find(levels: Levels, space_id: str) -> Place:
 
 def back(path: str, done: str) -> RedirectResponse:
     sign = "&" if "?" in path else "?"
-    return RedirectResponse(f"/kb/spaces{path}{sign}done={done}", status_code=303)
+    told = f"{sign}done={done}" if done else ""
+    return RedirectResponse(f"/kb/spaces{path}{told}", status_code=303)
 
 
 def page(
@@ -142,7 +157,14 @@ async def _all(
     by_organisation: dict[str, list[Place]] = {}
     for place in places(tree):
         by_organisation.setdefault(str(place.organisation["id"]), []).append(place)
-    context = {"organisations": by_organisation.values(), "id_admin": tree["id_admin"]}
+    waiting = sum(p.space["waiting"] for p in places(tree))
+    notices = (await levels.get("notices"))["notices"]
+    context = {
+        "organisations": by_organisation.values(),
+        "id_admin": tree["id_admin"],
+        "waiting": waiting,
+        "notices": notices,
+    }
     return page(request, "index.html", context, error=error)
 
 
@@ -242,7 +264,12 @@ async def document(request: Request, levels: LevelsDep, document_id: str) -> HTM
 async def download(levels: LevelsDep, document_id: str, kind: str) -> StreamingResponse:
     if kind not in ("original", "markdown"):
         raise not_found()
-    opened = levels.open("documents", check_id(document_id), kind)
+    return await download_of(levels, "documents", check_id(document_id), kind)
+
+
+async def download_of(levels: Levels, *path: str) -> StreamingResponse:
+    """A file of kb-api's, passed on."""
+    opened = levels.open(*path)
     answer = await opened.__aenter__()
 
     async def _pieces() -> AsyncIterator[bytes]:

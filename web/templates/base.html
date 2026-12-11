@@ -14,7 +14,8 @@
 {%- set _levels = current_user and current_user.levels -%}
 {%- set _nav = ([
   {"items": [
-    {"label": "Spaces", "href": "/kb/spaces", "icon": "layers", "current": _path.startswith("/kb/spaces") and not _path.startswith("/kb/spaces/search")},
+    {"label": "Spaces", "href": "/kb/spaces", "icon": "layers", "current": _path.startswith("/kb/spaces") and not _path.startswith(("/kb/spaces/search", "/kb/spaces/review", "/kb/spaces/proposals"))},
+    {"label": "Review", "href": "/kb/spaces/review", "icon": "inbox", "current": _path.startswith(("/kb/spaces/review", "/kb/spaces/proposals"))},
     {"label": "Search", "href": "/kb/spaces/search", "icon": "search", "current": _path.startswith("/kb/spaces/search")},
   ]},
 ] if _levels else []) + ([

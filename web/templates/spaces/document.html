@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "spaces/_macros.html" as ui with context %}
+{% import "sharing/_macros.html" as sh with context %}
 {% block title %}{{ doc.title | truncate(40) }}{% endblock %}
 {% block content %}
 <header class="page-header">
@@ -24,6 +25,7 @@
     <a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/original">{{ icon("download", 14) }} Original</a>
     <a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/markdown">{{ icon("download", 14) }} Markdown</a>
     {% endif %}
+    {% if doc.sharing and doc.status == "ok" %}<a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/share">{{ icon("share-2", 14) }} Share</a>{% endif %}
     {% if doc.may_write %}
     <form method="post" action="/kb/spaces/documents/{{ doc.id }}/erase"
           onsubmit="return confirm('Erase this for good? It cannot be undone.');">
@@ -34,6 +36,7 @@
   {% endif %}
 </header>
 
+{{ ui.messages(done, error) }}
 {% if doc.error %}
 <div class="notice bad" role="alert">{{ icon("circle-alert") }}<div class="notice-text"><span>{{ doc.error }}</span></div></div>
 {% endif %}
@@ -54,6 +57,8 @@
     </dl>
   </div>
 </section>
+
+{{ sh.standing("documents", doc, {}, place.id) }}
 
 {% if doc.text %}
 <section class="section-card">

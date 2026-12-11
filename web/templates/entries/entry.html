@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "spaces/_macros.html" as ui with context %}
 {% import "entries/_macros.html" as en with context %}
+{% import "sharing/_macros.html" as sh with context %}
 {% block title %}{{ entry.title | truncate(40) }}{% endblock %}
 {% macro tag_link(key, tag) %}/kb/spaces/{{ place.id }}/entries?type={{ of.id }}&amp;f.{{ key }}={{ tag | urlencode }}{% endmacro %}
 {% block content %}
@@ -13,6 +14,7 @@
   {% if entry.may_write %}
   <div class="page-actions">
     <a class="btn btn-sm" href="/kb/spaces/entries/{{ entry.id }}/edit">{{ icon("pencil", 14) }} Change</a>
+    {% if entry.sharing %}<a class="btn btn-sm" href="/kb/spaces/entries/{{ entry.id }}/share">{{ icon("share-2", 14) }} Share</a>{% endif %}
     <form method="post" action="/kb/spaces/entries/{{ entry.id }}/erase"
           onsubmit="return confirm('Erase this entry for good, with its files? It cannot be undone.');">
       <button class="btn btn-sm btn-quiet danger" type="submit">{{ icon("trash", 14) }} Erase</button>
@@ -70,6 +72,8 @@
 </section>
 {% endif %}
 
+{{ sh.standing("entries", entry, places, place.id) }}
+
 <details class="history" hx-get="/kb/spaces/entries/{{ entry.id }}/history" hx-trigger="toggle once" hx-target="find .history-body">
   <summary class="small muted">
     Added {{ entry.created_at[:10] }}{% if entry.created_by.name %} by {{ entry.created_by.name }}{% endif -%}
@@ -77,4 +81,15 @@
   </summary>
   <div class="history-body"></div>
 </details>
+{% if place.organisation.may.curate %}
+<details class="history">
+  <summary class="small muted">Somebody wants this erased everywhere</summary>
+  <form method="post" action="/kb/spaces/entries/{{ entry.id }}/erase-everywhere" class="stack-sm"
+        onsubmit="return confirm('Erase this entry and every copy of it, in every space, for good? It cannot be undone.');">
+    <p class="config-hint">For when a person asks that what is kept about them be erased. This erases the entry, its files
+      and every copy of it, also those people keep for themselves. They are told; you are not told where there were any.</p>
+    <div><button class="btn btn-sm btn-danger" type="submit">{{ icon("trash", 14) }} Erase it everywhere</button></div>
+  </form>
+</details>
+{% endif %}
 {% endblock %}

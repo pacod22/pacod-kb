@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% import "sharing/_macros.html" as sh with context %}
+{% block title %}{{ proposal.title | truncate(40) }}{% endblock %}
+
+{% set here = "/kb/spaces/proposals/" ~ proposal.id %}
+{% set entry = proposal.entry %}
+
+{% macro side(c, what) -%}
+  {%- set value = c[what] -%}
+  {%- if c.key == "title" %}<span class="strong break">{{ value }}</span>
+  {%- elif value is none or value == [] or value == "" %}<span class="muted">—</span>
+  {%- elif by_key[c.key].kind == "link" %}<span class="row tight">{% for x in value %}{{ en.named(x, places, place.id) }}{% endfor %}</span>
+  {%- else %}{{ en.value(by_key[c.key], value) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    {{ sh.crumbs(proposal.title) }}
+    <h1 class="page-title break">{{ proposal.title }}</h1>
+    <div class="row tight small muted">{{ type_icon(of.icon, 14) }} {{ of.name }}</div>
+    {{ sh.proposed_by(proposal, place) }}
+  </div>
+</header>
+
+{{ ui.messages(done, error) }}
+{{ sh.note(proposal) }}
+
+{% if proposal.copied and proposal.into %}
+<div class="notice info" role="status">{{ icon("info") }}<div class="notice-text"><p>It is there already, as
+  <a href="/kb/spaces/entries/{{ proposal.into.id }}">{{ proposal.into.title }}</a>. These are the changes since.</p></div></div>
+{% endif %}
+
+{% if not proposal.type_there %}
+<section class="section-card">
+  <div class="sc-header"><h2>Its type is new here</h2></div>
+  <div class="sc-body">
+    <form method="get" action="{{ here }}" class="row">
+      <label for="as-type">What it is to be</label>
+      <select class="sm w-auto" id="as-type" name="type" onchange="this.form.submit()">
+        <option value="">{{ "The type that comes with it" if proposal.chosen else of.plural ~ ", a new type" }}</option>
+        {% for t in proposal.types %}<option value="{{ t.id }}"{% if t.id == proposal.chosen %} selected{% endif %}>{{ t.name }}, as they are here</option>{% endfor %}
+      </select>
+      <noscript><button class="btn btn-sm" type="submit">Show</button></noscript>
+    </form>
+    {% if not proposal.chosen %}<p class="config-hint">Approving it adds the type, and anyone who writes here can use it.</p>
+    {% else %}<p class="config-hint">Only what this type has a field for comes along.</p>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if proposal.alike %}
+<section class="section-card">
+  <div class="sc-header"><h2>Is it here already?</h2></div>
+  <div class="sc-body">
+    <ul class="list-plain stack-xs">
+      {% for x in proposal.alike %}
+      <li class="row tight">
+        {{ en.named(x, places, place.id) }}
+        {% if proposal.into and proposal.into.id == x.id %}<span class="badge info">chosen</span>
+        {% else %}<a class="btn btn-xs" href="{{ here }}?type={{ proposal.chosen }}&amp;into={{ x.id }}">Put them together</a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if proposal.into %}<div><a class="btn btn-sm btn-quiet" href="{{ here }}?type={{ proposal.chosen }}">No, it is another one</a></div>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+<form method="post" action="{{ here }}/approve" class="stack">
+  <input type="hidden" name="revision" value="{{ proposal.revision }}">
+  <input type="hidden" name="type" value="{{ proposal.chosen }}">
+  {% if proposal.into %}
+  <input type="hidden" name="into" value="{{ proposal.into.id }}">
+  <input type="hidden" name="version" value="{{ proposal.into.version }}">
+  <section class="section-card">
+    <div class="sc-header"><h2>What to keep</h2></div>
+    {% if proposal.compare %}
+    <div class="table-wrap">
+      <table class="compact stack-table">
+        <thead><tr><th></th><th>As it is here</th><th>As proposed</th><th></th></tr></thead>
+        <tbody>
+        {% for c in proposal.compare %}
+          {% set label = of.title_label if c.key == "title" else by_key[c.key].label %}
+          <tr>
+            <td data-label="" class="muted">{{ label }}</td>
+            {% for what, says in (("now", "as it is here"), ("proposed", "as proposed")) %}
+            <td data-label="{{ says | capitalize }}">
+              <span class="row tight"><input type="radio" name="pick.{{ c.key }}" value="{{ what }}" aria-label="{{ label }}: {{ says }}"{% if c.pick == what %} checked{% endif %}>
+              {{ side(c, what) }}</span>
+            </td>
+            {% endfor %}
+            <td data-label="">{% if c.both %}<label class="check"><input type="radio" name="pick.{{ c.key }}" value="both"{% if c.pick == "both" %} checked{% endif %}> both</label>{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="sc-body"><p class="muted small">Both say the same{% if entry.files %}, but for the files{% endif %}.</p></div>
+    {% endif %}
+  </section>
+  {% else %}
+  {% set filled = fields | rejectattr("kind", "equalto", "file") | list %}
+  <section class="section-card">
+    <div class="sc-body">
+      <dl class="facts">
+        <dt>{{ of.title_label }}</dt><dd class="strong break">{{ entry.title }}</dd>
+        {% for f in filled if f.key in entry["values"] or entry.links.get(f.key) %}
+        <dt>{{ f.label }} {{ en.who_sees(f) }}</dt>
+        <dd>{{ en.held(f, entry, places, place.id) }}</dd>
+        {% endfor %}
+      </dl>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if entry.files %}
+  <section class="section-card">
+    <div class="sc-header"><h2>Files</h2></div>
+    <div class="sc-body">{{ sh.files(entry.files, here ~ "/files/") }}</div>
+  </section>
+  {% endif %}
+
+  {% if proposal.also %}
+  <p class="small">It leads to these, which are proposed as well:
+    {% for x in proposal.also %}<a href="/kb/spaces/proposals/{{ x.id }}" class="break">{{ x.title }}</a>{{ ", " if not loop.last else "." }}{% endfor %}</p>
+  {% endif %}
+
+  <div><button class="btn btn-primary" type="submit">{{ icon("check", 14) }} Approve</button></div>
+</form>
+
+{{ sh.declining(proposal) }}
+{% endblock %}

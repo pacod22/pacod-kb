@@ -15,6 +15,24 @@
 </header>
 
 {{ ui.messages(done, error) }}
+{% if notices %}
+<div class="notice info" role="status">{{ icon("info") }}
+  <div class="notice-text">
+    <p>{{ "An entry" if notices | length == 1 else notices | length ~ " entries" }} you kept for yourself
+      {{ "was" if notices | length == 1 else "were" }} erased, on {{ notices | map(attribute="at") | map("truncate", 10, true, "") | unique | join(", ") }}:
+      the person it was about asked for that.</p>
+    <form method="post" action="/kb/spaces/notices/read">
+      <input type="hidden" name="up_to" value="{{ notices | map(attribute="id") | max }}">
+      <button class="btn btn-sm" type="submit">I have read this</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% if waiting %}
+<div class="notice info" role="status">{{ icon("inbox") }}
+  <div class="notice-text"><p><a href="/kb/spaces/review">{{ "One proposal waits" if waiting == 1 else waiting ~ " proposals wait" }}</a> for you to decide.</p></div>
+</div>
+{% endif %}
 
 {% macro count(place) -%}
   {%- set n, m = place.space.entries, place.space.documents -%}
@@ -41,6 +59,7 @@
   <div class="sc-header">
     <h2>{{ organisation.space.name }}</h2>
     <div class="row tight">
+      {% if organisation.leavers %}<a class="btn btn-sm" href="/kb/spaces/{{ organisation.id }}/leavers">{{ icon("user-x", 14) }} Who left</a>{% endif %}
       {% if organisation.has_members %}<a class="btn btn-sm" href="/kb/spaces/{{ organisation.id }}/members">Members</a>{% endif %}
       {% if organisation.has_settings %}<a class="btn btn-sm" href="/kb/spaces/{{ organisation.id }}/settings">Settings</a>{% endif %}
     </div>

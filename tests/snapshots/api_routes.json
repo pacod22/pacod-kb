@@ -2,6 +2,60 @@
  "openapi": {
   "components": {
    "schemas": {
+    "Approval": {
+     "properties": {
+      "into": {
+       "default": "",
+       "maxLength": 100,
+       "title": "Into",
+       "type": "string"
+      },
+      "leave_out": {
+       "default": [],
+       "items": {
+        "maxLength": 100,
+        "type": "string"
+       },
+       "maxItems": 500,
+       "title": "Leave Out",
+       "type": "array"
+      },
+      "picks": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "default": {},
+       "maxProperties": 100,
+       "title": "Picks",
+       "type": "object"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      },
+      "revision": {
+       "title": "Revision",
+       "type": "integer"
+      },
+      "type": {
+       "default": "",
+       "maxLength": 100,
+       "title": "Type",
+       "type": "string"
+      },
+      "version": {
+       "default": 0,
+       "title": "Version",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "revision"
+     ],
+     "title": "Approval",
+     "type": "object"
+    },
     "Body_add_entry_file_v1_entries__entry_id__files_post": {
      "properties": {
       "field": {
@@ -43,6 +97,18 @@
       "file"
      ],
      "title": "Body_add_file_v1_spaces__space_id__documents_post",
+     "type": "object"
+    },
+    "Declining": {
+     "properties": {
+      "reason": {
+       "default": "",
+       "maxLength": 4000,
+       "title": "Reason",
+       "type": "string"
+      }
+     },
+     "title": "Declining",
      "type": "object"
     },
     "EntryChange": {
@@ -171,6 +237,76 @@
       "url"
      ],
      "title": "NewPage",
+     "type": "object"
+    },
+    "NewProposal": {
+     "properties": {
+      "also": {
+       "default": [],
+       "items": {
+        "maxLength": 100,
+        "type": "string"
+       },
+       "maxItems": 500,
+       "title": "Also",
+       "type": "array"
+      },
+      "leave_out": {
+       "default": [],
+       "items": {
+        "maxLength": 100,
+        "type": "string"
+       },
+       "maxItems": 500,
+       "title": "Leave Out",
+       "type": "array"
+      },
+      "note": {
+       "default": "",
+       "maxLength": 4000,
+       "title": "Note",
+       "type": "string"
+      },
+      "source": {
+       "maxLength": 100,
+       "title": "Source",
+       "type": "string"
+      },
+      "space": {
+       "maxLength": 100,
+       "title": "Space",
+       "type": "string"
+      }
+     },
+     "required": [
+      "source",
+      "space"
+     ],
+     "title": "NewProposal",
+     "type": "object"
+    },
+    "Recovery": {
+     "properties": {
+      "ids": {
+       "items": {
+        "maxLength": 100,
+        "type": "string"
+       },
+       "maxItems": 500,
+       "title": "Ids",
+       "type": "array"
+      },
+      "space": {
+       "maxLength": 100,
+       "title": "Space",
+       "type": "string"
+      }
+     },
+     "required": [
+      "space",
+      "ids"
+     ],
+     "title": "Recovery",
      "type": "object"
     },
     "Search": {
@@ -418,7 +554,7 @@
    "/v1/documents/{document_id}/{kind}": {
     "get": {
      "description": "``original`` (as it was added) or ``markdown`` (as it was read).",
-     "operationId": "download_v1_documents__document_id___kind__get",
+     "operationId": "download_document_v1_documents__document_id___kind__get",
      "parameters": [
       {
        "in": "path",
@@ -475,7 +611,7 @@
        "description": "Validation Error"
       }
      },
-     "summary": "Download"
+     "summary": "Download Document"
     }
    },
    "/v1/entries": {
@@ -737,6 +873,64 @@
      "summary": "Change Entry"
     }
    },
+   "/v1/entries/{entry_id}/erase-everywhere": {
+    "post": {
+     "description": "The answer is the same whether or not there was some anywhere else.",
+     "operationId": "erase_everywhere_v1_entries__entry_id__erase_everywhere_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Erase Everywhere V1 Entries  Entry Id  Erase Everywhere Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Erase Everywhere"
+    }
+   },
    "/v1/entries/{entry_id}/files": {
     "post": {
      "description": "*field*: which of the entry's fields for files it goes to.",
@@ -862,6 +1056,235 @@
      "summary": "Entry History"
     }
    },
+   "/v1/leavers/{space_id}": {
+    "get": {
+     "operationId": "look_at_leaver_v1_leavers__space_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Look At Leaver V1 Leavers  Space Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Look At Leaver"
+    }
+   },
+   "/v1/leavers/{space_id}/recover": {
+    "post": {
+     "operationId": "recover_v1_leavers__space_id__recover_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Recovery"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Recover V1 Leavers  Space Id  Recover Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Recover"
+    }
+   },
+   "/v1/notices": {
+    "delete": {
+     "description": "They have read those up to the one with this id.",
+     "operationId": "notices_read_v1_notices_delete",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "up_to",
+       "required": true,
+       "schema": {
+        "title": "Up To",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Notices Read V1 Notices Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Notices Read"
+    },
+    "get": {
+     "description": "What this person is to know.",
+     "operationId": "notices_v1_notices_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Notices V1 Notices Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Notices"
+    }
+   },
    "/v1/organisations": {
     "get": {
      "description": "pacod-id's organisations the knowledge base does not have yet.",
@@ -965,6 +1388,440 @@
       }
      },
      "summary": "Add Organisation"
+    }
+   },
+   "/v1/proposals": {
+    "get": {
+     "description": "``to_decide``: those that wait for this person; ``mine``: those they made.",
+     "operationId": "list_proposals_v1_proposals_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Proposals V1 Proposals Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Proposals"
+    },
+    "post": {
+     "operationId": "propose_v1_proposals_post",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NewProposal"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Propose V1 Proposals Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Propose"
+    }
+   },
+   "/v1/proposals/{proposal_id}": {
+    "delete": {
+     "operationId": "withdraw_v1_proposals__proposal_id__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Withdraw V1 Proposals  Proposal Id  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Withdraw"
+    },
+    "get": {
+     "description": "What was proposed. *type*, *into*: as someone may decide on it.",
+     "operationId": "get_proposal_v1_proposals__proposal_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "into",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Into",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Proposal V1 Proposals  Proposal Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Proposal"
+    }
+   },
+   "/v1/proposals/{proposal_id}/approve": {
+    "post": {
+     "operationId": "approve_v1_proposals__proposal_id__approve_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Approval"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Approve V1 Proposals  Proposal Id  Approve Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Approve"
+    }
+   },
+   "/v1/proposals/{proposal_id}/decline": {
+    "post": {
+     "operationId": "decline_v1_proposals__proposal_id__decline_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Declining"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Decline V1 Proposals  Proposal Id  Decline Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Decline"
+    }
+   },
+   "/v1/proposals/{proposal_id}/files/{document_id}": {
+    "get": {
+     "operationId": "proposed_file_v1_proposals__proposal_id__files__document_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "document_id",
+       "required": true,
+       "schema": {
+        "title": "Document Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Proposed File"
     }
    },
    "/v1/search": {
@@ -1571,6 +2428,64 @@
      "summary": "Add Entry"
     }
    },
+   "/v1/spaces/{space_id}/leavers": {
+    "get": {
+     "description": "Those who left the organisation with something in their private space.",
+     "operationId": "list_leavers_v1_spaces__space_id__leavers_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Leavers V1 Spaces  Space Id  Leavers Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Leavers"
+    }
+   },
    "/v1/spaces/{space_id}/pages": {
     "post": {
      "operationId": "add_page_v1_spaces__space_id__pages_post",
@@ -2076,7 +2991,7 @@
    [
     "GET"
    ],
-   "download"
+   "download_document"
   ],
   [
    "/v1/documents/{document_id}",
@@ -2175,6 +3090,97 @@
     "POST"
    ],
    "search"
+  ],
+  [
+   "/v1/proposals",
+   [
+    "POST"
+   ],
+   "propose"
+  ],
+  [
+   "/v1/proposals",
+   [
+    "GET"
+   ],
+   "list_proposals"
+  ],
+  [
+   "/v1/proposals/{proposal_id}",
+   [
+    "GET"
+   ],
+   "get_proposal"
+  ],
+  [
+   "/v1/proposals/{proposal_id}/files/{document_id}",
+   [
+    "GET"
+   ],
+   "proposed_file"
+  ],
+  [
+   "/v1/proposals/{proposal_id}/approve",
+   [
+    "POST"
+   ],
+   "approve"
+  ],
+  [
+   "/v1/proposals/{proposal_id}/decline",
+   [
+    "POST"
+   ],
+   "decline"
+  ],
+  [
+   "/v1/proposals/{proposal_id}",
+   [
+    "DELETE"
+   ],
+   "withdraw"
+  ],
+  [
+   "/v1/entries/{entry_id}/erase-everywhere",
+   [
+    "POST"
+   ],
+   "erase_everywhere"
+  ],
+  [
+   "/v1/notices",
+   [
+    "GET"
+   ],
+   "notices"
+  ],
+  [
+   "/v1/notices",
+   [
+    "DELETE"
+   ],
+   "notices_read"
+  ],
+  [
+   "/v1/spaces/{space_id}/leavers",
+   [
+    "GET"
+   ],
+   "list_leavers"
+  ],
+  [
+   "/v1/leavers/{space_id}",
+   [
+    "GET"
+   ],
+   "look_at_leaver"
+  ],
+  [
+   "/v1/leavers/{space_id}/recover",
+   [
+    "POST"
+   ],
+   "recover"
   ]
  ]
 }

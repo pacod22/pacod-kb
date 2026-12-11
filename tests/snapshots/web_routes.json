@@ -187,6 +187,17 @@
      "title": "Body_create_project_kb_pipeline_projects_post",
      "type": "object"
     },
+    "Body_decline_kb_spaces_proposals__proposal_id__decline_post": {
+     "properties": {
+      "reason": {
+       "default": "",
+       "title": "Reason",
+       "type": "string"
+      }
+     },
+     "title": "Body_decline_kb_spaces_proposals__proposal_id__decline_post",
+     "type": "object"
+    },
     "Body_edit_project_kb_pipeline_projects__slug__edit_post": {
      "properties": {
       "collection_name": {
@@ -337,6 +348,17 @@
       }
      },
      "title": "Body_invite_kb_users_invite_post",
+     "type": "object"
+    },
+    "Body_notices_read_kb_spaces_notices_read_post": {
+     "properties": {
+      "up_to": {
+       "default": 0,
+       "title": "Up To",
+       "type": "integer"
+      }
+     },
+     "title": "Body_notices_read_kb_spaces_notices_read_post",
      "type": "object"
     },
     "Body_ping_gateway_kb_pipeline_ai_ping_post": {
@@ -513,6 +535,17 @@
       }
      },
      "title": "Body_update_llm_prompt_kb_pipeline_settings_llm_prompts__prompt_id__post",
+     "type": "object"
+    },
+    "Body_withdraw_kb_spaces_proposals__proposal_id__withdraw_post": {
+     "properties": {
+      "to": {
+       "default": "",
+       "title": "To",
+       "type": "string"
+      }
+     },
+     "title": "Body_withdraw_kb_spaces_proposals__proposal_id__withdraw_post",
      "type": "object"
     },
     "HTTPValidationError": {
@@ -3541,6 +3574,45 @@
      "summary": "Download"
     }
    },
+   "/kb/spaces/documents/{source_id}/share": {
+    "get": {
+     "operationId": "share_document_kb_spaces_documents__source_id__share_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "source_id",
+       "required": true,
+       "schema": {
+        "title": "Source Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Share Document"
+    }
+   },
    "/kb/spaces/entries/choices": {
     "get": {
      "description": "What a link field can lead to, for the words typed so far.",
@@ -3803,6 +3875,43 @@
      "summary": "Erase"
     }
    },
+   "/kb/spaces/entries/{entry_id}/erase-everywhere": {
+    "post": {
+     "operationId": "erase_everywhere_kb_spaces_entries__entry_id__erase_everywhere_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Erase Everywhere"
+    }
+   },
    "/kb/spaces/entries/{entry_id}/files": {
     "get": {
      "description": "Its files alone, for the page that shows them.",
@@ -3927,6 +4036,407 @@
      "summary": "History"
     }
    },
+   "/kb/spaces/entries/{source_id}/share": {
+    "get": {
+     "operationId": "share_entry_kb_spaces_entries__source_id__share_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "source_id",
+       "required": true,
+       "schema": {
+        "title": "Source Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Share Entry"
+    }
+   },
+   "/kb/spaces/leavers/{space_id}": {
+    "get": {
+     "operationId": "leaver_kb_spaces_leavers__space_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Leaver"
+    },
+    "post": {
+     "operationId": "recover_kb_spaces_leavers__space_id__post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Recover"
+    }
+   },
+   "/kb/spaces/notices/read": {
+    "post": {
+     "operationId": "notices_read_kb_spaces_notices_read_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_notices_read_kb_spaces_notices_read_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Notices Read"
+    }
+   },
+   "/kb/spaces/proposals/{proposal_id}": {
+    "get": {
+     "operationId": "proposal_kb_spaces_proposals__proposal_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "into",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Into",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Proposal"
+    }
+   },
+   "/kb/spaces/proposals/{proposal_id}/approve": {
+    "post": {
+     "operationId": "approve_kb_spaces_proposals__proposal_id__approve_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Approve"
+    }
+   },
+   "/kb/spaces/proposals/{proposal_id}/decline": {
+    "post": {
+     "operationId": "decline_kb_spaces_proposals__proposal_id__decline_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_decline_kb_spaces_proposals__proposal_id__decline_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Decline"
+    }
+   },
+   "/kb/spaces/proposals/{proposal_id}/files/{document_id}": {
+    "get": {
+     "operationId": "proposed_file_kb_spaces_proposals__proposal_id__files__document_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "document_id",
+       "required": true,
+       "schema": {
+        "title": "Document Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Proposed File"
+    }
+   },
+   "/kb/spaces/proposals/{proposal_id}/withdraw": {
+    "post": {
+     "description": "*to*: the page it was done on: the entry's, or the document's.",
+     "operationId": "withdraw_kb_spaces_proposals__proposal_id__withdraw_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "proposal_id",
+       "required": true,
+       "schema": {
+        "title": "Proposal Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_withdraw_kb_spaces_proposals__proposal_id__withdraw_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Withdraw"
+    }
+   },
+   "/kb/spaces/review": {
+    "get": {
+     "operationId": "review_kb_spaces_review_get",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Review"
+    }
+   },
    "/kb/spaces/search": {
     "get": {
      "description": "*where*: one space; blank: everywhere the person may read.",
@@ -3976,6 +4486,52 @@
       }
      },
      "summary": "Search"
+    }
+   },
+   "/kb/spaces/{kind}/{source_id}/share": {
+    "post": {
+     "operationId": "share_kb_spaces__kind___source_id__share_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "kind",
+       "required": true,
+       "schema": {
+        "title": "Kind",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "source_id",
+       "required": true,
+       "schema": {
+        "title": "Source Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Share"
     }
    },
    "/kb/spaces/{space_id}": {
@@ -4326,6 +4882,45 @@
       }
      },
      "summary": "Add Files"
+    }
+   },
+   "/kb/spaces/{space_id}/leavers": {
+    "get": {
+     "operationId": "leavers_kb_spaces__space_id__leavers_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Leavers"
     }
    },
    "/kb/spaces/{space_id}/members": {
@@ -5888,6 +6483,104 @@
     "POST"
    ],
    "change_invitation"
+  ],
+  [
+   "/kb/spaces/entries/{source_id}/share",
+   [
+    "GET"
+   ],
+   "share_entry"
+  ],
+  [
+   "/kb/spaces/documents/{source_id}/share",
+   [
+    "GET"
+   ],
+   "share_document"
+  ],
+  [
+   "/kb/spaces/{kind}/{source_id}/share",
+   [
+    "POST"
+   ],
+   "share"
+  ],
+  [
+   "/kb/spaces/proposals/{proposal_id}/withdraw",
+   [
+    "POST"
+   ],
+   "withdraw"
+  ],
+  [
+   "/kb/spaces/review",
+   [
+    "GET"
+   ],
+   "review"
+  ],
+  [
+   "/kb/spaces/proposals/{proposal_id}",
+   [
+    "GET"
+   ],
+   "proposal"
+  ],
+  [
+   "/kb/spaces/proposals/{proposal_id}/files/{document_id}",
+   [
+    "GET"
+   ],
+   "proposed_file"
+  ],
+  [
+   "/kb/spaces/proposals/{proposal_id}/approve",
+   [
+    "POST"
+   ],
+   "approve"
+  ],
+  [
+   "/kb/spaces/proposals/{proposal_id}/decline",
+   [
+    "POST"
+   ],
+   "decline"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}/erase-everywhere",
+   [
+    "POST"
+   ],
+   "erase_everywhere"
+  ],
+  [
+   "/kb/spaces/notices/read",
+   [
+    "POST"
+   ],
+   "notices_read"
+  ],
+  [
+   "/kb/spaces/{space_id}/leavers",
+   [
+    "GET"
+   ],
+   "leavers"
+  ],
+  [
+   "/kb/spaces/leavers/{space_id}",
+   [
+    "GET"
+   ],
+   "leaver"
+  ],
+  [
+   "/kb/spaces/leavers/{space_id}",
+   [
+    "POST"
+   ],
+   "recover"
   ],
   [
    "/kb/spaces/{space_id}/entries",

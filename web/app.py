@@ -38,6 +38,7 @@ from web.routers import entry_types as entry_types_router
 from web.routers import members as members_router
 from web.routers import pipeline as pipeline_router
 from web.routers import qdrant as qdrant_router
+from web.routers import sharing as sharing_router
 from web.routers import space_members as space_members_router
 from web.routers import spaces as spaces_router
 from web.sessions import SessionStore, db_url
@@ -370,6 +371,7 @@ app.include_router(pipeline_router.router)
 app.include_router(qdrant_router.router)
 app.include_router(broker_router.router)
 app.include_router(space_members_router.router)
+app.include_router(sharing_router.router)  # before the entries: /kb/spaces/review is no space
 app.include_router(entries_router.router)  # before the spaces: /kb/spaces/entries is none
 app.include_router(entry_types_router.router)
 app.include_router(spaces_router.router)

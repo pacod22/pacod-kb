@@ -65,7 +65,7 @@ def test_someone_with_a_role_in_an_organisation_alone(
     r = screens.browser.get("/kb", follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/kb/spaces")
     home = screens.page()
-    assert _nav(home) == ["Spaces", "Search"]
+    assert _nav(home) == ["Spaces", "Review", "Search"]
     assert "Acme" in home and "Your private space" in home
     # Nothing of the shared projects, whichever way they ask.
     for path in ("/kb/pipeline/", "/kb/pipeline/documents", "/kb/pipeline/jobs"):
@@ -86,7 +86,7 @@ def test_someone_with_both_kinds_of_role(
     r = screens.browser.get("/kb", follow_redirects=False)
     assert r.status_code == 200 and 'href="/kb/spaces"' in r.text
     nav = _nav(r.text)
-    assert nav[:3] == ["Spaces", "Search", "Dashboard"] and "Jobs" in nav
+    assert nav[:4] == ["Spaces", "Review", "Search", "Dashboard"] and "Jobs" in nav
 
 
 def test_someone_with_kbs_own_role_alone(screens: Screens, levels: Levels, acme: str) -> None:
@@ -138,7 +138,7 @@ def test_kb_api_is_down(
         screens.sign_in(member)
         r = screens.get()
         assert r.status_code == 503 and "kb-api cannot be reached" in r.text
-        assert _nav(r.text) == ["Spaces", "Search"]
+        assert _nav(r.text) == ["Spaces", "Review", "Search"]
 
 
 def test_what_is_not_theirs_is_not_there(
