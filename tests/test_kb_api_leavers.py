@@ -69,6 +69,16 @@ def test_it_is_locked_for_thirty_days(levels: Levels, member: Person) -> None:
     assert log == ["space.locked", "space.unlocked"]
 
 
+def test_it_is_closed_before_it_is_even_locked(levels: Levels, member: Person) -> None:
+    own = member.private()
+    doc = member.has(own, "The nightingale sings.")
+    levels.heard(levels.fake.unbind(member.sub))
+    assert _status(levels, own) == "active"  # no round has run yet
+    assert member.get(f"/v1/spaces/{own}").status_code == 404
+    assert member.get(f"/v1/documents/{doc}").status_code == 404
+    assert member.found() == ""
+
+
 def test_after_thirty_days_it_is_erased(levels: Levels, member: Person) -> None:
     own = member.private()
     member.has(own, "The nightingale sings.")

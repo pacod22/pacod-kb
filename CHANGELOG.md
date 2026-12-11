@@ -23,8 +23,10 @@ All notable changes to this project are recorded here. The format follows
   They wait behind running jobs instead of being refused.
 - `public_only` on URL ingests: never fetch from an internal address, whatever
   `WEB_FETCH_ALLOW_PRIVATE` says.
-- Levels, the groundwork (docs/levels.md): what an organisation, a workspace or one person keeps,
-  next to today's shared projects. The authorization manifest has their roles (`org_member`,
+- Levels (docs/levels.md): what an organisation, a workspace or one person keeps, next to today's
+  shared projects. A new service, **kb-api**, keeps them: it runs only with the compose profile
+  `kb-levels`, and without it nothing changes. Its interface is in place; its screens are not
+  yet. The authorization manifest has their roles (`org_member`,
   `org_curator`, `ws_viewer`, `ws_editor`, `ws_curator`, `agent`); nobody gets one by this
   change, and the existing roles reach no level. The pipeline takes a second key,
   `PIPELINE_LEVELS_SECRET`, which alone reaches the projects that hold levels (`kbl_…`); to the

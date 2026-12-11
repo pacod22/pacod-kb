@@ -45,7 +45,7 @@ It exits 1 when a corpus file does not ingest with status `ok` and its declared 
 make setup          # write/complete .env from .env.example: every blank secret the configured profiles need
                     # (scripts/init-env.sh; never printed; refuses to replace one existing data depends on)
 # Shared network pacod-net (pacod-stack/docs/NETWORK.md): docker-compose.yml is the app file
-# (kb-pipeline, kb-ui, always on, no profile; depends_on shared components with required: false);
+# (kb-pipeline, kb-ui, always on, no profile; kb-api with the profile kb-levels; depends_on shared components with required: false);
 # docker-compose.standalone.yml holds kb's copies of the shared components, by COMPOSE_PROFILES in
 # .env: server (pacod-qdrant), db (pacod-postgres + pacod-db-init), id (pacod-id, its DB on
 # pacod-postgres), mailpit (pacod-mailpit), dev-gateway (pacod-gw = gw-lite, + gw-mock).
@@ -66,7 +66,7 @@ make check          # still runs locally via uv — no Docker equivalent
 # Every service gets an explicit environment (no env_file): tests/test_compose_env.py checks that the
 # pipeline receives every variable it reads and never pacod-id's secrets, the UI never the gw key,
 # and every service joins pacod-net under container_name = service key; only pacod-id (alias
-# pacod-id-internal, which its internal listener binds to) and kb-ui also join pacod-admin-net.
+# pacod-id-internal, which its internal listener binds to), kb-ui and kb-api also join pacod-admin-net.
 # Data mounts: KB_DATA (falls back to KB_ROOT), KB_MODEL_CACHE, KB_QDRANT_DATA, KB_POSTGRES_DATA
 # default to /data/...; a value without a slash is a named volume (make setup writes those on macOS).
 # platform/: kb's fragments for the shared components -- postgres/kb-db.sh (role + db kb, then
@@ -107,7 +107,9 @@ Switching `KB_STORAGE_BACKEND` changes where documents are read from and written
 
 Operator and reader docs: `docs/runbook.md` (running it), `docs/architecture.md` (how the parts fit), `docs/metadata-contract.md` (what RAG consumers get), `MIGRATIONS.md` (upgrades). The notes below are for working on the code.
 
-### Two-container design
+### Containers
+
+`kb-api` (docs/levels.md; not drawn) runs only with the profile `kb-levels`: kb-ui calls it with the signed-in person's access token, and it calls the pipeline with `PIPELINE_LEVELS_SECRET`.
 
 ```
 Browser ── sign-in pages, authorize, logout ──▶ pacod-id public listener (KB_ID_ISSUER, :8070)
@@ -288,6 +290,14 @@ Source (file / URL)
 | `web/html.py` | `icon(name, size)` (inline Lucide SVGs) and `notice(tone, html)` — markup both templates and routers build |
 | `web/routers/pipeline.py` | Pipeline routes (`/kb/pipeline/*`): dashboard (security-scan toggle + converter toggle + project selector + collection selector) plus the admin-only **AI Management** page (`/kb/pipeline/ai-management`): gateway status and connection test (`POST /kb/pipeline/ai/ping` → pipeline `POST /ai/gateway/ping`), models, prompts, usage/costs priced by the gateway, interactions; documents list + detail (with delete + bulk-delete), single-URL ingest, bulk URL ingest, search, jobs, dropzone scan; reads document data via pipeline API endpoints (not direct filesystem reads); `POST /kb/pipeline/settings/security` and `POST /kb/pipeline/settings/collection` HTMX partials; `GET /kb/pipeline/export` proxy; `GET /kb/pipeline/export/sources` and `/export/sources/csv` with optional repeated `doc_ids` query params (selective export) |
 | `web/routers/qdrant.py` | Qdrant routes (`/kb/qdrant/*`, server mode only), for kb's collections only (`KbCollection` dependency: `KB_QDRANT_COLLECTION_PREFIX` or a kb project's collection via the pipeline's `/projects`, else 404; the list filters, create/rename require the prefix; `tests/test_web_qdrant_allowlist.py` walks every `{collection}` route): collection CRUD, cursor-paginated point browser (configurable page size 50/100/1000/2000/5000/all; filter by `doc_id`; per-point checkboxes + export selected), `GET /{collection}/export` (export specific point_ids or all points for a doc_id), per-point and bulk delete, semantic search proxy, snapshot management. **Dropping or renaming a collection, deleting/restoring snapshots and deleting all superseded points** are gated by an extra admin check on top of the router-level `require_write`, and those controls are hidden in the templates unless `user_can('admin')`. The search tab searches the collection in the URL (`/query {"collection": ...}`). Hand-built HTML snippets escape every interpolated value (`markupsafe.escape`) |
+| `kb_api/app.py` | FastAPI app (kb-api container): every `/v1` route acts for the person whose access token it carries (`Asks`); `Kb` holds the database, identity, pipeline client and worker. A new route must get a rule in `tests/test_kb_api_access.py` |
+| `kb_api/access.py` | `Access.may(action, space)`: the one place that decides who may do what where; `member_of(organisation)` decides who has a private space |
+| `kb_api/identity.py` | The caller's token (`Identity.caller`) and the copy of pacod-id's decisions; refuses everyone when that copy is older than 60 s |
+| `kb_api/db.py` | Tables, `MIGRATIONS` (plain SQL, never edited once released, SQLite and PostgreSQL), `Database.run(work)`: one transaction in a worker thread, done over once on a uniqueness conflict |
+| `kb_api/spaces.py`, `kb_api/documents.py` | What requests do, inside one transaction. Whatever must happen elsewhere is left as a state of the row |
+| `kb_api/worker.py` | `Worker.round()`: brings those states about (pacod-id told, jobs followed, erasures), and again until it worked |
+| `kb_api/leavers.py` | `sweep()`: locks, unlocks and expires private spaces |
+| `kb_api/pipeline_client.py`, `kb_api/registry.py`, `kb_api/settings.py` | The pipeline with the levels' key; organisations and workspaces at pacod-id; the environment. `kb_api` imports neither `pipeline` nor `web` |
 | `eval/run_eval.py` | Legacy fixtures smoke (Recall@5 / MRR, `_MockEmbedder`); `--suite v2` dispatches to `eval/suite_v2.py` |
 | `eval/suite_v2.py` | v2 evaluation: cached index build, corpus and golden validation, metrics, latency (idle / `IngestLoad`), `--compare` |
 | `eval/metrics.py` | Section-based relevance (`section_matches`, `judge`), R@k / MRR / nDCG, paired bootstrap deltas |

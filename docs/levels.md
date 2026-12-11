@@ -13,6 +13,18 @@ one organisation, one workspace, or one person.
 The service `kb-api` keeps the levels and decides who reads them. The pipeline stores and
 searches their documents.
 
+## Turning them on
+
+Levels are off unless an installation asks for them:
+
+1. Add `kb-levels` to `COMPOSE_PROFILES` in `.env`.
+2. `make setup`, which fills in `PIPELINE_LEVELS_SECRET` and `KB_API_URL`.
+3. `make up`.
+
+`kb-api` keeps its data in a SQLite file in the volume `kb-api-data`, or in PostgreSQL when
+`KB_API_DB_HOST` names a server. **Back it up with the pipeline's data**: without it, nobody can
+tell whose a level's documents are.
+
 ## Roles
 
 [web/authz/kb.yaml](../web/authz/kb.yaml) defines them;
@@ -31,8 +43,41 @@ searches their documents.
 - kb's own `viewer`, `editor` and `admin` reach no level. Only pacod-id's administrators can name
   an organisation's first curator.
 - No role opens a private space, because it is not a place a role can be given at.
+- In pacod-id, whoever may give an organisation's roles administers the organisation. An
+  `org_curator` can therefore also manage the service accounts that belong to it, through
+  pacod-id's own interface. kb does not offer that.
 
 "Private" holds in the application. Whoever runs the server can read its databases.
+
+## Organisations and workspaces
+
+pacod-id's administrators add organisations to the knowledge base: one that another product
+already uses, which keeps its name, or a new one. They see the names of all organisations in kb,
+but nothing inside them, and they name each organisation's first curator.
+
+An organisation's curators create its workspaces. Roles can be given at a new workspace once
+pacod-id knows it, normally at once. When pacod-id cannot be reached, kb-api tells it later.
+
+| To remove | Who | What happens |
+|---|---|---|
+| a workspace | the organisation's curators | everything in it is erased |
+| an organisation | pacod-id's administrators | refused until it has no workspaces and no documents, in its members' private spaces included; other products keep the organisation |
+
+## Private spaces
+
+Everyone with a role in an organisation, or in one of its workspaces, has one there. What is in
+it is sent to no AI provider, neither to convert it nor for the security scan.
+
+**When its owner leaves** the organisation (they lose their last role there, or their account is
+deleted):
+
+- an empty space is removed at once;
+- any other is locked: nobody can open it, its owner included. If they get a role there again
+  within 30 days, it is as before. After that it is erased for good.
+
+A deleted account is reported to pacod-id as erased only once its last private space is gone.
+That makes it kb-api's task. kb-ui, which does it on an installation without levels, leaves it
+alone when `KB_API_URL` is set.
 
 ## How the pipeline keeps levels apart
 
@@ -42,6 +87,9 @@ Each level is a pipeline project whose name starts with `kbl_`. The pipeline has
 |---|---|---|
 | `PIPELINE_API_SECRET` | kb-ui, scripts | the shared projects |
 | `PIPELINE_LEVELS_SECRET` | kb-api | everything |
+
+kb-api itself is reached only from the internal networks, and each request carries the signed-in
+person's own access token.
 
 To a caller with the ordinary key a level does not exist: its project, documents, search results
 and jobs answer 404 or are left out, and no project can be given such a name. kb-ui's Qdrant pages
@@ -56,4 +104,5 @@ leave the `kbl_` collections out too, for admins as well.
   outlive the erasing of a document.
 
 `tests/test_levels_confinement.py` calls every route of the pipeline with the ordinary key. A new
-route makes it fail until the route is added to one of its lists.
+route makes it fail until the route is added to one of its lists. `tests/test_kb_api_access.py`
+does the same for kb-api, with every kind of person at every level.

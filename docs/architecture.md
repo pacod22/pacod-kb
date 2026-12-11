@@ -24,7 +24,8 @@ kb-pipeline :8000  (pipeline/)  ── Bearer pgw_kb_… ──▶ pacod-gw /v1/
 
 Every container joins one external Docker network, `pacod-net`, under a name that is unique
 across the pacod repositories (pacod-stack/docs/NETWORK.md): kb's own services are `kb-pipeline`
-and `kb-ui` (`docker-compose.yml`, the app file); the components other products share are
+and `kb-ui`, and with the profile `kb-levels` also `kb-api` ([levels.md](levels.md))
+(`docker-compose.yml`, the app file); the components other products share are
 `pacod-qdrant`, `pacod-postgres` (+ the one-shot `pacod-db-init`), `pacod-id`, `pacod-gw`
 (gw-lite here) with `gw-mock`, and `pacod-mailpit`. kb's own stack runs its copies of those
 (`docker-compose.standalone.yml`); the full stack (pacod-stack) runs one of each for every product
@@ -33,14 +34,15 @@ and loads only kb's app file. In the full stack kb also shares Qdrant (its colle
 embeddings service.
 
 pacod-id's internal listener is the exception: it is bound to `pacod-id-internal`, pacod-id's
-alias on `pacod-admin-net`, an internal network that only kb-ui joins here. The pipeline does not
+alias on `pacod-admin-net`, an internal network that only kb-ui and kb-api join here. The pipeline does not
 reach it. Otherwise the flat network gives up the separation kb had before (the pipeline shared no
-network with pacod-id). The pipeline still receives none of pacod-id's secrets, and the UI never receives
-the gateway key: each container gets an explicit environment (`tests/test_compose_env.py`
+network with pacod-id). The pipeline still receives none of pacod-id's secrets, and neither the UI nor
+kb-api receives the gateway key: each container gets an explicit environment (`tests/test_compose_env.py`
 checks this).
 
 The pipeline runs one worker (embedded Qdrant holds a file lock; the job store is in memory). The
-UI runs one worker too (session refresh locks, the pacod-id feed follower).
+UI and kb-api run one worker each too (session refresh locks, the pacod-id feed follower, kb-api's
+background work).
 
 ## Ingest, index, search
 
