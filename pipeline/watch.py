@@ -27,25 +27,18 @@ def _find_current_doc_for_url(
     config: Config,
     *,
     store: DocumentStore | None = None,
+    project: str | None = None,
 ) -> str | None:
-    """Return the currently-valid doc_id for *url* (``valid_until`` is null)."""
-    if store is not None:
-        return store.find_by_source_uri(url)
+    """Return the currently-valid doc_id for *url* (``valid_until`` is null).
 
-    docs_dir = config.documents_dir
-    if not docs_dir.exists():
-        return None
-    for folder in docs_dir.iterdir():
-        manifest = folder / "manifest.json"
-        if not manifest.exists():
-            continue
-        try:
-            data: dict[str, Any] = json.loads(manifest.read_text(encoding="utf-8"))
-            if data.get("source_uri") == url and data.get("valid_until") is None:
-                return str(data["doc_id"])
-        except Exception:
-            pass
-    return None
+    Never another project's (with *project*) nor one with an ``external_id``: watching
+    would supersede it, hiding it from its owner.
+    """
+    if store is not None:
+        return store.find_by_source_uri(url, project)
+    from pipeline.document_store import FilesystemDocumentStore
+
+    return FilesystemDocumentStore(config).find_by_source_uri(url, project)
 
 
 def _load_manifest(doc_id: str, folder: Path | None, store: DocumentStore | None) -> dict[str, Any]:
@@ -100,7 +93,7 @@ def watch_sources(
         label: str = entry.get("label", url)
 
         logger.info("Checking %s (%s)", label, url)
-        prior_doc_id = _find_current_doc_for_url(url, config, store=store)
+        prior_doc_id = _find_current_doc_for_url(url, config, store=store, project=project)
 
         try:
             extra = options().kwargs() if options is not None else {}

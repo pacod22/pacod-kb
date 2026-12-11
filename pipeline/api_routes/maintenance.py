@@ -16,19 +16,23 @@ from fastapi import (
 from pipeline.api import (
     AuthDep,
     _create_job,
+    _document_vector_store,
     _enqueue,
     _finish_job,
     _ingest_options,
     _job_busy,
     _job_progress_cb,
     _job_slot,
+    _project_vector_store,
     _require_write_target,
     _runtime,
     _update_job_progress,
 )
 from pipeline.config import Config
 from pipeline.document_store import (
+    AmbiguousDocPrefixError,
     DocumentStore,
+    InvalidDocPrefixError,
 )
 from pipeline.indexer import PipelineEmbedder, make_fts_db
 from pipeline.vectorstore import QdrantVectorStore
@@ -93,6 +97,27 @@ def _run_reindex(
             fts_db.close()
 
 
+def _queue_reindex(request: Request, job_id: str, doc_id: str) -> None:
+    """Queue a re-index into the document's own project, not whichever is active."""
+    app = request.app
+    vector_store: QdrantVectorStore | None = None
+    try:
+        full_id = app.state.document_store.find_by_prefix(doc_id)
+        if full_id is not None:
+            vector_store = _document_vector_store(app, full_id)
+    except (InvalidDocPrefixError, AmbiguousDocPrefixError):
+        pass  # the job reports it
+    _enqueue(
+        _run_reindex,
+        job_id,
+        doc_id,
+        app.state.config,
+        app.state.embedder,
+        vector_store or app.state.vector_store,
+        app.state.document_store,
+    )
+
+
 @router.post("/reindex/{doc_id}")
 def reindex(
     doc_id: str,
@@ -102,15 +127,7 @@ def reindex(
 ) -> dict[str, str]:
     _require_write_target(request)
     job_id = _create_job("reindex", {"doc_id": doc_id})
-    _enqueue(
-        _run_reindex,
-        job_id,
-        doc_id,
-        request.app.state.config,
-        request.app.state.embedder,
-        request.app.state.vector_store,
-        request.app.state.document_store,
-    )
+    _queue_reindex(request, job_id, doc_id)
     return {"job_id": job_id}
 
 
@@ -175,11 +192,15 @@ def rebuild(
     request: Request,
     _auth: AuthDep,
     all_projects: bool = False,
+    project: str | None = None,
 ) -> dict[str, str]:
-    """Rebuild the active project's index, or every project with ``?all_projects=true``."""
+    """Rebuild *project*'s index (default: the active project's), or every project's with
+    ``?all_projects=true``."""
     if _job_busy():
         raise HTTPException(status_code=409, detail="another job is already running")
-    params = _rebuild_params({"all_projects": all_projects})
+    params = _rebuild_params({"all_projects": all_projects, "project": project})
+    if project:
+        _project_vector_store(request.app, project)  # 404 before a job exists
     job_id = _create_job("rebuild", params)
     _queue_rebuild(background_tasks, request, job_id, params)
     return {"job_id": job_id}
@@ -203,12 +224,18 @@ def _rebuild_params(params: dict[str, Any]) -> dict[str, Any]:
 def _queue_rebuild(
     background_tasks: BackgroundTasks, request: Request, job_id: str, params: dict[str, Any]
 ) -> None:
+    vector_store: QdrantVectorStore = request.app.state.vector_store
+    project = params.get("project")
+    if project and not params.get("all_projects"):
+        # A rebuild drops the collection first: it must be that project's, not whichever
+        # project happens to be active when an old job is restarted.
+        vector_store = _project_vector_store(request.app, project)
     _enqueue(
         _run_rebuild,
         job_id,
         request.app.state.config,
         request.app.state.embedder,
-        request.app.state.vector_store,
+        vector_store,
         request.app.state.document_store,
         params.get("project"),
         bool(params.get("all_projects", False)),

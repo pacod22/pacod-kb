@@ -8,6 +8,21 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Every document call can name its project instead of using the active one: `project` on
+  `/ingest/url`, `/ingest/urls`, `/ingest/file`, `/rebuild`, `GET /documents`, and on a single
+  document, where it answers 404 for another project's.
+- `external_id`, a caller's own name for a document, unique in its project: ingesting it again
+  replaces the document instead of adding one. The response then names the `doc_id` at once.
+- `POST /ingest/text`: store a short text as a document, without the language check, the noise
+  filter or any LLM call.
+- `POST /query` takes `targets`: several projects searched as one index with one ranking, each
+  whole or limited to listed documents. Results name their `project`.
+- `POST /documents/{id}/copy`: copy a document into another project.
+- `POST /documents/{id}/erase` and `POST /projects/{slug}/erase`: remove a document or a project
+  with everything kept about it (saved uploads, job records, the text of logged LLM calls).
+  They wait behind running jobs instead of being refused.
+- `public_only` on URL ingests: never fetch from an internal address, whatever
+  `WEB_FETCH_ALLOW_PRIVATE` says.
 - `PACOD_GW_AGENT_ID` names the agent kb's calls to the AI gateway are made as: `x-gw-agent-id`
   on every call, the model list included. It is blank by default, which sends none; set, it must
   be the agent the key is bound to at the gateway, which refuses a call naming another (403). A
@@ -53,6 +68,16 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- The same file in two projects is two documents. It was stored in the first only, yet indexed
+  in both, so one project's search returned the other's text and deleting it emptied both.
+- Ingesting a document's own content with `supersedes` naming it no longer hides it, and going
+  back to an earlier version makes that version current again.
+- Deleting or re-indexing a document, rebuilding, and restarting a job act on the project the
+  document or job belongs to. They used the active project's index, which left vectors behind
+  or rebuilt the wrong one.
+- Watching a URL no longer supersedes another project's document of the same URL.
+- With `WEB_FETCH_ALLOW_PRIVATE=false` a fetch connects to the address that was checked; the
+  name was resolved a second time, which a hostile name server could answer differently.
 - `02-migrate-kb-jobs-index.sql` no longer fails on an empty database; the pipeline creates the
   index with `kb_jobs`.
 

@@ -5,9 +5,11 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from pipeline.indexer import Embedder, FtsStore
     from pipeline.reranker import Reranker
     from pipeline.vectorstore import VectorStore
@@ -34,6 +36,20 @@ class SearchResult:
     # score is the ordering score: rerank_score when reranked, else rrf_score.
     rrf_score: float = 0.0
     rerank_score: float | None = None
+    # The project the chunk belongs to (None: an index row from before projects).
+    project: str | None = None
+
+
+@dataclass(frozen=True)
+class SearchScope:
+    """One project a search reads: its collection, whole or only the listed documents."""
+
+    project: str
+    vector_store: VectorStore
+    doc_ids: frozenset[str] | None = None
+
+    def holds(self, project: str | None, doc_id: str) -> bool:
+        return project == self.project and (self.doc_ids is None or doc_id in self.doc_ids)
 
 
 @dataclass
@@ -81,10 +97,25 @@ def _rrf(
     return sorted(scores.items(), key=lambda x: x[1], reverse=True)
 
 
+def _scoped_vector_hits(
+    scopes: Sequence[SearchScope], vector: list[float], top_k: int, **validity: Any
+) -> list[tuple[str, int]]:
+    """The nearest chunks over every scope's collection, ranked together by similarity."""
+    best: dict[str, float] = {}
+    for scope in scopes:
+        doc_ids = sorted(scope.doc_ids) if scope.doc_ids is not None else None
+        for chunk_id, score in scope.vector_store.query_scored(
+            vector, top_k, doc_ids=doc_ids, **validity
+        ):
+            best[chunk_id] = max(score, best.get(chunk_id, score))
+    ordered = sorted(best.items(), key=lambda hit: (-hit[1], hit[0]))[:top_k]
+    return [(chunk_id, rank) for rank, (chunk_id, _) in enumerate(ordered, start=1)]
+
+
 def search(
     query: str,
     embedder: Embedder,
-    vector_store: VectorStore,
+    vector_store: VectorStore | None,
     fts_db: FtsStore,
     top_k: int = 5,
     *,
@@ -95,6 +126,7 @@ def search(
     options: SearchOptions | None = None,
     reranker: Reranker | None = None,
     trace: SearchTrace | None = None,
+    scopes: Sequence[SearchScope] | None = None,
 ) -> list[SearchResult]:
     """Hybrid semantic + keyword search with RRF fusion, optionally reranked.
 
@@ -112,12 +144,22 @@ def search(
     options.rerank_top_n fused ones are rescored; a failing reranker keeps the fused
     order. Without one the candidate depth stays max(top_k*3, 20): deeper lists
     change RRF's order even before any reranking.
+    With *scopes*, the search reads exactly those projects and documents, as one index:
+    one vector and one keyword ranking over all of them. *vector_store* and *project* are
+    then unused, and no scope at all (or only empty ones) finds nothing.
     """
     import json
 
+    if scopes is not None:
+        scopes = [s for s in scopes if s.doc_ids is None or s.doc_ids]
+        if not scopes:
+            return []
+    elif vector_store is None:
+        raise ValueError("search needs a vector store or scopes")
+
     opts = options or SearchOptions()
     # Older keyword stores (and test doubles) take no mode argument.
-    mode_kw: dict[str, str] = (
+    mode_kw: dict[str, Any] = (
         {"mode": opts.keyword_mode} if opts.keyword_mode != "legacy" else {}
     )
     use_historical = include_historical or (as_of is not None)
@@ -140,18 +182,31 @@ def search(
     encode_query = getattr(embedder, "encode_query", None)
     query_vector = encode_query(query) if encode_query is not None else embedder.encode([query])[0]
     t1 = time.perf_counter()
-    if later_dates is not None:
-        vector_hits = vector_store.query(query_vector, fetch_k, valid_until_in=later_dates)
+    validity: dict[str, Any] = (
+        {"valid_until_in": later_dates}
+        if later_dates is not None
+        else {"include_historical": use_historical}
+    )
+    if scopes is not None:
+        vector_hits = _scoped_vector_hits(scopes, query_vector, fetch_k, **validity)
     else:
-        vector_hits = vector_store.query(query_vector, fetch_k, include_historical=use_historical)
+        assert vector_store is not None
+        vector_hits = vector_store.query(query_vector, fetch_k, **validity)
     t2 = time.perf_counter()
+    scope_kw: dict[str, Any] = {"project": project}
+    if scopes is not None:
+        scope_kw = {
+            "scopes": [
+                (s.project, sorted(s.doc_ids) if s.doc_ids is not None else None) for s in scopes
+            ]
+        }
     if later_dates is not None:
         fts_hits = fts_db.search(
-            query, fetch_k, include_historical=True, project=project, as_of=as_of, **mode_kw
+            query, fetch_k, include_historical=True, as_of=as_of, **scope_kw, **mode_kw
         )
     else:
         fts_hits = fts_db.search(
-            query, fetch_k, include_historical=use_historical, project=project, **mode_kw
+            query, fetch_k, include_historical=use_historical, **scope_kw, **mode_kw
         )
     t3 = time.perf_counter()
 
@@ -167,6 +222,11 @@ def search(
         if hit is None:
             continue
         meta, et = hit
+        row_project: str | None = meta.get("project")
+        # The index row decides, not the collection the hit came from: a chunk id can be
+        # in two collections, its text belongs to one project.
+        if scopes is not None and not any(s.holds(row_project, meta["doc_id"]) for s in scopes):
+            continue
 
         valid_until: str | None = meta["valid_until"]
 
@@ -187,6 +247,7 @@ def search(
                 byte_end=meta["byte_end"],
                 valid_until=valid_until,
                 rrf_score=score,
+                project=row_project,
             )
         )
         if len(candidates) == limit:

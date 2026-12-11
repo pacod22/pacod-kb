@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import (
     APIRouter,
+    FastAPI,
     HTTPException,
     Request,
 )
@@ -17,8 +18,12 @@ from pydantic import BaseModel
 import pipeline.api as core
 from pipeline.api import (
     AuthDep,
+    _create_job,
+    _enqueue,
     _exclusive,
+    _finish_job,
     _job_busy,
+    _job_slot,
     _runtime,
     _switch_active_project,
 )
@@ -172,14 +177,62 @@ def delete_project_api(
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project '{slug}' not found")
     with _exclusive():
-        return _delete_project(slug, project, request)
+        return _delete_project(slug, project, request.app)
 
 
-def _delete_project(slug: str, project: Any, request: Request) -> dict[str, Any]:
+def _documents_of(slug: str, app: FastAPI) -> list[str]:
+    """Ids of the documents tagged with project *slug*."""
+    return [str(d["doc_id"]) for d in app.state.document_store.list_all()
+            if d.get("project") == slug]
+
+
+def _run_erase_project(job_id: str, slug: str, app: FastAPI) -> None:
+    with _job_slot(job_id) as acquired:
+        if not acquired:
+            return
+        from pipeline.erasure import erase_project_traces
+
+        project = app.state.project_registry.get(slug)
+        doc_ids = _documents_of(slug, app)
+        if project is not None:
+            _delete_project(slug, project, app, keep_registered=True)
+            # _delete_project passes over what it could not remove; an erasure must not.
+            client = app.state.vector_store.client
+            if _documents_of(slug, app) or client.collection_exists(project.collection_name):
+                raise RuntimeError(f"project '{slug}' could not be erased completely")
+        erase_project_traces(slug, doc_ids, app.state.config)
+        if project is not None:
+            # Last: until everything is gone, the project is there to erase again.
+            app.state.project_registry.delete(slug)
+        _finish_job(job_id, result={"erased": slug, "documents": len(doc_ids)})
+
+
+@router.post("/projects/{slug}/erase")
+def erase_project_api(slug: str, request: Request, _auth: AuthDep) -> dict[str, str]:
+    """Remove a project, its documents and everything kb kept about them.
+
+    Unlike DELETE this waits its turn behind running jobs and also removes saved uploads
+    and what the jobs recorded. Not for the active project.
+    """
     registry = request.app.state.project_registry
+    if registry.get(slug) is None:
+        raise HTTPException(status_code=404, detail=f"Project '{slug}' not found")
+    if _runtime.get("active_project") == slug or registry.list()[0].slug == slug:
+        raise HTTPException(
+            status_code=409, detail="the active or default project cannot be erased"
+        )
+    job_id = _create_job("erase_project", {"project": slug})
+    _enqueue(_run_erase_project, job_id, slug, request.app)
+    return {"job_id": job_id}
 
-    config: Config = request.app.state.config
-    vector_store: QdrantVectorStore = request.app.state.vector_store
+
+def _delete_project(
+    slug: str, project: Any, app: FastAPI, *, keep_registered: bool = False
+) -> dict[str, Any]:
+    registry = app.state.project_registry
+
+    config: Config = app.state.config
+    vector_store: QdrantVectorStore = app.state.vector_store
     projects = registry.list()
     default_slug = projects[0].slug if projects else None
 
@@ -197,7 +250,7 @@ def _delete_project(slug: str, project: Any, request: Request) -> dict[str, Any]
         pass
 
     # 3. Delete all document records / folders for this project
-    store: DocumentStore = request.app.state.document_store
+    store: DocumentStore = app.state.document_store
     _store = store if config.storage_backend == "database" else None
     if _store is not None:
         all_docs = store.list_all()
@@ -222,13 +275,15 @@ def _delete_project(slug: str, project: Any, request: Request) -> dict[str, Any]
                     pass
 
     # 4. Remove from registry
+    if keep_registered:
+        return {"deleted": slug}
     registry.delete(slug)
 
     # 5. If deleted project was active, reset to first remaining or clear
     if _runtime.get("active_project") == slug:
         remaining = registry.list()
         if remaining:
-            _switch_active_project(remaining[0].slug, request.app)
+            _switch_active_project(remaining[0].slug, app)
         else:
             _runtime["active_project"] = ""
             _runtime["active_collection"] = ""

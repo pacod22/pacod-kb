@@ -592,6 +592,59 @@ def _require_write_target(request: Request) -> None:
         raise HTTPException(status_code=409, detail=error)
 
 
+def _project_vector_store(app: FastAPI, slug: str) -> QdrantVectorStore:
+    """The vector store of project *slug*; 404 when there is no such project."""
+    registry = getattr(app.state, "project_registry", None)
+    project = registry.get(slug) if registry is not None else None
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"Project '{slug}' not found")
+    active: QdrantVectorStore = app.state.vector_store
+    if active.collection_name == project.collection_name:
+        return active
+    return QdrantVectorStore(active.client, project.collection_name)
+
+
+def _write_target(request: Request, project: str | None) -> tuple[str | None, QdrantVectorStore]:
+    """(project slug, vector store) a write goes to: *project*, or the active one."""
+    if project:
+        return project, _project_vector_store(request.app, project)
+    _require_write_target(request)
+    return _runtime.get("active_project") or None, request.app.state.vector_store
+
+
+def _project_of_document(app: FastAPI, manifest: dict[str, Any]) -> str | None:
+    """Slug of the project a document belongs to (untagged: the default project)."""
+    tag = manifest.get("project")
+    registry = getattr(app.state, "project_registry", None)
+    if registry is None:
+        return str(tag) if tag else None
+    if tag and (tag != "default" or registry.get("default") is not None):
+        return str(tag)
+    projects = registry.list()
+    return projects[0].slug if projects else None
+
+
+def _document_in(app: FastAPI, doc_id: str, project: str | None) -> dict[str, Any] | None:
+    """The manifest of *doc_id*, or None when it is unknown or outside *project* (if given)."""
+    try:
+        manifest: dict[str, Any] = app.state.document_store.load_manifest(doc_id)
+    except KeyError:
+        return None
+    if project is not None and _project_of_document(app, manifest) != project:
+        return None
+    return manifest
+
+
+def _document_vector_store(app: FastAPI, doc_id: str) -> QdrantVectorStore | None:
+    """The vector store *doc_id* is indexed in; None when that cannot be told."""
+    manifest = _document_in(app, doc_id, None)
+    slug = _project_of_document(app, manifest) if manifest is not None else None
+    registry = getattr(app.state, "project_registry", None)
+    if slug is None or registry is None or registry.get(slug) is None:
+        return None
+    return _project_vector_store(app, slug)
+
+
 def _reranker_factory(config: Config) -> Callable[[], Reranker]:
     def build() -> Reranker:
         from pipeline.reranker import CrossEncoderReranker, RemoteReranker
@@ -823,6 +876,18 @@ def health(request: Request) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _valid_until(doc_id: str, folder: Path | None, store: DocumentStore | None) -> str | None:
+    """The date a stored document was superseded on, or None while it is current."""
+    from pipeline.fs_layout import read_manifest
+
+    if store is not None:
+        manifest = store.load_manifest(doc_id)
+    else:
+        manifest = (read_manifest(folder) if folder is not None else None) or {}
+    value = manifest.get("valid_until")
+    return str(value) if value else None
+
+
 def _do_index(
     folder: Path | None,
     config: Config,
@@ -836,9 +901,20 @@ def _do_index(
 ) -> int:
     """Embed and index a document, optionally superseding a prior version. Returns chunk count."""
     from pipeline.indexer import index_document
+    from pipeline.versioning import reinstate_document, supersede_document
 
+    if supersedes is not None and supersedes == doc_id:
+        # The same content again: a document does not supersede itself.
+        supersedes = None
     fts_db = make_fts_db(config)
     try:
+        reinstated_from: str | None = None
+        if supersedes and doc_id is not None:
+            # Back to content this project held before (dedup returned that document): it
+            # must become current, or superseding its successor would leave nothing.
+            reinstated_from = _valid_until(doc_id, folder, store)
+            if reinstated_from is not None:
+                reinstate_document(doc_id, config, vector_store, fts_db, store=store)
         if folder is None and store is not None and doc_id is not None:
             manifest = store.load_manifest(doc_id)
             body = store.load_body(doc_id)
@@ -862,8 +938,6 @@ def _do_index(
                 progress_cb=progress_cb,
             )
         if supersedes and chunks:
-            from pipeline.versioning import supersede_document
-
             today = datetime.now(UTC).date().isoformat()
             supersede_document(supersedes, today, config, vector_store, fts_db, store=store)
         elif supersedes:
@@ -872,6 +946,10 @@ def _do_index(
             logger.warning(
                 "Not superseding %s: new version produced no indexed chunks", supersedes[:8]
             )
+            if reinstated_from is not None and doc_id is not None:
+                supersede_document(
+                    doc_id, reinstated_from, config, vector_store, fts_db, store=store
+                )
     finally:
         fts_db.close()
     return len(chunks)

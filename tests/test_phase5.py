@@ -463,5 +463,5 @@ class TestWatch:
         result = _find_current_doc_for_url(_URL, config, store=store_mock)
 
         assert result == _PRIOR_ID
-        store_mock.find_by_source_uri.assert_called_once_with(_URL)
+        store_mock.find_by_source_uri.assert_called_once_with(_URL, None)
 

@@ -55,6 +55,22 @@ class VectorStore(Protocol):
         """
         ...
 
+    def query_scored(
+        self,
+        vector: list[float],
+        top_k: int,
+        *,
+        include_historical: bool = False,
+        valid_until_in: Sequence[str] | None = None,
+        doc_ids: Sequence[str] | None = None,
+    ) -> list[tuple[str, float]]:
+        """Like :meth:`query`, with each chunk's similarity instead of its rank.
+
+        Similarities compare across collections (one model, cosine). *doc_ids* limits the
+        search to those documents.
+        """
+        ...
+
     def delete_by_doc(self, doc_id: str) -> None: ...
 
     def set_valid_until(self, doc_id: str, valid_until: str | None) -> None: ...
@@ -185,6 +201,23 @@ class QdrantVectorStore:
         include_historical: bool = False,
         valid_until_in: Sequence[str] | None = None,
     ) -> list[tuple[str, int]]:
+        hits = self.query_scored(
+            vector,
+            top_k,
+            include_historical=include_historical,
+            valid_until_in=valid_until_in,
+        )
+        return [(chunk_id, i) for i, (chunk_id, _) in enumerate(hits, start=1)]
+
+    def query_scored(
+        self,
+        vector: list[float],
+        top_k: int,
+        *,
+        include_historical: bool = False,
+        valid_until_in: Sequence[str] | None = None,
+        doc_ids: Sequence[str] | None = None,
+    ) -> list[tuple[str, float]]:
         from qdrant_client.models import (
             FieldCondition,
             Filter,
@@ -206,6 +239,11 @@ class QdrantVectorStore:
             query_filter = Filter(should=conditions)
         elif not include_historical:
             query_filter = Filter(must=[current])
+        if doc_ids is not None:
+            if not doc_ids:
+                return []
+            listed = FieldCondition(key="source_id", match=MatchAny(any=list(doc_ids)))
+            query_filter = Filter(must=[listed, *([query_filter] if query_filter else [])])
 
         results = self._client.query_points(
             collection_name=self._collection_name,
@@ -215,7 +253,7 @@ class QdrantVectorStore:
             # Only the id is used: text and metadata are hydrated from the keyword store.
             with_payload=["chunk_id"],
         )
-        return [(p.payload["chunk_id"], i + 1) for i, p in enumerate(results.points)]
+        return [(p.payload["chunk_id"], float(p.score)) for p in results.points]
 
     def _reusable(
         self,

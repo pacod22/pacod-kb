@@ -58,6 +58,7 @@
       "type": ["string", "null"],
       "description": "Project slug (Qdrant collection name) this document belongs to"
     },
+    "external_id": { "type": ["string", "null"] },
     "meta_author": {
       "type": ["string", "null"],
       "description": "Article author(s) extracted from HTML metadata (article doc_type only)"

@@ -9,6 +9,17 @@
        "title": "Doc Type",
        "type": "string"
       },
+      "external_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "External Id"
+      },
       "file": {
        "contentMediaType": "application/octet-stream",
        "title": "File",
@@ -23,6 +34,17 @@
        "default": "auto",
        "title": "Llm Convert",
        "type": "string"
+      },
+      "project": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
       },
       "skip_index": {
        "default": false,
@@ -103,6 +125,26 @@
      "title": "BrokerConfigUpdate",
      "type": "object"
     },
+    "CopyRequest": {
+     "properties": {
+      "external_id": {
+       "title": "External Id",
+       "type": "string"
+      },
+      "project": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Project",
+       "type": "string"
+      }
+     },
+     "required": [
+      "project",
+      "external_id"
+     ],
+     "title": "CopyRequest",
+     "type": "object"
+    },
     "CreateProjectRequest": {
      "properties": {
       "collection_name": {
@@ -165,12 +207,81 @@
      "title": "HTTPValidationError",
      "type": "object"
     },
+    "IngestTextRequest": {
+     "description": "A short text another program keeps, stored as one Markdown document.",
+     "properties": {
+      "doc_type": {
+       "default": "generic",
+       "maxLength": 64,
+       "title": "Doc Type",
+       "type": "string"
+      },
+      "external_id": {
+       "title": "External Id",
+       "type": "string"
+      },
+      "language": {
+       "default": "unknown",
+       "maxLength": 8,
+       "title": "Language",
+       "type": "string"
+      },
+      "project": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Project",
+       "type": "string"
+      },
+      "source_uri": {
+       "default": "",
+       "maxLength": 2000,
+       "title": "Source Uri",
+       "type": "string"
+      },
+      "text": {
+       "maxLength": 1000000,
+       "minLength": 1,
+       "title": "Text",
+       "type": "string"
+      },
+      "title": {
+       "maxLength": 500,
+       "minLength": 1,
+       "title": "Title",
+       "type": "string"
+      },
+      "trusted": {
+       "default": false,
+       "title": "Trusted",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "text",
+      "title",
+      "project",
+      "external_id"
+     ],
+     "title": "IngestTextRequest",
+     "type": "object"
+    },
     "IngestUrlRequest": {
      "properties": {
       "doc_type": {
        "default": "generic",
        "title": "Doc Type",
        "type": "string"
+      },
+      "external_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "External Id"
       },
       "json_convert": {
        "default": true,
@@ -187,6 +298,22 @@
         }
        ],
        "title": "Llm Convert"
+      },
+      "project": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      },
+      "public_only": {
+       "default": false,
+       "title": "Public Only",
+       "type": "boolean"
       },
       "skip_index": {
        "default": false,
@@ -253,6 +380,22 @@
         }
        ],
        "title": "Llm Convert"
+      },
+      "project": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      },
+      "public_only": {
+       "default": false,
+       "title": "Public Only",
+       "type": "boolean"
       },
       "skip_index": {
        "default": false,
@@ -433,6 +576,21 @@
        ],
        "title": "Rerank"
       },
+      "targets": {
+       "anyOf": [
+        {
+         "items": {
+          "$ref": "#/components/schemas/QueryTarget"
+         },
+         "maxItems": 100,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Targets"
+      },
       "top_k": {
        "default": 5,
        "maximum": 50.0,
@@ -450,6 +608,37 @@
       "query"
      ],
      "title": "QueryRequest",
+     "type": "object"
+    },
+    "QueryTarget": {
+     "description": "A project to search: whole, or only the listed documents (an empty list: none).",
+     "properties": {
+      "doc_ids": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "maxItems": 10000,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Doc Ids"
+      },
+      "project": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Project",
+       "type": "string"
+      }
+     },
+     "required": [
+      "project"
+     ],
+     "title": "QueryTarget",
      "type": "object"
     },
     "SettingsRequest": {
@@ -1198,7 +1387,26 @@
    },
    "/documents": {
     "get": {
+     "description": "The documents of *project* (default: the active project).",
      "operationId": "list_documents_api_documents_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Project"
+       }
+      }
+     ],
      "responses": {
       "200": {
        "content": {
@@ -1242,6 +1450,22 @@
        "schema": {
         "title": "Doc Id",
         "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Project"
        }
       }
      ],
@@ -1287,6 +1511,22 @@
         "title": "Doc Id",
         "type": "string"
        }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Project"
+       }
       }
      ],
      "responses": {
@@ -1321,6 +1561,74 @@
      "summary": "Get Document Api"
     }
    },
+   "/documents/{doc_id}/copy": {
+    "post": {
+     "description": "Copy *doc_id* of *project* into another project, as its document *external_id*.",
+     "operationId": "copy_document_api_documents__doc_id__copy_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "doc_id",
+       "required": true,
+       "schema": {
+        "title": "Doc Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": true,
+       "schema": {
+        "title": "Project",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CopyRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "title": "Response Copy Document Api Documents  Doc Id  Copy Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Copy Document Api"
+    }
+   },
    "/documents/{doc_id}/download/markdown": {
     "get": {
      "operationId": "download_document_markdown_api_documents__doc_id__download_markdown_get",
@@ -1332,6 +1640,22 @@
        "schema": {
         "title": "Doc Id",
         "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Project"
        }
       }
      ],
@@ -1377,6 +1701,22 @@
         "title": "Doc Id",
         "type": "string"
        }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Project"
+       }
       }
      ],
      "responses": {
@@ -1407,6 +1747,64 @@
       }
      ],
      "summary": "Download Document Original Api"
+    }
+   },
+   "/documents/{doc_id}/erase": {
+    "post": {
+     "description": "Remove *doc_id* from *project* and everything kb kept about it.\n\nUnlike DELETE this waits its turn behind running jobs, also removes the saved upload\nand what the jobs recorded, and succeeds when the document is already gone (the ingest\nthat would have made it may have failed).",
+     "operationId": "erase_document_api_documents__doc_id__erase_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "doc_id",
+       "required": true,
+       "schema": {
+        "title": "Doc Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": true,
+       "schema": {
+        "title": "Project",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "title": "Response Erase Document Api Documents  Doc Id  Erase Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Erase Document Api"
     }
    },
    "/dropzone/scan": {
@@ -1602,6 +2000,54 @@
       }
      ],
      "summary": "Ingest File"
+    }
+   },
+   "/ingest/text": {
+    "post": {
+     "description": "Store a text as the document *external_id* of a project, replacing it.\n\nThe job's record names the document but holds neither its title nor its text, so the\njob cannot be restarted: send the text again.",
+     "operationId": "ingest_text_api_ingest_text_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IngestTextRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "title": "Response Ingest Text Api Ingest Text Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Ingest Text Api"
     }
    },
    "/ingest/url": {
@@ -2314,6 +2760,55 @@
      "summary": "Convert Without Index"
     }
    },
+   "/projects/{slug}/erase": {
+    "post": {
+     "description": "Remove a project, its documents and everything kb kept about them.\n\nUnlike DELETE this waits its turn behind running jobs and also removes saved uploads\nand what the jobs recorded. Not for the active project.",
+     "operationId": "erase_project_api_projects__slug__erase_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "slug",
+       "required": true,
+       "schema": {
+        "title": "Slug",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "title": "Response Erase Project Api Projects  Slug  Erase Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Erase Project Api"
+    }
+   },
    "/projects/{slug}/regenerate-from-vector-db": {
     "post": {
      "description": "Regenerate documents list based on data from the Qdrant collection.",
@@ -2410,7 +2905,7 @@
    },
    "/rebuild": {
     "post": {
-     "description": "Rebuild the active project's index, or every project with ``?all_projects=true``.",
+     "description": "Rebuild *project*'s index (default: the active project's), or every project's with\n``?all_projects=true``.",
      "operationId": "rebuild_rebuild_post",
      "parameters": [
       {
@@ -2421,6 +2916,22 @@
         "default": false,
         "title": "All Projects",
         "type": "boolean"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Project"
        }
       }
      ],
@@ -2878,6 +3389,13 @@
    "ingest_file"
   ],
   [
+   "/ingest/text",
+   [
+    "POST"
+   ],
+   "ingest_text_api"
+  ],
+  [
    "/reindex/{doc_id}",
    [
     "POST"
@@ -2911,6 +3429,20 @@
     "DELETE"
    ],
    "delete_document_api"
+  ],
+  [
+   "/documents/{doc_id}/erase",
+   [
+    "POST"
+   ],
+   "erase_document_api"
+  ],
+  [
+   "/documents/{doc_id}/copy",
+   [
+    "POST"
+   ],
+   "copy_document_api"
   ],
   [
    "/documents",
@@ -2988,6 +3520,13 @@
     "DELETE"
    ],
    "delete_project_api"
+  ],
+  [
+   "/projects/{slug}/erase",
+   [
+    "POST"
+   ],
+   "erase_project_api"
   ],
   [
    "/jobs/{job_id}",

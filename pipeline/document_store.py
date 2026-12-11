@@ -216,6 +216,20 @@ class DocumentStore:
     ) -> None:
         raise NotImplementedError
 
+    def replace(
+        self,
+        doc_id: str,
+        front_matter: dict[str, Any],
+        body: str,
+        source_bytes: bytes,
+        source_ext: str,
+        *,
+        status: str = "ok",
+        error: str | None = None,
+    ) -> None:
+        """Save over a stored document with the same id; its events stay."""
+        raise NotImplementedError
+
     def load_manifest(self, doc_id: str) -> dict[str, Any]:
         raise NotImplementedError
 
@@ -240,8 +254,12 @@ class DocumentStore:
         """
         raise NotImplementedError
 
-    def find_by_source_uri(self, uri: str) -> str | None:
-        """Return the currently-valid doc_id for *uri* (valid_until is null), or None."""
+    def find_by_source_uri(self, uri: str, project: str | None = None) -> str | None:
+        """Return the currently-valid doc_id for *uri* (valid_until is null), or None.
+
+        Documents with an ``external_id`` are their owner's alone and never match; with
+        *project*, neither do another project's.
+        """
         raise NotImplementedError
 
     def list_all(self) -> list[dict[str, Any]]:
@@ -265,6 +283,17 @@ class DocumentStore:
     def export_as_ingested_sources(self) -> list[dict[str, Any]]:
         """Return all documents mapped to ingested_sources table format, newest-first."""
         return [_to_ingested_source(m) for m in self.list_all()]
+
+
+def _is_current_source(manifest: dict[str, Any], uri: str, project: str | None) -> bool:
+    """True when *manifest* is the current version of *uri* (see ``find_by_source_uri``)."""
+    return (
+        manifest.get("source_uri") == uri
+        and manifest.get("valid_until") is None
+        and not manifest.get("external_id")
+        # Untagged (or legacy "default"-tagged) documents belong to the default project.
+        and (project is None or manifest.get("project") in (project, None, "", "default"))
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -316,6 +345,25 @@ class FilesystemDocumentStore(DocumentStore):
             "chunk_count": 0,
         }
         write_json_atomic(folder / "manifest.json", manifest)
+
+    def replace(
+        self,
+        doc_id: str,
+        front_matter: dict[str, Any],
+        body: str,
+        source_bytes: bytes,
+        source_ext: str,
+        *,
+        status: str = "ok",
+        error: str | None = None,
+    ) -> None:
+        events = self.load_manifest(doc_id).get("events")
+        self.delete(doc_id)
+        self.save(
+            doc_id, front_matter, body, source_bytes, source_ext, status=status, error=error
+        )
+        if events:
+            self.update_manifest(doc_id, events=events)
 
     # --- read ---
 
@@ -394,7 +442,7 @@ class FilesystemDocumentStore(DocumentStore):
         except Exception:
             return None
 
-    def find_by_source_uri(self, uri: str) -> str | None:
+    def find_by_source_uri(self, uri: str, project: str | None = None) -> str | None:
         docs_dir = self._config.documents_dir
         if not docs_dir.exists():
             return None
@@ -404,7 +452,7 @@ class FilesystemDocumentStore(DocumentStore):
                 continue
             try:
                 data: dict[str, Any] = json.loads(mf.read_text(encoding="utf-8"))
-                if data.get("source_uri") == uri and data.get("valid_until") is None:
+                if _is_current_source(data, uri, project):
                     return str(data["doc_id"])
             except Exception:
                 pass
@@ -470,7 +518,9 @@ def _session_scope(session_factory: Any) -> Iterator[Any]:
 
 
 # Optional manifest fields stored in KbDocument.extra (JSON) in database mode.
-_EXTRA_FIELDS = frozenset({"meta_author", "meta_published_date", "meta_publication_venue"})
+_EXTRA_FIELDS = frozenset(
+    {"external_id", "meta_author", "meta_published_date", "meta_publication_venue"}
+)
 
 
 def _fit(value: Any, limit: int) -> str:
@@ -541,9 +591,9 @@ class DatabaseDocumentStore(DocumentStore):
         from pipeline.db_models import KbDocument
 
         with _session_scope(self._factory) as s:
-            row = s.execute(
-                select(KbDocument.doc_id).where(KbDocument.source_sha256 == sha256)
-            ).first()
+            # By id, not source_sha256: a document with an id of its own (pipeline/doc_ids.py)
+            # may hold the same content and says nothing about the plain one.
+            row = s.execute(select(KbDocument.doc_id).where(KbDocument.doc_id == sha256)).first()
             return row is not None
 
     # --- write ---
@@ -559,36 +609,60 @@ class DatabaseDocumentStore(DocumentStore):
         status: str = "ok",
         error: str | None = None,
     ) -> None:
+        with _session_scope(self._factory) as s:
+            s.add(self._row(doc_id, front_matter, body, source_bytes, source_ext, status, error))
+
+    def replace(
+        self,
+        doc_id: str,
+        front_matter: dict[str, Any],
+        body: str,
+        source_bytes: bytes,
+        source_ext: str,
+        *,
+        status: str = "ok",
+        error: str | None = None,
+    ) -> None:
+        with _session_scope(self._factory) as s:
+            s.merge(self._row(doc_id, front_matter, body, source_bytes, source_ext, status, error))
+
+    @staticmethod
+    def _row(
+        doc_id: str,
+        fm: dict[str, Any],
+        body: str,
+        source_bytes: bytes,
+        source_ext: str,
+        status: str,
+        error: str | None,
+    ) -> Any:
         from pipeline.db_models import KbDocument
 
-        fm = front_matter
         extra = {k: fm[k] for k in _EXTRA_FIELDS if fm.get(k) is not None}
-        with _session_scope(self._factory) as s:
-            doc = KbDocument(
-                doc_id=doc_id,
-                title=_fit(fm.get("title", ""), 512),
-                source_file=_fit(fm.get("source_file", ""), 512),
-                source_uri=str(fm.get("source_uri", "")),
-                source_version=_fit(fm.get("source_version"), 255) or None,
-                source_sha256=str(fm.get("source_sha256", doc_id)),
-                retrieved_at=_fit(fm.get("retrieved_at", ""), 40),
-                converted_at=_fit(fm.get("converted_at", ""), 40),
-                converter=_fit(fm.get("converter", ""), 255),
-                extraction_method=_fit(fm.get("extraction_method", "deterministic"), 32),
-                language=_fit(fm.get("language", "unknown"), 8),
-                doc_type=_fit(fm.get("doc_type", "generic"), 64),
-                supersedes=fm.get("supersedes") or None,
-                valid_until=fm.get("valid_until") or None,
-                status=_fit(status, 16),
-                error=error,
-                chunk_count=0,
-                project=_fit(fm.get("project"), 64) or None,
-                extra=json.dumps(extra, ensure_ascii=False) if extra else None,
-                body=body,
-                source_bytes=source_bytes,
-                source_ext=_fit(source_ext, 16) or None,
-            )
-            s.add(doc)
+        return KbDocument(
+            doc_id=doc_id,
+            title=_fit(fm.get("title", ""), 512),
+            source_file=_fit(fm.get("source_file", ""), 512),
+            source_uri=str(fm.get("source_uri", "")),
+            source_version=_fit(fm.get("source_version"), 255) or None,
+            source_sha256=str(fm.get("source_sha256", doc_id)),
+            retrieved_at=_fit(fm.get("retrieved_at", ""), 40),
+            converted_at=_fit(fm.get("converted_at", ""), 40),
+            converter=_fit(fm.get("converter", ""), 255),
+            extraction_method=_fit(fm.get("extraction_method", "deterministic"), 32),
+            language=_fit(fm.get("language", "unknown"), 8),
+            doc_type=_fit(fm.get("doc_type", "generic"), 64),
+            supersedes=fm.get("supersedes") or None,
+            valid_until=fm.get("valid_until") or None,
+            status=_fit(status, 16),
+            error=error,
+            chunk_count=0,
+            project=_fit(fm.get("project"), 64) or None,
+            extra=json.dumps(extra, ensure_ascii=False) if extra else None,
+            body=body,
+            source_bytes=source_bytes,
+            source_ext=_fit(source_ext, 16) or None,
+        )
 
     # --- read ---
 
@@ -701,19 +775,22 @@ class DatabaseDocumentStore(DocumentStore):
                 raise AmbiguousDocPrefixError(f"Prefix {prefix!r} matches more than one document")
             return str(rows[0][0]) if rows else None
 
-    def find_by_source_uri(self, uri: str) -> str | None:
+    def find_by_source_uri(self, uri: str, project: str | None = None) -> str | None:
         from sqlalchemy import select
+        from sqlalchemy.orm import defer
 
         from pipeline.db_models import KbDocument
 
         with _session_scope(self._factory) as s:
-            row = s.execute(
-                select(KbDocument.doc_id).where(
-                    KbDocument.source_uri == uri,
-                    KbDocument.valid_until.is_(None),
-                )
-            ).first()
-            return str(row[0]) if row else None
+            rows = s.execute(
+                select(KbDocument)
+                .options(defer(KbDocument.body), defer(KbDocument.source_bytes))
+                .where(KbDocument.source_uri == uri, KbDocument.valid_until.is_(None))
+            ).scalars()
+            for row in rows:
+                if _is_current_source(self._to_dict(row), uri, project):
+                    return str(row.doc_id)
+            return None
 
     @staticmethod
     def _events_by_doc(s: Any, doc_ids: list[str]) -> dict[str, list[dict[str, Any]]]:

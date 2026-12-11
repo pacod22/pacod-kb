@@ -24,7 +24,7 @@
       "type": "string",
       "minLength": 64,
       "maxLength": 64,
-      "description": "SHA-256 hex digest of the source file"
+      "description": "Document id: the source's SHA-256, or an id of the project's own (pipeline/doc_ids.py)"
     },
     "title": {
       "type": "string",
@@ -46,7 +46,7 @@
       "type": "string",
       "minLength": 64,
       "maxLength": 64,
-      "description": "SHA-256 hex digest of the source file (same as doc_id)"
+      "description": "SHA-256 hex digest of the source file"
     },
     "retrieved_at": {
       "type": "string",
@@ -84,6 +84,10 @@
     "project": {
       "type": ["string", "null"],
       "description": "Project slug (Qdrant collection name) this document belongs to"
+    },
+    "external_id": {
+      "type": ["string", "null"],
+      "description": "The caller's own name for the document, unique in its project"
     },
     "meta_author": {
       "type": ["string", "null"],

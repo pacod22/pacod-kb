@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import re
+import shutil
 import subprocess
 import unicodedata
 import urllib.parse
@@ -16,7 +17,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipeline.config import Config
-from pipeline.fs_layout import find_folder_by_doc_id, new_doc_folder, write_json_atomic
+from pipeline.doc_ids import check_external_id, external_doc_id, project_doc_id
+from pipeline.fs_layout import (
+    find_folder_by_doc_id,
+    new_doc_folder,
+    read_manifest,
+    write_json_atomic,
+)
 from pipeline.normalize import assemble_document, char_count_normalized
 from pipeline.parsers import ParseResult, get_parser
 from pipeline.projects import default_project_slug
@@ -101,9 +108,108 @@ def sha256_of_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _find_existing(doc_id: str, config: Config) -> Path | None:
-    """Return the existing doc folder if doc_id is already ingested."""
-    return find_folder_by_doc_id(config.documents_dir, doc_id)
+def _existing(
+    doc_id: str, config: Config, store: DocumentStore | None
+) -> tuple[dict[str, Any], Path | None] | None:
+    """(manifest, folder) of *doc_id* when it is already stored; no folder in database mode."""
+    if store is not None:
+        try:
+            return store.load_manifest(doc_id), None
+        except KeyError:
+            return None
+    folder = find_folder_by_doc_id(config.documents_dir, doc_id)
+    return (read_manifest(folder) or {}, folder) if folder is not None else None
+
+
+def known_document(
+    sha256: str, project: str | None, config: Config, store: DocumentStore | None
+) -> tuple[str, dict[str, Any] | None, Path | None]:
+    """(doc_id, manifest, folder) for content with *sha256* in *project* (None: the default).
+
+    The manifest is None when the project does not hold the content yet; doc_id is then the
+    id to store it under: the content hash, unless another project's document has it.
+    """
+    default: str | None = None
+
+    def slug_of(tag: Any) -> str:
+        nonlocal default
+        if tag and tag != "default":
+            return str(tag)
+        if default is None:
+            default = default_project_slug(config, getattr(store, "_factory", None))
+        return default
+
+    plain = _existing(sha256, config, store)
+    named = bool(project) and project != "default"
+    own_id = project_doc_id(slug_of(project), sha256) if plain or named else None
+    if own_id is not None and (own := _existing(own_id, config, store)) is not None:
+        return own_id, own[0], own[1]
+    if plain is None:
+        return sha256, None, None
+    if slug_of(plain[0].get("project")) == slug_of(project):
+        return sha256, plain[0], plain[1]
+    assert own_id is not None
+    return own_id, None, None
+
+
+def _unchanged(manifest: dict[str, Any], **fields: Any) -> bool:
+    """True when a stored, current, cleared document already has these fields."""
+    return (
+        manifest.get("status") == "ok"
+        and not manifest.get("valid_until")
+        and all((manifest.get(k) or "") == (v or "") for k, v in fields.items())
+    )
+
+
+def _persist(
+    config: Config,
+    store: DocumentStore | None,
+    front_matter: dict[str, Any],
+    body: str,
+    snapshot: bytes,
+    source_ext: str,
+    *,
+    status: str,
+    events: list[tuple[str, str]],
+    replaces: tuple[dict[str, Any], Path | None] | None = None,
+) -> Path | None:
+    """Write one document (its folder in filesystem mode), in place of *replaces* if given."""
+    doc_id = str(front_matter["doc_id"])
+    _validate(front_matter, "frontmatter.json")
+    manifest: dict[str, Any] = {
+        **front_matter,
+        "status": status,
+        "error": None,
+        "chunk_count": 0,
+    }
+    _validate(manifest, "manifest.json")
+
+    if store is not None:
+        write = store.replace if replaces is not None else store.save
+        write(doc_id, front_matter, body, snapshot, source_ext, status=status)
+        for event, detail in events:
+            store.append_event(doc_id, event, detail)
+        logger.info("Ingested %s → store", doc_id[:8])
+        return None
+
+    # Parsing succeeded by now: only then does the previous content go.
+    if replaces is not None and replaces[1] is not None:
+        shutil.rmtree(replaces[1])
+        manifest["events"] = list(replaces[0].get("events") or [])
+    config.documents_dir.mkdir(parents=True, exist_ok=True)
+    folder = new_doc_folder(config.documents_dir, doc_id, slugify(str(front_matter["title"])))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "document.md").write_text(assemble_document(front_matter, body), encoding="utf-8")
+    (folder / f"source{source_ext}").write_bytes(snapshot)
+    write_json_atomic(folder / "manifest.json", manifest)
+
+    from pipeline.events import append_event
+
+    for event, detail in events:
+        append_event(folder / "manifest.json", event, detail)
+    logger.info("Ingested %s → %s", doc_id[:8], folder.name)
+    _git_commit(config, folder, str(front_matter["title"]), doc_id[:8])
+    return folder
 
 
 def _git_commit(config: Config, doc_folder: Path, title: str, doc_id_short: str) -> None:
@@ -135,13 +241,15 @@ def ingest_document(
     validate_language: bool | None = None,
     project: str | None = None,
     url_only: bool = False,
+    public_only: bool = False,
+    external_id: str | None = None,
     attribution: Attribution | None = None,
 ) -> tuple[str, Path | None]:
     """Ingest a document and return (doc_id, doc_folder).
 
     When *store* is provided (database mode) the folder is always None.
     Raises ValueError on parse failure.  Returns immediately (no-op) if the
-    same sha256 has already been ingested.
+    project already holds the same content.
 
     *json_convert* — when ``False`` and the source is a ``.json`` file, the
     raw JSON text is stored verbatim instead of being converted to Markdown.
@@ -150,7 +258,17 @@ def ingest_document(
     *url_only* — when ``True`` the source must be an http(s) URL; local paths
     are rejected.  Set by every caller whose source string comes from a user
     as a "URL" so it can never be used to read files from the server.
+    *public_only* — a URL is fetched only from public addresses, whatever
+    ``WEB_FETCH_ALLOW_PRIVATE`` says.
+    *external_id* — the caller's own name for the document, unique in *project*
+    (required): ingesting it again replaces the document instead of adding one.
     """
+    if external_id is not None:
+        check_external_id(external_id)
+        if not project:
+            raise ValueError("external_id needs a project")
+        if supersedes:
+            raise ValueError("a document with an external_id is replaced, not superseded")
     source_str = str(source)
     if url_only:
         from pipeline.parsers.web import require_http_url
@@ -162,7 +280,7 @@ def ingest_document(
     if is_url:
         from pipeline.parsers.web import _browser_fetch
 
-        source_bytes = _browser_fetch(source_str)
+        source_bytes = _browser_fetch(source_str, public_only=public_only)
         source_ext = ".html"
         raw_name = source_str.split("/")[-1].split("?")[0] or "page.html"
         source_filename = unicodedata.normalize(
@@ -176,18 +294,27 @@ def ingest_document(
         source_ext = source_path.suffix
         source_filename = unicodedata.normalize("NFC", source_path.name)
 
-    doc_id = sha256_of_bytes(source_bytes)
-    doc_id_short = doc_id[:8]
+    content_sha256 = sha256_of_bytes(source_bytes)
 
     # --- idempotency check ---
-    if store is not None:
-        if store.sha256_exists(doc_id):
-            logger.info("Document %s already ingested (sha256 match) — skipping", doc_id_short)
-            return doc_id, None
+    replaces: tuple[dict[str, Any], Path | None] | None = None
+    if external_id is not None:
+        doc_id = external_doc_id(str(project), external_id)
+        replaces = _existing(doc_id, config, store)
+        if replaces is not None and _unchanged(
+            replaces[0],
+            source_sha256=content_sha256,
+            source_file=source_filename,
+            source_uri=source_str if is_url else replaces[0].get("source_uri"),
+            source_version=source_version,
+            doc_type=doc_type,
+        ):
+            logger.info("Document %s unchanged — skipping", doc_id[:8])
+            return doc_id, replaces[1]
     else:
-        existing = _find_existing(doc_id, config)
-        if existing is not None:
-            logger.info("Document %s already ingested (sha256 match) — skipping", doc_id_short)
+        doc_id, known, existing = known_document(content_sha256, project, config, store)
+        if known is not None:
+            logger.info("Document %s already ingested (sha256 match) — skipping", doc_id[:8])
             return doc_id, existing
 
     # --- parse ---
@@ -367,7 +494,7 @@ def ingest_document(
         "source_file": source_filename,
         "source_uri": source_str,
         "source_version": source_version,
-        "source_sha256": doc_id,
+        "source_sha256": content_sha256,
         "retrieved_at": now_utc,
         "converted_at": now_utc,
         "converter": result.converter,
@@ -377,23 +504,15 @@ def ingest_document(
         "supersedes": supersedes,
         "valid_until": None,
         "project": project or default_project_slug(config, getattr(store, "_factory", None)),
+        **({"external_id": external_id} if external_id is not None else {}),
         **type_meta,
     }
-    _validate(front_matter, "frontmatter.json")
 
     doc_status = "review" if (quarantined or ocr_review) else "ok"
     snapshot_bytes = result.raw_snapshot if result.raw_snapshot is not None else source_bytes
 
     # --- round-trip character-count check (warn only) ---
     _check_roundtrip(source_bytes, source_ext, body)
-
-    manifest: dict[str, Any] = {
-        **front_matter,
-        "status": doc_status,
-        "error": None,
-        "chunk_count": 0,
-    }
-    _validate(manifest, "manifest.json")
 
     usage_payload: dict[str, Any] | None = None
     if result.llm_usage and result.converter:
@@ -418,73 +537,162 @@ def ingest_document(
             request_id=usage_payload.get("request_id"),
         )
 
-    if store is not None:
-        # --- database (or custom store) mode ---
-        store.save(doc_id, front_matter, body, snapshot_bytes, source_ext, status=doc_status)
-        store.append_event(doc_id, "ingested", source_str)
-        if usage_payload is not None:
-            store.append_event(doc_id, "llm_usage", json.dumps(usage_payload, ensure_ascii=False))
-        if quarantined:
-            store.append_event(
-                doc_id,
-                "security_flagged",
-                f"quarantined for review: {security_summary}",
-            )
-            logger.warning(
-                "Content security: %s quarantined (status=review, not indexed): %s",
-                source_filename,
-                security_summary,
-            )
-        if ocr_review:
-            store.append_event(
-                doc_id,
-                "review_flagged",
-                f"OCR confidence below threshold on pages: {flagged_pages}",
-            )
-        logger.info("Ingested %s → store", source_filename)
-        return doc_id, None
-
-    # --- filesystem mode (existing behavior) ---
-    slug = slugify(title)
-    config.documents_dir.mkdir(parents=True, exist_ok=True)
-    doc_folder = new_doc_folder(config.documents_dir, doc_id, slug)
-    doc_folder.mkdir(parents=True, exist_ok=True)
-
-    doc_md = assemble_document(front_matter, body)
-    (doc_folder / "document.md").write_text(doc_md, encoding="utf-8")
-    (doc_folder / f"source{source_ext}").write_bytes(snapshot_bytes)
-    write_json_atomic(doc_folder / "manifest.json", manifest)
-
-    from pipeline.events import append_event
-
-    append_event(doc_folder / "manifest.json", "ingested", source_str)
+    events = [("ingested" if replaces is None else "updated", source_str)]
     if usage_payload is not None:
-        append_event(
-            doc_folder / "manifest.json",
-            "llm_usage",
-            json.dumps(usage_payload, ensure_ascii=False),
-        )
+        events.append(("llm_usage", json.dumps(usage_payload, ensure_ascii=False)))
     if quarantined:
-        append_event(
-            doc_folder / "manifest.json",
-            "security_flagged",
-            f"quarantined for review: {security_summary}",
-        )
+        events.append(("security_flagged", f"quarantined for review: {security_summary}"))
         logger.warning(
             "Content security: %s quarantined (status=review, not indexed): %s",
             source_filename,
             security_summary,
         )
     if ocr_review:
-        append_event(
-            doc_folder / "manifest.json",
-            "review_flagged",
-            f"OCR confidence below threshold on pages: {flagged_pages}",
+        events.append(
+            ("review_flagged", f"OCR confidence below threshold on pages: {flagged_pages}")
         )
+    folder = _persist(
+        config,
+        store,
+        front_matter,
+        body,
+        snapshot_bytes,
+        source_ext,
+        status=doc_status,
+        events=events,
+        replaces=replaces,
+    )
+    return doc_id, folder
 
-    logger.info("Ingested %s → %s", source_filename, doc_folder.name)
-    _git_commit(config, doc_folder, front_matter["title"], doc_id_short)
-    return doc_id, doc_folder
+
+def ingest_text(
+    text: str,
+    config: Config,
+    *,
+    title: str,
+    project: str,
+    external_id: str,
+    doc_type: str = "generic",
+    language: str = "unknown",
+    source_uri: str = "",
+    trusted: bool = False,
+    store: DocumentStore | None = None,
+) -> tuple[str, Path | None]:
+    """Store *text* (Markdown) as the document *external_id* of *project*, replacing it.
+
+    For short texts another program keeps: no parsing, no language check, no noise filter
+    and no LLM, which all expect documents and would damage or leak a few lines. The
+    content-security rules still apply, without their LLM second opinion.
+    """
+    body = text.strip()
+    if not body:
+        raise ValueError("text is empty")
+    check_external_id(external_id)
+    doc_id = external_doc_id(project, external_id)
+    display_title = clean_title(title) or "untitled"
+    uri = source_uri or f"external:{external_id}"
+    source_bytes = body.encode("utf-8")
+    now_utc = datetime.now(UTC).isoformat()
+    front_matter: dict[str, Any] = {
+        "doc_id": doc_id,
+        "title": display_title,
+        "source_file": f"{slugify(display_title)}.md",
+        "source_uri": uri,
+        "source_version": "",
+        "source_sha256": sha256_of_bytes(source_bytes),
+        "retrieved_at": now_utc,
+        "converted_at": now_utc,
+        "converter": "text/1.0",
+        "extraction_method": "deterministic",
+        "language": language,
+        "doc_type": doc_type,
+        "supersedes": None,
+        "valid_until": None,
+        "project": project,
+        "external_id": external_id,
+    }
+    replaces = _existing(doc_id, config, store)
+    same = ("source_sha256", "title", "source_uri", "language", "doc_type")
+    if replaces is not None and _unchanged(replaces[0], **{k: front_matter[k] for k in same}):
+        return doc_id, replaces[1]
+
+    events = [("ingested" if replaces is None else "updated", uri)]
+    status = "ok"
+    if config.content_security_enabled and not trusted:
+        from pipeline.content_security import scan_content
+
+        rules_only = dataclasses.replace(config, content_security_llm_enabled=False)
+        scan = scan_content(body, display_title, rules_only)
+        if scan.verdict == "block":
+            raise ValueError(f"Content security check failed: {scan.summary()}")
+        if scan.verdict == "quarantine":
+            status = "review"
+            events.append(("security_flagged", f"quarantined for review: {scan.summary()}"))
+            logger.warning("Content security: %s quarantined (not indexed)", doc_id[:8])
+    folder = _persist(
+        config,
+        store,
+        front_matter,
+        body,
+        source_bytes,
+        ".md",
+        status=status,
+        events=events,
+        replaces=replaces,
+    )
+    return doc_id, folder
+
+
+def copy_document(
+    doc_id: str,
+    config: Config,
+    *,
+    project: str,
+    external_id: str,
+    store: DocumentStore | None = None,
+) -> tuple[str, Path | None]:
+    """Copy a stored document into *project* as *external_id*, replacing an earlier copy."""
+    check_external_id(external_id)
+    source = _existing(doc_id, config, store)
+    if source is None:
+        raise ValueError(f"document {doc_id[:8]} not found")
+    manifest, folder = source
+    if store is not None:
+        body = store.load_body(doc_id)
+        snapshot, _name = store.load_source_blob(doc_id)
+    else:
+        from pipeline.document_store import FilesystemDocumentStore
+
+        files = FilesystemDocumentStore(config)
+        body = files.load_body(doc_id)
+        snapshot, _name = files.load_source_blob(doc_id)
+    ext = Path(str(manifest.get("source_file") or "")).suffix or ".md"
+    copy_id = external_doc_id(project, external_id)
+    if copy_id == doc_id:
+        raise ValueError("a document cannot be copied onto itself")
+    own = {"status", "error", "chunk_count", "events"}
+    front_matter = {k: v for k, v in manifest.items() if k not in own and not k.startswith("_")}
+    front_matter.update(
+        doc_id=copy_id,
+        project=project,
+        external_id=external_id,
+        source_version=manifest.get("source_version") or "",
+        supersedes=None,
+        valid_until=None,
+    )
+    replaces = _existing(copy_id, config, store)
+    target = _persist(
+        config,
+        store,
+        front_matter,
+        body,
+        snapshot,
+        ext,
+        status=str(manifest.get("status") or "ok"),
+        events=[("copied", "from another project")],
+        replaces=replaces,
+    )
+    return copy_id, target
 
 
 def _check_roundtrip(source_bytes: bytes, source_ext: str, extracted_body: str) -> None:

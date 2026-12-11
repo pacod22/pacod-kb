@@ -31,6 +31,9 @@ ProgressCb = Callable[[int, int, str], None]
 # Embedder progress callback: (done, total) chunks embedded so far.
 EmbedProgressCb = Callable[[int, int], None]
 
+# What a search may read: each project, whole (None) or only the listed documents.
+FtsScopes = Sequence[tuple[str, Sequence[str] | None]]
+
 _FTS5_SPECIAL = re.compile(r"[^\w\s]", re.UNICODE)
 _YEAR_RE = re.compile(r"\b(20\d{2})\b")
 
@@ -115,6 +118,7 @@ class FtsStore(Protocol):
         project: str | None = None,
         as_of: str | None = None,
         mode: str = "legacy",
+        scopes: FtsScopes | None = None,
     ) -> list[tuple[str, int]]: ...
 
     def valid_until_values_after(self, as_of: str, limit: int = 1001) -> list[str]: ...
@@ -598,13 +602,15 @@ class FtsDb:
         project: str | None = None,
         as_of: str | None = None,
         mode: str = "legacy",
+        scopes: FtsScopes | None = None,
     ) -> list[tuple[str, int]]:
         """Return [(chunk_id, rank_position)] sorted best-first.
 
         *as_of* (ISO date) keeps chunks valid on that date: valid_until null or later.
-        *mode* is one of KEYWORD_MODES.
+        *mode* is one of KEYWORD_MODES. *scopes* limits the search to those projects and
+        documents; an empty list matches nothing.
         """
-        scope = (include_historical, project, as_of)
+        scope = (include_historical, project, as_of, scopes)
         if mode == "and_or":
             first = self._match(build_fts5_match(query, "and"), top_k, *scope)
             rest = self._match(build_fts5_match(query, "or"), top_k, *scope)
@@ -621,6 +627,7 @@ class FtsDb:
         include_historical: bool,
         project: str | None,
         as_of: str | None,
+        scopes: FtsScopes | None,
     ) -> list[str]:
         if expression is None:
             return []
@@ -634,6 +641,19 @@ class FtsDb:
         if project:
             where.append("m.project = ?")
             params.append(project)
+        if scopes is not None:
+            any_of = ["0"]
+            for slug, doc_ids in scopes:
+                if doc_ids is None:
+                    any_of.append("m.project = ?")
+                    params.append(slug)
+                else:
+                    # json_each: one bound variable however many documents.
+                    any_of.append(
+                        "(m.project = ? AND m.doc_id IN (SELECT value FROM json_each(?)))"
+                    )
+                    params += [slug, json.dumps(list(doc_ids))]
+            where.append(f"({' OR '.join(any_of)})")
         params.append(top_k)
         rows = self._con.execute(
             f"""SELECT m.chunk_id
@@ -708,6 +728,19 @@ class FtsDb:
 
     def close(self) -> None:
         self._con.close()
+
+
+def _pg_scopes(scopes: FtsScopes, params: dict[str, Any]) -> str:
+    """SQL condition for *scopes*; adds its values to *params*."""
+    any_of = ["false"]
+    for i, (slug, doc_ids) in enumerate(scopes):
+        params[f"scope{i}"] = slug
+        if doc_ids is None:
+            any_of.append(f"project = :scope{i}")
+        else:
+            params[f"docs{i}"] = list(doc_ids)
+            any_of.append(f"(project = :scope{i} AND doc_id = ANY(CAST(:docs{i} AS text[])))")
+    return f"({' OR '.join(any_of)})"
 
 
 class PostgresFtsDb:
@@ -955,6 +988,7 @@ class PostgresFtsDb:
         project: str | None = None,
         as_of: str | None = None,
         mode: str = "legacy",
+        scopes: FtsScopes | None = None,
     ) -> list[tuple[str, int]]:
         from sqlalchemy import text
 
@@ -962,7 +996,7 @@ class PostgresFtsDb:
         if not q:
             return []
         if mode != "legacy":
-            return self._search_analysed(q, top_k, include_historical, project, as_of)
+            return self._search_analysed(q, top_k, include_historical, project, as_of, scopes)
 
         where: list[str] = ["search_vector @@ websearch_to_tsquery('simple', :q)"]
         params: dict[str, Any] = {"q": q, "limit": top_k}
@@ -974,6 +1008,8 @@ class PostgresFtsDb:
         if project:
             where.append("project = :project")
             params["project"] = project
+        if scopes is not None:
+            where.append(_pg_scopes(scopes, params))
 
         sql = (
             "SELECT chunk_id "
@@ -993,6 +1029,7 @@ class PostgresFtsDb:
         include_historical: bool,
         project: str | None,
         as_of: str | None,
+        scopes: FtsScopes | None,
     ) -> list[tuple[str, int]]:
         """Any analysed term matches; more distinct matched terms rank first.
 
@@ -1018,6 +1055,8 @@ class PostgresFtsDb:
         if project:
             where.append("project = :project")
             params["project"] = project
+        if scopes is not None:
+            where.append(_pg_scopes(scopes, params))
         matched = " + ".join(
             f"(search_vector @@ to_tsquery('simple', :t{i}))::int" for i in range(len(parts))
         )
