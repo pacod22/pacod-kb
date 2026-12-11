@@ -213,15 +213,17 @@ def test_an_agent_gets_the_fields_meant_for_agents_alone(
     assert told == ["City", "Status", "See also", "Papers", "Topics"]
 
 
+@pytest.mark.parametrize("change", [{"shown_to": "colleagues"}, {"hidden": True}])
 def test_a_field_no_longer_meant_for_agents(
-    levels: Levels, curator: Person, acme: str, sales: str, supplier: str, robot: Agent
-) -> None:
+    levels: Levels, curator: Person, acme: str, sales: str, supplier: str, robot: Agent,
+    change: dict[str, Any],
+) -> None:  # fmt: skip
     """Also while the search index still has the older text."""
     curator.writes(sales, supplier, "Ann", city=SECRET)
     levels.settle()
     curator.publishes(sales)
     assert SECRET in robot.everything()
-    hidden = {**CITY, "shown_to": "colleagues"}
+    hidden = {**CITY, **change}
     _retype(curator, acme, supplier, hidden, NOTES, PHONE, STATUS, SEE, PAPERS, TAGS, DRAFTS, KNOWS)
     assert SECRET not in robot.everything(SECRET).replace(f'"{SECRET}"', "")
     assert robot.finds(SECRET) == []
@@ -263,16 +265,18 @@ def test_files_of_fields_not_meant_for_agents(
     assert paper["file_of"]["title"] == "Ann"
 
 
+@pytest.mark.parametrize("change", [{"shown_to": "colleagues"}, {"hidden": True}])
 def test_a_file_whose_field_is_gone(
-    levels: Levels, curator: Person, acme: str, sales: str, supplier: str, robot: Agent
-) -> None:
+    levels: Levels, curator: Person, acme: str, sales: str, supplier: str, robot: Agent,
+    change: dict[str, Any],
+) -> None:  # fmt: skip
     one = curator.writes(sales, supplier, "Ann")["id"]
     file = {"file": ("paper.md", f"# Paper\n\nThe {SECRET}.\n".encode())}
     curator.ok("POST", f"/v1/entries/{one}/files", files=file, data={"field": "papers"})
     levels.settle()
     curator.publishes(sales)
     assert SECRET in robot.everything()
-    hidden = {**PAPERS, "shown_to": "colleagues"}
+    hidden = {**PAPERS, **change}
     _retype(curator, acme, supplier, CITY, NOTES, PHONE, STATUS, SEE, hidden, TAGS, DRAFTS, KNOWS)
     levels.settle()
     assert SECRET not in robot.everything(SECRET).replace(f'"{SECRET}"', "")
