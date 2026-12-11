@@ -149,6 +149,43 @@
      "title": "HTTPValidationError",
      "type": "object"
     },
+    "Import": {
+     "properties": {
+      "dry": {
+       "default": false,
+       "title": "Dry",
+       "type": "boolean"
+      },
+      "existing": {
+       "default": "skip",
+       "enum": [
+        "skip",
+        "update"
+       ],
+       "title": "Existing",
+       "type": "string"
+      },
+      "rows": {
+       "items": {
+        "$ref": "#/components/schemas/Row"
+       },
+       "maxItems": 2000,
+       "title": "Rows",
+       "type": "array"
+      },
+      "type": {
+       "maxLength": 100,
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     "required": [
+      "type",
+      "rows"
+     ],
+     "title": "Import",
+     "type": "object"
+    },
     "Naming": {
      "properties": {
       "name": {
@@ -307,6 +344,29 @@
       "ids"
      ],
      "title": "Recovery",
+     "type": "object"
+    },
+    "Row": {
+     "properties": {
+      "cells": {
+       "additionalProperties": {
+        "type": "string"
+       },
+       "default": {},
+       "maxProperties": 60,
+       "title": "Cells",
+       "type": "object"
+      },
+      "title": {
+       "maxLength": 2000,
+       "title": "Title",
+       "type": "string"
+      }
+     },
+     "required": [
+      "title"
+     ],
+     "title": "Row",
      "type": "object"
     },
     "Search": {
@@ -2669,6 +2729,73 @@
      "summary": "Add Entry"
     }
    },
+   "/v1/spaces/{space_id}/import": {
+    "post": {
+     "operationId": "take_in_v1_spaces__space_id__import_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Import"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Take In V1 Spaces  Space Id  Import Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Take In"
+    }
+   },
    "/v1/spaces/{space_id}/leavers": {
     "get": {
      "description": "Those who left the organisation with something in their private space.",
@@ -3352,6 +3479,13 @@
     "GET"
    ],
    "overview"
+  ],
+  [
+   "/v1/spaces/{space_id}/import",
+   [
+    "POST"
+   ],
+   "take_in"
   ],
   [
    "/v1/proposals",

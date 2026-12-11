@@ -23,6 +23,7 @@ from kb_api import (
     downloads,
     entries,
     explore_routes,
+    import_routes,
     leavers,
     sharing,
     sharing_routes,
@@ -692,4 +693,5 @@ def _results(
 
 app.include_router(router)
 app.include_router(explore_routes.router)
+app.include_router(import_routes.router)
 app.include_router(sharing_routes.router)

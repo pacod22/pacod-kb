@@ -41,8 +41,17 @@
     event.preventDefault();
     if (column.contains(card)) return;
     const form = card.querySelector('form.board-move');
+    const moved = card, before = card.parentNode, next = card.nextSibling;
     column.append(card);
     form.elements.to.value = column.dataset.choice;
+    form.addEventListener('htmx:afterRequest', (answer) => {
+      if (!answer.detail.successful) before.insertBefore(moved, next);
+    }, { once: true });
     form.requestSubmit();
+  });
+
+  // A card that cannot be moved stays where it is, whichever way it was to be moved.
+  document.addEventListener('htmx:afterRequest', (event) => {
+    if (!event.detail.successful && event.target.matches('form.board-move')) event.target.reset();
   });
 })();

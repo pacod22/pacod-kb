@@ -11,6 +11,7 @@
   </div>
   {% if place.space.may.write and not of.retired %}
   <div class="page-actions">
+    <a class="btn btn-sm" href="/kb/spaces/{{ place.id }}/entries/import?type={{ of.id }}">{{ icon("upload", 14) }} Import</a>
     <a class="btn btn-sm btn-primary" href="/kb/spaces/{{ place.id }}/entries/new?type={{ of.id }}">{{ icon("plus", 14) }} Add {{ of.name }}</a>
   </div>
   {% endif %}
@@ -44,4 +45,5 @@
 
 {% include "entries/_list.html" %}
 {% if view == "board" and place.space.may.write %}<script src="/kb/static/board.js" defer></script>{% endif %}
+<script src="/kb/static/refused.js" defer></script>
 {% endblock %}

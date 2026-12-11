@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% block title %}Import {{ of.plural }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    {{ en.crumbs(place, of, more=True) }}
+    <h1 class="page-title row tight">{{ type_icon(of.icon, 22) }} Import {{ of.plural }}</h1>
+    <p class="page-subtitle">From a file that another program exported: a spreadsheet, or an address book.</p>
+  </div>
+</header>
+<form method="post" action="/kb/spaces/{{ place.id }}/entries/import" enctype="multipart/form-data" class="stack"
+      hx-post="/kb/spaces/{{ place.id }}/entries/import" hx-encoding="multipart/form-data" hx-target="#import"
+      hx-trigger="change, submit" hx-sync="this:replace" hx-disabled-elt="#import-file, #import-go">
+  <input type="hidden" name="type" value="{{ of.id }}">
+  <section class="section-card">
+    <div class="sc-header"><h2>The file</h2></div>
+    <div class="sc-body stack-xs">
+      <input class="sm" type="file" name="file" id="import-file" accept=".csv,.tsv,.txt,text/csv" required aria-label="The file">
+      <p class="hint">A CSV file, whose first line names the columns. {{ rows_max }} rows at most. Nothing is added before you say so.</p>
+      <noscript><button class="btn btn-sm" type="submit">Look at it</button></noscript>
+    </div>
+  </section>
+  <div id="import">{% include "entries/_import.html" %}</div>
+</form>
+<script src="/kb/static/refused.js" defer></script>
+{% endblock %}

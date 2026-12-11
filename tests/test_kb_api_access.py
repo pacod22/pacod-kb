@@ -91,6 +91,7 @@ RULES: dict[str, tuple[str | None, int]] = {
     "DELETE /v1/types/{type_id}": ("define", 200),
     "GET /v1/spaces/{space_id}/entries": ("read", 200),
     "POST /v1/spaces/{space_id}/entries": ("write", 201),
+    "POST /v1/spaces/{space_id}/import": ("write", 200),
     "GET /v1/entries": ("open", 200),
     "GET /v1/entries/{entry_id}": ("read", 200),
     "GET /v1/entries/{entry_id}/history": ("read", 200),
@@ -194,6 +195,8 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
             body = {"url": f"https://example.com/{person.sub}"}
         if "entries" in path:
             body = {"type": world.type[level], "title": "New", "values": {"note": "x"}}
+        if route.endswith("/import"):
+            body = {"type": world.type[level], "rows": [{"title": "One more"}]}
         if "types" in path:
             body = {"name": "New", "plural": "News", "fields": FIELDS}
     if method == "PUT":
