@@ -43,7 +43,7 @@
       <div class="field">
         <label for="org-slug">Short name</label>
         <input class="sm" type="text" id="org-slug" name="slug" maxlength="40" required
-               pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" aria-describedby="org-slug-hint" value="{{ typed.slug or '' }}">
+               pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" aria-describedby="org-slug-hint" value="{{ typed.slug or '' }}">
       </div>
       <div><button class="btn btn-sm btn-primary" type="submit">Add</button></div>
       <p class="hint span-all" id="org-slug-hint">The short name has small letters, digits and hyphens.</p>

@@ -310,6 +310,8 @@ def test_from_nothing_to_a_workspace_with_members(screens: Screens, levels: Leve
     screens.sign_in(root)
     assert "Add one to begin." in screens.page()
     form = screens.page("/add-organisation")
+    # Browsers read it with the flag v, where a hyphen in a class has to be escaped.
+    assert r'pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?"' in form
     assert f'<option value="{ORG}">Acme</option>' in form
     page = screens.done("/add-organisation", organisation=ORG)
     assert "Name its first curator next." in page and "Nobody yet." in page
