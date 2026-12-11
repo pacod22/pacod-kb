@@ -14,7 +14,8 @@ The service `kb-api` keeps the levels and decides who reads them. The pipeline s
 searches their documents.
 
 A level holds documents and [entries](entries.md): things with fields, such as suppliers or
-meetings. What is in one can be [shared](#sharing) with the one above.
+meetings. What is in one can be [shared](#sharing) with the one above. Of an organisation's and
+a workspace's, AI agents read [what is published](agents.md).
 
 ## Turning them on
 
@@ -53,7 +54,7 @@ and nothing else.
 | `ws_viewer` | a workspace | read it |
 | `ws_editor` | a workspace | also add, change and delete |
 | `ws_curator` | a workspace | also approve and publish, make types of entries, and give the workspace's roles |
-| `agent` | an organisation or a workspace | for an AI agent's service account; counts only at exactly the level it was given at |
+| `agent` | an organisation or a workspace | for an AI agent's service account: reads [what is published](agents.md); counts only at exactly the level it was given at |
 
 - Nobody has a role at a level unless someone gave it.
 - kb's own `viewer`, `editor` and `admin` reach no level. Only pacod-id's administrators can name
@@ -144,7 +145,7 @@ Each level is a pipeline project whose name starts with `kbl_`. The pipeline has
 | `PIPELINE_LEVELS_SECRET` | kb-api | everything |
 
 kb-api itself is reached only from the internal networks, and each request carries the signed-in
-person's own access token.
+person's own access token, or an agent's at `/mcp`.
 
 To a caller with the ordinary key a level does not exist: its project, documents, search results
 and jobs answer 404 or are left out, and no project can be given such a name. kb-ui's Qdrant pages

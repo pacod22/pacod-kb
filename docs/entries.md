@@ -30,6 +30,7 @@ plural: Suppliers          # of many
 icon: truck
 about: Whom we buy from.
 title_label: Company       # what an entry's title is called; "Title" if left out
+people: false              # true: its entries are people, whom agents can name to be asked
 views: [cards, table]      # the first is shown at first; see Views
 fields:
   - {key: city, label: City, kind: text, required: true, in_lists: true}
@@ -53,7 +54,7 @@ and it is back with the file. The files must be readable for everyone (kb-api ru
 | `choice` | one of its `choices` | |
 | `yes_no` | yes or no | |
 | `link` | up to 100 other entries | `to`: the keys of the types it may lead to; left out, any |
-| `web`, `email`, `phone` | a web address, an email address, a phone number | |
+| `web`, `email`, `phone` | a web address, an email address, a phone number | a web address with `watched: true`: the [page is looked at](#watched-pages) |
 | `money` | an amount and its currency | |
 | `tags` | up to 30 words or short phrases | |
 | `file` | files, converted as any document is | |
@@ -65,7 +66,8 @@ Every field can also have:
 - `in_lists: true`: lists show it. If no field of a type has this, they show the first few.
 - `hidden: true`: no longer used; what it holds is kept, and found by nobody
 - `shown_to`: who sees it
-  - `agents` (the default): everyone who can read the entry, and AI agents
+  - `agents` (the default): everyone who can read the entry, and [AI agents](agents.md), once the
+    entry is published
   - `colleagues`: everyone who can read the entry, but no agent
   - `owner`: the field is there in private spaces only
 
@@ -141,6 +143,13 @@ entries lead to which, and what is when. Each picture is also there as a list.
 
 A link is seen only by those who can read both entries. When someone else changes the entry, the
 links they cannot see stay.
+
+## Watched pages
+
+A web address in a field with `watched: true` is looked at once a day. Paragraphs that were not on
+the page before are **news**: the entry's page shows them, and Review and the space's own page say
+that there are some, until someone who may change the entry marks them as seen. Agents do not get
+them. Only pages on public addresses are read, and what they say is shown as text.
 
 ## Changing and erasing
 

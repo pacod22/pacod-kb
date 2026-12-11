@@ -74,7 +74,8 @@ other products share keep their shared names (`pacod-qdrant`, `pacod-postgres`, 
 that address, and the rest of `pacod-net` cannot reach it. `make network` creates both.
 
 - `docker-compose.yml` is the app file: kb-pipeline, kb-ui and, with the profile `kb-levels`,
-  kb-api ([docs/levels.md](docs/levels.md)).
+  kb-api ([docs/levels.md](docs/levels.md)), which also lets AI agents read what is published
+  ([docs/agents.md](docs/agents.md)).
 - `docker-compose.standalone.yml` holds kb's own copies of the shared components, switched by
   `COMPOSE_PROFILES`. `make up` loads both files.
 - The full stack (pacod-stack) loads only the app file and runs every shared component once. kb

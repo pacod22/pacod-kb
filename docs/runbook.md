@@ -173,7 +173,8 @@ Measurements and the reasoning behind the defaults are in [retrieval-eval.md](re
 pacod-broker is the platform's catalogue of models and other resources, with prices, live status
 and reputation. kb only reads it: the **Broker** page (admins) shows the reputation and price of
 the models kb uses, the gateway's models linked to broker resources, and which models and
-embeddings the gateway does not offer yet. kb announces nothing. Without an address it is off.
+embeddings the gateway does not offer yet. Without an address it is off. (Announcing what is
+published for AI agents is set up separately: [agents.md](agents.md).)
 
 ```sh
 BROKER_URL=http://pacod-broker:8060   # the broker on pacod-net

@@ -130,8 +130,8 @@ pacod-broker's own Python client (vendored): `GET /v1/resources/{id}` for the ga
 that name a broker resource (`broker_resource_id` in the gateway's model list; a template is
 followed to its model), and `POST /v1/discover` for the catalogue of models and embeddings and
 for search. The Broker page (admins) shows reputation, price and live status, and marks each
-catalogue entry usable (under the name kb would call) or not in the gateway. kb announces
-nothing.
+catalogue entry usable (under the name kb would call) or not in the gateway. What is published
+for AI agents is announced by kb-api, with an account of its own ([agents.md](agents.md)).
 
 - **Connection**: the deployment's `BROKER_URL`, `BROKER_TOKEN` (a `pidt_…` with
   `broker.consumer`; blank = open mode) and `BROKER_TIMEOUT_SECONDS`, which an admin may

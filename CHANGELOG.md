@@ -44,6 +44,13 @@ All notable changes to this project are recorded here. The format follows
   may read as a map, a graph of links and a calendar. D3's `d3-force` and `d3-hierarchy` are
   vendored (`scripts/vendor-d3.sh`).
 - Import of entries from CSV files.
+- Publications (docs/agents.md): an organisation's and a workspace's curators publish all of it or
+  a part for AI agents. kb-api offers agents six tools to read that, at `POST /mcp`, behind
+  pacod-gw; an agent's service account has the role `agent` at the space. With
+  `KB_ANNOUNCE_URL`, `KB_ANNOUNCE_TOKEN` and `KB_MCP_URL` (blank by default) it announces what is
+  published on pacod-broker.
+- Watched pages (docs/entries.md): a web address in a field with `watched` is looked at once a
+  day; paragraphs that are new on it are shown until someone has seen them.
 - `no_ai` on `/ingest/url` and `/ingest/file`: send nothing of the document to an AI provider,
   neither to convert it nor for the security scan's second opinion.
 - `PACOD_GW_AGENT_ID` names the agent kb's calls to the AI gateway are made as: `x-gw-agent-id`
@@ -60,7 +67,7 @@ All notable changes to this project are recorded here. The format follows
   gateway or not in it, and a search. The connection (`BROKER_URL`, `BROKER_TOKEN`,
   `BROKER_TIMEOUT_SECONDS`) can be overridden on the page with a connection test; a token saved
   there is encrypted and sent only to the address it was saved for. pacod-broker's Python client
-  is vendored (`scripts/vendor-pacod-broker.sh`). kb announces nothing on the broker.
+  is vendored (`scripts/vendor-pacod-broker.sh`).
 
 ### Changed
 
