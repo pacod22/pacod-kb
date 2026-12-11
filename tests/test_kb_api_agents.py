@@ -622,6 +622,20 @@ def test_search(shelf: dict[str, str], robot: Agent) -> None:
     assert len(robot.ask("search", query="Graz", limit=1)["found"]) == 1
 
 
+def test_the_files_of_entries_are_searched_too(
+    levels: Levels, curator: Person, sales: str, supplier: str, robot: Agent
+) -> None:
+    one = curator.writes(sales, supplier, "Ann")["id"]
+    file = {"file": ("paper.md", b"# Paper\n\nHow the mast is built.\n")}
+    curator.ok("POST", f"/v1/entries/{one}/files", files=file, data={"field": "papers"})
+    levels.settle()
+    curator.publishes(sales)
+    found = robot.ask("search", query="mast")["found"]
+    (paper,) = [x for x in found if x.get("file_of")]
+    assert paper["file_of"]["title"] == "Ann"
+    assert any("How the mast is built." in t for t in paper["passages"])
+
+
 def test_who_to_ask(shelf: dict[str, str], robot: Agent) -> None:
     people = robot.ask("who_to_ask", topic="Mast")["people"]
     assert people[0]["title"] == "Bob"
@@ -670,6 +684,8 @@ def test_who_to_ask_says_when_it_only_guesses(
     assert _asked("a cable") == ({"Ann", "Bob"}, False)
     assert _asked("the 5G") == ({"Dan"}, False)
     assert _asked("ships") == ({"Bob"}, False)
+    assert _asked("Norway's cable ships") == ({"Bob"}, False)
+    assert _asked("cables between Norway and Denmark")[1]  # one word of four is too little
     guessed, guesses = _asked("gardening")
     assert guesses
     assert len(guessed) == agents.GUESSES_MAX
