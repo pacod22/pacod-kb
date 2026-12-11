@@ -8,7 +8,17 @@ from typing import Any
 import pytest
 
 from kb_api import worker as worker_module
-from kb_api.db import Audit, Copy, Document, Entry, EntryType, Notice, Proposal, Space
+from kb_api.db import (
+    Audit,
+    Copy,
+    Document,
+    Entry,
+    EntryLink,
+    EntryType,
+    Notice,
+    Proposal,
+    Space,
+)
 from pipeline import api
 from tests.levels_support import Levels, Person
 from tests.test_kb_api_entries import (
@@ -719,6 +729,44 @@ def test_a_file_nobody_looked_at_is_not_copied(
     (file,) = lead.entry(copy)["files"]
     assert file["status"] == "failed" and "changed or erased" in file["error"]
     assert "Steel" not in lead.found("steel")
+
+
+def test_the_owners_own_links_and_files_stay(
+    levels: Levels, curator: Person, ada: Person, lead: Person, acme: str, sales: str
+) -> None:
+    knows = {"key": "knows", "label": "Knows", "kind": "link", "shown_to": "owner"}
+    own = {"key": "own", "label": "My papers", "kind": "file", "shown_to": "owner"}
+    kind = curator.makes_type(acme, SEE, knows, PAPERS, own, name="Supplier")
+    friend = lead.writes(sales, kind, "Friend")
+    other = lead.writes(sales, kind, "Other")
+    mine = ada.writes(
+        ada.private(), kind, "Bolt", see=[other["id"]], knows=[friend["id"]]
+    )  # fmt: skip
+    _file(ada, mine["id"], "Steel.")
+    hers = _file(ada, mine["id"], f"The {SECRET}.", "hers.md", field="own")
+    levels.settle()
+    proposal = _propose(ada, mine["id"], sales)
+    # Although who decides reads the entry that the link leads to.
+    r = lead.call("GET", f"/v1/proposals/{proposal}")
+    shown = r.json()["entry"]
+    assert {k: [x["title"] for x in v] for k, v in shown["links"].items()} == {"see": ["Other"]}
+    assert [f["name"] for f in shown["files"]] == ["offer.md"]
+    assert "hers.md" not in r.text and friend["id"] not in r.text
+    assert lead.get(f"/v1/proposals/{proposal}/files/{hers}").status_code == 404
+    (kept,) = levels.rows(Proposal)
+    assert friend["id"] not in kept.data and hers not in kept.data
+
+    copy = lead.entry(_approved(lead, proposal))
+    assert list(copy["links"]) == ["see"]
+    assert [f["name"] for f in copy["files"]] == ["offer.md"]
+    assert SECRET not in lead.found(SECRET)
+    links = [x for x in levels.rows(EntryLink) if x.entry_id == copy["id"]]
+    assert [(x.field, x.target_id) for x in links] == [("see", other["id"])]
+    # To her it is no change either.
+    _file(ada, mine["id"], "More.", "more.md", field="own")
+    levels.settle()
+    assert ada.saves(ada.entry(mine["id"]), knows=[]).status_code == 200
+    assert _state(ada, mine["id"], sales)["behind"] is False
 
 
 def test_files_that_are_not_ready_stay(
