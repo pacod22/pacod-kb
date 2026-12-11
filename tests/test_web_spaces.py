@@ -11,7 +11,7 @@ import pytest
 from fastapi.routing import iter_route_contexts
 
 from tests.fake_id import FakeId
-from tests.levels_support import ORG, Levels, Person, Screens, screens_running
+from tests.levels_support import ORG, Levels, Person, Screens, Through, screens_running
 from tests.web_support import login_as, wait_for_seq, web_client
 
 pytestmark = pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
@@ -250,6 +250,26 @@ def test_a_file_that_is_there_already(
     assert "new.md" in r.text  # the other one was taken
     levels.settle()
     screens.done(f"/{sales}/files", files=files[:1], replace="true")
+
+
+@pytest.mark.parametrize("status", [401, 503])
+def test_kb_api_goes_while_files_are_added(
+    levels: Levels, curator: Person, sales: str, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    class _Going(Through):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            if request.method == "POST":
+                error = {"code": "gone", "message": "It is gone."}
+                return httpx.Response(status, json={"error": error})
+            return await super().handle_async_request(request)
+
+    with screens_running(levels, monkeypatch, _Going(levels.client)) as screens:
+        screens.sign_in(curator)
+        r = screens.post(f"/{sales}/files", files=[("files", ("birds.md", b"The lark."))])
+        if status == 401:
+            assert r.status_code == 303 and "/kb/login?" in r.headers["location"]
+        else:
+            assert r.status_code == 503 and "birds.md" not in r.text
 
 
 def test_a_web_page(

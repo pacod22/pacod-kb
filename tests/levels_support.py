@@ -174,7 +174,7 @@ def levels_database(storage: str, tmp_path: Path) -> Iterator[dict[str, str]]:
         server.dispose()
 
 
-class _Through(httpx.AsyncBaseTransport):
+class Through(httpx.AsyncBaseTransport):
     """The UI's calls to kb-api, which runs in its own test client and event loop."""
 
     def __init__(self, client: TestClient) -> None:
@@ -236,7 +236,7 @@ def screens_running(
         return httpx.Response(503)
 
     monkeypatch.setenv("KB_API_URL", "http://kb-api.test")
-    web_app.state.kb_api_transport = transport or _Through(levels.client)
+    web_app.state.kb_api_transport = transport or Through(levels.client)
     try:
         with web_client(levels.fake, httpx.MockTransport(_no_pipeline)) as browser:
             yield Screens(levels, browser)
