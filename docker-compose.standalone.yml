@@ -93,6 +93,8 @@ services:
       PGUSER: ${KB_DATABASE_USER:-kb}
       PGPASSWORD: ${KB_DATABASE_PASSWORD:-kb}
       KB_DATABASE_PASSWORD: ${KB_DATABASE_PASSWORD:-kb}
+      # Blank: no database for kb-api (kb-api-db.sh).
+      KB_API_DB_PASSWORD: ${KB_API_DB_PASSWORD:-}
       PID_DB_PASSWORD: ${PID_DB_PASSWORD:-}
     volumes:
       - ./docker/pacod-id/id-db.sh:/initdb.d/id/id-db.sh:ro

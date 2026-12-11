@@ -66,7 +66,8 @@ jobs:
       - run: uv run python -c "import psycopg2"
 
   postgres-fts:
-    # The PostgreSQL keyword store (database mode): analysed OR search, ordering, as_of.
+    # Database mode on PostgreSQL: the keyword store (analysed OR search, ordering, as_of), and
+    # the stores and kb-api's database, whose tests also run on it where KB_TEST_PG_URL is set.
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -86,7 +87,9 @@ jobs:
           python-version: "3.13"
           enable-cache: true
       - run: uv sync --locked --extra postgres
-      - run: uv run pytest tests/test_pg_fts.py -q
+      - run: >-
+          uv run pytest -q tests/test_pg_fts.py tests/test_kb_api_db.py tests/test_kb_api_documents.py
+          tests/test_project_scoped_documents.py tests/test_levels_confinement.py
         env:
           KB_TEST_PG_URL: postgresql+psycopg2://kb:kb@localhost:5432/kb
 

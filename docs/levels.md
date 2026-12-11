@@ -22,8 +22,10 @@ Levels are off unless an installation asks for them:
 3. `make up`.
 
 `kb-api` keeps its data in a SQLite file in the volume `kb-api-data`, or in PostgreSQL when
-`KB_API_DB_HOST` names a server. **Back it up with the pipeline's data**: without it, nobody can
-tell whose a level's documents are.
+`KB_API_DB_HOST` names a server. On the stack's own (`pacod-postgres`), `pacod-db-init` makes the
+role and the database `kb_api` with the password `KB_API_DB_PASSWORD`; on another, make them
+yourself. **Back it up with the pipeline's data**: without it, nobody can tell whose a level's
+documents are.
 
 The UI then shows **Spaces** and **Search** to everyone with a role in an organisation or
 workspace, and to pacod-id's administrators:
