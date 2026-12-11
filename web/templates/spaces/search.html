@@ -1,9 +1,7 @@
 {% extends "base.html" %}
 {% import "spaces/_macros.html" as ui with context %}
 {% block title %}Search{% endblock %}
-{% macro where_name(place) -%}
-  {{ place.organisation.name }}{% if place.kind == "workspace" %} / {{ place.space.name }}{% elif place.kind == "private" %} / Your private space{% else %} / For everyone{% endif %}
-{%- endmacro %}
+{% import "entries/_macros.html" as en with context %}
 {% block content %}
 <header class="page-header">
   <div>
@@ -26,7 +24,7 @@
         <select id="where" name="where">
           <option value="">Everywhere</option>
           {% for id, place in places.items() %}
-          <option value="{{ id }}"{% if id == where %} selected{% endif %}>{{ where_name(place) }}</option>
+          <option value="{{ id }}"{% if id == where %} selected{% endif %}>{{ en.place_name(place) }}</option>
           {% endfor %}
         </select>
       </div>
@@ -36,18 +34,35 @@
 </section>
 
 {% if results is not none %}
-{% if not results %}
+{% if not results and not entries %}
 <p class="muted">Nothing was found.</p>
-{% else %}
+{% endif %}
+{% if entries %}
+<div class="list">
+  {% for e in entries %}
+  <a href="/kb/spaces/entries/{{ e.id }}">
+    <span class="spread">
+      <span class="row tight">{{ type_icon(e.type.icon) }} <span class="strong break">{{ e.title }}</span> <span class="small muted">{{ e.type.name }}</span></span>
+      <span class="small muted nowrap">{% if places.get(e.space) %}{{ en.place_name(places[e.space]) }}{% endif %}</span>
+    </span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% if results %}
 <div class="stack-sm">
   {% for r in results %}
   <article class="card">
     <div class="spread top">
       {% if r.space %}
+      {% if r.entry %}
+      <a class="strong break row tight" href="/kb/spaces/entries/{{ r.entry.id }}">{{ type_icon(r.entry.type.icon) }} {{ r.title }}</a>
+      {% else %}
       <a class="strong break" href="/kb/spaces/documents/{{ r.document }}">{{ r.title }}</a>
+      {% endif %}
       <span class="small muted row tight nowrap">
         {%- set place = places.get(r.space) %}
-        {% if place %}{{ ui.kind_icon(place.kind) }} {{ where_name(place) }}{% endif %}
+        {% if place %}{{ ui.kind_icon(place.kind) }} {{ en.place_name(place) }}{% endif %}
       </span>
       {% else %}
       <a class="strong break" href="/kb/pipeline/documents/{{ r.document }}">{{ r.title }}</a>

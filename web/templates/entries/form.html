@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% block title %}{{ "Change" if entry else "Add" }} {{ of.name }}{% endblock %}
+
+{% macro control(f) %}
+  {% set name = "f." ~ f.key %}
+  {% set kept = values.get(f.key) %}
+  {% set says %}{% if f.required %} required{% endif %}{% if wrong.get(f.key) %} aria-invalid="true"{% endif %}{% if wrong.get(f.key) or f.hint %} aria-describedby="{{ name }}-note"{% endif %}{% endset %}
+  {% if f.kind == "choice" %}
+  <select id="{{ name }}" name="{{ name }}"{{ says }}>
+    <option value="">—</option>
+    {% for c in f.choices %}<option value="{{ c }}"{% if c == kept %} selected{% endif %}>{{ c }}</option>{% endfor %}
+    {% if kept and kept not in f.choices %}<option value="{{ kept }}" selected>{{ kept }}</option>{% endif %}
+  </select>
+  {% elif f.kind == "yes_no" %}
+  <select id="{{ name }}" name="{{ name }}"{{ says }}>
+    <option value="">—</option>
+    <option value="yes"{% if kept is true %} selected{% endif %}>Yes</option>
+    <option value="no"{% if kept is false %} selected{% endif %}>No</option>
+  </select>
+  {% elif f.kind == "money" %}
+  <div class="row tight nowrap">
+    <input type="number" step="any" id="{{ name }}" name="{{ name }}.amount" value="{{ (kept or {}).get('amount') or '' }}"{{ says }}>
+    <input class="w-xs" type="text" name="{{ name }}.currency" value="{{ (kept or {}).get('currency') or 'EUR' }}" maxlength="3" aria-label="Currency of {{ f.label }}" autocapitalize="characters">
+  </div>
+  {% elif f.kind == "link" %}
+  <div class="chips">
+    <input type="hidden" name="{{ name }}" value="">
+    {% for entry in linked.get(f.key, []) %}{% with field = f.key %}{% include "entries/_chosen.html" %}{% endwith %}{% endfor %}
+    <div class="picker">
+      <input class="sm" type="search" id="{{ name }}" name="q" value="" placeholder="Find an entry" autocomplete="off"{{ says | replace(" required", "") }}
+             hx-get="/kb/spaces/entries/choices?field={{ f.key }}&amp;to={{ f.to | join(',') }}"
+             hx-trigger="input changed delay:250ms" hx-target="next .picker-found" hx-sync="this:replace"
+             onkeydown="if (event.key === 'Enter') event.preventDefault()">
+      <div class="picker-found"></div>
+    </div>
+  </div>
+  {% elif f.long %}
+  <textarea id="{{ name }}" name="{{ name }}" rows="6"{{ says }}>{{ kept or "" }}</textarea>
+  {% else %}
+  <input id="{{ name }}" name="{{ name }}" value="{{ (kept | join(', ')) if kept is sequence and kept is not string else (kept or '') }}"{{ says }}
+    {%- if f.kind == "number" %} type="number" step="any"
+    {%- elif f.kind == "date" %} type="date"
+    {%- elif f.kind == "email" %} type="email"
+    {%- elif f.kind == "web" %} type="url" placeholder="https://"
+    {%- elif f.kind == "phone" %} type="tel"
+    {%- else %} type="text"{% if f.kind == "tags" %} placeholder="one, another"{% endif %}{% endif %}>
+  {% endif %}
+  {% if wrong.get(f.key) %}<span class="hint text-danger" id="{{ name }}-note">{{ wrong[f.key] }}</span>
+  {% elif f.hint %}<span class="hint" id="{{ name }}-note">{{ f.hint }}</span>{% endif %}
+{% endmacro %}
+
+{% block content %}
+<header class="page-header">
+  <div>
+    {{ en.crumbs(place, of, more=True) }}
+    <h1 class="page-title break">{{ ("Change “" ~ entry.title ~ "”") if entry else ("Add " ~ of.name) }}</h1>
+    <p class="page-subtitle">
+      {%- if place.kind == "private" %}Only you see it.
+      {%- elif place.kind == "organisation" %}Everyone in {{ place.organisation.name }} sees it.
+      {%- else %}Everyone in the workspace {{ place.space.name }} sees it.
+      {%- endif -%}
+    </p>
+  </div>
+</header>
+
+{% if theirs %}
+<div class="notice warn" role="alert">{{ icon("triangle-alert") }}
+  <div class="notice-text">
+    <span class="notice-title">Someone changed this while you did</span>
+    {% for v in theirs %}{% for c in v.changes %}
+    <span>{{ v.by.name or "Someone" }}: {{ c.field }}
+      {%- if c.before %} <del>{{ c.before | truncate(200) }}</del>{% endif %}{% if c.after %} <ins>{{ c.after | truncate(200) }}</ins>{% endif %}</span>
+    {% endfor %}{% endfor %}
+    <span>Below is what you filled in. If you save it, it replaces theirs.</span>
+  </div>
+</div>
+{% else %}
+{{ ui.messages(done, error) }}
+{% endif %}
+
+<form method="post" class="stack" action="{% if entry %}/kb/spaces/entries/{{ entry.id }}{% else %}/kb/spaces/{{ place.id }}/entries?type={{ of.id }}{% endif %}">
+  {% if entry %}<input type="hidden" name="version" value="{{ entry.version }}">{% endif %}
+  <section class="section-card">
+    <div class="sc-body">
+      <div class="grid-form top">
+        <div class="field span-all">
+          <label for="title">{{ of.title_label }} *</label>
+          <input type="text" id="title" name="title" value="{{ title_typed }}" maxlength="200" required{% if wrong.title %} aria-invalid="true" aria-describedby="title-note"{% endif %}{% if not entry and not error %} autofocus{% endif %}>
+          {% if wrong.title %}<span class="hint text-danger" id="title-note">{{ wrong.title }}</span>{% endif %}
+        </div>
+        {% for f in fields %}
+        <div class="field{% if f.long or f.kind in ('link', 'tags') %} span-all{% endif %}">
+          <label for="f.{{ f.key }}">{{ f.label }}{% if f.required %} *{% endif %} {{ en.who_sees(f) }}</label>
+          {{ control(f) }}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  <div class="row">
+    <button class="btn btn-primary" type="submit">Save</button>
+    <a class="btn btn-quiet" href="{% if entry %}/kb/spaces/entries/{{ entry.id }}{% else %}/kb/spaces/{{ place.id }}/entries?type={{ of.id }}{% endif %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

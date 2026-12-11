@@ -1892,6 +1892,127 @@ dialog::backdrop {
   vertical-align: bottom;
 }
 
+/* Entries: another one named, as a link or as a choice in a form. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.chip > svg.icon {
+  color: var(--text-muted);
+}
+
+a.chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.chip-x {
+  display: inline-flex;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.chip-x:hover {
+  color: var(--danger);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* The chooser after them: what is found lies over the form, not between its fields. */
+.picker {
+  position: relative;
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+.picker-found {
+  position: absolute;
+  inset: calc(100% + 2px) 0 auto;
+  z-index: 5;
+}
+
+.picker-found .list {
+  max-height: 18rem;
+  overflow-y: auto;
+  box-shadow: var(--shadow);
+}
+
+.picker-found > .muted {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.entry-card > * + * {
+  margin-top: var(--space-1);
+}
+
+.stat-title > svg.icon {
+  flex: none;
+  margin-top: 0.1875rem;
+}
+
+/* A type's icon, one of many to choose from. */
+.icon-choice {
+  display: inline-flex;
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.icon-choice:hover {
+  background: var(--surface-2);
+}
+
+.icon-choice:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.icon-choice:has(:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+/* Who changed what. */
+.history > summary {
+  cursor: pointer;
+}
+
+.history-body:not(:empty) {
+  margin-top: var(--space-3);
+}
+
+del {
+  color: var(--text-muted);
+}
+
+ins {
+  text-decoration: none;
+}
+
 /* Column widths of the list tables. */
 .table-col-check { width: 2rem; }
 .table-col-doc { width: 7rem; }
@@ -1970,6 +2091,8 @@ dialog::backdrop {
   min-width: 0;
 }
 
+.plain-link { color: inherit; }
+
 .row > .grow:is(input, select) {
   width: 100%;
   flex: 1 1 12rem;
@@ -2005,6 +2128,9 @@ dialog::backdrop {
   gap: var(--space-3) var(--space-4);
   align-items: end;
 }
+
+/* Fields with a message below them stand at the top of their row. */
+.grid-form.top { align-items: start; }
 
 .span-all { grid-column: 1 / -1; }
 

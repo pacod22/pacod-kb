@@ -1,0 +1,61 @@
+{# How an entry's parts look. Names people typed never go into inline scripts. #}
+
+{% macro place_name(place) -%}
+  {{ place.organisation.name }}{% if place.kind == "workspace" %} / {{ place.space.name }}{% elif place.kind == "private" %} / Your private space{% else %} / For everyone{% endif %}
+{%- endmacro %}
+
+{# Another entry, named; *here*: the space of the page, which needs no saying. #}
+{% macro named(entry, places, here="") -%}
+  <a class="chip" href="/kb/spaces/entries/{{ entry.id }}">{{ type_icon(entry.type.icon, 14) }} <span class="break">{{ entry.title }}</span>
+    {%- if entry.space != here and places.get(entry.space) %} <span class="muted small">{{ place_name(places[entry.space]) }}</span>{% endif %}</a>
+{%- endmacro %}
+
+{# A value; *short* in lists. *tag_link*: a function that links to the entries with a tag. #}
+{% macro value(field, value, short=False, tag_link=None) -%}
+  {%- if field.kind == "choice" -%}<span class="badge neutral">{{ value }}</span>
+  {%- elif field.kind == "yes_no" -%}{{ "Yes" if value else "No" }}
+  {%- elif field.kind == "number" -%}{{ value | grouped }}
+  {%- elif field.kind == "money" -%}<span class="nowrap">{{ value.amount | grouped }} {{ value.currency }}</span>
+  {%- elif field.kind == "date" -%}<span class="nowrap">{{ value }}</span>
+  {%- elif field.kind == "web" -%}<a class="break" href="{{ value }}" target="_blank" rel="noopener noreferrer">{{ value | site if short else value }}</a>
+  {%- elif field.kind == "email" -%}<a class="break" href="mailto:{{ value | urlencode }}">{{ value }}</a>
+  {%- elif field.kind == "phone" -%}<span class="nowrap">{{ value }}</span>
+  {%- elif field.kind == "tags" -%}
+    <span class="row tight">{% for tag in value %}{% if tag_link %}<a class="fmt-badge" href="{{ tag_link(field.key, tag) }}">{{ tag }}</a>{% else %}<span class="fmt-badge">{{ tag }}</span>{% endif %}{% endfor %}</span>
+  {%- elif short -%}<span class="break">{{ value | truncate(90) }}</span>
+  {%- elif field.long -%}<div class="pre-wrap break">{{ value }}</div>
+  {%- else -%}<span class="break">{{ value }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{# What an entry has in a field, a link included; nothing when it has nothing there. #}
+{% macro held(field, entry, places, here, short=False, tag_link=None) -%}
+  {%- if field.kind == "link" -%}
+    {%- set linked = entry.links.get(field.key, []) -%}
+    {%- if linked -%}<span class="row tight">{% for x in linked[:3 if short else none] %}{{ named(x, places, here) }}{% endfor %}
+      {%- if short and linked | length > 3 %}<span class="muted small">+{{ linked | length - 3 }}</span>{% endif %}</span>{%- endif -%}
+  {%- elif field.key in entry["values"] -%}{{ value(field, entry["values"][field.key], short, tag_link) }}
+  {%- endif -%}
+{%- endmacro %}
+
+{# Who sees a field, where that is not everyone and their agents. #}
+{% macro who_sees(field) -%}
+  {%- if field.shown_to == "owner" %}<span class="muted" title="Only you see this">{{ icon("lock", 12, "Only you see this") }}</span>
+  {%- elif field.shown_to == "colleagues" %}<span class="muted" title="Agents do not see this">{{ icon("eye-off", 12, "Agents do not see this") }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{# The way down to a page of a type. *more*: whether the type links to its list. #}
+{% macro crumbs(place, of=None, more=False) %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="/kb/spaces">Spaces</a>
+  <span aria-hidden="true">/</span>
+  <span>{{ place.organisation.name }}</span>
+  <span aria-hidden="true">/</span>
+  <a href="/kb/spaces/{{ place.id }}">{{ "For everyone" if place.kind == "organisation" else place.title }}</a>
+  {% if of %}
+  <span aria-hidden="true">/</span>
+  {% if more %}<a href="/kb/spaces/{{ place.id }}/entries?type={{ of.id }}">{{ of.plural }}</a>{% else %}<span>{{ of.plural }}</span>{% endif %}
+  {% endif %}
+</nav>
+{% endmacro %}

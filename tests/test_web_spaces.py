@@ -192,16 +192,16 @@ def test_files_are_added_read_and_erased(
     screens: Screens, levels: Levels, curator: Person, sales: str
 ) -> None:
     screens.sign_in(curator)
-    assert "Nothing is here yet." in screens.page(f"/{sales}")
+    assert "Nothing is here yet." in screens.page(f"/{sales}/documents")
     files = [
         ("files", ("birds.md", b"# Birds\n\nThe nightingale sings.")),
         ("files", ("fish.md", b"# Fish\n\nThe herring does not.")),
     ]
     page = screens.done(f"/{sales}/files", files=files)
     assert "Added." in page and "being read" in page
-    assert f'hx-get="/kb/spaces/{sales}/documents"' in page  # it asks again by itself
+    assert f'hx-get="/kb/spaces/{sales}/documents/table"' in page  # it asks again by itself
     levels.settle()
-    table = screens.page(f"/{sales}/documents")
+    table = screens.page(f"/{sales}/documents/table")
     assert "hx-get" not in table and "<html" not in table
     assert table.count("ready") == 2 and ">curator</td>" in table
 
@@ -217,7 +217,7 @@ def test_files_are_added_read_and_erased(
 
     assert "It is being erased." in screens.done(f"/documents/{birds}/erase")
     levels.settle()
-    assert "irds" not in screens.page(f"/{sales}")
+    assert "irds" not in screens.page(f"/{sales}/documents")
 
 
 def test_a_page_someone_added_never_runs_in_the_browser(
@@ -228,7 +228,7 @@ def test_a_page_someone_added_never_runs_in_the_browser(
     screens.sign_in(curator)
     screens.done(f"/{sales}/files", files=[("files", (name, evil, "text/html"))])
     levels.settle()
-    table = screens.page(f"/{sales}")
+    table = screens.page(f"/{sales}/documents")
     assert "<script>alert" not in table and "<img src=x" not in table
     (doc,) = re.findall(r"/kb/spaces/documents/(doc_\w+)", table)
     assert "<script>alert" not in screens.page(f"/documents/{doc}")
@@ -346,7 +346,7 @@ def test_from_nothing_to_a_workspace_with_members(screens: Screens, levels: Leve
     assert fake.invitations[0]["scope"] == f"organisation:{ORG}"
     page = screens.done(f"/{acme}/members/become-curator")
     assert "You are a curator here now." in page and "Become a curator" not in page
-    assert "Upload" in screens.page(f"/{acme}")
+    assert "Upload" in screens.page(f"/{acme}/documents")
 
     page = screens.done(f"/{acme}/workspaces", name="R&D <x>")
     assert "Give it members next." in page and "R&amp;D &lt;x&gt;" in page

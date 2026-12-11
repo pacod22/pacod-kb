@@ -57,6 +57,7 @@ class FieldDef(BaseModel):
     kind: Kind
     required: bool = False
     shown_to: ShownTo = "agents"
+    in_lists: bool = False  # lists show it; if none of a type's is, they show the first few
     hidden: bool = False  # no longer used; what entries hold in it is kept
     hint: _Note = ""
     long: bool = False  # text: several lines
@@ -90,15 +91,12 @@ class Definition(BaseModel):
     title_label: _Label = "Title"
     fields: tuple[FieldDef, ...] = Field(default=(), max_length=60)
     views: tuple[View, ...] = ("table", "cards")  # the first is shown at first
-    columns: tuple[Key, ...] = ()  # the fields lists show; none named: the first few
 
     @model_validator(mode="after")
     def _is_whole(self) -> Definition:
         keys = [f.key for f in self.fields]
         if len(set(keys)) != len(keys):
             raise ValueError("two fields have the same key")
-        if unknown := set(self.columns) - set(keys):
-            raise ValueError(f"columns names no field: {', '.join(sorted(unknown))}")
         if not self.views or len(set(self.views)) != len(self.views):
             raise ValueError("views names each view once, and one at least")
         return self

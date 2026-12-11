@@ -1,5 +1,7 @@
 """The levels' pages: organisations, workspaces, private spaces, their documents and search.
 
+Entries and their types have routers of their own (entries.py, entry_types.py).
+
 Everything shown comes from kb-api, which decides what the person may see and do. A page that
 changed something answers with a redirect, whose ``?done=`` names a sentence of :data:`_DONE`.
 """
@@ -19,8 +21,8 @@ from web.templates_config import templates
 
 router = APIRouter(prefix="/kb/spaces")
 
-# kb-api's ids: spc_…, doc_….
-_ID = re.compile(r"[a-z]{3}_[a-z0-9]{1,64}")
+# kb-api's ids: spc_…, doc_…, ent_…, typ_…; std_… for the folder's types, with their keys.
+_ID = re.compile(r"[a-z]{3}_[a-z0-9_]{1,64}")
 
 _DONE = {
     "added": "Added. It can be found as soon as it has been read.",
@@ -29,6 +31,9 @@ _DONE = {
     "organisation": "The organisation is in the knowledge base. Name its first curator next.",
     "renamed": "Renamed.",
     "removed": "It is being removed, with everything in it.",
+    "saved": "Saved.",
+    "file": "Added. It can be read here as soon as it has been processed.",
+    "type-removed": "The type is no longer offered. Entries of it stay as they are.",
 }
 
 
@@ -105,7 +110,8 @@ async def find(levels: Levels, space_id: str) -> Place:
 
 
 def back(path: str, done: str) -> RedirectResponse:
-    return RedirectResponse(f"/kb/spaces{path}?done={done}", status_code=303)
+    sign = "&" if "?" in path else "?"
+    return RedirectResponse(f"/kb/spaces{path}{sign}done={done}", status_code=303)
 
 
 def page(
@@ -115,7 +121,7 @@ def page(
     context["error"] = error.message if error is not None else None
     return templates.TemplateResponse(
         request,
-        f"spaces/{template}",
+        template if "/" in template else f"spaces/{template}",
         context,
         status_code=error.status if error is not None else 200,
     )
@@ -182,6 +188,7 @@ async def search(
     """*where*: one space; blank: everywhere the person may read."""
     known = {p.id: p for p in places(await levels.tree()) if p.readable}
     context: dict[str, Any] = {"q": q, "where": where, "places": known, "results": None}
+    context["entries"] = []
     if not q.strip():
         return page(request, "search.html", context)
     body: dict[str, Any] = {"query": q, "top_k": 20}
@@ -194,17 +201,23 @@ async def search(
             raise
         return page(request, "search.html", context, error=exc)
     results = [{**r, **_shown(r)} for r in answer["results"]]
-    return page(request, "search.html", {**context, "results": results})
+    return page(
+        request, "search.html", {**context, "results": results, "entries": answer["entries"]}
+    )
 
 
 def _shown(result: dict[str, Any]) -> dict[str, str]:
     """A passage without the line the index puts before it, which says where it stands."""
     path = [str(h) for h in result["heading_path"]]
-    title = str(result.get("title") or (path[0] if path else result["document"][:12]))
+    title = str(result.get("title") or (path[0] if path else (result["document"] or "")[:12]))
     lines = str(result["text"]).strip().splitlines()
     # pipeline/chunker.py: [the document's title > its headings]
     if lines and lines[0].startswith("[") and lines[0].endswith(" > ".join(["", *path]) + "]"):
         del lines[0]
+    # kb_api/fields.py begins an entry's text with its type and title, which stand above it.
+    if lines and (entry := result.get("entry")):
+        if lines[0] == f"{entry['type']['name']}: {entry['title']}":
+            del lines[0]
     return {
         "title": title,
         "where_in": " › ".join(h for h in path if h != title),
@@ -219,7 +232,8 @@ def _shown(result: dict[str, Any]) -> dict[str, str]:
 async def document(request: Request, levels: LevelsDep, document_id: str) -> HTMLResponse:
     doc = await levels.get("documents", check_id(document_id))
     place = await find(levels, doc["space"])
-    return page(request, "document.html", {"doc": doc, "place": place})
+    entry = await levels.get("entries", doc["entry"]) if doc["entry"] else None
+    return page(request, "document.html", {"doc": doc, "place": place, "entry": entry})
 
 
 @router.get("/documents/{document_id}/{kind}")
@@ -251,25 +265,42 @@ async def download(levels: LevelsDep, document_id: str, kind: str) -> StreamingR
 async def erase(levels: LevelsDep, document_id: str) -> Response:
     doc = await levels.get("documents", check_id(document_id))
     await levels.call("DELETE", "documents", document_id)
-    return back(f"/{doc['space']}", "erased")
+    if doc["entry"]:
+        return back(f"/entries/{doc['entry']}", "erased")
+    return back(f"/{doc['space']}/documents", "erased")
 
 
 # ---- one space -------------------------------------------------------------------------------
 
 
-@router.get("/{space_id}", response_class=HTMLResponse)
-async def space(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
-    return await _space(request, levels, space_id)
-
-
-async def _space(
-    request: Request, levels: Levels, space_id: str, error: KbApiError | None = None
-) -> HTMLResponse:
+async def readable(levels: Levels, space_id: str) -> Place:
     place = await find(levels, check_id(space_id))
     if not place.readable:
         raise not_found()
+    return place
+
+
+@router.get("/{space_id}", response_class=HTMLResponse)
+async def space(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
+    """What is in it, by the types of entries, and what changed last."""
+    place = await readable(levels, space_id)
+    types = (await levels.get("spaces", space_id, "types"))["types"]
+    latest = await levels.get("spaces", space_id, "entries", sort="-changed", count=8)
+    context = {"place": place, "types": types, "latest": latest["entries"]}
+    return page(request, "space.html", context)
+
+
+@router.get("/{space_id}/documents", response_class=HTMLResponse)
+async def documents(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
+    return await _documents(request, levels, space_id)
+
+
+async def _documents(
+    request: Request, levels: Levels, space_id: str, error: KbApiError | None = None
+) -> HTMLResponse:
+    place = await readable(levels, space_id)
     docs = (await levels.get("spaces", space_id, "documents"))["documents"]
-    return page(request, "space.html", {"place": place, **_table(place, docs)}, error=error)
+    return page(request, "documents.html", _table(place, docs), error=error)
 
 
 def _table(place: Place, docs: list[dict[str, Any]]) -> dict[str, Any]:
@@ -278,8 +309,8 @@ def _table(place: Place, docs: list[dict[str, Any]]) -> dict[str, Any]:
     return {"place": place, "docs": docs, "busy": busy}
 
 
-@router.get("/{space_id}/documents", response_class=HTMLResponse)
-async def documents(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
+@router.get("/{space_id}/documents/table", response_class=HTMLResponse)
+async def documents_table(request: Request, levels: LevelsDep, space_id: str) -> HTMLResponse:
     """The table alone, for the page that shows it."""
     place = await find(levels, check_id(space_id))
     docs = (await levels.get("spaces", space_id, "documents"))["documents"]
@@ -312,8 +343,8 @@ async def add_files(
     if refused:
         # Those that were taken are in the table by now.
         told = KbApiError(refused[0].status, "refused", "\n".join(e.message for e in refused))
-        return await _space(request, levels, space_id, told)
-    return back(f"/{space_id}", "added")
+        return await _documents(request, levels, space_id, told)
+    return back(f"/{space_id}/documents", "added")
 
 
 @router.post("/{space_id}/pages")
@@ -330,8 +361,8 @@ async def add_page(
     except KbApiError as exc:
         if exc.status not in (409, 422):
             raise
-        return await _space(request, levels, space_id, exc)
-    return back(f"/{space_id}", "added")
+        return await _documents(request, levels, space_id, exc)
+    return back(f"/{space_id}/documents", "added")
 
 
 @router.post("/{space_id}/workspaces")

@@ -1,5 +1,5 @@
 {% import "spaces/_macros.html" as ui with context %}
-<div id="documents"{% if busy %} hx-get="/kb/spaces/{{ place.id }}/documents" hx-trigger="load delay:3s" hx-swap="outerHTML"{% endif %}>
+<div id="documents"{% if busy %} hx-get="/kb/spaces/{{ place.id }}/documents/table" hx-trigger="load delay:3s" hx-swap="outerHTML"{% endif %}>
 {% if not docs %}
   <div class="empty">Nothing is here yet.</div>
 {% else %}

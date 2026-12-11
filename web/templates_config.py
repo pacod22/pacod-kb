@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
 
-from web.html import icon, notice
+from web.html import icon, notice, type_icon
 from web.roles import role_satisfies
 
 
@@ -32,4 +32,4 @@ templates = Jinja2Templates(
     context_processors=[_current_user_processor],
 )
 # The icons and notices routers build too (web/html.py), so both draw them the same way.
-templates.env.globals.update(icon=icon, notice=notice)
+templates.env.globals.update(icon=icon, notice=notice, type_icon=type_icon)

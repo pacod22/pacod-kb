@@ -33,6 +33,8 @@ from web.auth import (
 from web.identity import Identity, IdSettings
 from web.routers import auth_routes as auth_router
 from web.routers import broker as broker_router
+from web.routers import entries as entries_router
+from web.routers import entry_types as entry_types_router
 from web.routers import members as members_router
 from web.routers import pipeline as pipeline_router
 from web.routers import qdrant as qdrant_router
@@ -368,6 +370,8 @@ app.include_router(pipeline_router.router)
 app.include_router(qdrant_router.router)
 app.include_router(broker_router.router)
 app.include_router(space_members_router.router)
+app.include_router(entries_router.router)  # before the spaces: /kb/spaces/entries is none
+app.include_router(entry_types_router.router)
 app.include_router(spaces_router.router)
 
 

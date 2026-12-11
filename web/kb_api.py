@@ -22,11 +22,16 @@ logger = logging.getLogger(__name__)
 
 
 class KbApiError(Exception):
-    """kb-api refused, with a *message* for the person; *status* 503 when it did not answer."""
+    """kb-api refused, with a *message* for the person; *status* 503 when it did not answer.
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    *fields*: what is wrong with single fields of a form."""
+
+    def __init__(
+        self, status: int, code: str, message: str, fields: dict[str, str] | None = None
+    ) -> None:
         super().__init__(f"kb-api answered {status} {code}")
         self.status, self.code, self.message = status, code, message
+        self.fields = fields or {}
 
 
 def _gone() -> KbApiError:
@@ -73,8 +78,8 @@ class Levels:
             return r.json()
         raise _error(r)
 
-    async def get(self, *path: str) -> Any:
-        return await self.call("GET", *path)
+    async def get(self, *path: str, **params: Any) -> Any:
+        return await self.call("GET", *path, params=params)
 
     @asynccontextmanager
     async def open(self, *path: str) -> AsyncIterator[httpx.Response]:
@@ -102,7 +107,9 @@ def _url(parts: tuple[str, ...]) -> str:
 def _error(r: httpx.Response) -> KbApiError:
     try:
         error = r.json()["error"]
-        return KbApiError(r.status_code, str(error["code"]), str(error["message"]))
+        return KbApiError(
+            r.status_code, str(error["code"]), str(error["message"]), error.get("fields")
+        )
     except (ValueError, KeyError, TypeError):
         logger.error("kb-api answered %s: %s", r.status_code, r.text[:200])
         return KbApiError(r.status_code, "error", "That did not work.")

@@ -1,0 +1,119 @@
+<form method="post" action="/kb/spaces/{{ place.id }}/types" id="type-form" class="stack"
+      hx-target="#type-form" hx-swap="outerHTML">
+  {# Enter in a field presses the form's first button. #}
+  <button class="visually-hidden" type="submit" name="do" value="save" tabindex="-1" aria-hidden="true">Save</button>
+  <input type="hidden" name="type_id" value="{{ type_id }}">
+  <input type="hidden" name="version" value="{{ version }}">
+
+  <section class="section-card">
+    <div class="sc-header"><h2>The type</h2></div>
+    <div class="sc-body">
+      <div class="grid-form">
+        <div class="field">
+          <label for="type-name">Name of one *</label>
+          <input class="sm" type="text" id="type-name" name="name" value="{{ of.name }}" maxlength="60" required placeholder="Supplier">
+        </div>
+        <div class="field">
+          <label for="type-plural">Name of many *</label>
+          <input class="sm" type="text" id="type-plural" name="plural" value="{{ of.plural }}" maxlength="60" required placeholder="Suppliers">
+        </div>
+        <div class="field">
+          <label for="type-title">What the title is called</label>
+          <input class="sm" type="text" id="type-title" name="title_label" value="{{ of.title_label }}" maxlength="60">
+        </div>
+        <div class="field">
+          <label for="type-view">Shown as</label>
+          <select class="sm" id="type-view" name="view">
+            {% for v in views %}<option value="{{ v }}"{% if of.views[0] == v %} selected{% endif %}>{{ v | capitalize }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field span-all">
+          <label for="type-about">What it is for</label>
+          <input class="sm" type="text" id="type-about" name="about" value="{{ of.about }}" maxlength="300">
+        </div>
+        <fieldset class="span-all">
+          <legend>Icon</legend>
+          <div class="row tight">
+            {% for name in icons %}
+            <label class="icon-choice" title="{{ name | replace('-', ' ') }}"><input class="visually-hidden" type="radio" name="icon" value="{{ name }}"{% if name == of.icon %} checked{% endif %}>{{ icon(name, 18, name | replace("-", " ")) }}</label>
+            {% endfor %}
+          </div>
+        </fieldset>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-card">
+    <div class="sc-header"><h2>Fields</h2></div>
+    <div class="sc-body">
+      <p class="config-hint">Besides these, every entry has its title.</p>
+      {% for f in of.fields %}
+      {% set at = "field." ~ loop.index0 ~ "." %}
+      <fieldset class="stack-sm">
+        <legend>{{ f.label or "New field" }}</legend>
+        <input type="hidden" name="{{ at }}key" value="{{ f.key }}">
+        <div class="grid-form">
+          <div class="field">
+            <label for="{{ at }}label">Name *</label>
+            <input class="sm" type="text" id="{{ at }}label" name="{{ at }}label" value="{{ f.label }}" maxlength="60">
+          </div>
+          <div class="field">
+            <label for="{{ at }}kind">Kind</label>
+            {% if f.key %}
+            <input type="hidden" name="{{ at }}kind" value="{{ f.kind }}">
+            <input class="sm" type="text" id="{{ at }}kind" value="{{ kinds[f.kind] }}" disabled>
+            {% else %}
+            <select class="sm" id="{{ at }}kind" name="{{ at }}kind" hx-post="/kb/spaces/{{ place.id }}/types" hx-trigger="change">
+              {% for key, name in kinds.items() %}<option value="{{ key }}"{% if f.kind == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+            {% endif %}
+          </div>
+          <div class="field">
+            <label for="{{ at }}shown_to">Who sees it</label>
+            <select class="sm" id="{{ at }}shown_to" name="{{ at }}shown_to">
+              {% for key, name in shown_to.items() %}<option value="{{ key }}"{% if f.shown_to == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="{{ at }}hint">Hint for filling it in</label>
+            <input class="sm" type="text" id="{{ at }}hint" name="{{ at }}hint" value="{{ f.hint }}" maxlength="300">
+          </div>
+          {% if f.kind == "choice" %}
+          <div class="field span-all">
+            <label for="{{ at }}choices">To choose from, one per line *</label>
+            <textarea id="{{ at }}choices" name="{{ at }}choices" rows="4">{{ f.choices | join("\n") }}</textarea>
+          </div>
+          {% elif f.kind == "link" and targets %}
+          <fieldset class="span-all">
+            <legend>Leads to (none ticked: to anything)</legend>
+            <div class="row loose">
+              {% for key, plural in targets %}
+              <label class="check"><input type="checkbox" name="{{ at }}to" value="{{ key }}"{% if key in f.to %} checked{% endif %}> {{ plural }}</label>
+              {% endfor %}
+              {% for key in f.to if key not in targets | map("first") | list %}<input type="hidden" name="{{ at }}to" value="{{ key }}">{% endfor %}
+            </div>
+          </fieldset>
+          {% endif %}
+        </div>
+        <div class="row loose">
+          {% if f.kind not in ("file", "yes_no") %}<label class="check"><input type="checkbox" name="{{ at }}required" value="1"{% if f.required %} checked{% endif %}> must be filled in</label>{% endif %}
+          {% if f.kind == "text" %}<label class="check"><input type="checkbox" name="{{ at }}long" value="1"{% if f.long %} checked{% endif %}> several lines</label>{% endif %}
+          {% if f.kind != "file" %}<label class="check"><input type="checkbox" name="{{ at }}in_lists" value="1"{% if f.in_lists %} checked{% endif %}> shown in lists</label>{% endif %}
+          {% if f.key %}<label class="check"><input type="checkbox" name="{{ at }}hidden" value="1"{% if f.hidden %} checked{% endif %}> no longer used</label>{% endif %}
+          <span class="row tight push">
+            {% if not loop.first %}<button class="icon-button" type="submit" name="do" value="up-{{ loop.index0 }}" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types" aria-label="Move up">{{ icon("arrow-up", 14) }}</button>{% endif %}
+            {% if not loop.last %}<button class="icon-button" type="submit" name="do" value="down-{{ loop.index0 }}" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types" aria-label="Move down">{{ icon("arrow-down", 14) }}</button>{% endif %}
+            {% if not f.key %}<button class="icon-button" type="submit" name="do" value="drop-{{ loop.index0 }}" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types" aria-label="Take the field away">{{ icon("trash", 14) }}</button>{% endif %}
+          </span>
+        </div>
+      </fieldset>
+      {% endfor %}
+      <div><button class="btn btn-sm" type="submit" name="do" value="add" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types">{{ icon("plus", 14) }} Add a field</button></div>
+    </div>
+  </section>
+
+  <div class="row">
+    <button class="btn btn-primary" type="submit" name="do" value="save">Save</button>
+    <a class="btn btn-quiet" href="/kb/spaces/{{ place.id }}/types">Cancel</a>
+  </div>
+</form>

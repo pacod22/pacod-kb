@@ -45,17 +45,16 @@
     </p>
   </div>
 </header>
-{% if place.has_members or place.has_settings %}
+{% set tabs = [] %}
+{% if place.readable %}{% set _ = tabs.extend([("overview", "", "Overview"), ("documents", "/documents", "Documents")]) %}{% endif %}
+{% if place.space.may.define %}{% set _ = tabs.append(("types", "/types", "Types")) %}{% endif %}
+{% if place.has_members %}{% set _ = tabs.append(("members", "/members", "Members")) %}{% endif %}
+{% if place.has_settings %}{% set _ = tabs.append(("settings", "/settings", "Settings")) %}{% endif %}
+{% if tabs | length > 1 %}
 <nav class="tabs line" aria-label="{{ place.title }}">
-  {% if place.readable %}
-  <a class="tab" href="/kb/spaces/{{ place.id }}"{% if current == "documents" %} aria-current="page"{% endif %}>Documents</a>
-  {% endif %}
-  {% if place.has_members %}
-  <a class="tab" href="/kb/spaces/{{ place.id }}/members"{% if current == "members" %} aria-current="page"{% endif %}>Members</a>
-  {% endif %}
-  {% if place.has_settings %}
-  <a class="tab" href="/kb/spaces/{{ place.id }}/settings"{% if current == "settings" %} aria-current="page"{% endif %}>Settings</a>
-  {% endif %}
+  {% for key, path, name in tabs %}
+  <a class="tab" href="/kb/spaces/{{ place.id }}{{ path }}"{% if current == key %} aria-current="page"{% endif %}>{{ name }}</a>
+  {% endfor %}
 </nav>
 {% endif %}
 {% endmacro %}

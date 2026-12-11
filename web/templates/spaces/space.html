@@ -2,26 +2,43 @@
 {% import "spaces/_macros.html" as ui with context %}
 {% block title %}{{ place.title }}{% endblock %}
 {% block content %}
-{{ ui.heading(place, "documents") }}
+{{ ui.heading(place, "overview") }}
 {{ ui.messages(done, error) }}
 
-{% if place.space.may.write %}
+{% if types %}
+<ul class="figures">
+  {% for t in types %}
+  <li>
+    <a class="stat-card" href="/kb/spaces/{{ place.id }}/entries?type={{ t.id }}">
+      <span class="stat-title row tight nowrap top">{{ type_icon(t.icon, 18) }} <span>{{ t.plural }}</span></span>
+      <span class="stat-note">{{ t.entries }} {{ "entry" if t.entries == 1 else "entries" }}{% if t.retired %}, no longer offered{% endif %}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  <span>Here will be contacts, projects, or whatever you want to keep in order.</span>
+  {% if place.space.may.define %}<a class="btn btn-sm btn-primary" href="/kb/spaces/{{ place.id }}/types/new">{{ icon("plus", 14) }} Make a first type</a>
+  {% else %}<span>Nobody has set that up yet.</span>{% endif %}
+</div>
+{% endif %}
+
+{% if latest %}
 <section class="section-card">
-  <div class="sc-header"><h2>Add</h2></div>
+  <div class="sc-header"><h2>Changed last</h2></div>
   <div class="sc-body">
-    <form method="post" action="/kb/spaces/{{ place.id }}/files" enctype="multipart/form-data" class="row">
-      <input class="sm" type="file" name="files" multiple required aria-label="Files">
-      <label class="check"><input type="checkbox" name="replace" value="true"> Replace files of the same name</label>
-      <button class="btn btn-sm btn-primary push" type="submit">{{ icon("upload", 14) }} Upload</button>
-    </form>
-    <form method="post" action="/kb/spaces/{{ place.id }}/pages" class="row">
-      <input class="sm grow" type="url" name="url" required placeholder="https://" aria-label="Address of a web page">
-      <label class="check"><input type="checkbox" name="replace" value="true"> Replace</label>
-      <button class="btn btn-sm push" type="submit">{{ icon("globe", 14) }} Add a web page</button>
-    </form>
+    <div class="list">
+      {% for e in latest %}
+      <a href="/kb/spaces/entries/{{ e.id }}">
+        <span class="spread">
+          <span class="row tight">{{ type_icon(e.type.icon) }} <span class="strong break">{{ e.title }}</span> <span class="small muted">{{ e.type.name }}</span></span>
+          <span class="small muted nowrap">{{ e.changed_at[:10] }}{% if e.changed_by.name %}, {{ e.changed_by.name }}{% endif %}</span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
   </div>
 </section>
 {% endif %}
-
-{% include "spaces/_documents.html" %}
 {% endblock %}

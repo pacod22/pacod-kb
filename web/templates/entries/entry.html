@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% block title %}{{ entry.title | truncate(40) }}{% endblock %}
+{% macro tag_link(key, tag) %}/kb/spaces/{{ place.id }}/entries?type={{ of.id }}&amp;f.{{ key }}={{ tag | urlencode }}{% endmacro %}
+{% block content %}
+<header class="page-header">
+  <div>
+    {{ en.crumbs(place, of, more=True) }}
+    <h1 class="page-title break">{{ entry.title }}</h1>
+    <div class="row tight small muted">{{ type_icon(of.icon, 14) }} {{ of.name }}</div>
+  </div>
+  {% if entry.may_write %}
+  <div class="page-actions">
+    <a class="btn btn-sm" href="/kb/spaces/entries/{{ entry.id }}/edit">{{ icon("pencil", 14) }} Change</a>
+    <form method="post" action="/kb/spaces/entries/{{ entry.id }}/erase"
+          onsubmit="return confirm('Erase this entry for good, with its files? It cannot be undone.');">
+      <button class="btn btn-sm btn-quiet danger" type="submit">{{ icon("trash", 14) }} Erase</button>
+    </form>
+  </div>
+  {% endif %}
+</header>
+
+{{ ui.messages(done, error) }}
+{% if entry.search == "held" %}
+<div class="notice warn" role="status">{{ icon("triangle-alert") }}
+  <div class="notice-text"><p>The security scan held this back: it looks like spam, or like text meant to mislead an AI.
+    It is found by its words, but not by its meaning, and agents do not get it.</p></div>
+</div>
+{% endif %}
+
+{% set short = fields | rejectattr("kind", "equalto", "file") | rejectattr("long") | list %}
+{% set filled = namespace(any=false) %}
+{% for f in short if f.key in entry["values"] or entry.links.get(f.key) %}{% set filled.any = true %}{% endfor %}
+{% if filled.any %}
+<section class="section-card">
+  <div class="sc-body">
+    <dl class="facts">
+      {% for f in short %}
+      {% if f.key in entry["values"] or entry.links.get(f.key) %}
+      <dt>{{ f.label }} {{ en.who_sees(f) }}</dt>
+      <dd>{{ en.held(f, entry, places, place.id, tag_link=tag_link) }}</dd>
+      {% endif %}
+      {% endfor %}
+    </dl>
+  </div>
+</section>
+{% endif %}
+
+{% for f in fields if f.long and f.key in entry["values"] %}
+<section class="section-card">
+  <div class="sc-header"><h2>{{ f.label }} {{ en.who_sees(f) }}</h2></div>
+  <div class="sc-body">{{ en.held(f, entry, places, place.id) }}</div>
+</section>
+{% endfor %}
+
+{% include "entries/_files.html" %}
+
+{% if entry.linked_from %}
+<section class="section-card">
+  <div class="sc-header"><h2>Linked from</h2></div>
+  <div class="sc-body">
+    <dl class="facts">
+      {% for by, group in entry.linked_from | groupby("by") %}
+      <dt>{{ by }}</dt>
+      <dd><span class="row tight">{% for x in group %}{{ en.named(x, places, place.id) }}{% endfor %}</span></dd>
+      {% endfor %}
+    </dl>
+  </div>
+</section>
+{% endif %}
+
+<details class="history" hx-get="/kb/spaces/entries/{{ entry.id }}/history" hx-trigger="toggle once" hx-target="find .history-body">
+  <summary class="small muted">
+    Added {{ entry.created_at[:10] }}{% if entry.created_by.name %} by {{ entry.created_by.name }}{% endif -%}
+    {%- if entry.version > 1 %}, changed {{ entry.changed_at[:10] }}{% if entry.changed_by.name %} by {{ entry.changed_by.name }}{% endif %}{% endif %}
+  </summary>
+  <div class="history-body"></div>
+</details>
+{% endblock %}

@@ -9,7 +9,11 @@
       <span aria-hidden="true">/</span>
       <span>{{ place.organisation.name }}</span>
       <span aria-hidden="true">/</span>
-      <a href="/kb/spaces/{{ place.id }}">{{ "For everyone" if place.kind == "organisation" else place.title }}</a>
+      <a href="/kb/spaces/{{ place.id }}{% if not entry %}/documents{% endif %}">{{ "For everyone" if place.kind == "organisation" else place.title }}</a>
+      {% if entry %}
+      <span aria-hidden="true">/</span>
+      <a class="break" href="/kb/spaces/entries/{{ entry.id }}">{{ entry.title }}</a>
+      {% endif %}
     </nav>
     <h1 class="page-title break">{{ doc.title }}</h1>
     <div class="row tight">{{ ui.status_badge(doc) }}</div>

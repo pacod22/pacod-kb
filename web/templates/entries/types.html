@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}Types in {{ place.title }}{% endblock %}
+{% macro fields_of(t) -%}
+  {%- for f in t.fields if not f.hidden %}{{ f.label }}{% if not loop.last %}, {% endif %}{% endfor -%}
+{%- endmacro %}
+{% block content %}
+{{ ui.heading(place, "types") }}
+{{ ui.messages(done, error) }}
+
+<section class="section-card">
+  <div class="sc-header">
+    <h2>Made here</h2>
+    <a class="btn btn-sm btn-primary" href="/kb/spaces/{{ place.id }}/types/new">{{ icon("plus", 14) }} Make a type</a>
+  </div>
+  <div class="sc-body">
+    {% if own %}
+    <div class="list">
+      {% for t in own %}
+      <div class="spread">
+        <div class="stack-xs">
+          <a class="strong row tight" href="/kb/spaces/{{ place.id }}/types/{{ t.id }}">{{ type_icon(t.icon) }} {{ t.plural }}</a>
+          <span class="small muted break">{{ t.title_label }}{% if t.fields %}, {{ fields_of(t) }}{% endif %}</span>
+        </div>
+        <form method="post" action="/kb/spaces/{{ place.id }}/types/{{ t.id }}/remove"
+              onsubmit="return confirm('Offer this type no more? Its entries stay, but nobody can add one.');">
+          <button class="btn btn-sm btn-quiet danger" type="submit">{{ icon("trash", 14) }} Remove</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted small">None yet.</p>
+    {% endif %}
+    {% if place.kind == "organisation" %}<p class="config-hint">What is made here is there in all workspaces and private spaces of {{ place.organisation.name }} too.</p>{% endif %}
+  </div>
+</section>
+
+{% if others %}
+<section class="section-card">
+  <div class="sc-header"><h2>From elsewhere</h2></div>
+  <div class="sc-body">
+    <div class="list">
+      {% for t in others %}
+      <div class="stack-xs">
+        <span class="spread">
+          <span class="strong row tight">{{ type_icon(t.icon) }} {{ t.plural }}</span>
+          <span class="small muted">{{ "of this installation" if t.space is none else "of " ~ place.organisation.name }}</span>
+        </span>
+        <span class="small muted break">{{ t.title_label }}{% if t.fields %}, {{ fields_of(t) }}{% endif %}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

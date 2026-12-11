@@ -65,7 +65,7 @@ def test_a_type_is_made_and_changed(levels: Levels, curator: Person, acme: str) 
     body = _body(
         {"label": "Città di Roma!", "kind": "text"}, {"label": "città di roma", "kind": "date"},
         {"label": "2nd", "kind": "number"}, {"label": "Град", "kind": "text"}, CITY,
-        about="Who sells to us", icon="truck", columns=["city"], views=["cards"],
+        about="Who sells to us", icon="truck", views=["cards"],
     )  # fmt: skip
     made = curator.ok("POST", f"/v1/spaces/{acme}/types", json=body)
     assert [f["key"] for f in made["fields"]] == [

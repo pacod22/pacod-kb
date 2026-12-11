@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% import "entries/_macros.html" as en with context %}
+{% block title %}{{ of.plural }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    {{ en.crumbs(place, of) }}
+    <h1 class="page-title row tight">{{ type_icon(of.icon, 22) }} {{ of.plural }}</h1>
+    {% if of.about %}<p class="page-subtitle">{{ of.about }}</p>{% endif %}
+  </div>
+  {% if place.space.may.write and not of.retired %}
+  <div class="page-actions">
+    <a class="btn btn-sm btn-primary" href="/kb/spaces/{{ place.id }}/entries/new?type={{ of.id }}">{{ icon("plus", 14) }} Add {{ of.name }}</a>
+  </div>
+  {% endif %}
+</header>
+
+{{ ui.messages(done, error) }}
+{% if of.retired %}<div class="notice neutral" role="status">{{ icon("info") }}<div class="notice-text"><span>This type is no longer offered. Its entries stay.</span></div></div>{% endif %}
+
+<form class="toolbar-row" method="get" action="/kb/spaces/{{ place.id }}/entries" id="filter"
+      hx-get="/kb/spaces/{{ place.id }}/entries" hx-target="#entries" hx-swap="outerHTML" hx-push-url="true"
+      hx-trigger="submit, change, input changed delay:300ms from:#filter-words" hx-sync="this:replace">
+  <input type="hidden" name="type" value="{{ of.id }}">
+  <input type="hidden" name="view" value="{{ view }}">
+  <input type="hidden" name="sort" value="{{ sort }}">
+  {% for field, tag in tagged %}<input type="hidden" name="f.{{ field.key }}" value="{{ tag }}">{% endfor %}
+  <input class="sm toolbar-grow" type="search" name="q" id="filter-words" value="{{ q }}" placeholder="Find" aria-label="Find among {{ of.plural }}" maxlength="200">
+  {% for f in filters %}
+  <select class="sm" name="f.{{ f.key }}" aria-label="{{ f.label }}">
+    <option value="">{{ f.label }}</option>
+    {% for choice in (f.choices if f.kind == "choice" else ["yes", "no"]) %}<option value="{{ choice }}"{% if asked.get(f.key) == choice %} selected{% endif %}>{% if f.kind == "yes_no" %}{{ f.label }}: {% endif %}{{ choice }}</option>{% endfor %}
+  </select>
+  {% endfor %}
+  {% if of.views | length > 1 %}
+  <div class="tabs pills" aria-label="View">
+    {% for v in of.views %}<a class="tab" href="{{ link(view=v) }}"{% if v == view %} aria-current="page"{% endif %}>{{ icon("table" if v == "table" else "layout-grid", 14) }} {{ v | capitalize }}</a>{% endfor %}
+  </div>
+  {% endif %}
+  <noscript><button class="btn btn-sm" type="submit">Find</button></noscript>
+</form>
+
+{% include "entries/_list.html" %}
+{% endblock %}

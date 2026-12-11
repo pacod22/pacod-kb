@@ -167,7 +167,6 @@ _B = {"key": "b", "label": "B", "kind": "date", "shown_to": "owner"}
         {"views": []},
         {"views": ["table", "table"]},
         {"views": ["carousel"]},
-        {"columns": ["c"]},
         {"nonsense": 1},
         {"fields": [_A, _A]},
         {"fields": [{**_A, "key": "A"}]},

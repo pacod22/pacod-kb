@@ -17,8 +17,8 @@
 {{ ui.messages(done, error) }}
 
 {% macro count(place) -%}
-  {%- set n = place.space.documents -%}
-  {%- if n is not none %}<span class="small muted nowrap">{{ n }} {{ "document" if n == 1 else "documents" }}</span>{% endif -%}
+  {%- set n, m = place.space.entries, place.space.documents -%}
+  {%- if n is not none %}<span class="small muted nowrap">{{ n }} {{ "entry" if n == 1 else "entries" }}, {{ m }} {{ "document" if m == 1 else "documents" }}</span>{% endif -%}
 {%- endmacro %}
 
 {% macro line(place, name, note) -%}

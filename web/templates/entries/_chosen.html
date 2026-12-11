@@ -1,0 +1,7 @@
+{% import "entries/_macros.html" as en with context %}
+<span class="chip">
+  <input type="hidden" name="f.{{ field }}" value="{{ entry.id }}">
+  {{ type_icon(entry.type.icon, 14) }} <span class="break">{{ entry.title }}</span>
+  {% if places.get(entry.space) %}<span class="muted small">{{ en.place_name(places[entry.space]) }}</span>{% endif %}
+  <button type="button" class="chip-x" aria-label="Take it away" onclick="this.closest('.chip').remove()">{{ icon("x", 12) }}</button>
+</span>

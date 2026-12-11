@@ -1,0 +1,15 @@
+{% import "entries/_macros.html" as en with context %}
+{% if found %}
+<div class="list picker-list">
+  {% for e in found %}
+  <button type="button" hx-get="/kb/spaces/entries/chosen?field={{ field | urlencode }}&amp;id={{ e.id }}"
+          hx-target="closest .picker" hx-swap="beforebegin"
+          hx-on::after-request="const box = this.closest('.picker'); box.querySelector('input').value = ''; box.querySelector('.picker-list').remove()">
+    <span class="row tight">{{ type_icon(e.type.icon, 14) }} <span class="strong break">{{ e.title }}</span>
+    {% if places.get(e.space) %}<span class="small muted">{{ en.place_name(places[e.space]) }}</span>{% endif %}</span>
+  </button>
+  {% endfor %}
+</div>
+{% elif q.strip() %}
+<div class="small muted">Nothing matches.</div>
+{% endif %}

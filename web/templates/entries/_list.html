@@ -1,0 +1,58 @@
+{% import "entries/_macros.html" as en with context %}
+{% macro tag_link(key, tag) %}{{ link(**{"f." ~ key: tag, "at": none}) }}{% endmacro %}
+{% macro sorted_by(key, label) -%}
+  <a class="plain-link nowrap" href="{{ link(sort=("-" ~ key) if sort == key else key, at=none) }}">{{ label }}{% if sort == key %} {{ icon("arrow-up", 12, "ascending") }}{% elif sort == "-" ~ key %} {{ icon("arrow-down", 12, "descending") }}{% endif %}</a>
+{%- endmacro %}
+<div id="entries" class="stack-sm">
+{% for field, tag in tagged %}
+<div class="row tight"><span class="chip">{{ field.label }}: {{ tag }} <a href="{{ link(**{"f." ~ field.key: none, "at": none}) }}" aria-label="Show all again">{{ icon("x", 12) }}</a></span></div>
+{% endfor %}
+{% if not entries %}
+  <div class="empty">
+    {% if q or asked %}Nothing matches.{% else %}Nothing is here yet.{% endif %}
+  </div>
+{% elif view == "cards" %}
+  <div class="grid-auto">
+  {% for e in entries %}
+    <article class="card entry-card">
+      <a class="strong break" href="/kb/spaces/entries/{{ e.id }}">{{ e.title }}</a>
+      {% for f in columns %}
+      {% set shown = en.held(f, e, {}, "", short=True, tag_link=tag_link) | trim %}
+      {% if shown %}<div class="small row tight"><span class="muted">{{ f.label }}:</span> {{ shown }}</div>{% endif %}
+      {% endfor %}
+    </article>
+  {% endfor %}
+  </div>
+{% else %}
+  <div class="table-shell">
+    <table class="compact stack-table">
+      <thead>
+        <tr>
+          <th>{{ sorted_by("title", of.title_label) }}</th>
+          {% for f in columns %}<th>{% if f.kind in ("link", "file") %}{{ f.label }}{% else %}{{ sorted_by(f.key, f.label) }}{% endif %}</th>{% endfor %}
+          <th class="table-col-date">{{ sorted_by("changed", "Changed") }}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for e in entries %}
+        <tr>
+          <td data-label="{{ of.title_label }}"><a class="strong break" href="/kb/spaces/entries/{{ e.id }}">{{ e.title }}</a></td>
+          {% for f in columns %}
+          <td data-label="{{ f.label }}">{{ en.held(f, e, {}, "", short=True, tag_link=tag_link) | trim or "—" }}</td>
+          {% endfor %}
+          <td data-label="Changed" class="muted nowrap">{{ e.changed_at[:10] }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% if pages > 1 %}
+  <nav class="row" aria-label="Pages">
+    {% if at > 1 %}<a class="btn btn-sm" href="{{ link(at=at - 1) }}">{{ icon("arrow-left", 14) }} Back</a>{% endif %}
+    <span class="small muted">Page {{ at }} of {{ pages }}</span>
+    {% if at < pages %}<a class="btn btn-sm" href="{{ link(at=at + 1) }}">More</a>{% endif %}
+  </nav>
+{% endif %}
+{% if entries %}<p class="small muted">{{ total }} in all</p>{% endif %}
+</div>
