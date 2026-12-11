@@ -131,7 +131,7 @@ def test_what_is_announced(
     assert len(tools["capabilities"]["mcp_tools"]) == 6
     assert (terms["kind"], terms["key"], terms["name"]) == ("dataset", f"{ORG}/{made}", made)
     assert terms["summary"] == "Words we use."
-    assert "Holds: Documents, Wählers" in terms["description"]
+    assert "Holds: Documents; Wählers" in terms["description"]
     assert "Sales" in terms["description"]
     assert terms["tags"] == ["knowledge-base", "documents", "wahlers"]
     for resource in (tools, terms):

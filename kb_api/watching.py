@@ -144,7 +144,8 @@ def _short(paragraph: str) -> str:
 
 
 def of_entry(s: Session, reader: Reader, entry: Entry) -> list[dict[str, Any]]:
-    """The entry's pages that are looked at."""
+    """The entry's pages that are looked at; one whose address has changed, only once it was."""
+    values = json.loads(entry.data)
     pages = {p.field: p for p in s.scalars(select(WatchedPage).where(
         WatchedPage.entry_id == entry.id
     ))}  # fmt: skip
@@ -155,7 +156,9 @@ def of_entry(s: Session, reader: Reader, entry: Entry) -> list[dict[str, Any]]:
             "error": page.error, "news": json.loads(page.news), "news_at": page.news_at,
         }
         for f in of.here(reader.spaces[entry.space_id].kind)
-        if f.watched and (page := pages.get(f.key)) is not None
+        if f.watched
+        and (page := pages.get(f.key)) is not None
+        and page.url == values.get(f.key)
     ]  # fmt: skip
 
 

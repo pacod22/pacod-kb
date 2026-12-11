@@ -212,7 +212,7 @@ def resources(s: Session, broker: Broker | None) -> list[dict[str, Any]]:
         for p in inside:
             space = spaces[p.space_id]
             held = sorted(kinds[p.id], key=str.casefold)
-            says = [f"From: {space.name}"] + ([f"Holds: {', '.join(held)}"] if held else [])
+            says = [f"From: {space.name}"] + ([f"Holds: {'; '.join(held)}"] if held else [])
             out.append(
                 _resource(
                     broker, oid, f"{oid}/{p.id}", "dataset", p.id,

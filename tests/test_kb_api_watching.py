@@ -223,7 +223,10 @@ def test_another_address_begins_anew(
     _look(levels)
     assert len(_news(curator, one)) == 1
     web.says("Quite different things are to be read.", url="https://b.example.com/")
+    assert len(curator.ok("GET", "/v1/watched")["entries"]) == 1
     assert curator.saves(curator.entry(one), link="https://b.example.com/").status_code == 200
+    assert _pages(curator, one) == []  # what was on the other page is news no more
+    assert curator.ok("GET", "/v1/watched")["entries"] == []
     _look(levels)
     (page,) = _pages(curator, one)
     assert (page["url"], page["news"]) == ("https://b.example.com/", [])
