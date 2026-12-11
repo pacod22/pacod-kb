@@ -389,6 +389,10 @@ def test_the_links(
     assert "Around" in screens.page(f"/explore/links?entry={told['Sold']}")
     assert _graph("?type=jobs")[0] == {"Everyone", "Sold", "Elsewhere", "Mine"}
     assert _graph("?type=nothing") == (set(), set())
+    # What to choose from, whichever space it is in.
+    curator.writes(sales, curator.makes_type(sales, name="Ant"), "Emmet")
+    chosen = re.findall(r'<option value="\w+">(Ants|Jobs)<', screens.page("/explore/links"))
+    assert chosen == ["Ants", "Jobs"]
     assert f'href="/kb/spaces/explore/links?entry={told["Sold"]}"' in screens.page(
         f"/entries/{told['Sold']}"
     )

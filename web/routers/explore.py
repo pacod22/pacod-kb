@@ -94,6 +94,7 @@ async def links(
     for one in (await levels.get("overview"))["spaces"]:
         for t in one["types"]:
             kinds.setdefault(t["key"], t["name"])
+    kinds = dict(sorted(kinds.items(), key=lambda kind: kind[1].casefold()))
     nodes = [
         {
             "id": n["id"], "title": n["title"], "type": n["type"]["name"],
