@@ -418,13 +418,33 @@ def test_members_of_an_organisation(
     assert [b for b in fake.bindings if b["principal"] == "usr_wanda"] == []
 
 
+def test_only_an_administrator_of_accounts_names_themselves(
+    screens: Screens, levels: Levels, curator: Person, sales: str, acme: str
+) -> None:
+    screens.sign_in(curator)
+    for space in (acme, sales):
+        assert screens.post(f"/{space}/members/become-curator").status_code == 403
+    root = levels.person("root", "id.admin")
+    screens.sign_in(root)
+    assert screens.post(f"/{sales}/members/become-curator").status_code == 404
+    assert "Become a curator" in screens.page(f"/{acme}/members")
+    screens.done(f"/{acme}/members/become-curator")
+    assert screens.post(f"/{sales}/members/become-curator").status_code == 403
+    # They can always undo it, and so they may.
+    assert "Removed." in screens.done(f"/{acme}/members/{root.sub}/remove")
+    assert "Become a curator" in screens.page(f"/{acme}/members")
+
+
 def test_members_of_a_workspace(
     screens: Screens, levels: Levels, curator: Person, member: Person, sales: str
 ) -> None:
     levels.person("wanda", "kb.ws_curator", *levels.at(workspace=sales))
-    levels.give(member.sub, "kb.ws_viewer", *levels.at(workspace=sales))
     screens.sign_in(Person(levels, "usr_wanda"))
+    # The organisation's curator and its member, neither with a role of the workspace's.
+    assert screens.page(f"/{sales}/members").count("none here") == 2
+    levels.give(member.sub, "kb.ws_viewer", *levels.at(workspace=sales))
     page = screens.page(f"/{sales}/members")
+    assert page.count("none here") == 1 and "Member of Acme" in page
     # Who reaches it through the organisation is shown, and not changed here.
     assert "curator@example.test" in page and "Curator of Acme" in page
     r = screens.post(f"/{sales}/members/{curator.sub}/remove")
