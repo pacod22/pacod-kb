@@ -167,6 +167,18 @@ def test_not_even_if_one_could_be_published_and_given_a_role(
     assert SECRET not in intruder.everything(SECRET)
 
 
+def test_a_workspace_that_is_removed_is_read_no_more(
+    levels: Levels, curator: Person, acme: str, sales: str, supplier: str, robot: Agent
+) -> None:
+    one = curator.writes(sales, supplier, f"The {SECRET}")["id"]
+    curator.publishes(sales, f"The {SECRET}s")
+    levels.settle()
+    assert robot.titles() == [f"The {SECRET}"]
+    curator.ok("DELETE", f"/v1/spaces/{sales}")  # what it held is erased a moment later
+    assert SECRET not in robot.everything()
+    assert "nothing with the id" in robot.told("get", id=one)
+
+
 def test_a_role_taken_away_counts_at_once(
     levels: Levels, curator: Person, sales: str, supplier: str, robot: Agent
 ) -> None:
@@ -388,6 +400,43 @@ def test_the_pipeline_is_asked_for_what_is_published_alone(
     assert doc_id == next(e.doc_id for e in levels.rows(Entry) if e.id == one)
     assert target["project"] == next(x.project for x in levels.rows(Space) if x.id == sales)
     assert body["wrap_untrusted"] is True
+
+
+def test_a_passage_of_something_that_was_not_asked_for(
+    levels: Levels, curator: Person, sales: str, supplier: str, robot: Agent,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    curator.writes(sales, supplier, "Ann", city="Graz")
+    levels.settle()
+    curator.publishes(sales)
+    search = levels.service.pipeline.search
+
+    async def _more(*args: Any, **kwargs: Any) -> Any:
+        hits = await search(*args, **kwargs)
+        other = {**hits[0], "text": SECRET}
+        return [{**other, "project": "elsewhere"}, {**other, "source_id": "elsewhere"}, *hits]
+
+    monkeypatch.setattr(levels.service.pipeline, "search", _more)
+    said = robot.ask("search", query="Graz")
+    assert [x["title"] for x in said["found"]] == ["Ann"]
+    assert SECRET not in json.dumps(said)
+
+
+def test_a_document_replaced_while_it_is_read(
+    levels: Levels, curator: Person, sales: str, robot: Agent, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paper = curator.has(sales, f"The {SECRET} plan.", "plan.md")
+    levels.settle()
+    curator.publishes(sales)
+    read = levels.service.pipeline.document
+
+    async def _slow(*args: Any) -> Any:
+        stored = await read(*args)
+        levels.set(Document, paper, doc_id="another")
+        return stored
+
+    monkeypatch.setattr(levels.service.pipeline, "document", _slow)
+    assert "changed just now" in robot.told("get", id=paper)
 
 
 # ---- the same thing in two places ------------------------------------------------------------
