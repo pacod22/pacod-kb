@@ -2174,8 +2174,8 @@ main.content > div:empty,
 
 /* A board: columns side by side, as wide as they need to be; the board scrolls sideways. */
 .board {
-  display: flex;
-  align-items: flex-start;
+  display: flex; /* columns as tall as the tallest: a card may be dropped anywhere in one */
+  min-height: 16rem;
   gap: var(--space-3);
   overflow-x: auto;
   padding-bottom: var(--space-3);
