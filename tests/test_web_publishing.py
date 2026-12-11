@@ -71,6 +71,7 @@ def test_publishing(
     empty = screens.page(f"/{sales}/published")
     assert "Nothing is published" in empty
     assert f'href="/kb/spaces/{sales}/published/new"' in empty
+    assert f"the role kb.agent at kb.workspace:{sales} in pacod-id" in _text(empty)
     form = screens.page(f"/{sales}/published/new")
     assert 'value="some" checked' in form
     assert "Suppliers" in form
@@ -166,6 +167,7 @@ def test_who_does_not_look_after_the_space_only_sees_it(
         assert "/edit" not in shown
         assert "/end" not in shown
         assert "/published/new" not in shown
+        assert "kb.agent" not in shown
     for path in (f"/{sales}/published/new", f"/publications/{made}/edit"):
         assert screens.get(path).status_code == 403
     for path, form in (

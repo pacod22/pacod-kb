@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from kb_api import entries, types
-from kb_api.access import Access
+from kb_api.access import Access, path_of
 from kb_api.db import Document, Entry, EntryType, Publication, Space, now, record
 from kb_api.entries import Reader
 from kb_api.errors import Refused, not_allowed, not_found
@@ -328,12 +328,14 @@ def listed(s: Session, access: Access, space_id: str) -> dict[str, Any]:
     """The publications of a space."""
     space = visible(s, access, space_id)
     if space.kind == "private":
-        return {"publications": [], "may": False}
+        return {"publications": [], "may": False, "scope": ""}
     found = of_spaces(s, [space.id])
-    held = shelf(s, found)
+    held, may = shelf(s, found), access.may("curate", space)
     return {
         "publications": [_line(p, held) for p in found],
-        "may": access.may("curate", space),
+        "may": may,
+        # Where, at pacod-id, an agent's service account gets its role to read them.
+        "scope": path_of(space)[-1] if may else "",
     }
 
 

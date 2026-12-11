@@ -33,4 +33,9 @@
 {% else %}
 <div class="empty">{{ icon("bot", 20) }} <span>Nothing is published: agents read nothing of this space.</span></div>
 {% endfor %}
+
+{% if scope %}
+<p class="config-hint">To connect an agent, an administrator gives its service account the role <code>kb.agent</code>
+  at <code class="break">{{ scope }}</code> in pacod-id.</p>
+{% endif %}
 {% endblock %}
