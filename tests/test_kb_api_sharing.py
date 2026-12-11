@@ -513,6 +513,24 @@ def test_an_entry_takes_a_type_that_is_there(
     )
 
 
+def test_what_the_other_type_shows_to_the_owner_alone_is_left_out(
+    levels: Levels, ada: Person, lead: Person, sales: str
+) -> None:
+    own = ada.private()
+    mine = ada.writes(
+        own, ada.makes_type(own, CITY, {**NOTES, "shown_to": "agents"}, name="Firm"), "Bolt",
+        city="Sofia", notes=SECRET,
+    )  # fmt: skip
+    there = lead.makes_type(sales, CITY, NOTES, name="Company")
+    proposal = _propose(ada, mine["id"], sales)
+    assert _shown(lead, proposal, type=there)["entry"]["values"] == {"city": "Sofia"}
+    copy = _approved(lead, proposal, type=there)
+    assert lead.entry(copy)["values"] == {"city": "Sofia"}
+    # Not even where nobody sees it.
+    (kept,) = [x for x in levels.rows(Entry) if x.id == copy]
+    assert SECRET not in kept.data
+
+
 def test_a_short_field_takes_no_long_text(ada: Person, lead: Person, sales: str) -> None:
     own = ada.private()
     long = {"key": "about", "label": "About", "kind": "text", "long": True}
@@ -1001,6 +1019,12 @@ def test_the_answer_tells_nothing(
     alone = curator.writes(acme, supplier, "Alone")
     r = curator.post(f"/v1/entries/{alone['id']}/erase-everywhere")
     assert (r.status_code, r.json()) == (202, {"erased": alone["id"]})
+    # Nor is there a notice to those who asked for it, of what they kept for themselves.
+    mine = curator.writes(curator.private(), supplier, "Mine")
+    wide = _shared(curator, curator, mine["id"], acme)
+    curator.ok("POST", f"/v1/entries/{wide}/erase-everywhere")
+    assert curator.get(f"/v1/entries/{mine['id']}").status_code == 404
+    assert levels.rows(Notice) == []
 
 
 def test_the_trace_of_one_that_is_gone_is_followed(

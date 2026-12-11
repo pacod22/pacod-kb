@@ -371,8 +371,14 @@ def test_what_cannot_be_recovered(
     ):
         r = _recovers(curator, own, sales, source)
         assert (r.status_code, r.json()["error"]["code"]) == (status, code), source
-    # Where it cannot go: to their own space, or where they may only read.
-    for nowhere in (own, curator.private()):
+    # Where it cannot go: to someone's own space, or to another organisation.
+    levels.add_organisation("Bolt", "org_bolt")
+    abroad = levels.person("abroad", "kb.org_curator", *levels.at("org_bolt"))
+    (bolt,) = [x.id for x in levels.rows(Space) if x.organisation_id == "org_bolt"]
+    theirs = levels.workspace(abroad, bolt)
+    levels.give(curator.sub, "kb.ws_editor", *levels.at("org_bolt", theirs))
+    assert curator.get(f"/v1/spaces/{theirs}").status_code == 200
+    for nowhere in (own, curator.private(), theirs):
         assert _recovers(curator, own, nowhere, other).status_code == 404
 
 
