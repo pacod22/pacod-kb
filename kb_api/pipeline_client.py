@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 # How long the list of shared projects is believed.
 _SHARED_FOR_SECS = 60.0
+# So many documents can be named for one target of a search.
+_IDS_MAX = 10_000
 
 
 class PipelineRefused(Exception):  # noqa: N818 - an answer
@@ -187,15 +189,31 @@ class Pipeline:
         return str(answer["job_id"])
 
     async def search(
-        self, query: str, projects: list[str], top_k: int, *, actor: str
+        self,
+        query: str,
+        projects: list[str],
+        top_k: int,
+        *,
+        actor: str,
+        only: dict[str, list[str]] | None = None,
+        for_ai: bool = False,
+        within_secs: float | None = None,
     ) -> list[dict[str, Any]]:
-        body = {
-            "query": query,
-            "top_k": top_k,
-            "wrap_untrusted": False,
-            "targets": [{"project": p} for p in projects],
-        }
-        answer = await self._call("POST", "/query", json=body, actor=actor)
+        """The passages that mean something like *query*.
+
+        *only*: a project's documents to look in, by the pipeline's ids. *for_ai*: the passages
+        are marked as what they are, so that they are not taken for instructions."""
+        targets: list[dict[str, Any]] = []
+        for project in projects:
+            ids = None if only is None else only[project]
+            if ids is None:
+                targets.append({"project": project})
+                continue
+            for start in range(0, len(ids), _IDS_MAX):  # several targets of a project add up
+                targets.append({"project": project, "doc_ids": ids[start : start + _IDS_MAX]})
+        body = {"query": query, "top_k": top_k, "wrap_untrusted": for_ai, "targets": targets}
+        limit = {} if within_secs is None else {"timeout": within_secs}
+        answer = await self._call("POST", "/query", json=body, actor=actor, **limit)
         results: list[dict[str, Any]] = answer["results"]
         return results
 

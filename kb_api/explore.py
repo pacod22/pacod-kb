@@ -9,7 +9,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from kb_api import entries, spaces
+from kb_api import entries, publications, spaces
 from kb_api.access import Access
 from kb_api.db import Entry, EntryLink, Space
 from kb_api.entries import Reader
@@ -61,6 +61,12 @@ def overview(s: Session, access: Access) -> list[dict[str, Any]]:
     for space_id, type_id, count in s.execute(query):
         held[space_id].append((type_id, count))
     counts = spaces.counts(s)
+    open_to_agents = publications.shelf(s, publications.of_spaces(s, reader.spaces))
+    published: Counter[tuple[str, str]] = Counter()  # by the space and the type
+    for entry in open_to_agents.entries.values():
+        published[entry.space_id, entry.type_id] += 1
+    for doc in open_to_agents.documents.values():
+        published[doc.space_id, ""] += 1
     out = []
     for space_id in reader.spaces:
         types = []
@@ -70,12 +76,17 @@ def overview(s: Session, access: Access) -> list[dict[str, Any]]:
             types.append(
                 {
                     "id": row.id, "key": row.key, "name": of.plural, "icon": of.icon,
-                    "entries": count,
+                    "entries": count, "published": published[space_id, type_id],
                 }
             )  # fmt: skip
         types.sort(key=lambda t: str(t["name"]).casefold())
         documents = counts[space_id].documents if space_id in counts else 0
-        out.append({"space": space_id, "types": types, "documents": documents})
+        out.append(
+            {
+                "space": space_id, "types": types, "documents": documents,
+                "documents_published": published[space_id, ""],
+            }
+        )  # fmt: skip
     return out
 
 

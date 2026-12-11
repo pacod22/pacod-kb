@@ -260,6 +260,8 @@ services:
       - KB_API_DB_PASSWORD=${KB_API_DB_PASSWORD:-}
       - KB_API_DB_PATH=/data/kb-api/kb-api.db
       - KB_TYPES_DIR=/types
+      # kb-ui's address as browsers use it: AI agents name it as the place to look something up.
+      - KB_UI_ORIGIN=${KB_UI_ORIGIN:-http://localhost:8080}
       - SERVICE_NAME=kb-api
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FORMAT=${LOG_FORMAT:-json}

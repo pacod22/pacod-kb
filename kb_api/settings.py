@@ -22,6 +22,7 @@ class Settings:
     id_client_id: str
     id_client_secret: str
     types_dir: Path | None = None  # the folder of types of entries (kb_api/types.py)
+    ui_origin: str = ""  # kb-ui's address, for the pages named to AI agents
     max_staleness: float = 60.0  # seconds after which the copy of pacod-id's feed is too old
 
     @classmethod
@@ -39,6 +40,7 @@ class Settings:
             id_client_id=os.environ.get("PACOD_ID_SERVICE_CLIENT_ID", "pacod-kb-service"),
             id_client_secret=os.environ.get("PACOD_ID_SERVICE_SECRET", "").strip(),
             types_dir=Path(types) if types else None,
+            ui_origin=os.environ.get("KB_UI_ORIGIN", "").strip().rstrip("/"),
         )
         missing = [
             name

@@ -7,7 +7,9 @@ organisations and workspaces.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,9 +19,11 @@ import httpx
 import jwt
 from pacod_id.authz import Catalog, Manifest, Subject
 from pacod_id.cache import AuthzCache
-from pacod_id.client import IdClient, IdConfig
+from pacod_id.client import ApiError, IdClient, IdConfig
 from pacod_id.verify import InvalidToken, JwtVerifier, KeysUnavailable
 
+from kb_api.agents import ROLE as AGENT
+from kb_api.agents import Agent
 from kb_api.errors import Refused, unavailable
 from kb_api.settings import Settings
 
@@ -29,6 +33,10 @@ PRODUCT = "kb"
 AUDIENCE = "pacod-kb"
 # kb's rules, the one file of web/ this service's image has too.
 MANIFEST_PATH = Path(__file__).parent.parent / "web" / "authz" / "kb.yaml"
+# How long a service account's token is believed before pacod-id is asked again, unless it
+# says before that one was revoked.
+_BELIEVED_SECS = 30.0
+_TOKENS_MAX = 1000
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,9 @@ class Identity:
         self.verifier = JwtVerifier(self.client)
         self.cache = AuthzCache(self.client)
         self.catalog = Catalog([Manifest.from_yaml(MANIFEST_PATH.read_text(encoding="utf-8"))])
+        # A token's hash -> when it was asked about, and the account it is of ("": none).
+        self._tokens: dict[str, tuple[float, str]] = {}
+        self.cache.on_event(self._forget_tokens)
 
     def on_event(self, listener: Callable[[dict[str, Any]], None]) -> None:
         self.cache.on_event(listener)
@@ -105,3 +116,43 @@ class Identity:
             name=str(extra.get("name") or ""),
             email=str(extra.get("email") or ""),
         )
+
+    async def agent(self, authorization: str | None) -> Agent:
+        """The AI agent whose service account's token this is; refuses (401, 403, 503)
+        otherwise."""
+        scheme, _, token = (authorization or "").partition(" ")
+        token = token.strip()
+        if scheme.lower() != "bearer" or not token:
+            raise Refused(401, "no_token", "This needs the token of a service account.")
+        if not token.startswith("pidt_"):
+            raise Refused(403, "agents_only", "Only a service account may ask this.")
+        if not self.fresh:
+            raise unavailable("pacod-id")
+        sub = await self._service(token)
+        if not sub or self.cache.is_disabled(sub):
+            raise Refused(401, "bad_token", "This token is not valid, or not any more.")
+        scopes = frozenset(tuple(b.path) for b in self.cache.bindings_of(sub) if b.role == AGENT)
+        if not scopes:
+            raise Refused(403, "no_agent", "This service account is no agent of any space.")
+        return Agent(sub, scopes)
+
+    async def _service(self, token: str) -> str:
+        """The service account a token is of; blank for none."""
+        key, at = hashlib.sha256(token.encode()).hexdigest(), time.monotonic()
+        asked = self._tokens.get(key)
+        if asked is not None and at - asked[0] < _BELIEVED_SECS:
+            return asked[1]
+        try:
+            answer = await self.client.introspect(token)
+        except (ApiError, httpx.HTTPError) as exc:
+            raise unavailable("pacod-id") from exc
+        mine = bool(answer.get("active")) and answer.get("pid_kind") == "service"
+        sub = str(answer.get("sub") or "") if mine else ""
+        if len(self._tokens) >= _TOKENS_MAX:
+            self._tokens.clear()
+        self._tokens[key] = (at, sub)
+        return sub
+
+    def _forget_tokens(self, event: dict[str, Any]) -> None:
+        if str(event.get("kind")).startswith(("credential.", "principal.")):
+            self._tokens.clear()

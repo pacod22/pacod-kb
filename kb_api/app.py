@@ -25,6 +25,9 @@ from kb_api import (
     explore_routes,
     import_routes,
     leavers,
+    mcp,
+    publication_routes,
+    publications,
     sharing,
     sharing_routes,
     shown,
@@ -67,7 +70,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         transport=getattr(app.state, "pipeline_transport", None),
     )
     worker = Worker(db, identity, pipeline)
-    app.state.kb = Kb(db, identity, pipeline, worker)
+    app.state.kb = Kb(db, identity, pipeline, worker, settings)
     worker.start()
     identity.start()
     try:
@@ -396,12 +399,15 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
 
     def _read(s: Session) -> dict[str, Any]:
         may_write = ask.access.may("write", space)
-        shares = may_write and doc.entry_id is None and doc.status != "erasing"
+        loose = doc.entry_id is None and doc.status != "erasing"
+        shares = may_write and loose
         return {
             **shown.document(doc, shown.names(s, [doc])),
             "may_write": may_write,
             # Where it can be proposed, and how that stands.
             "sharing": sharing.state(s, ask.access, doc) if shares else [],
+            "may_publish": ask.access.may("curate", space),
+            "publications": publications.about(s, space, doc.id) if loose else [],
         }
 
     told = await ask.kb.db.run(_read)
@@ -694,4 +700,6 @@ def _results(
 app.include_router(router)
 app.include_router(explore_routes.router)
 app.include_router(import_routes.router)
+app.include_router(mcp.router)
+app.include_router(publication_routes.router)
 app.include_router(sharing_routes.router)

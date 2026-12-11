@@ -64,6 +64,7 @@ class FieldDef(BaseModel):
     long: bool = False  # text: several lines
     choices: tuple[_Choice, ...] = ()  # choice: what there is to choose from
     to: tuple[Key, ...] = ()  # link: the types it may lead to; none named: any
+    watched: bool = False  # web: the page is looked at every day, for what is new on it
 
     @model_validator(mode="after")
     def _fits_its_kind(self) -> FieldDef:
@@ -75,6 +76,8 @@ class FieldDef(BaseModel):
             raise ValueError(f"{self.key}: only a link field has a “to”")
         if self.long and self.kind != "text":
             raise ValueError(f"{self.key}: only a text field can be long")
+        if self.watched and self.kind != "web":
+            raise ValueError(f"{self.key}: only a web field can be watched")
         if self.required and self.kind in ("file", "yes_no"):
             raise ValueError(f"{self.key}: a {self.kind} field cannot be required")
         return self
@@ -89,6 +92,7 @@ class Definition(BaseModel):
     plural: _Label  # of many: Suppliers
     about: _Note = ""
     icon: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")] = "tag"
+    people: bool = False  # its entries are people, whom one can ask something
     title_label: _Label = "Title"
     fields: tuple[FieldDef, ...] = Field(default=(), max_length=60)
     views: tuple[View, ...] = ("table", "cards")  # the first is shown at first

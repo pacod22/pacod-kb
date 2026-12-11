@@ -183,6 +183,23 @@ class Copy(Base):
     approved_by: Mapped[str]
 
 
+class Publication(Base):
+    """A part of what a space holds that AI agents may read (kb_api/publications.py)."""
+
+    __tablename__ = "publications"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    space_id: Mapped[str]
+    title: Mapped[str]
+    summary: Mapped[str]
+    rule: Mapped[str]  # JSON: which part
+    version: Mapped[int] = mapped_column(default=1)
+    made_at: Mapped[str]
+    made_by: Mapped[str]
+    changed_at: Mapped[str]
+    changed_by: Mapped[str]
+
+
 class Notice(Base):
     """Something a person is to know, which kb-ui tells them until they have read it."""
 
@@ -410,6 +427,23 @@ MIGRATIONS: list[list[str]] = [
         )
         """,
         "CREATE INDEX notices_sub ON notices (sub)",
+    ],
+    [
+        """
+        CREATE TABLE publications (
+            id text NOT NULL PRIMARY KEY,
+            space_id text NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+            title text NOT NULL,
+            summary text NOT NULL,
+            rule text NOT NULL,
+            version integer NOT NULL,
+            made_at text NOT NULL,
+            made_by text NOT NULL,
+            changed_at text NOT NULL,
+            changed_by text NOT NULL
+        )
+        """,
+        "CREATE UNIQUE INDEX publications_title ON publications (space_id, lower(title))",
     ],
 ]
 

@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kb_api import documents, entries, sharing, spaces, types
+from kb_api import documents, entries, publications, sharing, spaces, types
 from kb_api.access import ACTIONS, Access
 from kb_api.asking import Asking
 from kb_api.db import Document, Entry, Person, Space
@@ -75,4 +75,7 @@ def entry(s: Session, ask: Asking, entry: Entry) -> dict[str, Any]:
         **sharing.related(s, reader, entry),
         # Where it can be proposed, and how that stands.
         "sharing": sharing.state(s, ask.access, entry) if may_write else [],
+        # What AI agents read it in, or could.
+        "may_publish": ask.access.may("curate", space),
+        "publications": publications.about(s, space, entry.id),
     }
