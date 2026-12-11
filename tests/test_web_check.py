@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from pipeline import api  # noqa: F401 - first: the routes import each other through it
 from pipeline.api_routes import web
 from tests.pipeline_support import Kb
 
