@@ -238,6 +238,8 @@ services:
     restart: unless-stopped
     volumes:
       - kb-api-data:/data/kb-api
+      # The folder of types of entries (docs/entries.md): a host directory, or an empty volume.
+      - ${KB_TYPES:-kb-types}:/types:ro
     networks:
       - pacod-net
       # pacod-id's internal listener is there alone.
@@ -257,6 +259,7 @@ services:
       - KB_API_DB_USER=${KB_API_DB_USER:-kb_api}
       - KB_API_DB_PASSWORD=${KB_API_DB_PASSWORD:-}
       - KB_API_DB_PATH=/data/kb-api/kb-api.db
+      - KB_TYPES_DIR=/types
       - SERVICE_NAME=kb-api
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FORMAT=${LOG_FORMAT:-json}
@@ -274,6 +277,7 @@ services:
 volumes:
   kb-ui-data:
   kb-api-data:
+  kb-types:
   # Used only when KB_DATA / KB_ROOT or KB_MODEL_CACHE name them instead of a host directory.
   kb-data:
   kb-model-cache:

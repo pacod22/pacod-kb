@@ -286,6 +286,7 @@ Source (file / URL)
 | `web/routers/members.py` | Admin-only members page (`/kb/users`): pacod-id's admin API acting for the admin (`Identity.admin`: the person's access token exchanged for a 60 s admin token, cached 50 s, re-exchanged once on 401) — list platform members and pending invitations, invite (`scope: platform`, mailed or as a link shown once), change role, remove, revoke/resend; only `Identity.grantable(me)` roles are offered, never on the admin's own row; each write waits for its `seq` in the feed; pacod-id's codes map to messages (`last_holder`, `invitation_exists`, …) |
 | `web/kb_api.py` | kb-api as the signed-in person: `LevelsDep` gives a route its `Levels` (`call`, `open`, `tree`), 404 without `KB_API_URL`; `KbApiError` (kb-api's refusal, with its message) is shown by a handler in `web/app.py` |
 | `web/routers/spaces.py` | The levels' pages (`/kb/spaces…`): spaces, documents, search, settings. They only show what kb-api allows; a route here needs `LevelsDep`, not `require_user`, because its visitors may have no role of kb's own |
+| `web/routers/entries.py`, `web/routers/entry_types.py` | Entries and their types on screen. Form controls are named `f.<key>`; `web/entry_fields.py` turns them into what kb-api takes |
 | `web/routers/space_members.py` | `/kb/spaces/{id}/members`: pacod-id's admin API at an organisation or workspace, acting for the person; roles in `web/level_roles.py` |
 | `web/legacy_users.py` | `former_accounts()`: active rows of the old `ui_users` table not yet members or invited, offered for invitation with their old role |
 | `web/routers/auth_routes.py` | `GET /kb/login`, `GET /kb/auth/callback`, `POST /kb/logout`, `GET /kb/healthz`; `_safe_next` |
@@ -298,6 +299,9 @@ Source (file / URL)
 | `kb_api/identity.py` | The caller's token (`Identity.caller`) and the copy of pacod-id's decisions; refuses everyone when that copy is older than 60 s |
 | `kb_api/db.py` | Tables, `MIGRATIONS` (plain SQL, never edited once released, SQLite and PostgreSQL), `Database.run(work)`: one transaction in a worker thread, done over once on a uniqueness conflict |
 | `kb_api/spaces.py`, `kb_api/documents.py` | What requests do, inside one transaction. Whatever must happen elsewhere is left as a state of the row |
+| `kb_api/fields.py` | What a type of entry is made of (`Definition`, `FieldDef`) and what its fields hold (`read()`); `index_text()` is the text the search by meaning gets: no link's title, no owner's field |
+| `kb_api/types.py` | The types a space has; `read_folder()` / `sync_folder()` (`KB_TYPES_DIR`, at start). A field that holds something never goes and never changes its kind |
+| `kb_api/entries.py` | Entries: `Reader` (what one person sees of one, so every answer goes through it), lists, changes, history, `file_field()`. A changed entry is indexed by the worker (`wanted` / `indexed`) |
 | `kb_api/worker.py` | `Worker.round()`: brings those states about (pacod-id told, jobs followed, erasures), and again until it worked |
 | `kb_api/leavers.py` | `sweep()`: locks, unlocks and expires private spaces |
 | `kb_api/pipeline_client.py`, `kb_api/registry.py`, `kb_api/settings.py` | The pipeline with the levels' key; organisations and workspaces at pacod-id; the environment. `kb_api` imports neither `pipeline` nor `web` |

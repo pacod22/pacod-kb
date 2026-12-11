@@ -24,6 +24,33 @@
      "title": "Body_add_files_kb_spaces__space_id__files_post",
      "type": "object"
     },
+    "Body_add_files_kb_spaces_entries__entry_id__files_post": {
+     "properties": {
+      "field": {
+       "title": "Field",
+       "type": "string"
+      },
+      "files": {
+       "items": {
+        "contentMediaType": "application/octet-stream",
+        "type": "string"
+       },
+       "title": "Files",
+       "type": "array"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "field",
+      "files"
+     ],
+     "title": "Body_add_files_kb_spaces_entries__entry_id__files_post",
+     "type": "object"
+    },
     "Body_add_organisation_kb_spaces_add_organisation_post": {
      "properties": {
       "name": {
@@ -3514,6 +3541,392 @@
      "summary": "Download"
     }
    },
+   "/kb/spaces/entries/choices": {
+    "get": {
+     "description": "What a link field can lead to, for the words typed so far.",
+     "operationId": "choices_kb_spaces_entries_choices_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "field",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Field",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "to",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "To",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "q",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Q",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Choices"
+    }
+   },
+   "/kb/spaces/entries/chosen": {
+    "get": {
+     "description": "The one that was chosen, as a part of the form.",
+     "operationId": "chosen_kb_spaces_entries_chosen_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "field",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Field",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "id",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Chosen"
+    }
+   },
+   "/kb/spaces/entries/{entry_id}": {
+    "get": {
+     "operationId": "entry_kb_spaces_entries__entry_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Entry"
+    },
+    "post": {
+     "operationId": "change_kb_spaces_entries__entry_id__post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Change"
+    }
+   },
+   "/kb/spaces/entries/{entry_id}/edit": {
+    "get": {
+     "operationId": "edit_kb_spaces_entries__entry_id__edit_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Edit"
+    }
+   },
+   "/kb/spaces/entries/{entry_id}/erase": {
+    "post": {
+     "operationId": "erase_kb_spaces_entries__entry_id__erase_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Erase"
+    }
+   },
+   "/kb/spaces/entries/{entry_id}/files": {
+    "get": {
+     "description": "Its files alone, for the page that shows them.",
+     "operationId": "files_kb_spaces_entries__entry_id__files_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Files"
+    },
+    "post": {
+     "operationId": "add_files_kb_spaces_entries__entry_id__files_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "multipart/form-data": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_add_files_kb_spaces_entries__entry_id__files_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Add Files"
+    }
+   },
+   "/kb/spaces/entries/{entry_id}/history": {
+    "get": {
+     "operationId": "history_kb_spaces_entries__entry_id__history_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "History"
+    }
+   },
    "/kb/spaces/search": {
     "get": {
      "description": "*where*: one space; blank: everywhere the person may read.",
@@ -3567,6 +3980,7 @@
    },
    "/kb/spaces/{space_id}": {
     "get": {
+     "description": "What is in it, by the types of entries, and what changed last.",
      "operationId": "space_kb_spaces__space_id__get",
      "parameters": [
       {
@@ -3606,7 +4020,6 @@
    },
    "/kb/spaces/{space_id}/documents": {
     "get": {
-     "description": "The table alone, for the page that shows it.",
      "operationId": "documents_kb_spaces__space_id__documents_get",
      "parameters": [
       {
@@ -3642,6 +4055,230 @@
       }
      },
      "summary": "Documents"
+    }
+   },
+   "/kb/spaces/{space_id}/documents/table": {
+    "get": {
+     "description": "The table alone, for the page that shows it.",
+     "operationId": "documents_table_kb_spaces__space_id__documents_table_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Documents Table"
+    }
+   },
+   "/kb/spaces/{space_id}/entries": {
+    "get": {
+     "description": "*at*: which page of them. A field's filter is the parameter ``f.`` and its key.",
+     "operationId": "entries_kb_spaces__space_id__entries_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "q",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Q",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "view",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "View",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "sort",
+       "required": false,
+       "schema": {
+        "default": "title",
+        "title": "Sort",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "at",
+       "required": false,
+       "schema": {
+        "default": 1,
+        "title": "At",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Entries"
+    },
+    "post": {
+     "operationId": "add_kb_spaces__space_id__entries_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Add"
+    }
+   },
+   "/kb/spaces/{space_id}/entries/new": {
+    "get": {
+     "operationId": "new_kb_spaces__space_id__entries_new_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "New"
     }
    },
    "/kb/spaces/{space_id}/files": {
@@ -4147,6 +4784,214 @@
       }
      },
      "summary": "Settings"
+    }
+   },
+   "/kb/spaces/{space_id}/types": {
+    "get": {
+     "operationId": "types_kb_spaces__space_id__types_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Types"
+    },
+    "post": {
+     "description": "Every button of the form; ``do`` says which: ``save``, or one that changes the form.",
+     "operationId": "save_kb_spaces__space_id__types_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Save"
+    }
+   },
+   "/kb/spaces/{space_id}/types/new": {
+    "get": {
+     "operationId": "new_kb_spaces__space_id__types_new_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "New"
+    }
+   },
+   "/kb/spaces/{space_id}/types/{type_id}": {
+    "get": {
+     "operationId": "edit_kb_spaces__space_id__types__type_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "type_id",
+       "required": true,
+       "schema": {
+        "title": "Type Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Edit"
+    }
+   },
+   "/kb/spaces/{space_id}/types/{type_id}/remove": {
+    "post": {
+     "operationId": "remove_kb_spaces__space_id__types__type_id__remove_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "type_id",
+       "required": true,
+       "schema": {
+        "title": "Type Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Remove"
     }
    },
    "/kb/spaces/{space_id}/workspaces": {
@@ -5045,6 +5890,125 @@
    "change_invitation"
   ],
   [
+   "/kb/spaces/{space_id}/entries",
+   [
+    "GET"
+   ],
+   "entries"
+  ],
+  [
+   "/kb/spaces/entries/choices",
+   [
+    "GET"
+   ],
+   "choices"
+  ],
+  [
+   "/kb/spaces/entries/chosen",
+   [
+    "GET"
+   ],
+   "chosen"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}",
+   [
+    "GET"
+   ],
+   "entry"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}/files",
+   [
+    "GET"
+   ],
+   "files"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}/history",
+   [
+    "GET"
+   ],
+   "history"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}/files",
+   [
+    "POST"
+   ],
+   "add_files"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}/erase",
+   [
+    "POST"
+   ],
+   "erase"
+  ],
+  [
+   "/kb/spaces/{space_id}/entries/new",
+   [
+    "GET"
+   ],
+   "new"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}/edit",
+   [
+    "GET"
+   ],
+   "edit"
+  ],
+  [
+   "/kb/spaces/{space_id}/entries",
+   [
+    "POST"
+   ],
+   "add"
+  ],
+  [
+   "/kb/spaces/entries/{entry_id}",
+   [
+    "POST"
+   ],
+   "change"
+  ],
+  [
+   "/kb/spaces/{space_id}/types",
+   [
+    "GET"
+   ],
+   "types"
+  ],
+  [
+   "/kb/spaces/{space_id}/types/new",
+   [
+    "GET"
+   ],
+   "new"
+  ],
+  [
+   "/kb/spaces/{space_id}/types/{type_id}",
+   [
+    "GET"
+   ],
+   "edit"
+  ],
+  [
+   "/kb/spaces/{space_id}/types",
+   [
+    "POST"
+   ],
+   "save"
+  ],
+  [
+   "/kb/spaces/{space_id}/types/{type_id}/remove",
+   [
+    "POST"
+   ],
+   "remove"
+  ],
+  [
    "/kb/spaces",
    [
     "GET"
@@ -5106,6 +6070,13 @@
     "GET"
    ],
    "documents"
+  ],
+  [
+   "/kb/spaces/{space_id}/documents/table",
+   [
+    "GET"
+   ],
+   "documents_table"
   ],
   [
    "/kb/spaces/{space_id}/files",

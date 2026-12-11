@@ -13,6 +13,9 @@ one organisation, one workspace, or one person.
 The service `kb-api` keeps the levels and decides who reads them. The pipeline stores and
 searches their documents.
 
+A level holds documents and [entries](entries.md): things with fields, such as suppliers or
+meetings.
+
 ## Turning them on
 
 Levels are off unless an installation asks for them:
@@ -46,10 +49,10 @@ and nothing else.
 | Role | Given at | May |
 |---|---|---|
 | `org_member` | an organisation | read the organisation's level, but not its workspaces |
-| `org_curator` | an organisation | read, change, approve and publish there and in all its workspaces; create workspaces; give the organisation's and the workspaces' roles |
+| `org_curator` | an organisation | read, change, approve and publish there and in all its workspaces; make types of entries; create workspaces; give the organisation's and the workspaces' roles |
 | `ws_viewer` | a workspace | read it |
 | `ws_editor` | a workspace | also add, change and delete |
-| `ws_curator` | a workspace | also approve and publish, and give the workspace's roles |
+| `ws_curator` | a workspace | also approve and publish, make types of entries, and give the workspace's roles |
 | `agent` | an organisation or a workspace | for an AI agent's service account; counts only at exactly the level it was given at |
 
 - Nobody has a role at a level unless someone gave it.

@@ -32,6 +32,10 @@ All notable changes to this project are recorded here. The format follows
   change, and the existing roles reach no level. The pipeline takes a second key,
   `PIPELINE_LEVELS_SECRET`, which alone reaches the projects that hold levels (`kbl_…`); to the
   ordinary key they do not exist. Blank by default, which turns levels off.
+- Entries (docs/entries.md): besides documents, a level holds things with fields, such as
+  suppliers or meetings, with links between them, files, a history, lists that are searched,
+  filtered and sorted, and a place in the search. What fields there are is up to their type;
+  types are made on screen, or come from a folder of YAML files (`KB_TYPES`).
 - `no_ai` on `/ingest/url` and `/ingest/file`: send nothing of the document to an AI provider,
   neither to convert it nor for the security scan's second opinion.
 - `PACOD_GW_AGENT_ID` names the agent kb's calls to the AI gateway are made as: `x-gw-agent-id`

@@ -2,6 +2,30 @@
  "openapi": {
   "components": {
    "schemas": {
+    "Body_add_entry_file_v1_entries__entry_id__files_post": {
+     "properties": {
+      "field": {
+       "title": "Field",
+       "type": "string"
+      },
+      "file": {
+       "contentMediaType": "application/octet-stream",
+       "title": "File",
+       "type": "string"
+      },
+      "replace": {
+       "default": false,
+       "title": "Replace",
+       "type": "boolean"
+      }
+     },
+     "required": [
+      "file",
+      "field"
+     ],
+     "title": "Body_add_entry_file_v1_entries__entry_id__files_post",
+     "type": "object"
+    },
     "Body_add_file_v1_spaces__space_id__documents_post": {
      "properties": {
       "file": {
@@ -19,6 +43,31 @@
       "file"
      ],
      "title": "Body_add_file_v1_spaces__space_id__documents_post",
+     "type": "object"
+    },
+    "EntryChange": {
+     "properties": {
+      "title": {
+       "maxLength": 2000,
+       "title": "Title",
+       "type": "string"
+      },
+      "values": {
+       "additionalProperties": true,
+       "default": {},
+       "title": "Values",
+       "type": "object"
+      },
+      "version": {
+       "title": "Version",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "version",
+      "title"
+     ],
+     "title": "EntryChange",
      "type": "object"
     },
     "HTTPValidationError": {
@@ -46,6 +95,32 @@
       "name"
      ],
      "title": "Naming",
+     "type": "object"
+    },
+    "NewEntry": {
+     "properties": {
+      "title": {
+       "maxLength": 2000,
+       "title": "Title",
+       "type": "string"
+      },
+      "type": {
+       "maxLength": 100,
+       "title": "Type",
+       "type": "string"
+      },
+      "values": {
+       "additionalProperties": true,
+       "default": {},
+       "title": "Values",
+       "type": "object"
+      }
+     },
+     "required": [
+      "type",
+      "title"
+     ],
+     "title": "NewEntry",
      "type": "object"
     },
     "NewOrganisation": {
@@ -138,6 +213,25 @@
       "query"
      ],
      "title": "Search",
+     "type": "object"
+    },
+    "TypeChange": {
+     "properties": {
+      "definition": {
+       "additionalProperties": true,
+       "title": "Definition",
+       "type": "object"
+      },
+      "version": {
+       "title": "Version",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "version",
+      "definition"
+     ],
+     "title": "TypeChange",
      "type": "object"
     },
     "ValidationError": {
@@ -384,6 +478,390 @@
      "summary": "Download"
     }
    },
+   "/v1/entries": {
+    "get": {
+     "description": "Entries a link may lead to: in every space the person may read. *to*: types' keys.",
+     "operationId": "find_entries_v1_entries_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "q",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 4000,
+        "title": "Q",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "to",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "To",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "count",
+       "required": false,
+       "schema": {
+        "default": 20,
+        "maximum": 50,
+        "minimum": 1,
+        "title": "Count",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Find Entries V1 Entries Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Find Entries"
+    }
+   },
+   "/v1/entries/{entry_id}": {
+    "delete": {
+     "operationId": "erase_entry_v1_entries__entry_id__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Erase Entry V1 Entries  Entry Id  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Erase Entry"
+    },
+    "get": {
+     "operationId": "get_entry_v1_entries__entry_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Entry V1 Entries  Entry Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Get Entry"
+    },
+    "put": {
+     "operationId": "change_entry_v1_entries__entry_id__put",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntryChange"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Change Entry V1 Entries  Entry Id  Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Change Entry"
+    }
+   },
+   "/v1/entries/{entry_id}/files": {
+    "post": {
+     "description": "*field*: which of the entry's fields for files it goes to.",
+     "operationId": "add_entry_file_v1_entries__entry_id__files_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "multipart/form-data": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_add_entry_file_v1_entries__entry_id__files_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Add Entry File V1 Entries  Entry Id  Files Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Add Entry File"
+    }
+   },
+   "/v1/entries/{entry_id}/history": {
+    "get": {
+     "operationId": "entry_history_v1_entries__entry_id__history_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Entry History V1 Entries  Entry Id  History Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Entry History"
+    }
+   },
    "/v1/organisations": {
     "get": {
      "description": "pacod-id's organisations the knowledge base does not have yet.",
@@ -491,6 +969,7 @@
    },
    "/v1/search": {
     "post": {
+     "description": "``entries``: those with every one of the words in them. ``results``: the passages that\nmean something like the query, of documents and of other entries.",
      "operationId": "search_v1_search_post",
      "parameters": [
       {
@@ -895,6 +1374,203 @@
      "summary": "Add File"
     }
    },
+   "/v1/spaces/{space_id}/entries": {
+    "get": {
+     "description": "*where*: ``field:value`` each, for what the entries must hold.",
+     "operationId": "list_entries_v1_spaces__space_id__entries_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "q",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 4000,
+        "title": "Q",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "where",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Where"
+       }
+      },
+      {
+       "in": "query",
+       "name": "sort",
+       "required": false,
+       "schema": {
+        "default": "title",
+        "title": "Sort",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "start",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Start",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "count",
+       "required": false,
+       "schema": {
+        "default": 100,
+        "maximum": 100,
+        "minimum": 1,
+        "title": "Count",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Entries V1 Spaces  Space Id  Entries Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Entries"
+    },
+    "post": {
+     "operationId": "add_entry_v1_spaces__space_id__entries_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NewEntry"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Add Entry V1 Spaces  Space Id  Entries Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Add Entry"
+    }
+   },
    "/v1/spaces/{space_id}/pages": {
     "post": {
      "operationId": "add_page_v1_spaces__space_id__pages_post",
@@ -962,6 +1638,131 @@
      "summary": "Add Page"
     }
    },
+   "/v1/spaces/{space_id}/types": {
+    "get": {
+     "description": "The types entries here have or can have, and how many there are of each.",
+     "operationId": "list_types_v1_spaces__space_id__types_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Types V1 Spaces  Space Id  Types Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Types"
+    },
+    "post": {
+     "operationId": "add_type_v1_spaces__space_id__types_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Body",
+         "type": "object"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Add Type V1 Spaces  Space Id  Types Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Add Type"
+    }
+   },
    "/v1/spaces/{space_id}/workspaces": {
     "post": {
      "operationId": "add_workspace_v1_spaces__space_id__workspaces_post",
@@ -1027,6 +1828,128 @@
       }
      },
      "summary": "Add Workspace"
+    }
+   },
+   "/v1/types/{type_id}": {
+    "delete": {
+     "operationId": "remove_type_v1_types__type_id__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "type_id",
+       "required": true,
+       "schema": {
+        "title": "Type Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Remove Type V1 Types  Type Id  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Remove Type"
+    },
+    "put": {
+     "operationId": "change_type_v1_types__type_id__put",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "type_id",
+       "required": true,
+       "schema": {
+        "title": "Type Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TypeChange"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Change Type V1 Types  Type Id  Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Change Type"
     }
    }
   }
@@ -1161,6 +2084,90 @@
     "DELETE"
    ],
    "erase_document"
+  ],
+  [
+   "/v1/spaces/{space_id}/types",
+   [
+    "GET"
+   ],
+   "list_types"
+  ],
+  [
+   "/v1/spaces/{space_id}/types",
+   [
+    "POST"
+   ],
+   "add_type"
+  ],
+  [
+   "/v1/types/{type_id}",
+   [
+    "PUT"
+   ],
+   "change_type"
+  ],
+  [
+   "/v1/types/{type_id}",
+   [
+    "DELETE"
+   ],
+   "remove_type"
+  ],
+  [
+   "/v1/spaces/{space_id}/entries",
+   [
+    "GET"
+   ],
+   "list_entries"
+  ],
+  [
+   "/v1/spaces/{space_id}/entries",
+   [
+    "POST"
+   ],
+   "add_entry"
+  ],
+  [
+   "/v1/entries",
+   [
+    "GET"
+   ],
+   "find_entries"
+  ],
+  [
+   "/v1/entries/{entry_id}",
+   [
+    "GET"
+   ],
+   "get_entry"
+  ],
+  [
+   "/v1/entries/{entry_id}",
+   [
+    "PUT"
+   ],
+   "change_entry"
+  ],
+  [
+   "/v1/entries/{entry_id}",
+   [
+    "DELETE"
+   ],
+   "erase_entry"
+  ],
+  [
+   "/v1/entries/{entry_id}/history",
+   [
+    "GET"
+   ],
+   "entry_history"
+  ],
+  [
+   "/v1/entries/{entry_id}/files",
+   [
+    "POST"
+   ],
+   "add_entry_file"
   ],
   [
    "/v1/search",
