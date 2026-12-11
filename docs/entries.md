@@ -83,9 +83,10 @@ What entries hold is never lost by a change to their type:
 - **A type's list** can be searched, filtered (by choice, yes or no, and tag) and sorted.
 - **Search** goes through every space its user can read, in two ways: entries that have all the
   words, then entries and documents that are close in meaning. For the second, each entry is
-  also kept in the pipeline as a short document. It may take some seconds after a change, and
-  lacks the titles of linked entries, the `owner` fields and the files (which are documents of
-  their own).
+  also kept in the pipeline as a short document, which may take some seconds after a change.
+  Agents can be given that document, so it has only the fields shown to `agents`. A `colleagues`
+  or `owner` field is found by its words alone. Linked entries and files are not in it either;
+  files are documents of their own.
 - The **security scan** reads entries as it does documents. One that looks like spam, or like
   text meant to mislead an AI, is held back from the search by meaning and from agents; its page
   says so.

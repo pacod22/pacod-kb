@@ -299,7 +299,7 @@ Source (file / URL)
 | `kb_api/identity.py` | The caller's token (`Identity.caller`) and the copy of pacod-id's decisions; refuses everyone when that copy is older than 60 s |
 | `kb_api/db.py` | Tables, `MIGRATIONS` (plain SQL, never edited once released, SQLite and PostgreSQL), `Database.run(work)`: one transaction in a worker thread, done over once on a uniqueness conflict |
 | `kb_api/spaces.py`, `kb_api/documents.py` | What requests do, inside one transaction. Whatever must happen elsewhere is left as a state of the row |
-| `kb_api/fields.py` | What a type of entry is made of (`Definition`, `FieldDef`) and what its fields hold (`read()`); `index_text()` is the text the search by meaning gets: no link's title, no owner's field |
+| `kb_api/fields.py` | What a type of entry is made of (`Definition`, `FieldDef`) and what its fields hold (`read()`); `index_text()` is the text the search by meaning gets: only fields shown to agents, and no link's title |
 | `kb_api/types.py` | The types a space has; `read_folder()` / `sync_folder()` (`KB_TYPES_DIR`, at start). A field that holds something never goes and never changes its kind |
 | `kb_api/entries.py` | Entries: `Reader` (what one person sees of one, so every answer goes through it), lists, changes, history, `file_field()`. A changed entry is indexed by the worker (`wanted` / `indexed`) |
 | `kb_api/worker.py` | `Worker.round()`: brings those states about (pacod-id told, jobs followed, erasures), and again until it worked |

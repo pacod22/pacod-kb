@@ -327,6 +327,23 @@ def test_addresses_that_lead_nowhere(
         assert screens.get(path).status_code == 404, path
 
 
+def test_a_type_no_longer_offered(
+    screens: Screens, curator: Person, sales: str, supplier: str
+) -> None:
+    made = curator.writes(sales, supplier, "Bolt", city="Sofia")
+    curator.ok("DELETE", f"/v1/types/{supplier}")
+    screens.sign_in(curator)
+    assert screens.get(f"/{sales}/entries/new?type={supplier}").status_code == 404
+    r = screens.post(f"/{sales}/entries?type={supplier}", title="X", **{"f.city": "x"})
+    assert r.status_code == 422
+    # Its entries stay.
+    page = _list(screens, sales, supplier)
+    assert _titles(page) == ["Bolt"] and "entries/new" not in page
+    form = screens.page(f"/entries/{made['id']}/edit")
+    screens.done(f"/entries/{made['id']}", **_filled_in(form) | {"f.city": "Varna"})
+    assert curator.entry(made["id"])["values"] == {"city": "Varna"}
+
+
 def test_choosing_what_a_link_leads_to(
     screens: Screens, curator: Person, sales: str, supplier: str
 ) -> None:
