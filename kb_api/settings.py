@@ -54,8 +54,8 @@ class Settings:
             id_client_secret=os.environ.get("PACOD_ID_SERVICE_SECRET", "").strip(),
             types_dir=Path(types) if types else None,
             ui_origin=os.environ.get("KB_UI_ORIGIN", "").strip().rstrip("/"),
-            broker_url=os.environ.get("KB_BROKER_URL", "").strip().rstrip("/"),
-            broker_token=os.environ.get("KB_BROKER_TOKEN", "").strip(),
+            broker_url=os.environ.get("KB_ANNOUNCE_URL", "").strip().rstrip("/"),
+            broker_token=os.environ.get("KB_ANNOUNCE_TOKEN", "").strip(),
             mcp_url=os.environ.get("KB_MCP_URL", "").strip(),
         )
         missing = [
@@ -73,7 +73,7 @@ class Settings:
         announcing = (settings.broker_url, settings.broker_token, settings.mcp_url)
         if any(announcing) and not all(announcing):
             logger.warning(
-                "Nothing is announced on the broker: that needs KB_BROKER_URL, KB_BROKER_TOKEN"
+                "Nothing is announced on the broker: that needs KB_ANNOUNCE_URL, KB_ANNOUNCE_TOKEN"
                 " and KB_MCP_URL"
             )
         return settings

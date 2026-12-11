@@ -264,8 +264,8 @@ services:
       - KB_UI_ORIGIN=${KB_UI_ORIGIN:-http://localhost:8080}
       # What is published for AI agents is announced on pacod-broker, with the address of the
       # gateway they read it through; only when all three are given.
-      - KB_BROKER_URL=${KB_BROKER_URL:-}
-      - KB_BROKER_TOKEN=${KB_BROKER_TOKEN:-}
+      - KB_ANNOUNCE_URL=${KB_ANNOUNCE_URL:-}
+      - KB_ANNOUNCE_TOKEN=${KB_ANNOUNCE_TOKEN:-}
       - KB_MCP_URL=${KB_MCP_URL:-}
       - SERVICE_NAME=kb-api
       - LOG_LEVEL=${LOG_LEVEL:-info}

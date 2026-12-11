@@ -363,7 +363,7 @@ def test_the_settings(kb: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("PIPELINE_LEVELS_SECRET", "PACOD_ID_ISSUER", "PACOD_ID_SERVICE_SECRET"):
         monkeypatch.setenv(name, "x")
     values = {
-        "KB_BROKER_URL": "http://broker.test/", "KB_BROKER_TOKEN": "pidt_kb",
+        "KB_ANNOUNCE_URL": "http://broker.test/", "KB_ANNOUNCE_TOKEN": "pidt_kb",
         "KB_MCP_URL": "https://gw.example.com/mcp",
     }  # fmt: skip
     for name, value in values.items():

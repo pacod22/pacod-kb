@@ -98,7 +98,7 @@ def test_kb_api_receives_every_variable_it_reads_and_no_one_elses_secret() -> No
     assert _variables_read("kb_api") | _variables_read("kblog") == _env_names("kb-api")
     ours = {
         "PIPELINE_LEVELS_SECRET", "PACOD_ID_SERVICE_SECRET", "KB_API_DB_PASSWORD",
-        "KB_BROKER_TOKEN",
+        "KB_ANNOUNCE_TOKEN",
     }  # fmt: skip
     secrets = re.compile("SECRET|PASSWORD|KEY|TOKEN|KEK|PEPPER")
     assert {n for n in _env_names("kb-api") if secrets.search(n)} == ours
@@ -108,7 +108,7 @@ def test_kb_api_receives_every_variable_it_reads_and_no_one_elses_secret() -> No
         "PIPELINE_LEVELS_SECRET",
         "KB_ID_SERVICE_SECRET",
         "KB_API_DB_PASSWORD",
-        "KB_BROKER_TOKEN",
+        "KB_ANNOUNCE_TOKEN",
     }
 
 
