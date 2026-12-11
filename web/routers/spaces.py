@@ -193,7 +193,23 @@ async def search(
         if exc.status not in (404, 422):
             raise
         return page(request, "search.html", context, error=exc)
-    return page(request, "search.html", {**context, "results": answer["results"]})
+    results = [{**r, **_shown(r)} for r in answer["results"]]
+    return page(request, "search.html", {**context, "results": results})
+
+
+def _shown(result: dict[str, Any]) -> dict[str, str]:
+    """A passage without the line the index puts before it, which says where it stands."""
+    path = [str(h) for h in result["heading_path"]]
+    title = str(result.get("title") or (path[0] if path else result["document"][:12]))
+    lines = str(result["text"]).strip().splitlines()
+    # pipeline/chunker.py: [the document's title > its headings]
+    if lines and lines[0].startswith("[") and lines[0].endswith(" > ".join(["", *path]) + "]"):
+        del lines[0]
+    return {
+        "title": title,
+        "where_in": " › ".join(h for h in path if h != title),
+        "passage": "\n".join(lines).strip(),
+    }
 
 
 # ---- one document ----------------------------------------------------------------------------

@@ -46,7 +46,7 @@
   </div>
 </header>
 {% if place.has_members or place.has_settings %}
-<nav class="tabs" aria-label="{{ place.title }}">
+<nav class="tabs line" aria-label="{{ place.title }}">
   {% if place.readable %}
   <a class="tab" href="/kb/spaces/{{ place.id }}"{% if current == "documents" %} aria-current="page"{% endif %}>Documents</a>
   {% endif %}

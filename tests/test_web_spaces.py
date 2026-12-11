@@ -261,6 +261,7 @@ def test_search(
     assert "The nightingale of Sales." in page and "My own nightingale." in page
     assert f'href="/kb/spaces/documents/{doc}"' in page
     assert "Shared nightingale." not in page and "shared projects" not in page
+    assert "[sales" not in page  # where a passage stands is shown apart from it
     page = screens.page(f"/search?q=nightingale&where={sales}")
     assert "The nightingale of Sales." in page and "My own nightingale." not in page
     assert f'<option value="{sales}" selected>' in page

@@ -25,6 +25,17 @@ Levels are off unless an installation asks for them:
 `KB_API_DB_HOST` names a server. **Back it up with the pipeline's data**: without it, nobody can
 tell whose a level's documents are.
 
+The UI then shows **Spaces** and **Search** to everyone with a role in an organisation or
+workspace, and to pacod-id's administrators:
+
+1. An administrator of pacod-id opens Spaces, adds an organisation, and names its first curator
+   (or becomes one).
+2. The curator creates workspaces and invites people.
+3. Everybody finds their organisations, workspaces and private spaces under Spaces.
+
+Someone with such a role, and none of kb's own (`viewer`, `editor`, `admin`), sees these pages
+and nothing else.
+
 ## Roles
 
 [web/authz/kb.yaml](../web/authz/kb.yaml) defines them;

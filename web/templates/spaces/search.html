@@ -50,12 +50,12 @@
         {% if place %}{{ ui.kind_icon(place.kind) }} {{ where_name(place) }}{% endif %}
       </span>
       {% else %}
-      <a class="strong break" href="/kb/pipeline/documents/{{ r.document }}">{{ r.heading_path[0] if r.heading_path else r.document[:12] }}</a>
+      <a class="strong break" href="/kb/pipeline/documents/{{ r.document }}">{{ r.title }}</a>
       <span class="small muted row tight nowrap">{{ icon("folders") }} {{ r.project }}</span>
       {% endif %}
     </div>
-    {% if r.heading_path %}<span class="q-result-breadcrumb">{{ r.heading_path | join(' › ') }}</span>{% endif %}
-    <pre>{{ r.text }}</pre>
+    {% if r.where_in %}<div class="q-result-breadcrumb">{{ r.where_in }}</div>{% endif %}
+    <div class="pre-wrap break small">{{ r.passage }}</div>
   </article>
   {% endfor %}
 </div>

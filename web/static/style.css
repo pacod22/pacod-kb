@@ -1339,9 +1339,12 @@ main.content:focus {
 }
 
 /* Notices: a message with its icon (pacod-gw's Notice; built by web/html.py:notice). */
-.notice {
+:where(.notice) { /* no weight of its own: .good, .warn and .bad above set another tone */
   --tone: var(--info);
   --tone-soft: var(--info-soft);
+}
+
+.notice {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);

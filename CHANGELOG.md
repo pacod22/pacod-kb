@@ -25,8 +25,9 @@ All notable changes to this project are recorded here. The format follows
   `WEB_FETCH_ALLOW_PRIVATE` says.
 - Levels (docs/levels.md): what an organisation, a workspace or one person keeps, next to today's
   shared projects. A new service, **kb-api**, keeps them: it runs only with the compose profile
-  `kb-levels`, and without it nothing changes. Its interface is in place; its screens are not
-  yet. The authorization manifest has their roles (`org_member`,
+  `kb-levels`, and without it nothing changes. The UI gets **Spaces** and a search across them,
+  for people with a role in an organisation or workspace; someone with such a role alone sees
+  nothing else. The authorization manifest has their roles (`org_member`,
   `org_curator`, `ws_viewer`, `ws_editor`, `ws_curator`, `agent`); nobody gets one by this
   change, and the existing roles reach no level. The pipeline takes a second key,
   `PIPELINE_LEVELS_SECRET`, which alone reaches the projects that hold levels (`kbl_…`); to the
@@ -78,6 +79,7 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- Notices in the UI have the colour of what they say again; all were in the neutral one.
 - The same file in two projects is two documents. It was stored in the first only, yet indexed
   in both, so one project's search returned the other's text and deleting it emptied both.
 - Ingesting a document's own content with `supersedes` naming it no longer hides it, and going
