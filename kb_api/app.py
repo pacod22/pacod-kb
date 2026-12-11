@@ -40,7 +40,9 @@ from kb_api.errors import Refused, not_allowed, not_found, unavailable
 from kb_api.identity import Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused
 from kb_api.registry import Organisation, refusal
+from kb_api.repeating import Repeating
 from kb_api.settings import Settings
+from kb_api.watching import ROUND_SECS, Watcher
 from kb_api.worker import Worker
 
 kblog.setup("kb-api")
@@ -69,13 +71,16 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.pipeline_secret,
         transport=getattr(app.state, "pipeline_transport", None),
     )
-    worker = Worker(db, identity, pipeline)
+    worker, watcher = Worker(db, identity, pipeline), Watcher(db, pipeline)
+    pages = Repeating("Looking at web pages", ROUND_SECS, watcher.round)
     app.state.kb = Kb(db, identity, pipeline, worker, settings)
     worker.start()
     identity.start()
+    pages.start()
     try:
         yield
     finally:
+        await pages.stop()
         await worker.stop()
         await identity.stop()
         await pipeline.aclose()

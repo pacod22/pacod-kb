@@ -18,6 +18,8 @@ logger = logging.getLogger(__name__)
 _SHARED_FOR_SECS = 60.0
 # So many documents can be named for one target of a search.
 _IDS_MAX = 10_000
+# How long a web page may take.
+_PAGE_SECS = 60.0
 
 
 class PipelineRefused(Exception):  # noqa: N818 - an answer
@@ -216,6 +218,11 @@ class Pipeline:
         answer = await self._call("POST", "/query", json=body, actor=actor, **limit)
         results: list[dict[str, Any]] = answer["results"]
         return results
+
+    async def look_at(self, url: str) -> list[str]:
+        """The paragraphs of a web page, as it is now."""
+        answer = await self._call("POST", "/web/check", json={"url": url}, timeout=_PAGE_SECS)
+        return [str(p) for p in answer["paragraphs"]]
 
     # ---- jobs ------------------------------------------------------------------------------
 

@@ -561,6 +561,26 @@
      "title": "Search",
      "type": "object"
     },
+    "Seen": {
+     "properties": {
+      "field": {
+       "maxLength": 100,
+       "title": "Field",
+       "type": "string"
+      },
+      "looked_at": {
+       "maxLength": 40,
+       "title": "Looked At",
+       "type": "string"
+      }
+     },
+     "required": [
+      "field",
+      "looked_at"
+     ],
+     "title": "Seen",
+     "type": "object"
+    },
     "TypeChange": {
      "properties": {
       "definition": {
@@ -1343,6 +1363,74 @@
       }
      },
      "summary": "Entry History"
+    }
+   },
+   "/v1/entries/{entry_id}/seen": {
+    "post": {
+     "description": "The person has seen what is new on one of the entry's pages.",
+     "operationId": "seen_v1_entries__entry_id__seen_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "entry_id",
+       "required": true,
+       "schema": {
+        "title": "Entry Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Seen"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Seen V1 Entries  Entry Id  Seen Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Seen"
     }
    },
    "/v1/graph": {
@@ -3819,6 +3907,55 @@
      },
      "summary": "Change Type"
     }
+   },
+   "/v1/watched": {
+    "get": {
+     "description": "The entries with news on the web pages they lead to.",
+     "operationId": "watched_v1_watched_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Watched V1 Watched Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Watched"
+    }
    }
   }
  },
@@ -4064,6 +4201,20 @@
     "GET"
    ],
    "overview"
+  ],
+  [
+   "/v1/watched",
+   [
+    "GET"
+   ],
+   "watched"
+  ],
+  [
+   "/v1/entries/{entry_id}/seen",
+   [
+    "POST"
+   ],
+   "seen"
   ],
   [
    "/v1/spaces/{space_id}/import",

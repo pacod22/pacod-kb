@@ -200,6 +200,21 @@ class Publication(Base):
     changed_by: Mapped[str]
 
 
+class WatchedPage(Base):
+    """A web page an entry leads to that is looked at every day (kb_api/watching.py)."""
+
+    __tablename__ = "watched_pages"
+
+    entry_id: Mapped[str] = mapped_column(primary_key=True)
+    field: Mapped[str] = mapped_column(primary_key=True)
+    url: Mapped[str]
+    looked_at: Mapped[str]  # blank: not yet
+    error: Mapped[str]  # why the last look found nothing
+    known: Mapped[str]  # JSON: marks of the paragraphs it ever had; blank: not read yet
+    news: Mapped[str]  # JSON: paragraphs that are new
+    news_at: Mapped[str]  # since when there are some
+
+
 class Notice(Base):
     """Something a person is to know, which kb-ui tells them until they have read it."""
 
@@ -444,6 +459,20 @@ MIGRATIONS: list[list[str]] = [
         )
         """,
         "CREATE UNIQUE INDEX publications_title ON publications (space_id, lower(title))",
+        """
+        CREATE TABLE watched_pages (
+            entry_id text NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+            field text NOT NULL,
+            url text NOT NULL,
+            looked_at text NOT NULL,
+            error text NOT NULL,
+            known text NOT NULL,
+            news text NOT NULL,
+            news_at text NOT NULL,
+            PRIMARY KEY (entry_id, field)
+        )
+        """,
+        "CREATE INDEX watched_pages_url ON watched_pages (url)",
     ],
 ]
 

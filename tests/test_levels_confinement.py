@@ -64,6 +64,7 @@ BODIES: dict[str, list[tuple[dict[str, Any], int]]] = {
     "POST /ingest/text": [
         ({"text": "x", "title": "x", "project": LEVEL, "external_id": "e-1"}, 404)
     ],
+    "POST /web/check": [({"url": "http://localhost/"}, 422)],
     "POST /projects": [
         ({"name": LEVEL}, 400),
         ({"name": "KBL_new"}, 400),

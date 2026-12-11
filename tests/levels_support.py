@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from kb_api import worker as worker_module
 from kb_api.app import app
 from kb_api.db import Space
+from kb_api.repeating import Repeating
 from pipeline import api
 from tests.fake_id import INTERNAL_URL, ISSUER, SERVICE_CLIENT, FakeId
 from tests.pipeline_support import LEVELS_KEY, PG_URL, Kb
@@ -361,6 +362,7 @@ def levels_running(
     monkeypatch.setattr(worker_module, "RETRY_MAX_SECS", 0.0)
     monkeypatch.setattr(worker_module.Worker, "wake", lambda _self: None)
     monkeypatch.setattr(worker_module.Worker, "_run", _begin_only)
+    monkeypatch.setattr(Repeating, "start", lambda _self: None)
     app.state.id_transport = httpx.MockTransport(fake.handle)
     app.state.pipeline_transport = httpx.ASGITransport(app=api.app)
     try:

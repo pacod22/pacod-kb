@@ -775,6 +775,21 @@
      ],
      "title": "ValidationError",
      "type": "object"
+    },
+    "WebCheckRequest": {
+     "properties": {
+      "url": {
+       "maxLength": 2000,
+       "minLength": 1,
+       "title": "Url",
+       "type": "string"
+      }
+     },
+     "required": [
+      "url"
+     ],
+     "title": "WebCheckRequest",
+     "type": "object"
     }
    },
    "securitySchemes": {
@@ -3327,6 +3342,52 @@
      ],
      "summary": "Watch"
     }
+   },
+   "/web/check": {
+    "post": {
+     "description": "The title and the paragraphs of a page at a public address, as they are read for\ningestion; kb-api compares them with those of the last time. Nothing is stored.",
+     "operationId": "check_web_page_web_check_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WebCheckRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Check Web Page Web Check Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Check Web Page"
+    }
    }
   }
  },
@@ -3733,6 +3794,13 @@
     "POST"
    ],
    "test_broker_config"
+  ],
+  [
+   "/web/check",
+   [
+    "POST"
+   ],
+   "check_web_page"
   ]
  ]
 }

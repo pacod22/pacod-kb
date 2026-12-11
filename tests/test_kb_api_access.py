@@ -112,6 +112,8 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/calendar": ("own", 200),
     "GET /v1/graph": ("own", 200),
     "GET /v1/overview": ("own", 200),
+    "GET /v1/watched": ("own", 200),
+    "POST /v1/entries/{entry_id}/seen": ("own", 200),
     "GET /v1/spaces/{space_id}/publications": ("read", 200),
     "POST /v1/spaces/{space_id}/publications": ("publish", 201),
     "POST /v1/spaces/{space_id}/publications/preview": ("publish", 200),

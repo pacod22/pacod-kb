@@ -1047,6 +1047,7 @@ from pipeline.api_routes import (  # noqa: E402
     query,
     settings,
     usage,
+    web,
 )
 
 app.include_router(query.router)
@@ -1061,6 +1062,7 @@ app.include_router(ai_interactions.router)
 app.include_router(project_tasks.router)
 app.include_router(people.router)
 app.include_router(broker.router)
+app.include_router(web.router)
 
 # Backwards-compatible re-exports (tests and external importers).
 from pipeline.api_routes.ingest import (  # noqa: E402
