@@ -158,7 +158,8 @@ def _read(form: FormData) -> dict[str, Any]:
             }
         )  # fmt: skip
         number += 1
-    ticked = [v for v in VIEWS if v in form.getlist("views")]
+    # In the order they came: the form has them in the type's, which its lists show them in.
+    ticked = list(dict.fromkeys(v for v in form.getlist("views") if v in VIEWS))
     first = _text("view") if _text("view") in VIEWS else next(iter(ticked), "table")
     return {
         "name": _text("name"),
@@ -250,6 +251,9 @@ async def _form(
         "shown_to": SHOWN_TO,
         "icons": TYPE_ICONS,
         "views": VIEWS,
+        "view_order": [
+            *(v for v in of["views"] if v in VIEWS), *(v for v in VIEWS if v not in of["views"])
+        ],
         # The installation's lead to the installation's alone: those are in every space.
         "targets": [(t["key"], t["plural"]) for t in found if not t["retired"]],
     }

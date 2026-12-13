@@ -624,6 +624,24 @@ def test_a_type_is_built_field_by_field(
     assert levels.rows(EntryType) == []
 
 
+def test_a_types_views_keep_their_order(screens: Screens, curator: Person, sales: str) -> None:
+    """Its lists show them in that order: saving it changes nothing of it."""
+    status = {"key": "status", "label": "Status", "kind": "choice", "choices": ["Open", "Won"]}
+    body = {"name": "Deal", "plural": "Deals", "views": ["cards", "board", "table"]}
+    kind = curator.ok("POST", f"/v1/spaces/{sales}/types", json={**body, "fields": [status]})
+    screens.sign_in(curator)
+    form = screens.page(f"/{sales}/types/{kind['id']}")
+    order = re.findall(r'name="views" value="(\w+)"', form)
+    assert order[:3] == ["cards", "board", "table"]
+    screens.done(f"/{sales}/types", **{
+        "do": "save", "type_id": kind["id"], "version": "1", "name": "Deal", "plural": "Deals",
+        "view": "cards", "views": order[:3], "field.0.key": "status", "field.0.label": "Status",
+        "field.0.kind": "choice", "field.0.shown_to": "agents", "field.0.choices": "Open\r\nWon",
+    })  # fmt: skip
+    (made,) = curator.ok("GET", f"/v1/spaces/{sales}/types")["types"]
+    assert (made["version"], made["views"]) == (2, ["cards", "board", "table"])
+
+
 def test_a_field_that_becomes_another_kind(
     screens: Screens, curator: Person, sales: str
 ) -> None:

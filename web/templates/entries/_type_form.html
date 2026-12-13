@@ -39,7 +39,7 @@
         <fieldset class="span-all">
           <legend>Can also be shown as</legend>
           <div class="row loose">
-            {% for v, (name, icon_name) in views.items() %}
+            {% for v in view_order %}{% set name, icon_name = views[v] %}
             <label class="check"><input type="checkbox" name="views" value="{{ v }}"{% if v in of.views %} checked{% endif %}> {{ icon(icon_name, 14) }} {{ name }}</label>
             {% endfor %}
           </div>
