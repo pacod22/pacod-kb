@@ -431,7 +431,8 @@ def take_document(
 ) -> Document:
     """Make a copy of a document in *space*. *replace*: over another one of its name."""
     there = copy_in(s, source.id, space)
-    if there is None and not replace and _of_name(s, space, source.name, None) is not None:
+    taken = _of_name(s, space, source.name, None, source.path)
+    if there is None and not replace and taken is not None:
         raise Refused(409, "name_taken", f"“{source.name}” is there already.")
     doc = _copy_document(s, space, source, by)
     _note_copy(s, access, source.id, doc, offer_of_document(source))
@@ -618,13 +619,14 @@ def _copy_document(
 ) -> Document:
     """Have the worker copy a document into the space, or an entry there; over the one of the
     same name."""
-    doc = _of_name(s, space, source.name, entry_id)
+    doc = _of_name(s, space, source.name, entry_id, source.path)
     if doc is None:
         doc = Document(
             id=new_id("doc"),
             space_id=space.id,
             doc_id="",
             name=source.name,
+            path=source.path,
             entry_id=entry_id,
         )
         s.add(doc)
@@ -639,11 +641,14 @@ def _copy_document(
     return doc
 
 
-def _of_name(s: Session, space: Space, name: str, entry_id: str | None) -> Document | None:
+def _of_name(
+    s: Session, space: Space, name: str, entry_id: str | None, path: str = ""
+) -> Document | None:
     return s.scalars(
         select(Document).where(
             Document.space_id == space.id,
             Document.name == name,
+            Document.path == path,
             Document.entry_id.is_(None) if entry_id is None else Document.entry_id == entry_id,
         )
     ).first()
@@ -798,7 +803,7 @@ def show(
     if proposal.entry_id is None:
         doc = s.get_one(Document, proposal.document_id)
         there = copy_in(s, doc.id, space)
-        taken = there is None and _of_name(s, space, doc.name, None) is not None
+        taken = there is None and _of_name(s, space, doc.name, None, doc.path) is not None
         return {
             **line,
             "document": {"id": doc.id, "name": doc.name, "web": doc.web},

@@ -26,6 +26,7 @@ from kb_api import (
     entries,
     explore_routes,
     export_routes,
+    extracting,
     import_routes,
     leavers,
     mcp,
@@ -88,7 +89,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.pipeline_secret,
         transport=getattr(app.state, "pipeline_transport", None),
     )
-    worker, watcher = Worker(db, identity, pipeline), Watcher(db, pipeline)
+    worker = Worker(db, identity, pipeline, rounds=settings.extract_rounds)
+    watcher = Watcher(db, pipeline)
     pages = Repeating("Looking at web pages", ROUND_SECS, watcher.round)
     announcer = Announcer(
         db, settings.broker, transport=getattr(app.state, "broker_transport", None)
@@ -322,7 +324,8 @@ async def list_documents(space_id: str, ask: Asks) -> dict[str, Any]:
     def _list(s: Session) -> list[dict[str, Any]]:
         docs = documents.list_of(s, spaces.visible(s, ask.access, space_id))
         names = shown.names(s, docs)
-        return [shown.document(d, names) for d in docs]
+        read = extracting.latest(s, [d.id for d in docs])
+        return [shown.document(d, names, read.get(d.id)) for d in docs]
 
     return {"documents": await ask.kb.db.run(_list)}
 
@@ -373,10 +376,17 @@ async def add_file(
     ask: Asks,
     file: Annotated[UploadFile, File()],
     replace: Annotated[bool, Form()] = False,
+    mode: Annotated[extracting.Mode, Form()] = "basic",
+    path: Annotated[str, Form(max_length=2000)] = "",
 ) -> dict[str, Any]:
+    """*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).
+    *path*: the folders it came from, as a picked folder's path of it."""
     name = documents.file_name(file.filename)
+    folders = documents.folder_path(path, name)
     sending = await ask.kb.db.run(
-        lambda s: documents.begin(s, ask.access, space_id, name, web=False, replace=replace)
+        lambda s: documents.begin(
+            s, ask.access, space_id, name, web=False, replace=replace, path=folders, mode=mode
+        )
     )
     return await _send_file(ask, sending, name, file)
 
@@ -391,8 +401,9 @@ async def _send_file(
             sending.id,
             name,
             file.file,
-            # What is private goes to no AI provider unless its owner asks for it.
-            no_ai=sending.private,
+            # What is private goes to no AI provider unless its owner asks for it: one who
+            # has a file read in Advanced mode does.
+            no_ai=sending.private and not sending.advanced,
             actor=ask.caller.sub,
         )
     return await send.taken(job_id, doc_id)
@@ -430,8 +441,10 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
         may_write = ask.access.may("write", space)
         loose = doc.entry_id is None and doc.status != "erasing"
         shares = may_write and loose
+        read = extracting.latest(s, [doc.id]).get(doc.id)
         return {
             **shown.document(doc, shown.names(s, [doc])),
+            "extraction": shown.extraction(s, ask, read),
             "may_write": may_write,
             # Where it can be proposed, and how that stands.
             "sharing": sharing.state(s, ask.access, doc) if shares else [],
@@ -452,6 +465,29 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
 async def download_document(document_id: str, kind: str, ask: Asks) -> StreamingResponse:
     """``original`` (as it was added) or ``markdown`` (as it was read)."""
     return await downloads.download(ask.kb.pipeline, *await _found(ask, document_id), kind)
+
+
+@router.post("/documents/{document_id}/extract", status_code=202)
+async def extract_document(document_id: str, ask: Asks) -> dict[str, Any]:
+    """Read a document for entries (again): in Advanced mode from now on."""
+
+    def _begin(s: Session) -> dict[str, Any]:
+        doc, space = documents.find(s, ask.access, document_id)
+        if not ask.access.may("write", space):
+            raise not_allowed()
+        if doc.entry_id is not None:
+            raise Refused(422, "of_an_entry", "The files of an entry are not read for entries.")
+        if doc.status != "ok":
+            documents.must_be_settled(doc)
+            raise Refused(409, "not_read", "Only a document that was read can be read for entries.")
+        doc.mode = "advanced"
+        read = extracting.begin(s, doc, ask.access.sub)
+        s.flush()
+        return {**shown.document(doc, shown.names(s, [doc]), read)}
+
+    told = await ask.kb.db.run(_begin)
+    ask.kb.worker.wake()
+    return told
 
 
 @router.delete("/documents/{document_id}", status_code=202)

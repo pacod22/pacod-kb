@@ -136,14 +136,27 @@ _SLASHED = re.compile(r"(\d{1,2})([/-])(\d{1,2})\2(\d{4})")
 _CLOCK = re.compile(r"[T ]+\d{1,2}:\d{2}.*$")
 
 
+Titled = dict[str, list[Entry]]  # entries by their folded title
+
+
+def linkable(s: Session, reader: entries.Reader) -> Titled:
+    """The entries the person can see, by their folded title: what links can lead to."""
+    titled: Titled = defaultdict(list)
+    query = select(Entry).where(Entry.space_id.in_(reader.spaces), Entry.status == "active")
+    for entry in s.scalars(query):
+        titled[fold(entry.title)].append(entry)
+    return titled
+
+
 class _Cells:
     """Reads cells. Some can only be told from the others in their column: whether 3/4/2026 is
     in April or in March."""
 
     def __init__(
         self, s: Session, access: Access, space: Space, here: Iterable[FieldDef],
-        rows: list[Row],
+        rows: list[Row], titled: Titled | None = None,
     ) -> None:  # fmt: skip
+        """*titled*: the entries links can lead to, shared with the cells of other types."""
         self.fields = {f.key: f for f in here}
         self.space = space
         self.reader = entries.Reader(s, access)
@@ -153,14 +166,12 @@ class _Cells:
             if f.kind == "date"
         }
         # What links can lead to, by its title.
-        self.titled: dict[str, list[Entry]] = defaultdict(list)
+        self.titled: Titled = titled if titled is not None else defaultdict(list)
         used = {key for row in rows for key, cell in row.cells.items() if cell.strip()}
-        if any(f.kind == "link" and f.key in used for f in self.fields.values()):
-            query = select(Entry).where(
-                Entry.space_id.in_(self.reader.spaces), Entry.status == "active"
-            )
-            for entry in s.scalars(query):
-                self.put(entry)
+        if titled is None and any(
+            f.kind == "link" and f.key in used for f in self.fields.values()
+        ):
+            self.titled.update(linkable(s, self.reader))
 
     def put(self, entry: Entry) -> None:
         """An entry that links can lead to from now on."""
@@ -226,6 +237,9 @@ class _Cells:
     def _leads_to(self, one: FieldDef, title: str) -> list[Entry]:
         found = self.titled.get(fold(title), [])
         return [e for e in found if not one.to or self.reader.type(e.type_id).key in one.to]
+
+
+Cells = _Cells  # for kb_api/extracting.py, which reads what a document says as cells
 
 
 def _short(text: str) -> str:

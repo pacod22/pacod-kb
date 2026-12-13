@@ -16,11 +16,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from kb_api.access import Access
-from kb_api.db import Document, Entry, Proposal, Space, now, record
+from kb_api.db import Document, Entry, Extraction, Proposal, Space, now, record
 from kb_api.errors import Refused, not_allowed, not_found
 from kb_api.spaces import new_id, visible
 
 NAME_MAX = 200
+PATH_MAX = 500
 URL_MAX = 2000
 ERROR_MAX = 300
 INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
@@ -35,6 +36,26 @@ def file_name(given: str | None) -> str:
     if not name or len(name) > NAME_MAX:
         raise Refused(422, "bad_name", f"A file's name has 1 to {NAME_MAX} characters.")
     return name
+
+
+def folder_path(given: str | None, name: str = "") -> str:
+    """The folders a file came from, as ``a/b``: a picked folder's path of it, its own *name*
+    left off."""
+    text = unicodedata.normalize("NFC", (given or "").replace("\\", "/"))
+    parts = [part for part in text.split("/") if part.strip() not in ("", ".")]
+    if parts and name and parts[-1] == name:
+        parts.pop()
+    folders = []
+    for part in parts:
+        folder = "".join(c for c in part if unicodedata.category(c)[0] != "C").strip()
+        if folder == "..":
+            raise Refused(422, "bad_path", "A folder's path cannot lead up.")
+        if folder:
+            folders.append(folder)
+    path = "/".join(folders)
+    if len(path) > PATH_MAX:
+        raise Refused(422, "bad_path", f"A folder's path has at most {PATH_MAX} characters.")
+    return path
 
 
 def page_address(given: str) -> str:
@@ -54,6 +75,7 @@ class Sending:
     project_made: bool
     private: bool
     before: tuple[str, str] | None  # an existing document's status and error
+    advanced: bool = False  # read for entries too: its owner chose to have AI read it
 
 
 def begin(
@@ -66,13 +88,17 @@ def begin(
     replace: bool,
     entry_id: str | None = None,
     field: str = "",
+    path: str = "",
+    mode: str = "basic",
 ) -> Sending:
-    """*entry_id* and *field*: the entry it is a file of."""
+    """*entry_id* and *field*: the entry it is a file of. *path*: the folders it came from.
+    *mode*: ``advanced`` has it read for entries too, once it is read (kb_api/extracting.py)."""
     space = visible(s, access, space_id, "write")
     doc = s.scalars(
         select(Document).where(
             Document.space_id == space.id,
             Document.name == name,
+            Document.path == path,
             Document.entry_id.is_(None) if entry_id is None else Document.entry_id == entry_id,
         )
     ).first()
@@ -89,6 +115,8 @@ def begin(
             added_by=access.sub,
             entry_id=entry_id,
             field=field,
+            path=path,
+            mode=mode,
         )
         s.add(doc)
     else:
@@ -96,8 +124,14 @@ def begin(
         if not replace:
             raise Refused(409, "name_taken", f"“{name}” is here already.")
         before = (doc.status, doc.error)
-        doc.status, doc.field = "sending", field
+        doc.status, doc.field, doc.mode = "sending", field, mode
         doc.copy_of, doc.copy_stamp = None, ""
+        # What was being found in the one it replaces is of no use.
+        s.execute(
+            delete(Extraction).where(
+                Extraction.document_id == doc.id, Extraction.status.in_(("waiting", "asking"))
+            )
+        )
     return Sending(
         id=doc.id,
         space_id=space.id,
@@ -105,6 +139,7 @@ def begin(
         project_made=space.project_made,
         private=space.kind == "private",
         before=before,
+        advanced=mode == "advanced",
     )
 
 

@@ -7,10 +7,19 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from kb_api import documents, entries, publications, sharing, spaces, types, watching
+from kb_api import (
+    documents,
+    entries,
+    extracting,
+    publications,
+    sharing,
+    spaces,
+    types,
+    watching,
+)
 from kb_api.access import ACTIONS, Access
 from kb_api.asking import Asking
-from kb_api.db import Document, Entry, Person, Space
+from kb_api.db import Document, Entry, Extraction, Person, Space
 from kb_api.fields import definition
 
 
@@ -38,20 +47,41 @@ def count(
     return {"documents": count.documents, "entries": count.entries}
 
 
-def document(doc: Document, names: dict[str, str]) -> dict[str, Any]:
+def document(
+    doc: Document, names: dict[str, str], read: Extraction | None = None
+) -> dict[str, Any]:
+    """*read*: its last reading for entries, in brief."""
     return {
         "id": doc.id,
         "space": doc.space_id,
         "entry": doc.entry_id,
         "field": doc.field,
         "name": doc.name,
+        "path": doc.path,
         "title": doc.title or doc.name,
         "web": doc.web,
+        "mode": doc.mode,
         "status": doc.status,
         "error": doc.error,
         "added_at": doc.added_at,
         "added_by": {"sub": doc.added_by, "name": names.get(doc.added_by, "")},
+        "read_for_entries": extracting.shown(read),
     }
+
+
+def extraction(s: Session, ask: Asking, read: Extraction | None) -> dict[str, Any] | None:
+    """A document's last reading for entries, with what became of each: the entries named only
+    when the person may see them."""
+    told = extracting.shown(read, full=True)
+    if told is None or not told.get("report"):
+        return told
+    reader = entries.Reader(s, ask.access)
+    ids = [line["entry"] for line in told["report"]["entries"] if line.get("entry")]
+    seen = {e.id: e for e in s.scalars(select(Entry).where(Entry.id.in_(ids)))}
+    for line in told["report"]["entries"]:
+        entry = seen.get(line.get("entry") or "")
+        line["entry"] = reader.brief(entry) if entry and reader.may_read(entry) else None
+    return told
 
 
 def names(s: Session, docs: list[Document]) -> dict[str, str]:
@@ -73,6 +103,8 @@ def entry(s: Session, ask: Asking, entry: Entry) -> dict[str, Any]:
         "type": types.shown(reader.type(entry.type_id)),
         "files": [document(d, known) for d in files if d.field in here],
         "linked_from": reader.linked_from(entry),
+        # The documents of its space it was made or completed from.
+        "sources": extracting.sources(s, entry),
         "may_write": may_write,
         **sharing.related(s, reader, entry),
         # Where it can be proposed, and how that stands.

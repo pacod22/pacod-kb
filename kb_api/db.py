@@ -73,6 +73,49 @@ class Document(Base):
     # decided on the copy. One that was replaced since is not copied: nobody looked at it.
     copy_of: Mapped[str | None]
     copy_stamp: Mapped[str] = mapped_column(default="")
+    # basic: read and kept for searches; advanced: then read for entries too (kb_api/extracting.py).
+    mode: Mapped[str] = mapped_column(default="basic")
+    path: Mapped[str] = mapped_column(default="")  # the folders it came from, as "a/b"
+
+
+class Extraction(Base):
+    """A document read for entries: the rounds of finding them and checking them, then what
+    was saved (kb_api/extracting.py)."""
+
+    __tablename__ = "extractions"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    document_id: Mapped[str]
+    space_id: Mapped[str]
+    # waiting: its next round is to be asked for; asking: the pipeline's job runs; done; failed.
+    status: Mapped[str]
+    round: Mapped[int] = mapped_column(default=1)
+    attempts: Mapped[int] = mapped_column(default=0)  # of this round, that came to nothing
+    job_id: Mapped[str] = mapped_column(default="")
+    proposal: Mapped[str] = mapped_column(default="")  # JSON: the last round's entries
+    problems: Mapped[str] = mapped_column(default="[]")  # JSON: what was wrong with them
+    report: Mapped[str] = mapped_column(default="")  # JSON, once done: what became of them
+    model: Mapped[str] = mapped_column(default="")
+    input_tokens: Mapped[int] = mapped_column(default=0)
+    output_tokens: Mapped[int] = mapped_column(default=0)
+    cost: Mapped[str] = mapped_column(default="")  # as the gateway priced it; blank: not priced
+    currency: Mapped[str] = mapped_column(default="")
+    error: Mapped[str] = mapped_column(default="")
+    started_at: Mapped[str]
+    started_by: Mapped[str]  # who had it read: the entries are theirs
+    finished_at: Mapped[str | None]
+
+
+class EntrySource(Base):
+    """An entry was made or completed from what a document says."""
+
+    __tablename__ = "entry_sources"
+
+    entry_id: Mapped[str] = mapped_column(primary_key=True)
+    document_id: Mapped[str] = mapped_column(primary_key=True)
+    extraction_id: Mapped[str]
+    what: Mapped[str]  # added | filled | same
+    at: Mapped[str]
 
 
 class EntryType(Base):
@@ -485,6 +528,50 @@ MIGRATIONS: list[list[str]] = [
     ],
     [
         "ALTER TABLE entry_types ADD COLUMN on_screen boolean NOT NULL DEFAULT false",
+    ],
+    [
+        "ALTER TABLE documents ADD COLUMN mode text NOT NULL DEFAULT 'basic'",
+        "ALTER TABLE documents ADD COLUMN path text NOT NULL DEFAULT ''",
+        # The same name in two folders: two documents.
+        "DROP INDEX documents_name",
+        "CREATE UNIQUE INDEX documents_name"
+        " ON documents (space_id, coalesce(entry_id, ''), path, name)",
+        """
+        CREATE TABLE extractions (
+            id text NOT NULL PRIMARY KEY,
+            document_id text NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+            space_id text NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+            status text NOT NULL,
+            round integer NOT NULL,
+            attempts integer NOT NULL,
+            job_id text NOT NULL,
+            proposal text NOT NULL,
+            problems text NOT NULL,
+            report text NOT NULL,
+            model text NOT NULL,
+            input_tokens integer NOT NULL,
+            output_tokens integer NOT NULL,
+            cost text NOT NULL,
+            currency text NOT NULL,
+            error text NOT NULL,
+            started_at text NOT NULL,
+            started_by text NOT NULL,
+            finished_at text
+        )
+        """,
+        "CREATE INDEX extractions_document ON extractions (document_id)",
+        "CREATE INDEX extractions_status ON extractions (status)",
+        """
+        CREATE TABLE entry_sources (
+            entry_id text NOT NULL REFERENCES entries (id) ON DELETE CASCADE,
+            document_id text NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+            extraction_id text NOT NULL,
+            what text NOT NULL,
+            at text NOT NULL,
+            PRIMARY KEY (entry_id, document_id)
+        )
+        """,
+        "CREATE INDEX entry_sources_document ON entry_sources (document_id)",
     ],
 ]
 
