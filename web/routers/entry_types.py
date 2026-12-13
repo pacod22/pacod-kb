@@ -1,4 +1,9 @@
-"""The types of entries of a space: which there are, and the form that makes and changes them.
+"""The types of entries of a space, and the installation's: which there are, and the form that
+makes and changes them.
+
+The installation's are there in every space; pacod-id's administrators make and change them at
+``/kb/spaces/types`` (kb-api refuses everyone else). Where a function takes a ``Place``, None
+stands for the installation.
 
 While someone builds a type, everything is in the form: each button posts it whole, and gets it
 back with a field more or in another place. Nothing is kept until it is saved. The controls of
@@ -31,6 +36,52 @@ async def _definable(levels: Levels, space_id: str) -> Place:
     if not place.space["may"]["define"]:
         raise not_allowed()
     return place
+
+
+def _below(place: Place | None) -> str:
+    """Where its types are, below /kb/spaces."""
+    return "/types" if place is None else f"/{place.id}/types"
+
+
+async def _found(levels: Levels, place: Place | None) -> list[dict[str, Any]]:
+    """The types entries in *place* have or can have; the installation's, for pacod-id's
+    administrators alone."""
+    path = ("types",) if place is None else ("spaces", place.id, "types")
+    return list((await levels.get(*path))["types"])
+
+
+# ---- the installation's ------------------------------------------------------------------------
+# Before the space's: "types" is no space's id.
+
+
+@router.get("/types", response_class=HTMLResponse)
+async def installation_types(request: Request, levels: LevelsDep) -> HTMLResponse:
+    context = {"types": await _found(levels, None)}
+    return page(request, "entries/installation_types.html", context)
+
+
+@router.get("/types/new", response_class=HTMLResponse)
+async def installation_new(request: Request, levels: LevelsDep) -> HTMLResponse:
+    return await _form(request, levels, None, _blank_type())
+
+
+@router.get("/types/{type_id}", response_class=HTMLResponse)
+async def installation_edit(request: Request, levels: LevelsDep, type_id: str) -> HTMLResponse:
+    return await _edit(request, levels, None, type_id)
+
+
+@router.post("/types")
+async def installation_save(request: Request, levels: LevelsDep) -> Response:
+    await _found(levels, None)  # refused, unless they are one of pacod-id's administrators
+    return await _save(request, levels, None)
+
+
+@router.post("/types/{type_id}/remove")
+async def installation_remove(levels: LevelsDep, type_id: str) -> Response:
+    return await _remove(levels, None, type_id)
+
+
+# ---- a space's ---------------------------------------------------------------------------------
 
 
 @router.get("/{space_id}/types", response_class=HTMLResponse)
@@ -168,28 +219,38 @@ def _problems(of: dict[str, Any]) -> list[str]:
 async def _form(
     request: Request,
     levels: Levels,
-    place: Place,
+    place: Place | None,
     of: dict[str, Any],
     *,
     type_id: str = "",
     version: int = 0,
+    follows_file: bool = False,
     alone: bool = False,
     error: KbApiError | None = None,
 ) -> HTMLResponse:
-    """*alone*: without the page around it, for htmx."""
-    found = (await levels.get("spaces", place.id, "types"))["types"]
+    """*alone*: without the page around it, for htmx. *follows_file*: one of the installation's
+    that the folder still decides."""
+    found = await _found(levels, place)
     context = {
         "place": place,
+        "base": "/kb/spaces" + _below(place),
         "of": of,
         "type_id": type_id,
         "version": version,
+        "follows_file": follows_file,
         "kinds": KINDS,
         "shown_to": SHOWN_TO,
         "icons": TYPE_ICONS,
         "views": VIEWS,
+        # The installation's lead to the installation's alone: those are in every space.
         "targets": [(t["key"], t["plural"]) for t in found if not t["retired"]],
     }
-    template = "entries/_type_form.html" if alone else "entries/type_form.html"
+    if alone:
+        template = "entries/_type_form.html"
+    elif place is None:
+        template = "entries/installation_type_form.html"
+    else:
+        template = "entries/type_form.html"
     return page(request, template, context, error=error)
 
 
@@ -199,8 +260,13 @@ async def new(request: Request, levels: LevelsDep, space_id: str) -> HTMLRespons
     return await _form(request, levels, place, _blank_type())
 
 
-async def _own(levels: Levels, place: Place, type_id: str) -> dict[str, Any]:
-    """A type made in this very space."""
+async def _own(levels: Levels, place: Place | None, type_id: str) -> dict[str, Any]:
+    """A type made in this very space, or one of the installation's."""
+    if place is None:
+        for found in await _found(levels, None):
+            if found["id"] == check_id(type_id):
+                return dict(found)
+        raise not_found()
     of = await type_of(levels, place.id, check_id(type_id))
     if of["space"] != place.id or of["retired"]:
         raise not_found()
@@ -211,29 +277,41 @@ async def _own(levels: Levels, place: Place, type_id: str) -> dict[str, Any]:
 async def edit(
     request: Request, levels: LevelsDep, space_id: str, type_id: str
 ) -> HTMLResponse:
-    place = await _definable(levels, space_id)
+    return await _edit(request, levels, await _definable(levels, space_id), type_id)
+
+
+async def _edit(
+    request: Request, levels: Levels, place: Place | None, type_id: str
+) -> HTMLResponse:
     of = await _own(levels, place, type_id)
     return await _form(
-        request, levels, place, _marked(of), type_id=of["id"], version=of["version"]
-    )
+        request, levels, place, _marked(of), type_id=of["id"], version=of["version"],
+        follows_file=place is None and not of["on_screen"],
+    )  # fmt: skip
 
 
 @router.post("/{space_id}/types")
 async def save(request: Request, levels: LevelsDep, space_id: str) -> Response:
     """Every button of the form; ``do`` says which: ``save``, or one that changes the form."""
-    place = await _definable(levels, space_id)
+    return await _save(request, levels, await _definable(levels, space_id))
+
+
+async def _save(request: Request, levels: Levels, place: Place | None) -> Response:
+    """What a button of the form does, in a space or for the installation."""
     form = await request.form()
     of, what = _read(form), str(form.get("do", ""))
     type_id = str(form.get("type_id", ""))
-    if type_id:
-        await _own(levels, place, type_id)
+    follows_file = False
+    if type_id:  # only one made in this very space, or one of the installation's
+        kept = await _own(levels, place, type_id)
+        follows_file = place is None and not kept["on_screen"]
     given = str(form.get("version", ""))
     version = int(given) if given.isascii() and given.isdigit() and len(given) < 10 else 0
 
     async def _again(error: KbApiError | None = None, alone: bool = False) -> HTMLResponse:
         return await _form(
-            request, levels, place, of,
-            type_id=type_id, version=version, alone=alone, error=error,
+            request, levels, place, of, type_id=type_id, version=version,
+            follows_file=follows_file, alone=alone, error=error,
         )  # fmt: skip
 
     if what != "save":
@@ -245,18 +323,23 @@ async def save(request: Request, levels: LevelsDep, space_id: str) -> Response:
         if type_id:
             body = {"version": version, "definition": _kept(of)}
             await levels.call("PUT", "types", type_id, json=body)
-        else:  # kb-api gives the fields their keys
+        elif place is None:  # kb-api gives the fields their keys
+            await levels.call("POST", "types", json=_kept(of))
+        else:
             await levels.call("POST", "spaces", place.id, "types", json=_kept(of))
     except KbApiError as exc:
         if exc.status not in (409, 422):
             raise
         return await _again(exc)
-    return back(f"/{space_id}/types", "saved")
+    return back(_below(place), "saved")
 
 
 @router.post("/{space_id}/types/{type_id}/remove")
 async def remove(levels: LevelsDep, space_id: str, type_id: str) -> Response:
-    place = await _definable(levels, space_id)
+    return await _remove(levels, await _definable(levels, space_id), type_id)
+
+
+async def _remove(levels: Levels, place: Place | None, type_id: str) -> Response:
     of = await _own(levels, place, type_id)
     await levels.call("DELETE", "types", of["id"])
-    return back(f"/{space_id}/types", "type-removed")
+    return back(_below(place), "type-removed")

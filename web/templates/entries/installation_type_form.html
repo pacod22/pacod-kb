@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}{{ of.plural or "A new type" }}{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/kb/spaces">Spaces</a>
+      <span aria-hidden="true">/</span>
+      <a href="/kb/spaces/types">Types of entries</a>
+    </nav>
+    <h1 class="page-title break">{{ of.plural if type_id else "A new type of entry" }}</h1>
+    <p class="page-subtitle">For every space of the installation: what to keep of each one, field by field.</p>
+  </div>
+</header>
+
+{{ ui.messages(done, error) }}
+{% include "entries/_type_form.html" %}
+{% endblock %}

@@ -4888,6 +4888,132 @@
      "summary": "Search"
     }
    },
+   "/kb/spaces/types": {
+    "get": {
+     "operationId": "installation_types_kb_spaces_types_get",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Installation Types"
+    },
+    "post": {
+     "operationId": "installation_save_kb_spaces_types_post",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Installation Save"
+    }
+   },
+   "/kb/spaces/types/new": {
+    "get": {
+     "operationId": "installation_new_kb_spaces_types_new_get",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Installation New"
+    }
+   },
+   "/kb/spaces/types/{type_id}": {
+    "get": {
+     "operationId": "installation_edit_kb_spaces_types__type_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "type_id",
+       "required": true,
+       "schema": {
+        "title": "Type Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Installation Edit"
+    }
+   },
+   "/kb/spaces/types/{type_id}/remove": {
+    "post": {
+     "operationId": "installation_remove_kb_spaces_types__type_id__remove_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "type_id",
+       "required": true,
+       "schema": {
+        "title": "Type Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Installation Remove"
+    }
+   },
    "/kb/spaces/{kind}/{source_id}/share": {
     "post": {
      "operationId": "share_kb_spaces__kind___source_id__share_post",
@@ -7566,6 +7692,41 @@
     "POST"
    ],
    "change"
+  ],
+  [
+   "/kb/spaces/types",
+   [
+    "GET"
+   ],
+   "installation_types"
+  ],
+  [
+   "/kb/spaces/types/new",
+   [
+    "GET"
+   ],
+   "installation_new"
+  ],
+  [
+   "/kb/spaces/types/{type_id}",
+   [
+    "GET"
+   ],
+   "installation_edit"
+  ],
+  [
+   "/kb/spaces/types",
+   [
+    "POST"
+   ],
+   "installation_save"
+  ],
+  [
+   "/kb/spaces/types/{type_id}/remove",
+   [
+    "POST"
+   ],
+   "installation_remove"
   ],
   [
    "/kb/spaces/{space_id}/types",

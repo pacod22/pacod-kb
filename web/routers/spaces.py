@@ -22,7 +22,8 @@ from web.templates_config import templates
 
 router = APIRouter(prefix="/kb/spaces")
 
-# kb-api's ids: spc_…, doc_…, ent_…, typ_…; std_… for the folder's types, with their keys.
+# kb-api's ids: spc_…, doc_…, ent_…, typ_… (made on screen, the installation's too); std_… for
+# the folder's types, with their keys.
 _ID = re.compile(r"[a-z]{3}_[a-z0-9_]{1,64}")
 
 _DONE = {

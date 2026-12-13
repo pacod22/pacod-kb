@@ -45,7 +45,11 @@
       <div class="stack-xs">
         <span class="spread">
           <span class="strong row tight">{{ type_icon(t.icon) }} {{ t.plural }}</span>
+          {% if t.space is none and place.id_admin %}
+          <a class="small" href="/kb/spaces/types/{{ t.id }}">of this installation</a>
+          {% else %}
           <span class="small muted">{{ "of this installation" if t.space is none else "of " ~ place.organisation.name }}</span>
+          {% endif %}
         </span>
         <span class="small muted break">{{ t.title_label }}{% if t.fields %}, {{ fields_of(t) }}{% endif %}</span>
       </div>

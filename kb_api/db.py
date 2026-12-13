@@ -84,12 +84,16 @@ class EntryType(Base):
     space_id: Mapped[str | None]  # where it was made; None: from the folder of types
     key: Mapped[str]  # what links and the folder's files call it
     definition: Mapped[str]
-    position: Mapped[int] = mapped_column(default=0)  # its place among the folder's types
+    position: Mapped[int] = mapped_column(default=0)  # its place among the folder's types;
+    # those made on screen for the installation come after them
     retired: Mapped[bool] = mapped_column(default=False)  # its entries stay; no new ones
     version: Mapped[int] = mapped_column(default=1)
     changed_at: Mapped[str]
     changed_by: Mapped[str]
     copied_from: Mapped[str | None]  # the type it was made after, when an entry came with it
+    # The installation's (no space): the screen decides it, no file of the folder does. One
+    # from the folder (``std_…``) changed or removed on screen; one made there (``typ_…``).
+    on_screen: Mapped[bool] = mapped_column(default=False)
 
 
 class Entry(Base):
@@ -478,6 +482,9 @@ MIGRATIONS: list[list[str]] = [
     ],
     [
         "ALTER TABLE spaces ADD COLUMN for_agents boolean NOT NULL DEFAULT false",
+    ],
+    [
+        "ALTER TABLE entry_types ADD COLUMN on_screen boolean NOT NULL DEFAULT false",
     ],
 ]
 
