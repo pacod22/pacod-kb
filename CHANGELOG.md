@@ -13,7 +13,7 @@ All notable changes to this project are recorded here. The format follows
   once. A key or agent id goes only to the address it was given for; a saved key is encrypted
   under `PIPELINE_API_SECRET` and never shown. The panel names models in use that the gateway
   does not offer. Pipeline API: `GET`/`PUT`/`DELETE /ai/gateway/config`; `GET /ai/gateway` adds
-  `connection` and `models_missing`.
+  `models_missing` and reads the gateway's list once.
 - Every document call can name its project instead of using the active one: `project` on
   `/ingest/url`, `/ingest/urls`, `/ingest/file`, `/rebuild`, `GET /documents`, and on a single
   document, where it answers 404 for another project's.

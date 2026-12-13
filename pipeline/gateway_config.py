@@ -159,6 +159,7 @@ def resolve(config: Config, rows: dict[str, str], secret: str) -> GatewayConnect
 
 _lock = threading.Lock()
 _cache: tuple[tuple[Any, ...], GatewayConnection] | None = None
+_generation = 0  # bumped by invalidate: a read begun before a save is not cached after it
 # What get_gateway(config) reads when it is not told: the ledger and the secret of the
 # running pipeline, set in its lifespan (configure).
 _bound: tuple[Any | None, str] = (None, "")
@@ -177,9 +178,10 @@ def bound() -> tuple[Any | None, str]:
 
 
 def invalidate() -> None:
-    global _cache
+    global _cache, _generation
     with _lock:
         _cache = None
+        _generation += 1
 
 
 def get_connection(
@@ -205,6 +207,7 @@ def get_connection(
     with _lock:
         if _cache is not None and _cache[0] == key:
             return _cache[1]
+        generation = _generation
     try:
         rows = settings_store.load_rows(session_factory, KEYS)
     except Exception as exc:
@@ -215,7 +218,8 @@ def get_connection(
         return resolve(config, {}, secret)
     conn = resolve(config, rows, secret)
     with _lock:
-        _cache = (key, conn)
+        if generation == _generation:
+            _cache = (key, conn)
     return conn
 
 

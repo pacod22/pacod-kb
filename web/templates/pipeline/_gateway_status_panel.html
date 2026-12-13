@@ -2,7 +2,7 @@
    another set here); rendered on page load and after a test, save or reset.
    The key is write-only: no value of it is ever rendered. #}
 {% import "broker/_macros.html" as m %}
-{% set conn = gateway_state.get('connection') or {} %}
+{% set conn = gateway_conn or {} %}
 <section id="gateway-status-panel" class="section-card">
   <div class="sc-header"><h2>AI gateway</h2></div>
   <div class="config-row">
@@ -145,7 +145,7 @@
       <div class="row end">
         <form hx-post="/kb/pipeline/ai/gateway/config/reset" hx-target="#gateway-status-panel" hx-swap="outerHTML"
               hx-confirm="Return the gateway's address, key, agent id and idle timeout to the deployment's?">
-          <button class="btn btn-sm btn-quiet" type="submit" {% if not overridden %}disabled{% endif %}>Reset to the deployment's</button>
+          <button class="btn btn-sm btn-quiet" type="submit">Reset to the deployment's</button>
         </form>
       </div>
     </div>

@@ -93,7 +93,6 @@ def _empty_gateway_state() -> dict[str, Any]:
     return {
         "configured": False,
         "url": "",
-        "connection": {},
         "models_missing": None,
         "converter_model": "",
         "security_model": "",
@@ -102,9 +101,10 @@ def _empty_gateway_state() -> dict[str, Any]:
 
 
 async def _fetch_ai_management_state(client: PipelineClientDep) -> dict[str, Any]:
-    """Load the AI Management page's data (six independent pipeline calls, concurrently)."""
+    """Load the AI Management page's data (seven independent pipeline calls, concurrently)."""
     (
         gateway_state,
+        gateway_conn,
         llm_state,
         usage_overview,
         usage_summary,
@@ -112,6 +112,7 @@ async def _fetch_ai_management_state(client: PipelineClientDep) -> dict[str, Any
         interactions_state,
     ) = await asyncio.gather(
         _get_json(client, "/ai/gateway", _empty_gateway_state()),
+        _get_json(client, "/ai/gateway/config", {}),
         _get_json(
             client, "/llm-config", {"effective": {}, "env_default": {}, "available_models": []}
         ),
@@ -122,6 +123,7 @@ async def _fetch_ai_management_state(client: PipelineClientDep) -> dict[str, Any
     )
     return {
         "gateway_state": gateway_state,
+        "gateway_conn": gateway_conn,
         "llm_state": llm_state,
         "usage_overview": usage_overview,
         "usage_summary": usage_summary,
@@ -316,12 +318,25 @@ async def _gateway_panel(
     changed: bool = False,
 ) -> HTMLResponse:
     """The AI gateway panel; *changed* tells the page (``gateway-changed``) to reload the
-    models, which another gateway may offer differently."""
-    gateway_state = await _get_json(client, "/ai/gateway", _empty_gateway_state())
+    models, which another gateway may offer differently.
+
+    The connection form comes from ``/ai/gateway/config``, a ledger read: a gateway that
+    does not answer costs the status its facts, never the form or its Reset.
+    """
+    gateway_state, gateway_conn = await asyncio.gather(
+        _get_json(client, "/ai/gateway", _empty_gateway_state()),
+        _get_json(client, "/ai/gateway/config", {}),
+    )
     return templates.TemplateResponse(
         request,
         "pipeline/_gateway_status_panel.html",
-        {"gateway_state": gateway_state, "ping": ping, "error": error, "saved": saved},
+        {
+            "gateway_state": gateway_state,
+            "gateway_conn": gateway_conn,
+            "ping": ping,
+            "error": error,
+            "saved": saved,
+        },
         headers={"HX-Trigger": "gateway-changed"} if changed else None,
     )
 

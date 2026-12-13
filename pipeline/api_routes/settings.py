@@ -275,27 +275,32 @@ def gateway_status(request: Request, _auth: AuthDep) -> dict[str, Any]:
     converter, security = str(effective["converter_model"]), str(effective["security_model"])
     extract = str(effective["extract_model"])
 
-    def uses(name: str) -> str | None:
-        # Only a template reads the gateway's list; None when it is not one (or unknown).
-        if not name.startswith("@") or not gateway.configured():
-            return None
-        model = gateway.uses(name)
-        return model if model != name else None
+    converter_on = bool(_runtime.get("llm_converter_enabled", False))
+    security_on = bool(request.app.state.config.content_security_llm_enabled)
 
-    models_missing: list[str] | None = None
+    # The gateway's list, read once (cached a minute): None when it is not set up or the list
+    # cannot be read, so a gateway that does not answer costs one wait, not one per model.
+    rows: list[GatewayModel] | None = None
     if gateway.configured():
-        # What the gateway in force does not offer (another gateway may not): None when its
-        # list cannot be read.
         try:
-            offered = {r.id for r in gateway.model_rows()}
-            models_missing = sorted({m for m in (converter, security, extract) if m} - offered)
+            rows = gateway.model_rows()
         except GatewayError:
-            models_missing = None
+            rows = None
+    templates = {r.id: r.model for r in rows or [] if r.kind == "template" and r.model}
+
+    def uses(name: str) -> str | None:
+        # The model behind a template; None for a model, or a template the list does not name.
+        return templates.get(name) if name.startswith("@") else None
+
+    # The models in use (a role switched off is not) that the gateway in force does not offer:
+    # another gateway may not. None when its list cannot be read.
+    roles = ((converter, converter_on), (security, security_on), (extract, True))
+    in_use = {name for name, on in roles if on and name}
+    models_missing = sorted(in_use - {r.id for r in rows}) if rows is not None else None
 
     return {
         "configured": gateway.configured(),
         "url": gateway.origin,
-        "connection": _describe_gateway(request),
         "models_missing": models_missing,
         "converter_model": converter,
         "converter_model_uses": uses(converter),
@@ -303,8 +308,8 @@ def gateway_status(request: Request, _auth: AuthDep) -> dict[str, Any]:
         "security_model_uses": uses(security),
         "extract_model": extract,
         "extract_model_uses": uses(extract),
-        "converter_enabled": bool(_runtime.get("llm_converter_enabled", False)),
-        "security_llm_enabled": bool(request.app.state.config.content_security_llm_enabled),
+        "converter_enabled": converter_on,
+        "security_llm_enabled": security_on,
     }
 
 

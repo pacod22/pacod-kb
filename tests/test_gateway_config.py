@@ -298,7 +298,6 @@ def api_client(cfg: Any, factory: Any, monkeypatch: pytest.MonkeyPatch) -> Itera
 def test_the_routes_change_the_gateway_and_never_answer_its_key(api_client: TestClient) -> None:
     described = api_client.get("/ai/gateway/config").json()
     assert described["url"] == {"value": DEPLOYED, "source": "deployment", "default": DEPLOYED}
-    assert api_client.get("/ai/gateway").json()["connection"] == described
 
     resp = api_client.put("/ai/gateway/config", json={"url": OTHER})
     assert resp.status_code == 422
@@ -325,17 +324,47 @@ def test_the_routes_change_the_gateway_and_never_answer_its_key(api_client: Test
 
 
 def test_the_status_names_the_models_in_use_another_gateway_does_not_offer(
-    api_client: TestClient,
+    api_client: TestClient, cfg: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from pipeline import api
     from pipeline.gateway import Gateway
 
-    listing = {"data": [{"id": "anthropic/claude-sonnet-5-5"}]}
-    api.app.state.gateway = Gateway(
-        OTHER,
-        KEY_B,
-        transport=httpx.MockTransport(lambda req: httpx.Response(200, json=listing)),
+    lists: list[str] = []
+
+    def listing(req: httpx.Request) -> httpx.Response:
+        lists.append(req.url.path)
+        return httpx.Response(200, json={"data": [{"id": "anthropic/claude-sonnet-5-5"}]})
+
+    api.app.state.gateway = Gateway(OTHER, KEY_B, transport=httpx.MockTransport(listing))
+    monkeypatch.setitem(api._runtime, "llm_converter_enabled", True)
+    api.app.state.config = replace(cfg, content_security_llm_enabled=False)
+    status = api_client.get("/ai/gateway").json()
+    # The security screen is switched off: its model is not missed.
+    expected = {status["converter_model"], status["extract_model"]}
+    assert status["models_missing"] == sorted(expected - {"anthropic/claude-sonnet-5-5"})
+    assert lists == ["/v1/models"]
+
+
+def test_a_gateway_that_does_not_answer_costs_the_status_one_wait(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipeline import api
+    from pipeline.gateway import Gateway
+
+    tries: list[str] = []
+
+    def down(req: httpx.Request) -> httpx.Response:
+        tries.append(req.url.path)
+        raise httpx.ConnectTimeout("no answer", request=req)
+
+    api.app.state.gateway = Gateway(OTHER, KEY_B, transport=httpx.MockTransport(down))
+    # Templates in use would each have asked for the list again.
+    runtime_config.set_runtime_config(
+        api.app.state.ledger_factory, {"converter_model": "@careful", "extract_model": "@thorough"}
     )
     status = api_client.get("/ai/gateway").json()
-    in_use = {status["converter_model"], status["security_model"], status["extract_model"]}
-    assert status["models_missing"] == sorted(in_use - {"anthropic/claude-sonnet-5-5"})
+    assert status["models_missing"] is None
+    assert status["converter_model_uses"] is None
+    assert tries == ["/v1/models"]
+    # The connection is a ledger read: it answers whatever the gateway does.
+    assert api_client.get("/ai/gateway/config").json()["url"]["value"] == DEPLOYED

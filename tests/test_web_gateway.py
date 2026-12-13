@@ -28,7 +28,6 @@ _CONNECTION: dict[str, Any] = {
 _STATUS: dict[str, Any] = {
     "configured": True,
     "url": "http://gw-a.test",
-    "connection": _CONNECTION,
     "models_missing": ["@careful"],
     "converter_model": "@careful",
     "security_model": "anthropic/claude-haiku-4-5",
@@ -47,11 +46,16 @@ class _Pipeline:
         self.puts: list[dict[str, Any]] = []
         self.deletes = 0
         self.put_answer: httpx.Response | None = None
+        self.status_down = False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         path, method = request.url.path, request.method
         if path == "/ai/gateway":
+            if self.status_down:  # the gateway set does not answer: the status times out
+                raise httpx.ReadTimeout("no answer", request=request)
             return httpx.Response(200, json=_STATUS)
+        if path == "/ai/gateway/config" and method == "GET":
+            return httpx.Response(200, json=_CONNECTION)
         if path == "/ai/gateway/config" and method == "PUT":
             self.puts.append(json.loads(request.content))
             return self.put_answer or httpx.Response(200, json=_CONNECTION)
@@ -191,3 +195,17 @@ def test_reset_returns_to_the_deployment_and_reloads_the_models(
     assert resp.headers.get("hx-trigger") == "gateway-changed"
     models = client.get("/kb/pipeline/settings/llm-config")
     assert models.status_code == 200 and "b/model-b" in models.text
+
+
+def test_a_gateway_that_does_not_answer_leaves_the_form_and_its_reset(
+    client: TestClient, fake: FakeId, pipe: _Pipeline
+) -> None:
+    # An address that hangs costs the status its facts, never the way back.
+    login_as(client, fake, "admin")
+    pipe.status_down = True
+    html = client.get("/kb/pipeline/ai-management").text
+    assert "not set up" in html
+    assert "Change the gateway" in html and "Reset to the deployment" in html
+    resp = client.post("/kb/pipeline/ai/gateway/config/reset")
+    assert pipe.deletes == 1
+    assert "Saved." in resp.text and "Reset to the deployment" in resp.text
