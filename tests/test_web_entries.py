@@ -776,6 +776,47 @@ def test_only_pacod_ids_administrators_reach_the_installations_types(
     assert levels.rows(EntryType) == []
 
 
+@pytest.fixture()
+def written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A folder of types kb-api writes into; asked for before kb-api starts."""
+    folder = tmp_path / "types"
+    folder.mkdir()
+    (folder / "10-people.yaml").write_text(
+        "key: people\nname: Person\nplural: People\nfields:\n"
+        "  - {key: organisation, label: Organisation, kind: text}\n"
+    )
+    monkeypatch.setenv("KB_TYPES_DIR", str(folder))
+    monkeypatch.setenv("KB_TYPES_MODE", "rw")
+    return folder
+
+
+def test_what_is_saved_here_is_written_into_the_folder(
+    written: Path, screens: Screens, root: Person
+) -> None:
+    screens.sign_in(root)
+    page = screens.page("/types")
+    assert "what is made, changed or removed here is written there too" in page
+    assert "follows its file" in page
+    assert "Saving writes a file for it" in screens.page("/types/new")
+    page = screens.done("/types", **_type(**{"field.2.to": []}))
+    assert "Saved." in page and "kept here" not in page
+    assert sorted(p.name for p in written.iterdir()) == ["10-people.yaml", "20-deals.yaml"]
+    assert "Saving writes its file" in screens.page("/types/std_people")
+    # A folder it cannot write in: the screen keeps the type, and says so.
+    (written / "30-broken.yaml").write_text("key: [")
+    form = {
+        "do": "save", "type_id": "std_people", "version": "1", "name": "Person",
+        "plural": "People", "view": "table", "views": ["table"],
+        "field.0.key": "organisation", "field.0.label": "Company", "field.0.kind": "text",
+        "field.0.shown_to": "agents",
+    }  # fmt: skip
+    page = screens.done("/types", **form)
+    assert "Its file could not be written" in page and "kept here" in page
+    (deals,) = [t for t in root.ok("GET", "/v1/types")["types"] if t["key"] == "deals"]
+    page = screens.done(f"/types/{deals['id']}/remove")
+    assert "Its file could not be taken away" in page and (written / "20-deals.yaml").exists()
+
+
 # ---- what the UI knows of kb-api's fields ------------------------------------------------------
 
 

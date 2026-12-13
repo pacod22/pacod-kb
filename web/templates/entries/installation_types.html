@@ -34,7 +34,7 @@
           <span class="small muted">{{ t.key }} · {{ "kept here" if t.on_screen else "follows its file" }}</span>
         </div>
         <form method="post" action="/kb/spaces/types/{{ t.id }}/remove"
-              onsubmit="return confirm('Offer this type no more, in any space? Its entries stay, but nobody can add one, and its file no longer counts.');">
+              onsubmit="return confirm('Offer this type no more, in any space? Its entries stay, but nobody can add one{{ ', and its file is taken away' if writes_files else ', and its file no longer counts' }}.');">
           <button class="btn btn-sm btn-quiet danger" type="submit">{{ icon("trash", 14) }} Remove</button>
         </form>
       </div>
@@ -43,7 +43,11 @@
     {% else %}
     <p class="muted small">None yet.</p>
     {% endif %}
+    {% if writes_files %}
+    <p class="config-hint">Each has a file in the installation's folder of types, read when kb-api starts: what is made, changed or removed here is written there too.</p>
+    {% else %}
     <p class="config-hint">Some come from the installation's folder of types, read when kb-api starts. Once one of those is changed or removed here, its file no longer counts.</p>
+    {% endif %}
   </div>
 </section>
 {% endblock %}
