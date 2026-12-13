@@ -268,11 +268,10 @@ def remove(s: Session, access: Access, type_id: str) -> None:
     The installation's is only ever retired: so no file brings it back, and its key, still
     taken, does not tell whether some space had entries of it."""
     row, where = _editable(s, access, type_id)
-    used = select(Entry.id).where(Entry.type_id == row.id).limit(1)
     if row.space_id is None:
         row.retired = row.on_screen = True
         row.changed_at, row.changed_by = now(), access.sub
-    elif s.scalars(used).first() is None:
+    elif s.scalars(select(Entry.id).where(Entry.type_id == row.id).limit(1)).first() is None:
         s.delete(row)
     else:
         row.retired = True
