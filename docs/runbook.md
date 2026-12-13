@@ -243,8 +243,9 @@ undetectable language is accepted as `unknown` with a warning).
 `POST /v1/spaces/{id}/documents`) reads a file for entries after it has been ingested
 ([entries.md](entries.md#reading-documents-for-entries)). kb-api's worker runs the rounds: each is
 a job `extract` of the pipeline (`POST /extract`, levels key only), which runs on a thread of its
-own so that ingests do not wait behind it. A round lost to a restart is asked again, three times
-at most; the document's page then says why it failed. `KB_EXTRACT_ROUNDS` (kb-api, 1-10,
+own so that ingests do not wait behind it. A round lost to a restart, or whose answer cannot be read,
+is asked again, three times at most; the document's page then says why it failed. An answer cut
+off at `LLM_EXTRACT_MAX_TOKENS` is not asked again. Every call's cost counts, failed ones too. `KB_EXTRACT_ROUNDS` (kb-api, 1-10,
 default 3) caps the rounds. Its cost is in AI Management, purpose `entry_extraction`.
 
 ### 3.2 Runtime switches

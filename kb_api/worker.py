@@ -409,10 +409,11 @@ class Worker:
                 extracting.failed(current, why if doc and space else GONE)
                 return
             if error:
-                if job is not None:  # a round that went wrong may have cost all the same
-                    extracting.count(current, job.get("result") or {})
+                spent = (job or {}).get("result") or {}
+                extracting.count(current, spent)  # a round that went wrong may have cost
                 current.attempts += 1
-                if current.attempts >= extracting.ATTEMPTS:
+                # final: the pipeline knows that asking again would go wrong the same way.
+                if spent.get("final") or current.attempts >= extracting.ATTEMPTS:
                     extracting.failed(current, error)
                 else:  # the round once more
                     current.status, current.job_id = "waiting", ""

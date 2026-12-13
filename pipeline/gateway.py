@@ -172,7 +172,20 @@ class GatewayNotConfiguredError(GatewayError):
 
 
 class GatewayOutputError(GatewayError):
-    """The model answered, but the answer is unusable: cut off, declined, empty, or cut."""
+    """The model answered, but the answer is unusable: cut off, declined, empty, or cut.
+    *completion*: that answer, when there was one: its usage was paid for all the same."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int = 0,
+        code: str = "",
+        request_id: str | None = None,
+        completion: Completion | None = None,
+    ) -> None:
+        super().__init__(message, status=status, code=code, request_id=request_id)
+        self.completion = completion
 
 
 class _BusyError(Exception):
@@ -621,13 +634,18 @@ def _dropped(headers: httpx.Headers) -> tuple[str, ...]:
 def _check_output(c: Completion) -> None:
     if c.finish_reason == "length":
         raise GatewayOutputError(
-            "The answer was cut off (max_tokens reached)", code="length", request_id=c.request_id
+            "The answer was cut off (max_tokens reached)",
+            code="length",
+            request_id=c.request_id,
+            completion=c,
         )
     if c.finish_reason in ("content_filter", "refusal"):
-        raise GatewayOutputError("The model declined", code="refused", request_id=c.request_id)
+        raise GatewayOutputError(
+            "The model declined", code="refused", request_id=c.request_id, completion=c
+        )
     if not c.text.strip():
         raise GatewayOutputError(
-            "The model returned no text", code="empty", request_id=c.request_id
+            "The model returned no text", code="empty", request_id=c.request_id, completion=c
         )
 
 

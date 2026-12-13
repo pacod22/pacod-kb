@@ -332,11 +332,15 @@ class _Calls:
                 response_format=answer,
             )
         except Exception as exc:
+            # An answer that came but cannot be used (cut off, declined) was paid for.
+            spent = exc.completion if isinstance(exc, GatewayOutputError) else None
             _log_interaction(
                 self.session_factory, self.model, self.attribution, status="error",
                 system_prompt=system, request_user=log, temperature=None,
-                max_tokens=self.max_tokens, error=exc, purpose=PURPOSE,
+                max_tokens=self.max_tokens, error=exc, completion=spent, purpose=PURPOSE,
             )  # fmt: skip
+            if spent is not None:
+                self.completions.append(spent)
             raise
         _log_interaction(
             self.session_factory, self.model, self.attribution, status="ok",
@@ -382,11 +386,13 @@ def _proposal(completion: Completion) -> Proposal:
 
 class RoundFailedError(Exception):
     """A round that went wrong after the model had answered: what its calls used, which was
-    spent all the same."""
+    spent all the same. *final*: asking again would only go wrong the same way."""
 
-    def __init__(self, message: str, *, usage: dict[str, Any], model: str) -> None:
+    def __init__(
+        self, message: str, *, usage: dict[str, Any], model: str, final: bool = False
+    ) -> None:
         super().__init__(message)
-        self.usage, self.model = usage, model
+        self.usage, self.model, self.final = usage, model, final
 
 
 def _with_title(store: DocumentStore, doc_id: str, file_name: str, body: str) -> str:
@@ -448,8 +454,17 @@ def run_round(
     except Exception as exc:
         if not calls.completions:
             raise
+        message, final = str(exc), False
+        if isinstance(exc, GatewayOutputError) and exc.code == "length":
+            # The same file gets the same answer, cut off at the same place: no use asking again.
+            final = True
+            message = (
+                f"The model's answer was cut off at its limit of {settings.max_tokens} tokens:"
+                " the file holds more than one answer can take. An admin can raise the limit"
+                " for advanced reading in AI Management, or the file can be split."
+            )
         raise RoundFailedError(
-            str(exc), usage=calls.usage(), model=calls.served(settings.model)
+            message, usage=calls.usage(), model=calls.served(settings.model), final=final
         ) from exc
 
     review, review_error = Review(), ""

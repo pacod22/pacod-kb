@@ -230,6 +230,12 @@ what the check says it holds besides, and the rounds, the model, the tokens and 
 entry's page names the documents it was found in. Reading a document again keeps the entries; its
 report replaces the last one. Erasing it keeps them too.
 
+A round that fails, because the model's answer cannot be read or the AI provider cannot be
+reached, is asked again, three times at most. An answer cut off at the model's output limit
+(`LLM_EXTRACT_MAX_TOKENS`) ends the reading at once, since asked again it would be cut off at the
+same place: the page says so. Raise the limit in AI Management, or split the file. A failed
+reading's page shows what its calls cost too.
+
 The model is `LLM_EXTRACT_MODEL` (Claude Sonnet 5.5 unless set), changed in AI Management, where
 each call is listed with its cost. In a private space, choosing Advanced is what sends the file to
 the AI provider ([levels.md](levels.md#private-spaces)).
