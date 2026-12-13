@@ -75,9 +75,7 @@ def begin(s: Session, doc: Document, by: str) -> Extraction:
 def drop_open(s: Session, document_id: str) -> None:
     """The document changed: what was being found in it is of no use."""
     s.execute(
-        delete(Extraction).where(
-            Extraction.document_id == document_id, Extraction.status.in_(OPEN)
-        )
+        delete(Extraction).where(Extraction.document_id == document_id, Extraction.status.in_(OPEN))
     )
 
 
@@ -355,9 +353,7 @@ def _save(
     return Made(key, entry.title, what, entry.id, left_out)
 
 
-def _missing(
-    s: Session, entry: Entry, values: dict[str, Any], links: set[str]
-) -> dict[str, Any]:
+def _missing(s: Session, entry: Entry, values: dict[str, Any], links: set[str]) -> dict[str, Any]:
     """Of *values*, what the entry has not: empty fields, and links it does not have yet."""
     kept, linked = json.loads(entry.data), entries.links_of(s, entry)
     more: dict[str, Any] = {}
