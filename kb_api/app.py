@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
@@ -39,6 +40,7 @@ from kb_api.announcing import Announcer
 from kb_api.asking import Asking, Asks, Kb
 from kb_api.db import Database, Document, Entry, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
+from kb_api.fields import definition
 from kb_api.identity import Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused
 from kb_api.registry import Organisation, refusal
@@ -67,6 +69,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     folder = await asyncio.to_thread(types.read_folder, settings.types_dir)
     await db.run(lambda s: types.sync_folder(s, folder))
     logger.info("%d types of entries in the folder", len(folder.types))
+    if settings.types_written and settings.types_dir is not None:
+        if os.access(settings.types_dir, os.W_OK):
+            logger.info("kb-api writes the types changed on screen into the folder")
+        else:
+            logger.error(
+                "kb-api is to write the types changed on screen into the folder (KB_TYPES_MODE=rw),"
+                " but cannot write in %s: the screen keeps them instead", settings.types_dir,
+            )  # fmt: skip
     identity = Identity(
         settings,
         transport=getattr(app.state, "id_transport", None),
@@ -492,7 +502,7 @@ async def list_installation_types(ask: Asks) -> dict[str, Any]:
             if not row.retired
         ]
 
-    return {"types": await ask.kb.db.run(_list)}
+    return {"types": await ask.kb.db.run(_list), "writes_files": _writes_files(ask)}
 
 
 @router.post("/types", status_code=201)
@@ -500,11 +510,44 @@ async def add_installation_type(body: dict[str, Any], ask: Asks) -> dict[str, An
     if not ask.access.id_admin:
         raise not_allowed()
 
-    def _add(s: Session) -> dict[str, Any]:
+    def _add(s: Session) -> tuple[dict[str, Any], str]:
         row = types.add_to_installation(s, ask.access, types.parse(body))
-        return {**types.shown(row), "on_screen": row.on_screen}
+        return {**types.shown(row), "on_screen": row.on_screen}, row.definition
 
-    return await ask.kb.db.run(_add)
+    made, stored = await ask.kb.db.run(_add)
+    return {**made, **await _to_folder(ask, made, stored, new=True)}
+
+
+def _writes_files(ask: Asking) -> bool:
+    return ask.kb.settings.types_written and ask.kb.settings.types_dir is not None
+
+
+async def _to_folder(
+    ask: Asking, row: dict[str, Any], stored: str | None, *, new: bool = False
+) -> dict[str, Any]:
+    """Once a change to one of the installation's types is kept, write it into the folder: its
+    file anew (*stored*: its definition), or none (None: it was removed). The type then follows
+    its file again. When the file cannot be written, the screen keeps the type, and the answer
+    says why."""
+    path = ask.kb.settings.types_dir
+    if row["space"] is not None or path is None or not _writes_files(ask):
+        return {}
+    key = str(row["key"])
+    try:
+        if stored is None:
+            name = await asyncio.to_thread(types.remove_file, path, key)
+        else:
+            made = definition(stored)
+            name = await asyncio.to_thread(types.write_file, path, key, made, new=new)
+    except (OSError, types.FolderTrouble) as exc:
+        logger.error(
+            "The file of the type %s was not written, so the screen keeps it: %s", key, exc,
+            extra={"key": key},
+        )  # fmt: skip
+        return {"file_problem": str(exc)}
+    await ask.kb.db.run(lambda s: types.follows_file(s, str(row["id"]), int(row["version"])))
+    logger.info("kb-api wrote the type %s into the folder: %s", key, name or "no file")
+    return {"file": name or "", "on_screen": False}
 
 
 class TypeChange(BaseModel):
@@ -514,17 +557,24 @@ class TypeChange(BaseModel):
 
 @router.put("/types/{type_id}")
 async def change_type(type_id: str, body: TypeChange, ask: Asks) -> dict[str, Any]:
-    changed = await ask.kb.db.run(
-        lambda s: types.shown(types.change(s, ask.access, type_id, body.version, body.definition))
-    )
+    def _change(s: Session) -> tuple[dict[str, Any], str]:
+        row = types.change(s, ask.access, type_id, body.version, body.definition)
+        return types.shown(row), row.definition
+
+    changed, stored = await ask.kb.db.run(_change)
     ask.kb.worker.wake()
-    return changed
+    return {**changed, **await _to_folder(ask, changed, stored)}
 
 
 @router.delete("/types/{type_id}")
 async def remove_type(type_id: str, ask: Asks) -> dict[str, Any]:
-    await ask.kb.db.run(lambda s: types.remove(s, ask.access, type_id))
-    return {"removed": type_id}
+    def _remove(s: Session) -> dict[str, Any]:
+        row = types.remove(s, ask.access, type_id)
+        return {"id": row.id, "key": row.key, "space": row.space_id, "version": row.version}
+
+    removed = await ask.kb.db.run(_remove)
+    told = await _to_folder(ask, removed, None)
+    return {"removed": type_id, **{k: v for k, v in told.items() if k != "on_screen"}}
 
 
 # ---- entries -------------------------------------------------------------------------------------

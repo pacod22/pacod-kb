@@ -33,6 +33,9 @@ class Settings:
     id_client_id: str
     id_client_secret: str
     types_dir: Path | None = None  # the folder of types of entries (kb_api/types.py)
+    # Whether what is changed on screen of the installation's types is written into the folder
+    # (KB_TYPES_MODE=rw, which mounts it so too); otherwise the screen takes over from its files.
+    types_written: bool = False
     ui_origin: str = ""  # kb-ui's address, for the pages named to AI agents
     # pacod-broker, where what is published is announced: blank: nowhere.
     broker_url: str = ""
@@ -58,6 +61,7 @@ class Settings:
             id_client_id=os.environ.get("PACOD_ID_SERVICE_CLIENT_ID", "pacod-kb-service"),
             id_client_secret=os.environ.get("PACOD_ID_SERVICE_SECRET", "").strip(),
             types_dir=Path(types) if types else None,
+            types_written=os.environ.get("KB_TYPES_MODE", "").strip() == "rw",
             ui_origin=os.environ.get("KB_UI_ORIGIN", "").strip().rstrip("/"),
             broker_url=os.environ.get("KB_ANNOUNCE_URL", "").strip().rstrip("/"),
             broker_token=os.environ.get("KB_ANNOUNCE_TOKEN", "").strip(),
