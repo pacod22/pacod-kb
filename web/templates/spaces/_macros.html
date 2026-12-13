@@ -53,6 +53,7 @@
 {% if place.readable and place.kind != "private" %}{% set _ = tabs.append(("published", "/published", "Published")) %}{% endif %}
 {% if place.kind == "private" %}{% set _ = tabs.append(("agents", "/agents", "AI agents")) %}{% endif %}
 {% if place.space.may.define %}{% set _ = tabs.append(("types", "/types", "Types")) %}{% endif %}
+{% if place.space.may.define %}{% set _ = tabs.append(("export", "/export", "Export and import")) %}{% endif %}
 {% if place.has_members %}{% set _ = tabs.append(("members", "/members", "Members")) %}{% endif %}
 {% if place.leavers %}{% set _ = tabs.append(("leavers", "/leavers", "Who left")) %}{% endif %}
 {% if place.has_settings %}{% set _ = tabs.append(("settings", "/settings", "Settings")) %}{% endif %}

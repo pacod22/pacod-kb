@@ -7,11 +7,12 @@ from dataclasses import asdict
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from kb_api import exporting, importing
 from kb_api.asking import Asks
+from kb_api.errors import Refused
 from kb_api.fields import LINKS_MAX
 
 router = APIRouter(prefix="/v1")
@@ -46,8 +47,8 @@ class File(BaseModel):
     elsewhere: dict[_Id, Annotated[str, Field(max_length=2000)]] = {}
 
 
-class Import(BaseModel):
-    file: File
+class SpaceImport(BaseModel):
+    file: dict[str, Any]  # a File: what is wrong with it is said as for a person
     existing: importing.Existing = "skip"
     dry: bool = False  # say what would happen, and do nothing
 
@@ -59,15 +60,22 @@ async def export(space_id: str, ask: Asks) -> dict[str, Any]:
 
 
 @router.post("/spaces/{space_id}/import/space")
-async def take_in(space_id: str, body: Import, ask: Asks) -> dict[str, Any]:
+async def take_in(space_id: str, body: SpaceImport, ask: Asks) -> dict[str, Any]:
     """Take in a file that a space was exported as."""
+    try:
+        given = File.model_validate(body.file)
+    except ValidationError as exc:
+        wrong = exc.errors()[0]
+        where = ".".join(str(x) for x in wrong["loc"])
+        message = f"This is not a file that a space was exported as ({where}: {wrong['msg']})."
+        raise Refused(422, "bad_file", message) from exc
     file = exporting.File(
-        [exporting.FileType(t.id, t.key, t.definition) for t in body.file.types],
+        [exporting.FileType(t.id, t.key, t.definition) for t in given.types],
         [
             exporting.FileEntry(e.id, e.type, e.title, e.family, e.values, e.links)
-            for e in body.file.entries
+            for e in given.entries
         ],
-        body.file.elsewhere,
+        given.elsewhere,
     )
 
     def _take_in(s: Session) -> exporting.Taken:

@@ -5592,6 +5592,83 @@
      "summary": "New"
     }
    },
+   "/kb/spaces/{space_id}/export": {
+    "get": {
+     "operationId": "form_kb_spaces__space_id__export_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Form"
+    }
+   },
+   "/kb/spaces/{space_id}/export/file": {
+    "get": {
+     "description": "The file, to keep.",
+     "operationId": "export_kb_spaces__space_id__export_file_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Export"
+    }
+   },
    "/kb/spaces/{space_id}/files": {
     "post": {
      "operationId": "add_files_kb_spaces__space_id__files_post",
@@ -5637,6 +5714,46 @@
       }
      },
      "summary": "Add Files"
+    }
+   },
+   "/kb/spaces/{space_id}/import": {
+    "post": {
+     "description": "What the file would do here; with the button ``import``, do it.",
+     "operationId": "look_or_take_in_kb_spaces__space_id__import_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Look Or Take In"
     }
    },
    "/kb/spaces/{space_id}/leavers": {
@@ -7587,6 +7704,27 @@
     "POST"
    ],
    "recover"
+  ],
+  [
+   "/kb/spaces/{space_id}/export",
+   [
+    "GET"
+   ],
+   "form"
+  ],
+  [
+   "/kb/spaces/{space_id}/export/file",
+   [
+    "GET"
+   ],
+   "export"
+  ],
+  [
+   "/kb/spaces/{space_id}/import",
+   [
+    "POST"
+   ],
+   "look_or_take_in"
   ],
   [
    "/kb/spaces/{space_id}/entries/import",
