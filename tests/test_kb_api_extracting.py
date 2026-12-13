@@ -153,7 +153,8 @@ def test_a_file_read_in_advanced_mode_makes_entries_that_link(
     report = reading["report"]
     assert report["summary"] == "A call for tenders by ACME."
     assert report["types"] == ["people", "tenders"]
-    assert [(e["type_name"], e["title"], e["what"], e["entry"]["id"]) for e in report["entries"]] == [
+    lines = report["entries"]
+    assert [(e["type_name"], e["title"], e["what"], e["entry"]["id"]) for e in lines] == [
         ("Tender", "Website relaunch", "add", tender.id),
         ("Person", "Jane Doe", "add", jane.id),
     ]  # fmt: skip

@@ -87,6 +87,21 @@
        "title": "File",
        "type": "string"
       },
+      "mode": {
+       "default": "basic",
+       "enum": [
+        "basic",
+        "advanced"
+       ],
+       "title": "Mode",
+       "type": "string"
+      },
+      "path": {
+       "default": "",
+       "maxLength": 2000,
+       "title": "Path",
+       "type": "string"
+      },
       "replace": {
        "default": false,
        "title": "Replace",
@@ -899,6 +914,64 @@
       }
      },
      "summary": "Get Document"
+    }
+   },
+   "/v1/documents/{document_id}/extract": {
+    "post": {
+     "description": "Read a document for entries (again): in Advanced mode from now on.",
+     "operationId": "extract_document_v1_documents__document_id__extract_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "document_id",
+       "required": true,
+       "schema": {
+        "title": "Document Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Extract Document V1 Documents  Document Id  Extract Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Extract Document"
     }
    },
    "/v1/documents/{document_id}/{kind}": {
@@ -3080,6 +3153,7 @@
      "summary": "List Documents"
     },
     "post": {
+     "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it.",
      "operationId": "add_file_v1_spaces__space_id__documents_post",
      "parameters": [
       {
@@ -4479,6 +4553,13 @@
     "GET"
    ],
    "download_document"
+  ],
+  [
+   "/v1/documents/{document_id}/extract",
+   [
+    "POST"
+   ],
+   "extract_document"
   ],
   [
    "/v1/documents/{document_id}",
