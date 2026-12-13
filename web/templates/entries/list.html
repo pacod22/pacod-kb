@@ -46,4 +46,40 @@
 {% include "entries/_list.html" %}
 {% if view == "board" and place.space.may.write %}<script src="/kb/static/board.js" defer></script>{% endif %}
 <script src="/kb/static/refused.js" defer></script>
+{% if place.space.may.write %}
+<script>
+  // Choosing entries to erase: the list is swapped whenever the filter changes, so the page
+  // listens for all of it. Without this script the form still works, with a question less.
+  (function () {
+    function chosen() { return document.querySelectorAll("#entries input[name=entry]:checked"); }
+    function show() {
+      var n = chosen().length, all = document.querySelectorAll("#entries input[name=entry]").length;
+      var button = document.querySelector("#entries [data-erase]");
+      var told = document.querySelector("#entries [data-chosen]");
+      var every = document.querySelector("#entries [data-choose-all]");
+      if (button) button.disabled = n === 0;
+      if (told) told.textContent = n ? (n === 1 ? "1 chosen" : n + " chosen") : "Choose the entries to erase";
+      if (every) { every.checked = all > 0 && n === all; every.indeterminate = n > 0 && n < all; }
+    }
+    document.addEventListener("change", function (event) {
+      if (event.target.matches("#entries [data-choose-all]")) {
+        document.querySelectorAll("#entries input[name=entry]").forEach(function (box) {
+          box.checked = event.target.checked;
+        });
+      }
+      if (event.target.closest("#entries")) show();
+    });
+    document.addEventListener("submit", function (event) {
+      if (event.target.id !== "erase-entries") return;
+      var n = chosen().length;
+      var what = n === 1 ? "this entry" : "these " + n + " entries";
+      if (!n || !confirm("Erase " + what + " for good, with their files? It cannot be undone.")) {
+        event.preventDefault();
+      }
+    });
+    document.addEventListener("htmx:afterSwap", show);
+    show();
+  })();
+</script>
+{% endif %}
 {% endblock %}

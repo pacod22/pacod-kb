@@ -239,6 +239,26 @@
      "title": "Body_edit_project_kb_pipeline_projects__slug__edit_post",
      "type": "object"
     },
+    "Body_erase_many_kb_spaces__space_id__entries_erase_post": {
+     "properties": {
+      "entry": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Entry"
+      }
+     },
+     "title": "Body_erase_many_kb_spaces__space_id__entries_erase_post",
+     "type": "object"
+    },
     "Body_ingest_submit_kb_pipeline_ingest_post": {
      "properties": {
       "doc_type": {
@@ -5476,6 +5496,113 @@
      "summary": "Add"
     }
    },
+   "/kb/spaces/{space_id}/entries/erase": {
+    "post": {
+     "description": "The entries chosen in a type's list, erased; the list's query comes along, to go back\nto it as it was.",
+     "operationId": "erase_many_kb_spaces__space_id__entries_erase_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "type",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Type",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "q",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Q",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "view",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "View",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "sort",
+       "required": false,
+       "schema": {
+        "default": "title",
+        "title": "Sort",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "at",
+       "required": false,
+       "schema": {
+        "default": 1,
+        "title": "At",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "month",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Month",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_erase_many_kb_spaces__space_id__entries_erase_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Erase Many"
+    }
+   },
    "/kb/spaces/{space_id}/entries/import": {
     "get": {
      "operationId": "form_kb_spaces__space_id__entries_import_get",
@@ -7814,6 +7941,13 @@
     "GET"
    ],
    "entries"
+  ],
+  [
+   "/kb/spaces/{space_id}/entries/erase",
+   [
+    "POST"
+   ],
+   "erase_many"
   ],
   [
    "/kb/spaces/{space_id}/entries/move",
