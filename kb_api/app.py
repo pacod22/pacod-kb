@@ -478,6 +478,35 @@ async def add_type(space_id: str, body: dict[str, Any], ask: Asks) -> dict[str, 
     return await ask.kb.db.run(_add)
 
 
+@router.get("/types")
+async def list_installation_types(ask: Asks) -> dict[str, Any]:
+    """The installation's types, for pacod-id's administrators: whether the screen decides each,
+    but not how many entries any has (they see nothing in the spaces)."""
+    if not ask.access.id_admin:
+        raise not_allowed()
+
+    def _list(s: Session) -> list[dict[str, Any]]:
+        return [
+            {**types.shown(row), "on_screen": row.on_screen}
+            for row in types.installation(s)
+            if not row.retired
+        ]
+
+    return {"types": await ask.kb.db.run(_list)}
+
+
+@router.post("/types", status_code=201)
+async def add_installation_type(body: dict[str, Any], ask: Asks) -> dict[str, Any]:
+    if not ask.access.id_admin:
+        raise not_allowed()
+
+    def _add(s: Session) -> dict[str, Any]:
+        row = types.add_to_installation(s, ask.access, types.parse(body))
+        return {**types.shown(row), "on_screen": row.on_screen}
+
+    return await ask.kb.db.run(_add)
+
+
 class TypeChange(BaseModel):
     version: int  # the one that was changed
     definition: dict[str, Any]

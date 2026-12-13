@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -211,7 +212,8 @@ def test_the_folders_types_are_everywhere(
             found = _types(curator, sales)["suppliers"]
             assert (found["id"], found["space"]) == ("std_suppliers", None)
             made = curator.writes(sales, "std_suppliers", "Bolt", city="Sofia")
-            # They come from the files, and nobody changes them on screen.
+            # They come from the files, and nobody but pacod-id's administrators changes them on
+            # screen.
             assert _change(curator, "std_suppliers", 1, CITY).status_code == 404
             assert curator.call("DELETE", "/v1/types/std_suppliers").status_code == 404
             # One made on screen gets another key.
@@ -336,3 +338,156 @@ def test_more_fields_than_a_type_may_have(levels: Levels, curator: Person, sales
     assert told.startswith("big: with the fields still in use")
     (row,) = levels.rows(EntryType)
     assert definition(row.definition).fields[0].key == "k0"
+
+
+# ---- the installation's, on screen ------------------------------------------------------------
+
+
+@pytest.fixture()
+def root(levels: Levels) -> Person:
+    """One of pacod-id's administrators."""
+    return levels.person("root", "id.admin")
+
+
+def _installation(person: Person) -> dict[str, dict[str, Any]]:
+    return {t["key"]: t for t in person.ok("GET", "/v1/types")["types"]}
+
+
+def test_pacod_ids_administrators_make_the_installations_types(
+    levels: Levels, root: Person, curator: Person, member: Person, acme: str, sales: str
+) -> None:
+    for person in (curator, member):
+        assert _code(person.call("GET", "/v1/types")) == (403, "not_allowed")
+        assert _code(person.post("/v1/types", _body(CITY))) == (403, "not_allowed")
+    made = root.ok("POST", "/v1/types", json=_body(CITY))
+    assert made["id"].startswith("typ_")
+    assert (made["key"], made["space"], made["on_screen"]) == ("suppliers", None, True)
+    for space in (acme, sales, curator.private()):
+        found = _types(curator, space)["suppliers"]
+        assert (found["id"], found["space"]) == (made["id"], None)
+    # They see what it is, but nothing of how much there is of it.
+    curator.writes(sales, made["id"], "Bolt", city="Sofia")
+    (listed,) = root.ok("GET", "/v1/types")["types"]
+    assert listed["id"] == made["id"] and "entries" not in listed
+    # Only they change it.
+    for person in (curator, member):
+        assert _change(person, made["id"], 1, CITY).status_code == 404
+        assert person.call("DELETE", f"/v1/types/{made['id']}").status_code == 404
+    changed = _change(root, made["id"], 1, CITY, {"label": "Since", "kind": "date"})
+    assert changed.status_code == 200 and changed.json()["version"] == 2
+    # pacod-id's administrators change no space's.
+    own = curator.makes_type(acme, CITY)
+    assert _change(root, own, 1, CITY).status_code == 404
+    log = [(a.action, a.space_id) for a in levels.rows(Audit) if a.subject == made["id"]]
+    assert log == [("type.added", ""), ("type.changed", "")]
+
+
+@pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
+def test_the_installations_types_have_keys_of_their_own(
+    levels: Levels, root: Person, curator: Person, acme: str, sales: str, tmp_path: Path
+) -> None:
+    """A type is told apart from the others by its key wherever it is."""
+    folder = tmp_path / "types"
+    folder.mkdir()
+    _file(folder, "20-ideas.yaml", CITY)
+    _file(folder, "10-terms.yaml", CITY)
+    assert _sync(levels, folder) == []
+    curator.makes_type(sales, CITY, name="Supplier")
+    made = [
+        root.ok("POST", "/v1/types", json=_body(CITY, name=name))["key"]
+        for name in ("Supplier", "Idea", "Zebra", "Apple")
+    ]
+    assert made == ["suppliers_2", "ideas_2", "zebras", "apples"]
+    assert curator.ok("POST", f"/v1/spaces/{acme}/types", json=_body(CITY, name="Zebra"))[
+        "key"
+    ] == "zebras_2"
+    # The folder's first, in the order of the files; then those made on screen.
+    assert list(_types(curator, acme)) == [
+        "terms", "ideas", "apples", "ideas_2", "suppliers_2", "zebras", "zebras_2",
+    ]  # fmt: skip
+    assert list(_installation(root)) == ["terms", "ideas", "apples", "ideas_2", "suppliers_2",
+                                         "zebras"]  # fmt: skip
+
+
+@pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
+def test_the_folder_leaves_alone_what_the_screen_decides(
+    levels: Levels, root: Person, curator: Person, sales: str, tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:  # fmt: skip
+    caplog.set_level(logging.INFO, logger="kb_api.types")
+    folder = tmp_path / "types"
+    folder.mkdir()
+    _file(folder, "10-suppliers.yaml", CITY)
+    _file(folder, "20-ideas.yaml", CITY)
+    assert _sync(levels, folder) == []
+    assert {k: t["on_screen"] for k, t in _installation(root).items()} == {
+        "suppliers": False, "ideas": False,
+    }  # fmt: skip
+    made = curator.writes(sales, "std_suppliers", "Bolt", city="Sofia")
+    assert _change(root, "std_suppliers", 1, {**CITY, "label": "Town"}).status_code == 200
+    assert _installation(root)["suppliers"]["on_screen"] is True
+    # The file changes: it no longer counts, and the log says so.
+    _file(folder, "10-suppliers.yaml", {**CITY, "label": "Place"}, SEE)
+    caplog.clear()
+    assert _sync(levels, folder) == []
+    assert "kb-api ignores 10-suppliers.yaml" in caplog.text
+    found = _types(curator, sales)["suppliers"]
+    assert ([f["label"] for f in found["fields"]], found["version"]) == (["Town"], 2)
+    # Removed on screen, a type stays retired, with its file and without.
+    answers = [root.ok("DELETE", f"/v1/types/{kind}") for kind in ("std_ideas", "std_suppliers")]
+    assert answers == [{"removed": "std_ideas"}, {"removed": "std_suppliers"}]
+    for files in (True, False):
+        if not files:
+            for file in folder.iterdir():
+                file.unlink()
+        assert _sync(levels, folder) == []
+        assert {(t.id, t.retired, t.on_screen) for t in levels.rows(EntryType)} == {
+            ("std_ideas", True, True), ("std_suppliers", True, True),
+        }  # fmt: skip
+        assert _installation(root) == {}
+    # Its entries go on as before; no new one comes.
+    assert curator.saves(made, city="Varna").status_code == 200
+    r = curator.post(f"/v1/spaces/{sales}/entries", {"type": "std_suppliers", "title": "T"})
+    assert _code(r) == (422, "bad_type")
+
+
+@pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
+def test_a_file_does_not_take_the_key_of_a_type_made_on_screen(
+    levels: Levels, root: Person, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="kb_api.types")
+    made = root.ok("POST", "/v1/types", json=_body(CITY, name="Project"))
+    folder = tmp_path / "types"
+    folder.mkdir()
+    _file(folder, "projects.yaml", CITY, SEE)
+    assert _sync(levels, folder) == []
+    assert "kb-api ignores projects.yaml" in caplog.text
+    (folder / "projects.yaml").unlink()
+    assert _sync(levels, folder) == []
+    ((row_id, retired, fields),) = [
+        (t.id, t.retired, definition(t.definition).fields) for t in levels.rows(EntryType)
+    ]
+    assert (row_id, retired, [f.key for f in fields]) == (made["id"], False, ["city"])
+
+
+def test_an_administrator_learns_nothing_of_what_entries_hold(
+    levels: Levels, root: Person, curator: Person, member: Person, sales: str
+) -> None:
+    kinds = {
+        where: root.ok("POST", "/v1/types", json=_body(CITY, PAPERS, name=where))["id"]
+        for where in ("Nowhere", "Private", "Shared")
+    }
+    member.writes(member.private(), kinds["Private"], "Own", city="Sofia")
+    curator.writes(sales, kinds["Shared"], "Bolt", city="Sofia")
+    owners = {**CITY, "shown_to": "owner"}
+    answers = []
+    for kind in kinds.values():
+        for fields in ((owners, PAPERS), (CITY,), ({**CITY, "kind": "number"}, PAPERS)):
+            r = _change(root, kind, 1, *fields)
+            answers.append((kind, r.status_code, r.json()))
+    told = {kind: [a[1:] for a in answers if a[0] == kind] for kind in kinds.values()}
+    assert told[kinds["Nowhere"]] == told[kinds["Private"]] == told[kinds["Shared"]]
+    assert [status for status, _ in told[kinds["Nowhere"]]] == [422, 422, 422]
+    removed = [root.ok("DELETE", f"/v1/types/{kind}") for kind in kinds.values()]
+    assert removed == [{"removed": kind} for kind in kinds.values()]
+    assert all(t.retired and t.on_screen for t in levels.rows(EntryType))

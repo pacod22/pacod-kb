@@ -1,8 +1,10 @@
-"""The types entries can have: the folder's, and those people made in a space.
+"""The types entries can have: the installation's, and those people made in a space.
 
-The folder (``KB_TYPES_DIR``) holds one YAML file per type, read when kb-api starts; its types
-are there in every space. A type made in a space is there in that space, and when that is an
-organisation, in the workspaces and private spaces in it too.
+The installation's are there in every space. The folder (``KB_TYPES_DIR``) holds one YAML file
+per type, read when kb-api starts; pacod-id's administrators can make more on screen, and change
+or remove the folder's. Once they have, the screen decides that type: its file no longer counts.
+A type made in a space is there in that space, and when that is an organisation, in the
+workspaces and private spaces in it too.
 
 A type is never lost with the entries of it: one taken away that still has entries is only
 retired. Of fields that hold something, none goes (it is hidden instead) and none becomes another
@@ -33,6 +35,8 @@ from kb_api.spaces import new_id, visible
 logger = logging.getLogger(__name__)
 
 FOLDER = "folder"  # who changed a type that comes from there
+INSTALLATION = ""  # the space of the installation's types, in the audit log
+AFTER_THE_FOLDER = 10_000  # the place of those made on screen for the installation
 
 
 # ---- those a space has ---------------------------------------------------------------------
@@ -148,6 +152,38 @@ def add(s: Session, access: Access, space_id: str, made: Definition) -> EntryTyp
     return row
 
 
+# ---- the installation's, on screen -----------------------------------------------------------
+
+
+def installation(s: Session) -> list[EntryType]:
+    """The installation's types, retired ones included, in their order."""
+    query = select(EntryType).where(EntryType.space_id.is_(None))
+    return sorted(
+        s.scalars(query), key=lambda t: (t.position, definition(t.definition).plural.casefold())
+    )
+
+
+def add_to_installation(s: Session, access: Access, made: Definition) -> EntryType:
+    """A type for every space, made by one of pacod-id's administrators."""
+    if not access.id_admin:
+        raise not_allowed()
+    taken = set(s.scalars(select(EntryType.key)))  # every space's: the new one is there in all
+    row = EntryType(
+        id=new_id("typ"),
+        space_id=None,
+        key=_key_from(made.plural, taken),
+        definition=made.model_dump_json(),
+        position=AFTER_THE_FOLDER,
+        changed_at=now(),
+        changed_by=access.sub,
+        on_screen=True,
+    )
+    s.add(row)
+    s.flush()
+    record(s, access.sub, "type.added", INSTALLATION, row.id)
+    return row
+
+
 def without_owners(row: EntryType) -> Definition:
     """The type without what only the owner of a private space sees."""
     of = definition(row.definition)
@@ -179,16 +215,21 @@ def adopt(s: Session, access: Access, space: Space, row: EntryType) -> EntryType
     return copy
 
 
-def _editable(s: Session, access: Access, type_id: str) -> tuple[EntryType, Space]:
+def _editable(s: Session, access: Access, type_id: str) -> tuple[EntryType, str]:
+    """The type, and the space the audit log names for it."""
     row = s.get(EntryType, type_id, with_for_update=True)
-    if row is None or row.space_id is None or row.retired:
+    if row is None or row.retired:
         raise not_found()
+    if row.space_id is None:  # the installation's
+        if not access.id_admin:
+            raise not_found()
+        return row, INSTALLATION
     space = s.get(Space, row.space_id)
     if space is None or not access.may("read", space):
         raise not_found()
     if not access.may("define", space):
         raise not_allowed()
-    return row, space
+    return row, space.id
 
 
 def change(
@@ -198,7 +239,7 @@ def change(
 
     Were a field only kept when it holds something, trying to remove one would tell what
     others keep in their private spaces."""
-    row, space = _editable(s, access, type_id)
+    row, where = _editable(s, access, type_id)
     if row.version != version:
         raise Refused(409, "changed", "Someone changed this type meanwhile.")
     before = definition(row.definition)
@@ -211,21 +252,31 @@ def change(
             raise Refused(
                 422, "field_kind", f"“{old.label}” stays a {old.kind.replace('_', ' ')} field."
             )
-    _must_stay_visible(before, made, _held(s, row.id))
+    if row.space_id is None:  # whoever changes it sees nothing in the spaces
+        _stays_shared(before, made)
+        row.on_screen = True
+    else:
+        _must_stay_visible(before, made, _held(s, row.id))
     _set(s, row, made, access.sub)
-    record(s, access.sub, "type.changed", space.id, row.id)
+    record(s, access.sub, "type.changed", where, row.id)
     return row
 
 
 def remove(s: Session, access: Access, type_id: str) -> None:
-    """Offer a type no more. Whether entries keep it here is not told: they may be private."""
-    row, space = _editable(s, access, type_id)
+    """Offer a type no more. Whether entries keep it here is not told: they may be private.
+
+    The installation's is only ever retired: so no file brings it back, and its key, still
+    taken, does not tell whether some space had entries of it."""
+    row, where = _editable(s, access, type_id)
     used = select(Entry.id).where(Entry.type_id == row.id).limit(1)
-    if s.scalars(used).first() is None:
+    if row.space_id is None:
+        row.retired = row.on_screen = True
+        row.changed_at, row.changed_by = now(), access.sub
+    elif s.scalars(used).first() is None:
         s.delete(row)
     else:
         row.retired = True
-    record(s, access.sub, "type.removed", space.id, type_id)
+    record(s, access.sub, "type.removed", where, type_id)
 
 
 def _set(s: Session, row: EntryType, made: Definition, by: str) -> None:
@@ -279,6 +330,18 @@ def _must_stay_visible(before: Definition, made: Definition, held: dict[str, boo
             )
 
 
+def _stays_shared(before: Definition, made: Definition) -> None:
+    """As if every field held something where colleagues see it: for whoever cannot see."""
+    for new in made.fields:
+        old = before.field(new.key)
+        if old is not None and new.shown_to == "owner" != old.shown_to:
+            raise Refused(
+                422, "field_shared",
+                f"“{new.label}” is seen by colleagues or agents: it cannot become the owner's"
+                " alone.",
+            )
+
+
 # ---- the folder ----------------------------------------------------------------------------
 
 
@@ -294,6 +357,7 @@ class FolderType(Definition):
 class Folder:
     types: list[FolderType] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    files: dict[str, str] = field(default_factory=dict)  # the file of each type, by its key
 
 
 def read_folder(path: Path | None) -> Folder:
@@ -318,16 +382,25 @@ def read_folder(path: Path | None) -> Folder:
                 continue
             keys.add(found.key)
             folder.types.append(found)
+            folder.files[found.key] = file.name
     return folder
 
 
 def sync_folder(s: Session, folder: Folder) -> list[str]:
-    """Make the database's types those of the folder; what is wrong with the folder."""
+    """Make the database's types those of the folder, but for those the screen decides; what
+    is wrong with the folder."""
     problems = list(folder.problems)
     rows = {t.key: t for t in s.scalars(select(EntryType).where(EntryType.space_id.is_(None)))}
     for position, found in enumerate(folder.types):
         made = Definition.model_validate(found.model_dump(exclude={"key"}))
         row = rows.get(found.key)
+        if row is not None and row.on_screen:  # changed, removed or made on screen
+            file = folder.files.get(found.key, found.key)
+            logger.info(
+                "kb-api ignores %s: the type %s is kept on screen", file, found.key,
+                extra={"file": file, "key": found.key},
+            )  # fmt: skip
+            continue
         if row is None:
             s.add(
                 EntryType(
@@ -356,7 +429,7 @@ def sync_folder(s: Session, folder: Folder) -> list[str]:
     if not folder.problems:
         kept = {t.key for t in folder.types}
         for row in rows.values():
-            if row.key not in kept and not row.retired:
+            if row.key not in kept and not row.retired and not row.on_screen:
                 row.retired = True
     for problem in problems:
         logger.error("A type of entry in the folder is not as it should be: %s", problem)
