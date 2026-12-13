@@ -48,6 +48,7 @@ def _inline_job_queue(monkeypatch: pytest.MonkeyPatch) -> None:
             return future
 
     monkeypatch.setattr(api, "_job_executor", lambda: _Inline())
+    monkeypatch.setattr(api, "_side_executor", lambda: _Inline())
 
 
 @pytest.fixture()

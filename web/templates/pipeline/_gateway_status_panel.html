@@ -23,7 +23,8 @@
     <div class="config-label">Models in use</div>
     <div class="num small">
       conversion <code>{{ gateway_state.get('converter_model') or '—' }}</code>{% if gateway_state.get('converter_model_uses') %} → <code>{{ gateway_state.get('converter_model_uses') }}</code>{% endif %}<br>
-      security screen <code>{{ gateway_state.get('security_model') or '—' }}</code>{% if gateway_state.get('security_model_uses') %} → <code>{{ gateway_state.get('security_model_uses') }}</code>{% endif %}
+      security screen <code>{{ gateway_state.get('security_model') or '—' }}</code>{% if gateway_state.get('security_model_uses') %} → <code>{{ gateway_state.get('security_model_uses') }}</code>{% endif %}<br>
+      advanced reading <code>{{ gateway_state.get('extract_model') or '—' }}</code>{% if gateway_state.get('extract_model_uses') %} → <code>{{ gateway_state.get('extract_model_uses') }}</code>{% endif %}
     </div>
   </div>
   <div class="config-row">

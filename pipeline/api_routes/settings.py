@@ -32,6 +32,7 @@ from pipeline.prompt_config import (
     set_prompt_text,
 )
 from pipeline.runtime_config import (
+    MODEL_FIELDS,
     get_runtime_config,
     get_runtime_config_state,
     set_runtime_config,
@@ -65,8 +66,10 @@ class LlmConfigUpdate(BaseModel):
     converter_temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     converter_temperature_enabled: bool | None = None
     security_model: str | None = None
+    extract_model: str | None = None
+    extract_max_tokens: int | None = Field(default=None, ge=1000, le=200_000)
 
-    @field_validator("converter_model", "security_model")
+    @field_validator("converter_model", "security_model", "extract_model")
     @classmethod
     def _gateway_model(cls, v: str | None) -> str | None:
         return valid_model_name(v) if v is not None else None
@@ -219,7 +222,7 @@ def patch_llm_config(
         # one the key may call. With no list (gateway away) nothing is checked.
         offered = {r.id for r in rows}
         current = get_runtime_config(factory)
-        for field in ("converter_model", "security_model"):
+        for field in MODEL_FIELDS:
             name = updates.get(field)
             if name and name != current.get(field) and name not in offered:
                 raise HTTPException(
@@ -269,6 +272,7 @@ def gateway_status(request: Request, _auth: AuthDep) -> dict[str, Any]:
     gateway = _gateway_from_app(request)
     effective = get_runtime_config(_ledger_factory_from_app(request))
     converter, security = str(effective["converter_model"]), str(effective["security_model"])
+    extract = str(effective["extract_model"])
 
     def uses(name: str) -> str | None:
         # Only a template reads the gateway's list; None when it is not one (or unknown).
@@ -284,6 +288,8 @@ def gateway_status(request: Request, _auth: AuthDep) -> dict[str, Any]:
         "converter_model_uses": uses(converter),
         "security_model": security,
         "security_model_uses": uses(security),
+        "extract_model": extract,
+        "extract_model_uses": uses(extract),
         "converter_enabled": bool(_runtime.get("llm_converter_enabled", False)),
         "security_llm_enabled": bool(request.app.state.config.content_security_llm_enabled),
     }

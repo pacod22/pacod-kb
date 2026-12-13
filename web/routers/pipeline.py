@@ -90,7 +90,13 @@ async def _get_json(
 
 
 def _empty_gateway_state() -> dict[str, Any]:
-    return {"configured": False, "url": "", "converter_model": "", "security_model": ""}
+    return {
+        "configured": False,
+        "url": "",
+        "converter_model": "",
+        "security_model": "",
+        "extract_model": "",
+    }
 
 
 async def _fetch_ai_management_state(client: PipelineClientDep) -> dict[str, Any]:
@@ -237,11 +243,16 @@ async def update_llm_config(
 ) -> HTMLResponse:
     form = await request.form()
     payload: dict[str, Any] = {}
-    for key in ("converter_model", "security_model"):
+    for key in ("converter_model", "security_model", "extract_model"):
         value = str(form.get(key, "")).strip()
         if value:
             payload[key] = value
-    for key, cast in (("converter_max_tokens", int), ("converter_temperature", float)):
+    numbers: tuple[tuple[str, type[int] | type[float]], ...] = (
+        ("converter_max_tokens", int),
+        ("converter_temperature", float),
+        ("extract_max_tokens", int),
+    )
+    for key, cast in numbers:
         raw = str(form.get(key, "")).strip()
         if raw:
             try:

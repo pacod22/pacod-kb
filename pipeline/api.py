@@ -105,12 +105,32 @@ def _enqueue(fn: Callable[..., None], *args: Any, **kwargs: Any) -> None:
     _job_executor().submit(functools.partial(Context().run, fn), *args, **kwargs)
 
 
+_side_pool: ThreadPoolExecutor | None = None
+
+
+def _side_executor() -> Executor:
+    """The worker of the jobs that only read and ask a model (advanced reading): beside the
+    single job worker, so that a round of a minute or two holds up no ingest."""
+    global _side_pool
+    with _job_pool_lock:
+        if _side_pool is None:
+            _side_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kb-side")
+        return _side_pool
+
+
+def _enqueue_side(fn: Callable[..., None], *args: Any, **kwargs: Any) -> None:
+    _side_executor().submit(functools.partial(Context().run, fn), *args, **kwargs)
+
+
 def _shutdown_jobs() -> None:
-    global _job_pool
+    global _job_pool, _side_pool
     with _job_pool_lock:
         if _job_pool is not None:
             _job_pool.shutdown(wait=False, cancel_futures=True)
             _job_pool = None
+        if _side_pool is not None:
+            _side_pool.shutdown(wait=False, cancel_futures=True)
+            _side_pool = None
 _MAX_JOBS = 100
 _job_session_factory: Any | None = None
 _JOB_REPLAYS_DIRNAME = "job_replays"
@@ -1038,6 +1058,7 @@ from pipeline.api_routes import (  # noqa: E402
     ai_interactions,
     broker,
     documents,
+    extract,
     ingest,
     jobs,
     maintenance,
@@ -1052,6 +1073,7 @@ from pipeline.api_routes import (  # noqa: E402
 
 app.include_router(query.router)
 app.include_router(ingest.router)
+app.include_router(extract.router)
 app.include_router(maintenance.router)
 app.include_router(documents.router)
 app.include_router(projects.router)

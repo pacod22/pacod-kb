@@ -46,6 +46,18 @@
       </div>
       <div class="grid-2">
         <div class="field">
+          <label for="extract_model">Advanced reading (finding entries in documents)</label>
+          {{ model_select('extract_model') }}
+          <p class="hint break">Default <code>{{ defaults.get('extract_model', '—') }}</code> (<code>LLM_EXTRACT_MODEL</code>); used for files added in Advanced mode</p>
+        </div>
+        <div class="field">
+          <label for="extract_max_tokens">Advanced reading max output tokens</label>
+          <input id="extract_max_tokens" class="sm" name="extract_max_tokens" inputmode="numeric"
+                 value="{{ cfg.get('extract_max_tokens', defaults.get('extract_max_tokens', 32000)) }}">
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
           <label for="converter_max_tokens">Conversion max output tokens</label>
           <input id="converter_max_tokens" class="sm" name="converter_max_tokens" inputmode="numeric"
                  value="{{ cfg.get('converter_max_tokens', defaults.get('converter_max_tokens', 64000)) }}">
