@@ -292,17 +292,19 @@ async def _edit(
 
 @router.post("/{space_id}/types")
 async def save(request: Request, levels: LevelsDep, space_id: str) -> Response:
+    """Every button of the form; ``do`` says which: ``save``, or one that changes the form."""
     return await _save(request, levels, await _definable(levels, space_id))
 
 
 async def _save(request: Request, levels: Levels, place: Place | None) -> Response:
-    """Every button of the form; ``do`` says which: ``save``, or one that changes the form."""
+    """What a button of the form does, in a space or for the installation."""
     form = await request.form()
     of, what = _read(form), str(form.get("do", ""))
     type_id = str(form.get("type_id", ""))
     follows_file = False
-    if type_id:
-        follows_file = place is None and not (await _own(levels, place, type_id))["on_screen"]
+    if type_id:  # only one made in this very space, or one of the installation's
+        kept = await _own(levels, place, type_id)
+        follows_file = place is None and not kept["on_screen"]
     given = str(form.get("version", ""))
     version = int(given) if given.isascii() and given.isdigit() and len(given) < 10 else 0
 

@@ -3922,6 +3922,113 @@
      "summary": "Add Workspace"
     }
    },
+   "/v1/types": {
+    "get": {
+     "description": "The installation's types, for pacod-id's administrators: whether the screen decides each,\nbut not how many entries any has (they see nothing in the spaces).",
+     "operationId": "list_installation_types_v1_types_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Installation Types V1 Types Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Installation Types"
+    },
+    "post": {
+     "operationId": "add_installation_type_v1_types_post",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Body",
+         "type": "object"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Add Installation Type V1 Types Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Add Installation Type"
+    }
+   },
    "/v1/types/{type_id}": {
     "delete": {
      "operationId": "remove_type_v1_types__type_id__delete",
@@ -4239,6 +4346,20 @@
     "POST"
    ],
    "add_type"
+  ],
+  [
+   "/v1/types",
+   [
+    "GET"
+   ],
+   "list_installation_types"
+  ],
+  [
+   "/v1/types",
+   [
+    "POST"
+   ],
+   "add_installation_type"
   ],
   [
    "/v1/types/{type_id}",
