@@ -82,6 +82,21 @@ LLM_CONVERTER_MODEL=anthropic/claude-opus-5-5   # a model (or template @name) th
 Without `PACOD_GW_URL` or `PACOD_GW_API_KEY` AI is off and documents keep their deterministic
 parse. AI Management shows the gateway's state and tests it.
 
+- **Another gateway, set in AI Management** (admins): under *AI gateway → Change the gateway* an
+  admin may set the address, the key, the agent id and the idle timeout instead; each shows
+  whether it is the deployment's or set there, and Reset returns all of them to `.env`. The next
+  call (conversion, the security screen, advanced reading, the tests) goes to the gateway in
+  force, without a restart. Any gateway that speaks pacod-gw's API will do (OpenAI chat
+  completions and `GET /v1/models`); a call it does not price is shown unpriced.
+- A key saved there is encrypted under a key derived from `PIPELINE_API_SECRET` (changing the
+  secret makes it unreadable: enter it again) and goes only to the address it was saved for;
+  `.env`'s key goes only to `PACOD_GW_URL`. Another address therefore needs its own key, and has
+  no agent id until one is given. A blank address turns AI off.
+- The panel names the models in use that the gateway in force does not offer: choose others
+  under *Models* (it reloads after a change), or calls to them fail.
+- kb-api's `KB_GATEWAY_URL` (where it reads the gateway's signing keys for tool statements) is
+  apart from this and does not follow it.
+
 ### 2.2 pacod-id
 
 Either keep the bundled pacod-id (profile `id`) behind TLS, or use an existing one.
@@ -327,7 +342,9 @@ Read JSON with `docker logs kb-ui | jq -r '.message'`, or set `LOG_FORMAT=text` 
 | "No role in the knowledge base" | The account has no kb role | An admin invites the address or gives it a role in Members |
 | Signed out everywhere unexpectedly | pacod-id saw a refresh token used twice (reuse) | Rare; check pacod-id's log for the account. Run the UI with one worker only |
 | Documents are not converted although AI is on | No gateway (`PACOD_GW_URL`/`PACOD_GW_API_KEY`), or the call failed | The pipeline log says "LLM conversion skipped" or why it failed; AI Management → Test model; the interaction log has the gateway's request id |
-| "The AI gateway refused the key" | Wrong or revoked `PACOD_GW_API_KEY` | Fix it in `.env`, restart the pipeline |
+| "The AI gateway refused the key" | Wrong or revoked `PACOD_GW_API_KEY`, or the key set in AI Management | Fix it in `.env` and restart the pipeline, or enter the key under AI Management → Change the gateway |
+| AI Management: "This gateway needs its own key" | A new address while the key belonged to the old one | Give that gateway's key with the address |
+| AI Management: the saved key "can no longer be read" | `PIPELINE_API_SECRET` changed since it was saved | Enter the key again |
 | "The AI budget is used up" | The gateway's budget for kb's key | Raise it in the gateway |
 | AI Management: "The AI gateway does not offer … to kb's key" | The model or template is not granted to kb's key, or was renamed | Pick one from the list, or grant it in the gateway |
 | Broker page: "the broker is not ready (/readyz)" | The broker is up but waits for pacod-id | Wait a minute; `make logs` of the broker's stack |
