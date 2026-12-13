@@ -302,7 +302,8 @@ def test_the_views_are_chosen_on_screen(screens: Screens, curator: Person, sales
     # A field is only marked for what its kind is good for.
     assert (made["board_by"], made["starts"], made["ends"]) == ("terms", "begins", "")
     page = screens.page(f"/{sales}/types/{made['id']}")
-    assert re.findall(r'name="views" value="(\w+)" checked', page) == ["table", "board", "calendar"]
+    # In the type's order, which the next save keeps.
+    assert re.findall(r'name="views" value="(\w+)" checked', page) == ["calendar", "table", "board"]
     assert re.findall(r'<option value="(\w+)" selected>Calendar', page) == ["calendar"]
     assert 'name="field.1.marks" value="board_by" checked' in page
     (chosen,) = re.findall(r'name="field.3.marks">(.*?)</select>', page, re.S)
