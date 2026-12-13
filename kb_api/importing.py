@@ -57,7 +57,7 @@ def take_in(
     if unknown := {key for row in rows for key in row.cells} - set(here):
         raise Refused(422, "bad_field", f"There is no field “{min(unknown)}” here.")
     cells = _Cells(s, access, space, here.values(), rows)
-    there = _There(s, space, type_id, here.values())
+    there = There(s, space, type_id, here.values())
     out = []
     for row in rows:
         title = tidy(row.title)
@@ -91,7 +91,7 @@ def take_in(
 # ---- which entry a row is about --------------------------------------------------------------
 
 
-class _There:
+class There:
     """The entries of the type that are there already."""
 
     def __init__(

@@ -504,6 +504,14 @@ def links_of(s: Session, entry: Entry) -> dict[str, list[str]]:
     return dict(out)
 
 
+def lead(s: Session, entry: Entry, linked: dict[str, list[str]]) -> None:
+    """Links for an entry just made, which could not have them before what they lead to was
+    there (kb_api/exporting.py): its version says them too."""
+    _put_links(s, entry, linked)
+    kept = s.get_one(EntryVersion, (entry.id, entry.version))
+    kept.data = dump({**json.loads(entry.data), **linked})
+
+
 def _put_links(s: Session, entry: Entry, linked: dict[str, list[str]]) -> None:
     for key, ids in linked.items():
         for position, target in enumerate(ids):

@@ -97,7 +97,7 @@ def shown(row: EntryType) -> dict[str, Any]:
 # ---- made in a space -----------------------------------------------------------------------
 
 
-def _key_from(name: str, taken: set[str]) -> str:
+def key_from(name: str, taken: set[str]) -> str:
     """A key like the name; a number makes it one nothing else here has."""
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
     stem = re.sub(r"[^a-z0-9]+", "_", plain).strip("_")[:30]
@@ -118,7 +118,7 @@ def parse(body: dict[str, Any], before: Definition | None = None) -> Definition:
         taken |= {f.key for f in before.fields} if before else set()
         for one in fields:
             if isinstance(one, dict) and not one.get("key"):
-                one["key"] = _key_from(str(one.get("label") or ""), taken)
+                one["key"] = key_from(str(one.get("label") or ""), taken)
                 taken.add(one["key"])
         for what in ("board_by", "starts", "ends"):
             number = re.fullmatch(r"#(\d{1,3})", str(body.get(what)))
@@ -146,7 +146,7 @@ def add(s: Session, access: Access, space_id: str, made: Definition) -> EntryTyp
     row = EntryType(
         id=new_id("typ"),
         space_id=space.id,
-        key=_key_from(made.plural, taken),
+        key=key_from(made.plural, taken),
         definition=made.model_dump_json(),
         changed_at=now(),
         changed_by=access.sub,
@@ -176,7 +176,7 @@ def add_to_installation(s: Session, access: Access, made: Definition) -> EntryTy
     row = EntryType(
         id=new_id("typ"),
         space_id=None,
-        key=_key_from(made.plural, taken),
+        key=key_from(made.plural, taken),
         definition=made.model_dump_json(),
         position=AFTER_THE_FOLDER,
         changed_at=now(),
@@ -191,8 +191,12 @@ def add_to_installation(s: Session, access: Access, made: Definition) -> EntryTy
 
 def without_owners(row: EntryType) -> Definition:
     """The type without what only the owner of a private space sees."""
-    of = definition(row.definition)
-    fields = [f.model_dump() for f in of.here("workspace")]
+    return as_here(definition(row.definition), "workspace")
+
+
+def as_here(of: Definition, space_kind: str) -> Definition:
+    """The type with only the fields an entry of it has in a space of this kind."""
+    fields = [f.model_dump() for f in of.here(space_kind)]
     left = {"", *(f["key"] for f in fields)}
     names = {x: getattr(of, x) for x in ("board_by", "starts", "ends")}
     named = {x: key if key in left else "" for x, key in names.items()}
@@ -208,7 +212,7 @@ def adopt(s: Session, access: Access, space: Space, row: EntryType) -> EntryType
     copy = EntryType(
         id=new_id("typ"),
         space_id=space.id,
-        key=row.key if row.key not in taken else _key_from(made.plural, taken),
+        key=row.key if row.key not in taken else key_from(made.plural, taken),
         definition=made.model_dump_json(),
         changed_at=now(),
         changed_by=access.sub,

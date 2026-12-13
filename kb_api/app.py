@@ -25,6 +25,7 @@ from kb_api import (
     downloads,
     entries,
     explore_routes,
+    export_routes,
     import_routes,
     leavers,
     mcp,
@@ -797,6 +798,7 @@ def _results(
 
 app.include_router(router)
 app.include_router(explore_routes.router)
+app.include_router(export_routes.router)
 app.include_router(import_routes.router)
 app.include_router(mcp.router)
 app.include_router(publication_routes.router)
