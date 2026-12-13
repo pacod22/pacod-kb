@@ -291,6 +291,7 @@ Source (file / URL)
 | `web/routers/explore.py` | Everything one may read as a map, a graph and a calendar. `web/static/explore.js` draws the first two with D3 (`web/static/d3/`, `scripts/vendor-d3.sh`) from JSON in the page; what people typed becomes text there, never markup |
 | `web/routers/publishing.py` | What agents may read of a space (tab Published), and the news on watched pages |
 | `web/routers/importing.py`, `web/tables.py` | Entries from a CSV file: the file is read and its columns matched here, the cells by kb-api |
+| `web/routers/exporting.py` | A space's tab Export and import: the file to keep, and taking one in, which says first what it would do |
 | `web/routers/space_members.py` | `/kb/spaces/{id}/members`: pacod-id's admin API at an organisation or workspace, acting for the person; roles in `web/level_roles.py` |
 | `web/legacy_users.py` | `former_accounts()`: active rows of the old `ui_users` table not yet members or invited, offered for invitation with their old role |
 | `web/routers/auth_routes.py` | `GET /kb/login`, `GET /kb/auth/callback`, `POST /kb/logout`, `GET /kb/healthz`; `_safe_next` |
@@ -314,6 +315,7 @@ Source (file / URL)
 | `kb_api/announcing.py` | `Announcer.round()`: what is published, on pacod-broker. One account for all organisations, each resource visible to its own; titles, summaries and categories only |
 | `kb_api/watching.py`, `kb_api/repeating.py` | Watched web pages (`Watcher.round()`; the pipeline's `POST /web/check` reads them, public addresses only). `Repeating`: work done again and again in the background, which tests replace |
 | `kb_api/importing.py` | `take_in()`: rows of text become entries; each row is refused or kept by itself. A dry run is the same, undone |
+| `kb_api/exporting.py`, `kb_api/export_routes.py` | `export()`: a space's entries and types as one file; `take_in()`: such a file into a space, everything looked at before anything is written. A dry run is the same, undone |
 | `kb_api/worker.py` | `Worker.round()`: brings those states about (pacod-id told, jobs followed, erasures), and again until it worked |
 | `kb_api/leavers.py` | `sweep()`: locks, unlocks and expires private spaces; what curators see and copy of a locked one |
 | `kb_api/pipeline_client.py`, `kb_api/registry.py`, `kb_api/settings.py` | The pipeline with the levels' key; organisations and workspaces at pacod-id; the environment. `kb_api` imports neither `pipeline` nor `web` |

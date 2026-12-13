@@ -180,6 +180,36 @@ would be left out, and does nothing until told to.
 - **Links** are the titles of other entries, with semicolons between them.
 - Files are not imported, nor, into a shared space, fields for the owner alone.
 
+## Export and import of a space
+
+A space's tab **Export and import** is for those who make its types of entries: its curators, or
+the owner of a private space.
+
+**Export** gives one JSON file with every entry in the space: its title, its values and the
+entries it leads to, and the types they are of, the space's own included. It does not hold files,
+documents, history, proposals or what watched pages said, nor who wrote what. A link to an entry
+in another space is kept, with that entry's title, when the person exporting may read it. Whoever
+has the file can read all of it.
+
+**Import** takes such a file into a space, in this knowledge base or another. As with a CSV file,
+the page first shows what would happen, and does nothing until told to.
+
+- **Types**: an entry keeps its type when the space has it: the same type, or one with the same
+  key. Otherwise the type is made there like the file's; in a shared space, without the fields
+  that only an owner sees.
+- **Values** go to the fields of the same key and kind. What does not fit, or cannot be read, is
+  left out and listed.
+- **What is there already**: the same entry, or one that came from it (an earlier import, or a
+  copy); otherwise one of the type with the same title, and the same email address where both
+  have one. It stays as it is, or gets what the file says. Two entries of the file are never taken
+  for one.
+- **Links** lead to the file's entries as they are in the space, and to entries elsewhere that the
+  person importing may read. Others are left out. An entry whose required link field would lead
+  nowhere is not added.
+- An imported entry counts as a copy of the exported one: erasing that one **everywhere** erases
+  it too, in the same knowledge base.
+- A file holds up to 10,000 entries, and 50 MB.
+
 ## Explore
 
 **Explore** shows everything its user may read, across all spaces: how much is where, which

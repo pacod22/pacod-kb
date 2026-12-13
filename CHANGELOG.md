@@ -49,6 +49,8 @@ All notable changes to this project are recorded here. The format follows
   may read as a map, a graph of links and a calendar. D3's `d3-force` and `d3-hierarchy` are
   vendored (`scripts/vendor-d3.sh`).
 - Import of entries from CSV files.
+- Export and import of a space: its entries and their types as one JSON file, which another
+  space, here or in another installation, takes in (docs/entries.md).
 - Publications (docs/agents.md): an organisation's and a workspace's curators publish all of it or
   a part for AI agents. kb-api offers agents six tools to read that, at `POST /mcp`, behind
   pacod-gw; an agent's service account has the role `agent` at the space. With
