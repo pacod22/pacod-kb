@@ -474,13 +474,40 @@ class FolderTrouble(Exception):  # noqa: N818 - a reason
     """Why a type's file was not written."""
 
 
+# As the files written by hand have it (docs/entries.md): what a type is, then its fields.
+_ORDER = (
+    "key", "name", "plural", "icon", "about", "title_label", "people", "views", "board_by",
+    "starts", "ends", "fields",
+)  # fmt: skip
+
+
+class _Line(dict[str, Any]):
+    """A field, on a line of its own."""
+
+
+class _Dumper(yaml.SafeDumper):
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
+        super().increase_indent(flow, False)  # a list a step in from its name
+
+
+def _one_line(dumper: yaml.SafeDumper, data: _Line) -> yaml.Node:
+    return dumper.represent_mapping("tag:yaml.org,2002:map", data, flow_style=True)
+
+
+_Dumper.add_representer(_Line, _one_line)
+
+
 def file_text(key: str, made: Definition) -> str:
     """The file of the folder that says what *made* says, as short as it can be."""
-    body = {"key": key, **made.model_dump(mode="json", exclude_defaults=True)}
-    told = yaml.safe_dump(
-        body, sort_keys=False, allow_unicode=True, default_flow_style=None, width=100
-    )
-    return f"# Written by kb-api: changed on screen (Spaces, Types of entries).\n{told}"
+    told = {"key": key, **made.model_dump(mode="json", exclude_defaults=True)}
+    body = {k: told[k] for k in (*_ORDER, *told) if k in told}
+    if "fields" in body:
+        body["fields"] = [_Line(f) for f in body["fields"]]
+    text = yaml.dump(
+        body, Dumper=_Dumper, sort_keys=False, allow_unicode=True, default_flow_style=None,
+        width=10_000,
+    )  # fmt: skip
+    return f"# Written by kb-api: changed on screen (Spaces, Types of entries).\n{text}"
 
 
 def _next_name(path: Path, key: str) -> str:

@@ -11,7 +11,7 @@ import pytest
 
 from kb_api import types
 from kb_api.db import Audit, Entry, EntryType
-from kb_api.fields import definition
+from kb_api.fields import Definition, definition
 from tests.levels_support import Levels, Person, levels_database, levels_running
 from tests.pipeline_support import Kb
 
@@ -367,8 +367,10 @@ def test_pacod_ids_administrators_make_the_installations_types(
         assert (found["id"], found["space"]) == (made["id"], None)
     # They see what it is, but nothing of how much there is of it.
     curator.writes(sales, made["id"], "Bolt", city="Sofia")
-    (listed,) = root.ok("GET", "/v1/types")["types"]
+    answer = root.ok("GET", "/v1/types")
+    (listed,) = answer["types"]
     assert listed["id"] == made["id"] and "entries" not in listed
+    assert answer["writes_files"] is False  # unless KB_TYPES_MODE says so
     # Only they change it.
     for person in (curator, member):
         assert _change(person, made["id"], 1, CITY).status_code == 404
@@ -491,3 +493,154 @@ def test_an_administrator_learns_nothing_of_what_entries_hold(
     removed = [root.ok("DELETE", f"/v1/types/{kind}") for kind in kinds.values()]
     assert removed == [{"removed": kind} for kind in kinds.values()]
     assert all(t.retired and t.on_screen for t in levels.rows(EntryType))
+
+
+# ---- the folder, written from the screen ----------------------------------------------------
+
+PEOPLE = (
+    "key: people\nname: Person\nplural: People\n"
+    "fields:\n  - {key: org, label: Organisation, kind: text}\n"
+)
+
+
+def _written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A folder of types that kb-api, started after this, writes into."""
+    folder = tmp_path / "types"
+    folder.mkdir()
+    (folder / "10-people.yaml").write_text(PEOPLE)
+    _file(folder, "90-ideas.yaml", CITY)
+    monkeypatch.setenv("KB_TYPES_DIR", str(folder))
+    monkeypatch.setenv("KB_TYPES_MODE", "rw")
+    return folder
+
+
+def _people(version: int, *fields: dict[str, Any]) -> dict[str, Any]:
+    body = {"name": "Person", "plural": "People", "fields": list(fields)}
+    return {"version": version, "definition": body}
+
+
+def test_a_file_says_what_the_type_says(tmp_path: Path) -> None:
+    made = Definition.model_validate(_body(
+        {**CITY, "required": True, "in_lists": True, "hint": "Where — and “why”: #1"},
+        {"key": "rating", "label": "Rating", "kind": "choice", "choices": ["Good", "So: so", "1"]},
+        {"key": "see", "label": "See also", "kind": "link", "to": ["people"]},
+        {"key": "since", "label": "Since", "kind": "date"},
+        {"key": "site", "label": "Site", "kind": "web", "watched": True},
+        {**NOTES, "long": True, "hidden": True}, PAPERS,
+        about="Whom we buy from: «all»", icon="truck", people=True, views=["board", "table"],
+        board_by="rating", starts="since", title_label="Company",
+    ))  # fmt: skip
+    text = types.file_text("suppliers", made)
+    assert text.startswith("# Written by kb-api") and types.read_back(text) == made
+    folder = tmp_path / "types"
+    folder.mkdir()
+    assert types._next_name(folder, "x") == "10-x.yaml"
+    _file(folder, "9-zeta.yaml", CITY)
+    _file(folder, "10-alpha.yaml", CITY)
+    (folder / "notes.txt").write_text("not a type")
+    # Numbers count as numbers: 9 before 10, and 10 before 20.
+    assert [t.key for t in types.read_folder(folder).types] == ["zeta", "alpha"]
+    assert types.write_file(folder, "suppliers", made, new=True) == "20-suppliers.yaml"
+    found = types.read_folder(folder)
+    assert [t.key for t in found.types] == ["zeta", "alpha", "suppliers"]
+    assert types.read_back((folder / "20-suppliers.yaml").read_text()) == made
+    with pytest.raises(types.FolderTrouble, match="has the key suppliers already"):
+        types.write_file(folder, "suppliers", made, new=True)
+    # Written anew, in place of its own; nothing else is left there.
+    less = Definition.model_validate(_body(CITY, name="Seller"))
+    assert types.write_file(folder, "suppliers", less, new=False) == "20-suppliers.yaml"
+    assert types.read_back((folder / "20-suppliers.yaml").read_text()) == less
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "10-alpha.yaml", "20-suppliers.yaml", "9-zeta.yaml", "notes.txt",
+    ]  # fmt: skip
+    assert types.remove_file(folder, "suppliers") == "20-suppliers.yaml"
+    assert types.remove_file(folder, "suppliers") is None
+    # A file that cannot be read may be the type's: none is written over it, or beside it.
+    (folder / "30-broken.yaml").write_text("key: [")
+    for write in (
+        lambda: types.write_file(folder, "alpha", less, new=False),
+        lambda: types.write_file(folder, "other", less, new=True),
+        lambda: types.remove_file(folder, "alpha"),
+    ):
+        with pytest.raises(types.FolderTrouble, match="30-broken.yaml"):
+            write()
+    assert sorted(p.name for p in folder.iterdir()) == [
+        "10-alpha.yaml", "30-broken.yaml", "9-zeta.yaml", "notes.txt",
+    ]  # fmt: skip
+
+
+def test_what_the_screen_does_is_written_into_the_folder(
+    kb: Kb, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="kb_api")
+    folder = _written(tmp_path, monkeypatch)
+    with levels_database(kb.storage, tmp_path) as database:
+        with levels_running(kb, database, monkeypatch) as levels:
+            acme = levels.add_organisation()
+            root = levels.person("root", "id.admin")
+            curator = levels.person("curator", "kb.org_curator", *levels.at())
+            assert "kb-api writes the types changed on screen into the folder" in caplog.text
+            assert root.ok("GET", "/v1/types")["writes_files"] is True
+            # A new one gets a file after the others, and follows it.
+            made = root.ok("POST", "/v1/types", json=_body(CITY))
+            assert (made["key"], made["file"], made["on_screen"]) == (
+                "suppliers", "100-suppliers.yaml", False,
+            )  # fmt: skip
+            written = {t.key: t for t in types.read_folder(folder).types}
+            assert list(written) == ["people", "ideas", "suppliers"]
+            # A change: its file anew, one written by hand too.
+            company = {"key": "org", "label": "Company", "kind": "text"}
+            role = {"label": "Role", "kind": "text"}
+            changed = root.ok("PUT", "/v1/types/std_people", json=_people(1, company, role))
+            assert (changed["file"], changed["on_screen"]) == ("10-people.yaml", False)
+            people = types.read_back((folder / "10-people.yaml").read_text())
+            assert [(f.key, f.label) for f in people.fields] == [
+                ("org", "Company"), ("role", "Role"),
+            ]  # fmt: skip
+            # A space's type has no file.
+            curator.makes_type(acme, CITY, name="Gadget")
+            # Removed: its file goes.
+            gone = root.ok("DELETE", "/v1/types/std_ideas")
+            assert gone == {"removed": "std_ideas", "file": "90-ideas.yaml"}
+            assert sorted(p.name for p in folder.iterdir()) == [
+                "10-people.yaml", "100-suppliers.yaml",
+            ]  # fmt: skip
+            assert {k: t["on_screen"] for k, t in _installation(root).items()} == {
+                "people": False, "suppliers": False,
+            }  # fmt: skip
+            rows = {t.id: (t.version, t.on_screen, t.retired) for t in levels.rows(EntryType)}
+            fake = levels.fake
+        # kb-api starts again: the files say what the screen did, and nothing changes.
+        caplog.clear()
+        with levels_running(kb, database, monkeypatch, fake) as levels:
+            assert {
+                t.id: (t.version, t.on_screen, t.retired) for t in levels.rows(EntryType)
+            } == rows
+            assert "ignores" not in caplog.text
+            assert list(_installation(Person(levels, root.sub))) == ["people", "suppliers"]
+
+
+def test_a_file_that_is_not_written_leaves_the_type_to_the_screen(
+    kb: Kb, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    folder = _written(tmp_path, monkeypatch)
+    with levels_database(kb.storage, tmp_path) as database:
+        with levels_running(kb, database, monkeypatch) as levels:
+            levels.add_organisation()
+            root = levels.person("root", "id.admin")
+            (folder / "50-broken.yaml").write_text("key: [")
+            made = root.ok("POST", "/v1/types", json=_body(CITY))
+            assert made["on_screen"] is True and "50-broken.yaml" in made["file_problem"]
+            changed = root.ok("PUT", "/v1/types/std_people", json=_people(
+                1, {"key": "org", "label": "Company", "kind": "text"},
+            ))  # fmt: skip
+            assert changed["on_screen"] is True and "50-broken.yaml" in changed["file_problem"]
+            assert (folder / "10-people.yaml").read_text() == PEOPLE
+            assert "The file of the type people was not written" in caplog.text
+            # Once the folder is right again, the next change writes the file, which counts again.
+            (folder / "50-broken.yaml").unlink()
+            changed = root.ok("PUT", "/v1/types/std_people", json=_people(
+                2, {"key": "org", "label": "Firm", "kind": "text"},
+            ))  # fmt: skip
+            assert (changed["file"], changed["on_screen"]) == ("10-people.yaml", False)
+            assert "Firm" in (folder / "10-people.yaml").read_text()

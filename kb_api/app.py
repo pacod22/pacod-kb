@@ -559,7 +559,8 @@ class TypeChange(BaseModel):
 async def change_type(type_id: str, body: TypeChange, ask: Asks) -> dict[str, Any]:
     def _change(s: Session) -> tuple[dict[str, Any], str]:
         row = types.change(s, ask.access, type_id, body.version, body.definition)
-        return types.shown(row), row.definition
+        whose = {"on_screen": row.on_screen} if row.space_id is None else {}
+        return {**types.shown(row), **whose}, row.definition
 
     changed, stored = await ask.kb.db.run(_change)
     ask.kb.worker.wake()
