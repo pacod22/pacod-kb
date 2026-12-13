@@ -71,7 +71,8 @@ and nothing else.
 
 pacod-id's administrators add organisations to the knowledge base: one that another product
 already uses, which keeps its name, or a new one. They see the names of all organisations in kb,
-but nothing inside them, and they name each organisation's first curator.
+but nothing inside them, and they name each organisation's first curator. They also make and
+change the installation's [types of entries](entries.md#types), which are there in every space.
 
 An organisation's curators create its workspaces. Roles can be given at a new workspace once
 pacod-id knows it, normally at once. When pacod-id cannot be reached, kb-api tells it later.

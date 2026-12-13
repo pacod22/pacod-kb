@@ -10,11 +10,13 @@ lead to other entries and have files, and it keeps its history.
 ## Types
 
 A type is there in the space where it was made; one made in an organisation is there in its
-workspaces and private spaces too. One from the installation's folder is there everywhere.
+workspaces and private spaces too. The installation's are there everywhere: those of its folder,
+and those made for it on screen.
 
 | Made | By | For |
 |---|---|---|
 | on screen: a space, then **Types** | an organisation's or workspace's curators; everyone in their private space | that space, and what is in it |
+| on screen: **Spaces**, then **Types of entries** | pacod-id's administrators | every space |
 | in the folder of types | whoever runs the installation | every space |
 
 ### The folder
@@ -43,6 +45,22 @@ fields:
 A file that is wrong is named in kb-api's log, with the reason; the type then stays as it was.
 When a file is taken away, its type is **retired**: entries of it stay, new ones cannot be made,
 and it is back with the file. The files must be readable for everyone (kb-api runs as uid 10001).
+
+### The screen takes over
+
+pacod-id's administrators can also change and remove the folder's types on screen, under
+**Spaces**, then **Types of entries**. Once they have, kb-api no longer applies that type's file,
+and says so in its log at each start:
+
+- The type stays as the screen left it, and is not retired when its file goes.
+- A type removed on screen stays retired, with its file or without it. Its entries stay.
+- A file with the key of a type made on screen is left out in the same way.
+- Files still add the types kb-api does not have yet. Those made on screen come after them.
+
+The page says of each type whether it still follows its file. To have kb-api follow a file again,
+set `on_screen` to false for its type in the table `entry_types` of kb-api's database (its id is
+`std_` and the key), and restart kb-api. That is for a type that came from a file only: one made
+on screen has none, and would be retired.
 
 ### Fields
 
@@ -100,6 +118,8 @@ What entries hold is never lost by a change to their type:
 - A field that holds something can be hidden, but not removed, and its kind stays. On screen that
   is so for every field once it has been saved.
 - A field that was for colleagues or agents and holds something cannot become the owner's alone.
+  On a type of the installation, no such field can, whatever it holds: pacod-id's administrators
+  see nothing of what entries hold.
 - A type with entries can be retired, but not removed.
 
 ## Finding entries
