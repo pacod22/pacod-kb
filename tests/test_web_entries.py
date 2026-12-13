@@ -536,9 +536,10 @@ def test_a_list_is_searched_filtered_and_sorted(
     assert _titles(page) == ["Bolt", "Nuts", "Rivet"] and "Skills: a&amp;b" in page
     assert "<thead>" not in page
     assert "Nothing matches." in _list(screens, sales, supplier, "&q=zzz")
-    # What no field is called is no filter, and a page after the last is empty.
+    # What no field is called is no filter, and a page after the last is the last one there is
+    # (as when its entries were erased).
     assert len(_titles(_list(screens, sales, supplier, "&f.nonsense=1&view=nonsense"))) == 3
-    assert _titles(_list(screens, sales, supplier, "&at=7")) == []
+    assert _titles(_list(screens, sales, supplier, "&at=7")) == ["Bolt", "Nuts", "Rivet"]
     assert len(_titles(_list(screens, sales, supplier, "&at=-7"))) == 3
     # A link in the list keeps what was asked for.
     page = _list(screens, sales, supplier, "&f.status=Won&q=b")
