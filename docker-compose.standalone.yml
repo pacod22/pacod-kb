@@ -228,6 +228,8 @@ services:
       PGW_MODEL_OPUS_PRICE: input=5,output=25
       PGW_MODEL_HAIKU: anthropic/claude-haiku-4-5
       PGW_MODEL_HAIKU_PRICE: input=1,output=5
+      PGW_MODEL_HAIKU55: anthropic/claude-haiku-5-5
+      PGW_MODEL_HAIKU55_PRICE: input=0.1,output=0.5
       PGW_MODEL_GPT: openai/gpt-dev
       PGW_MODEL_GPT_PRICE: input=1.25,output=10
       PGW_CLIENT_KB_KEY: ${PACOD_GW_API_KEY:-}
