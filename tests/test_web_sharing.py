@@ -9,7 +9,7 @@ import pytest
 
 from kb_api.db import Document, Entry, Space
 from tests.levels_support import Levels, Person, Screens
-from tests.test_web_entries import EVIL, _text
+from tests.test_web_entries import EVIL, _text, _worked_out
 
 pytestmark = pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
 
@@ -475,7 +475,7 @@ def test_hostile_text_stays_text(
     def _check(*paths: str) -> None:
         for path in paths:
             page = screens.page(path)
-            assert "<script>alert" not in page and "49" not in _text(page), path
+            assert "<script>alert" not in page and not _worked_out(_text(page)), path
             for handler in re.findall(r' (?:on\w+|hx-on[^=]*)="([^"]*)"', page):
                 assert "alert" not in handler, path
 
