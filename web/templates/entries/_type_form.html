@@ -28,7 +28,7 @@
           <div class="icon-picker">
             <input class="fold visually-hidden" type="checkbox" id="type-icons" name="fold.icons" value="1"{% if folds.icons %} checked{% endif %}>
             {% for name in icons %}
-            <label class="icon-choice" title="{{ name | replace('-', ' ') }}"><input class="visually-hidden" type="radio" name="icon" value="{{ name }}"{% if name == of.icon %} checked{% endif %}>{{ icon(name, 18, name | replace("-", " ")) }}</label>
+            <label class="icon-choice" title="{{ name | replace('-', ' ') }}"><input class="visually-hidden" type="radio" name="icon" value="{{ name }}"{% if name == of.icon or (name == "tag" and of.icon not in icons) %} checked{% endif %}>{{ icon(name, 18, name | replace("-", " ")) }}</label>
             {% endfor %}
             <label class="fold-toggle small" for="type-icons"><span class="when-folded">Change</span><span class="when-open">Done</span></label>
           </div>

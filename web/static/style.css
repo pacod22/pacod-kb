@@ -2105,6 +2105,11 @@ a.chip:hover {
   gap: var(--space-2) var(--space-3);
 }
 
+/* The place of a button that is not there: nothing to point at. */
+.type-field-row span.icon-button:hover {
+  background: none;
+}
+
 .type-field.is-hidden .type-field-row > input {
   color: var(--text-muted);
 }

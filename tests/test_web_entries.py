@@ -650,6 +650,13 @@ def test_what_is_folded_stays_folded(screens: Screens, curator: Person, sales: s
     assert _open(do="down-0", **folded) == (["City"], ["more"])
     assert _open(do="add", **{"field.1.choices": "", "fold.icons": "1"}) == (["Terms"], ["icons"])
     assert _open(do="add", **{"field.1.choices": "a\r\nA"}) == (["Terms"], [])
+    # The folded icons show the one ticked: an icon kb-ui has not is shown, and kept, as a tag.
+    for named, ticked in (("truck", "truck"), ("not-an-icon", "tag")):
+        r = screens.browser.post(
+            f"/kb/spaces/{sales}/types", data=_type(do="add", icon=named),
+            headers={"HX-Request": "true"},
+        )  # fmt: skip
+        assert re.findall(r'name="icon" value="([\w-]+)" checked', r.text) == [ticked]
     # Saved, the folds are nothing kb-api hears of.
     page = screens.done(f"/{sales}/types", **_type(**folded))
     assert "Saved." in page
