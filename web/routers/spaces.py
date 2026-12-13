@@ -393,6 +393,14 @@ def _folder(paths: list[str], index: int, file: UploadFile) -> str:
     return given
 
 
+def _hidden(folder: str, name: str) -> bool:
+    """Whether a file of a picked folder is a hidden one, or in a hidden folder."""
+    if not folder:
+        return False  # chosen by itself
+    parts = (folder + "/" + name).replace("\\", "/").split("/")
+    return any(part.startswith(".") and part not in (".", "..") for part in parts)
+
+
 @router.post("/{space_id}/files")
 async def add_files(
     request: Request,
@@ -409,8 +417,13 @@ async def add_files(
     files = files or []
     paths = paths if paths is not None and len(paths) == len(files) else []
     refused: list[KbApiError] = []
-    # A picker left empty comes as a file with no name, which arrives as text.
-    chosen = [(i, f) for i, f in enumerate(files) if not isinstance(f, str)]
+    # A picker left empty comes as a file with no name, which arrives as text. A picked folder's
+    # hidden files (.DS_Store, .git/…) are no documents.
+    chosen = [
+        (i, f)
+        for i, f in enumerate(files)
+        if not isinstance(f, str) and not _hidden(_folder(paths, i, f), f.filename or "")
+    ]
     if not chosen:  # the pickers, left empty
         told = KbApiError(422, "no_files", "Choose files, or a folder.")
         return await _documents(request, levels, space_id, told)

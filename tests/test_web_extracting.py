@@ -89,3 +89,21 @@ def test_nothing_chosen(screens: Screens, curator: Person, sales: str) -> None:
 def test_the_private_space_says_where_advanced_files_go(screens: Screens, curator: Person) -> None:
     screens.sign_in(curator)
     assert "sends these files to the AI provider" in screens.page(f"/{curator.private()}/documents")
+
+
+def test_a_folders_hidden_files_are_left_aside(
+    screens: Screens, levels: Levels, curator: Person, sales: str
+) -> None:
+    screens.sign_in(curator)
+    files = [
+        ("files", ("notes.md", b"# Notes\n\nThe lark sings.")),
+        ("files", (".DS_Store", b"\x00\x01")),
+        ("files", ("config", b"[core]")),
+        ("files", (".env", b"KEY=1")),  # chosen by itself: kept
+    ]
+    paths = ["Work/notes.md", "Work/.DS_Store", "Work/.git/config", ""]
+    screens.done(f"/{sales}/files", files=files, paths=paths)
+    levels.settle()
+    table = screens.page(f"/{sales}/documents/table")
+    assert "notes.md" in table and ".env" in table
+    assert ".DS_Store" not in table and "config" not in table
