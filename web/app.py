@@ -36,6 +36,7 @@ from web.routers import broker as broker_router
 from web.routers import entries as entries_router
 from web.routers import entry_types as entry_types_router
 from web.routers import explore as explore_router
+from web.routers import exporting as exporting_router
 from web.routers import importing as importing_router
 from web.routers import members as members_router
 from web.routers import pipeline as pipeline_router
@@ -377,6 +378,7 @@ app.include_router(space_members_router.router)
 app.include_router(explore_router.router)
 app.include_router(publishing_router.router)  # so is this: /kb/spaces/publications
 app.include_router(sharing_router.router)  # before the entries: /kb/spaces/review is no space
+app.include_router(exporting_router.router)
 app.include_router(importing_router.router)
 app.include_router(entries_router.router)  # before the spaces: /kb/spaces/entries is none
 app.include_router(entry_types_router.router)  # so is this: /kb/spaces/types

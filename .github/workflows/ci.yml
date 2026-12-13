@@ -89,7 +89,7 @@ jobs:
       - run: uv sync --locked --extra postgres
       - run: >-
           uv run pytest -q tests/test_pg_fts.py tests/test_kb_api_db.py tests/test_kb_api_documents.py
-          tests/test_kb_api_entries.py tests/test_kb_api_types.py
+          tests/test_kb_api_entries.py tests/test_kb_api_types.py tests/test_kb_api_exporting.py
           tests/test_project_scoped_documents.py tests/test_levels_confinement.py
         env:
           KB_TEST_PG_URL: postgresql+psycopg2://kb:kb@localhost:5432/kb

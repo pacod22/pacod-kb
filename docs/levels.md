@@ -50,10 +50,10 @@ and nothing else.
 | Role | Given at | May |
 |---|---|---|
 | `org_member` | an organisation | read the organisation's level, but not its workspaces |
-| `org_curator` | an organisation | read, change, approve and publish there and in all its workspaces; make types of entries; create workspaces; give the organisation's and the workspaces' roles; recover what someone who left has in their private space |
+| `org_curator` | an organisation | read, change, approve and publish there and in all its workspaces; make types of entries; export and import the spaces' entries; create workspaces; give the organisation's and the workspaces' roles; recover what someone who left has in their private space |
 | `ws_viewer` | a workspace | read it |
 | `ws_editor` | a workspace | also add, change and delete |
-| `ws_curator` | a workspace | also approve and publish, make types of entries, and give the workspace's roles |
+| `ws_curator` | a workspace | also approve and publish, make types of entries, export and import its entries, and give the workspace's roles |
 | `agent` | an organisation or a workspace | for an AI agent's service account: reads [what is published](agents.md); counts only at exactly the level it was given at |
 
 - Nobody has a role at a level unless someone gave it.

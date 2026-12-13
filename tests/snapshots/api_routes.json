@@ -581,6 +581,34 @@
      "title": "Seen",
      "type": "object"
     },
+    "SpaceImport": {
+     "properties": {
+      "dry": {
+       "default": false,
+       "title": "Dry",
+       "type": "boolean"
+      },
+      "existing": {
+       "default": "skip",
+       "enum": [
+        "skip",
+        "update"
+       ],
+       "title": "Existing",
+       "type": "string"
+      },
+      "file": {
+       "additionalProperties": true,
+       "title": "File",
+       "type": "object"
+      }
+     },
+     "required": [
+      "file"
+     ],
+     "title": "SpaceImport",
+     "type": "object"
+    },
     "Switch": {
      "properties": {
       "on": {
@@ -3348,6 +3376,64 @@
      "summary": "Add Entry"
     }
    },
+   "/v1/spaces/{space_id}/export": {
+    "get": {
+     "description": "The space's entries and their types, as one file.",
+     "operationId": "export_v1_spaces__space_id__export_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Export V1 Spaces  Space Id  Export Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Export"
+    }
+   },
    "/v1/spaces/{space_id}/import": {
     "post": {
      "operationId": "take_in_v1_spaces__space_id__import_post",
@@ -3395,6 +3481,74 @@
          "schema": {
           "additionalProperties": true,
           "title": "Response Take In V1 Spaces  Space Id  Import Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Take In"
+    }
+   },
+   "/v1/spaces/{space_id}/import/space": {
+    "post": {
+     "description": "Take in a file that a space was exported as.",
+     "operationId": "take_in_v1_spaces__space_id__import_space_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SpaceImport"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Take In V1 Spaces  Space Id  Import Space Post",
           "type": "object"
          }
         }
@@ -4472,6 +4626,20 @@
     "POST"
    ],
    "seen"
+  ],
+  [
+   "/v1/spaces/{space_id}/export",
+   [
+    "GET"
+   ],
+   "export"
+  ],
+  [
+   "/v1/spaces/{space_id}/import/space",
+   [
+    "POST"
+   ],
+   "take_in"
   ],
   [
    "/v1/spaces/{space_id}/import",

@@ -75,6 +75,12 @@ def _text(html: str) -> str:
     return " ".join(unescape(re.sub(r"<[^>]+>", " ", main)).split())
 
 
+def _worked_out(text: str) -> bool:
+    """Whether a page worked out EVIL's ``{{ 7*7 }}``: it says 49 other than inside an id, whose
+    hexadecimal digits hold a 49 now and then."""
+    return "49" in re.sub(r"[0-9a-f]{8,}", "", text)
+
+
 def _list(screens: Screens, space: str, kind: str, query: str = "") -> str:
     return screens.page(f"/{space}/entries?type={kind}{query}")
 
@@ -269,7 +275,7 @@ def test_hostile_text_stays_text(
         f"/entries/choices?field={EVIL}&q=script", f"/entries/chosen?field={EVIL}&id={eid}",
     ):  # fmt: skip
         page = screens.page(path)
-        assert "<script>alert" not in page and "49" not in _text(page), path
+        assert "<script>alert" not in page and not _worked_out(_text(page)), path
         for handler in re.findall(r' (?:on\w+|hx-on[^=]*)="([^"]*)"', page):
             assert "alert" not in handler, path
 

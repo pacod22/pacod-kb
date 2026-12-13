@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
+{% block title %}{{ place.title }}{% endblock %}
+{% block content %}
+{{ ui.heading(place, "export") }}
+<section class="section-card">
+  <div class="sc-header"><h2>Export</h2></div>
+  <div class="sc-body stack-xs">
+    <p class="config-hint">One file with every entry here: what it says, and which entries it leads to. With it, the types
+      of entries they are of. Not the files and documents, nor who wrote what, nor what came before.</p>
+    <p class="config-hint">It can be imported into another space, here or in another knowledge base. Whoever has the file
+      can read all of it: keep it as safe as what is here.</p>
+    <div><a class="btn btn-sm" href="/kb/spaces/{{ place.id }}/export/file">{{ icon("download", 14) }} Export</a></div>
+  </div>
+</section>
+<form method="post" action="/kb/spaces/{{ place.id }}/import" enctype="multipart/form-data" class="stack"
+      hx-post="/kb/spaces/{{ place.id }}/import" hx-encoding="multipart/form-data" hx-target="#import"
+      hx-trigger="change, submit" hx-sync="this:replace" hx-disabled-elt="#import-file, #import-go">
+  <section class="section-card">
+    <div class="sc-header"><h2>Import</h2></div>
+    <div class="sc-body stack-xs">
+      <input class="sm" type="file" name="file" id="import-file" accept=".json,application/json" required aria-label="The file">
+      <p class="hint">A file that a space was exported as, of {{ bytes_max // 1000000 }} MB at most. Nothing is added before you say so.</p>
+      <noscript><button class="btn btn-sm" type="submit">Look at it</button></noscript>
+    </div>
+  </section>
+  <div id="import">{% include "spaces/_import.html" %}</div>
+</form>
+<script src="/kb/static/refused.js" defer></script>
+{% endblock %}
