@@ -339,6 +339,23 @@ def test_a_reading_that_failed_says_what_it_cost(
     assert levels.rows(Entry) == []
 
 
+def test_an_answer_cut_off_at_the_limit_is_not_asked_for_again(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    from pipeline.gateway import GatewayOutputError
+
+    cut = _completion('{"summary": "A call for tenders", "entries": [{"ty')
+    gw = _model(GatewayOutputError("cut off", code="length", completion=cut))
+    doc = _read(curator, sales, levels)
+
+    assert len(gw.calls) == 1  # not three times
+    told = _doc(curator, doc)["extraction"]
+    assert told["status"] == "failed"
+    assert told["error"].startswith("The model's answer was cut off at its limit of")
+    assert (told["output_tokens"], told["cost"]) == (50, "0.01")
+    assert levels.rows(Entry) == []
+
+
 def test_reading_stops_when_the_document_goes(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:

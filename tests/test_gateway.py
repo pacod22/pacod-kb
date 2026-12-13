@@ -297,6 +297,9 @@ def test_cut_declined_or_empty_answers_raise(choice: dict[str, Any], code: str) 
     with pytest.raises(GatewayOutputError) as err:
         _call(gw)
     assert err.value.code == code
+    # The answer comes along: it was paid for, unusable or not.
+    spent = err.value.completion
+    assert spent is not None and (spent.usage.output_tokens, spent.usage.cost) == (5, 0.0042)
 
 
 def test_stream_refusal_delta_is_declined() -> None:

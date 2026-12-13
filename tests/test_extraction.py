@@ -402,3 +402,32 @@ def test_a_round_that_goes_wrong_after_the_model_answered_says_what_it_used() ->
     assert str(failed.value) == "The model's answer is not the entries asked for"
     assert failed.value.usage["output_tokens"] == 50 and failed.value.usage["cost"] == 0.01
     assert failed.value.model == "anthropic/claude-sonnet-5-5"
+
+
+def test_an_answer_cut_off_at_the_limit_ends_the_reading() -> None:
+    """Asking again would be cut off at the same place: the round says so, and what it cost."""
+    from pipeline.extraction import RoundFailedError
+
+    cut = _completion('{"summary": "A call for tenders", "entries": [{"ty')
+    gw = FakeGateway(GatewayOutputError("cut off", code="length", completion=cut))
+    with pytest.raises(RoundFailedError) as failed:
+        _round(gw)
+    assert failed.value.final
+    assert "cut off at its limit of 9000 tokens" in str(failed.value)
+    assert failed.value.usage["output_tokens"] == 50 and failed.value.usage["cost"] == 0.01
+
+    # Any other unusable answer may come out right when asked again.
+    gw = FakeGateway(GatewayOutputError("declined", code="refused", completion=cut))
+    with pytest.raises(RoundFailedError) as failed:
+        _round(gw)
+    assert not failed.value.final and str(failed.value) == "declined"
+
+
+def test_a_second_opinion_cut_off_costs_but_does_not_stop_the_round() -> None:
+    cut = _completion('{"verdict": "needs_ch')
+    gw = FakeGateway(
+        _completion(PROPOSAL), GatewayOutputError("cut off", code="length", completion=cut)
+    )
+    out = _round(gw)
+    assert out["review_error"] == "cut off"
+    assert out["usage"]["output_tokens"] == 100  # both answers

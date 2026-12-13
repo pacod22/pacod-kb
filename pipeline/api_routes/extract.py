@@ -57,7 +57,9 @@ def _run_extract(
         logger.warning("Advanced reading of %s failed: %s", req.doc_id[:8], exc)
         # What the calls made before it went wrong used, to be counted all the same.
         spent = (
-            {"usage": exc.usage, "model": exc.model} if isinstance(exc, RoundFailedError) else None
+            {"usage": exc.usage, "model": exc.model, "final": exc.final}
+            if isinstance(exc, RoundFailedError)
+            else None
         )
         _finish_job(job_id, error=str(exc)[:500] or type(exc).__name__, result=spent)
         return
