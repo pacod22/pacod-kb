@@ -106,8 +106,11 @@ class FakeGateway:
 
 
 class FakeStore:
-    def __init__(self, body: str = DOC, source: bytes = b"%PDF-1.7 ...") -> None:
-        self.body, self.source = body, source
+    def __init__(self, body: str = DOC, source: bytes = b"%PDF-1.7 ...", title: str = "") -> None:
+        self.body, self.source, self.title = body, source, title
+
+    def load_manifest(self, doc_id: str) -> dict[str, Any]:
+        return {"title": self.title}
 
     def load_body(self, doc_id: str) -> str:
         return self.body
@@ -370,3 +373,17 @@ def test_the_route_is_kb_api_s_alone(kb: Any) -> None:
         assert kb.post("/extract", {**body, "project": "beta"}).status_code == 404
         assert kb.post("/extract", {**body, "doc_id": "b" * 64}).status_code == 404
         assert kb.post("/extract", {**body, "types": []}).status_code == 422
+
+
+def test_a_title_kept_apart_from_the_text_heads_it() -> None:
+    """A Word file's Title style is the document's title, not part of its text."""
+    store = FakeStore(body="Issued by ACME GmbH.\n", title="Call for tenders: website relaunch")
+    gw = FakeGateway(_completion({"summary": "", "entries": []}), _completion(REVIEW))
+    _round(gw, store=store)
+    asked = gw.calls[0]["user"]
+    assert "# Call for tenders: website relaunch\n\nIssued by ACME GmbH." in asked
+    # Not twice, nor the file's own name again.
+    for title in ("Issued by ACME GmbH", "Tender ACME"):
+        gw = FakeGateway(_completion({"summary": "", "entries": []}), _completion(REVIEW))
+        _round(gw, store=FakeStore(body="Issued by ACME GmbH.\n", title=title))
+        assert f"# {title}" not in gw.calls[0]["user"]

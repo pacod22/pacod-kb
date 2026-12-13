@@ -107,3 +107,19 @@ def test_a_folders_hidden_files_are_left_aside(
     table = screens.page(f"/{sales}/documents/table")
     assert "notes.md" in table and ".env" in table
     assert ".DS_Store" not in table and "config" not in table
+
+
+def test_a_reading_that_failed(
+    screens: Screens, levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    from pipeline.gateway import GatewayError
+
+    busy = GatewayError("The AI budget is used up", status=402)
+    _model(busy, busy, busy)
+    r = curator.add(sales, TEXT, "tender.md", mode="advanced")
+    levels.settle()
+    screens.sign_in(curator)
+    assert "entries not found" in screens.page(f"/{sales}/documents/table")
+    shown = screens.page(f"/documents/{r.json()['id']}")
+    assert "It could not be read for entries: The AI budget is used up" in shown
+    assert "Read it again for entries" in shown and 'hx-select="#found"' not in shown

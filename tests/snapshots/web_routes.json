@@ -5,12 +5,45 @@
     "Body_add_files_kb_spaces__space_id__files_post": {
      "properties": {
       "files": {
-       "items": {
-        "contentMediaType": "application/octet-stream",
-        "type": "string"
-       },
-       "title": "Files",
-       "type": "array"
+       "anyOf": [
+        {
+         "items": {
+          "anyOf": [
+           {
+            "contentMediaType": "application/octet-stream",
+            "type": "string"
+           },
+           {
+            "type": "string"
+           }
+          ]
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Files"
+      },
+      "mode": {
+       "default": "basic",
+       "title": "Mode",
+       "type": "string"
+      },
+      "paths": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Paths"
       },
       "replace": {
        "default": false,
@@ -18,9 +51,6 @@
        "type": "boolean"
       }
      },
-     "required": [
-      "files"
-     ],
      "title": "Body_add_files_kb_spaces__space_id__files_post",
      "type": "object"
     },
@@ -3589,6 +3619,44 @@
      "summary": "Erase"
     }
    },
+   "/kb/spaces/documents/{document_id}/extract": {
+    "post": {
+     "description": "Read the document for entries (again).",
+     "operationId": "extract_kb_spaces_documents__document_id__extract_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "document_id",
+       "required": true,
+       "schema": {
+        "title": "Document Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Extract"
+    }
+   },
    "/kb/spaces/documents/{document_id}/{kind}": {
     "get": {
      "operationId": "download_kb_spaces_documents__document_id___kind__get",
@@ -5671,6 +5739,7 @@
    },
    "/kb/spaces/{space_id}/files": {
     "post": {
+     "description": "*mode*: basic, or advanced (read for entries too). *paths*: of each file, in their\norder, the folder path the page took from a picked folder; blank for single files.",
      "operationId": "add_files_kb_spaces__space_id__files_post",
      "parameters": [
       {
@@ -5690,8 +5759,7 @@
          "$ref": "#/components/schemas/Body_add_files_kb_spaces__space_id__files_post"
         }
        }
-      },
-      "required": true
+      }
      },
      "responses": {
       "200": {
@@ -7942,6 +8010,13 @@
     "GET"
    ],
    "download"
+  ],
+  [
+   "/kb/spaces/documents/{document_id}/extract",
+   [
+    "POST"
+   ],
+   "extract"
   ],
   [
    "/kb/spaces/documents/{document_id}/erase",

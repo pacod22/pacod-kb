@@ -376,6 +376,19 @@ def _proposal(completion: Completion) -> Proposal:
         ) from exc
 
 
+def _with_title(store: DocumentStore, doc_id: str, file_name: str, body: str) -> str:
+    """The text, headed by the document's title when the text itself lacks it: a Word file's
+    title (its Title style) is kept apart from its text, yet it often names what it is about."""
+    try:
+        title = str(store.load_manifest(doc_id).get("title") or "").strip()
+    except (KeyError, NotImplementedError):
+        return body
+    stem = file_name.rsplit(".", 1)[0]
+    if not title or _norm(title) in (_norm(stem), "") or _norm(title) in _norm(body):
+        return body
+    return f"# {title}\n\n{body}"
+
+
 def run_round(
     req: ExtractRequest,
     *,
@@ -391,7 +404,7 @@ def run_round(
     from pipeline.prompt_config import get_prompt_text
     from pipeline.runtime_config import extract_settings
 
-    body = store.load_body(req.doc_id)
+    body = _with_title(store, req.doc_id, req.file_name, store.load_body(req.doc_id))
     document = body[:MAX_DOC_CHARS]
     known = relevant(req.known, document, req.file_name, req.path)
     settings = extract_settings(runtime)
