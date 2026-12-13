@@ -78,6 +78,21 @@ All notable changes to this project are recorded here. The format follows
   `BROKER_TIMEOUT_SECONDS`) can be overridden on the page with a connection test; a token saved
   there is encrypted and sent only to the address it was saved for. pacod-broker's Python client
   is vendored (`scripts/vendor-pacod-broker.sh`).
+- **Advanced mode** of adding documents to a space (docs/entries.md, Reading documents for
+  entries): an AI model reads each file, its name and its folders for entries of the space's
+  types, checks them against the file, corrects them in rounds (`KB_EXTRACT_ROUNDS`, 3) and saves
+  them; entries there already only get their empty fields filled. The document's page reports
+  what became of each, and entries name the documents they were found in. A document there
+  already can be read so from its page. kb-api: `mode` and `path` on `POST
+  /v1/spaces/{id}/documents`, `POST /v1/documents/{id}/extract`; the pipeline: `POST /extract`
+  (levels key), the model `LLM_EXTRACT_MODEL` (default `anthropic/claude-sonnet-5-5`) and
+  `LLM_EXTRACT_MAX_TOKENS`, two prompts in AI Management. In a private space, Advanced mode is
+  what sends a file to the AI provider; Basic mode still sends nothing.
+- Folders: a space's Documents page takes a whole folder, and each file keeps its folder path;
+  files of the same name in different folders are different documents.
+- More files are read, in both modes: pptx, xlsx, csv, eml, msg, epub, rtf, tex, adoc and images
+  (OCR) through docling, odt, rst and org through pandoc. Any other file is read as text when it
+  is text, otherwise kept with a short description instead of its bytes read as text.
 
 ### Changed
 

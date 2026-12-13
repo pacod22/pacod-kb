@@ -120,7 +120,10 @@ kb cannot know of them, so ask.
 Everyone with a role in an organisation, or in one of its workspaces, has one there. What is in
 it is sent to no AI provider, neither to convert it nor for the security scan. Its owner alone can
 let the AI agents that work for them read it, which does send what they read to the agents' provider
-([agents.md](agents.md#private-spaces)).
+([agents.md](agents.md#private-spaces)). And a file they add in Advanced mode, or read for entries
+later, goes to the AI provider to be read for entries ([entries.md](entries.md#reading-documents-for-entries)),
+with the names and email addresses of the entries it mentions that they can read; Basic mode
+sends nothing.
 
 **When its owner leaves** the organisation (they lose their last role there, or their account is
 deleted):
