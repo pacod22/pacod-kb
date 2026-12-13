@@ -300,3 +300,8 @@ them. Only pages on public addresses are read, and what they say is shown as tex
 - The history shows who changed what. Changes to what its reader cannot see are left out.
 - Erasing an entry erases its files, its history and the links to it, in both databases and in
   the search. That cannot be undone.
+- **Several at once**: in a type's list, as a table or as cards, whoever may change the entries
+  ticks those to erase, or all on the page, then **Erase the chosen**. Each is erased as if by
+  itself. One that cannot be, because a file is being added to it just now, is said why and
+  the others go. kb-api: `POST /v1/spaces/{id}/entries/erase` with `{"entries": [ids]}`, at
+  most 500, answers which were erased and which were not.

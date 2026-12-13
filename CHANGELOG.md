@@ -88,6 +88,9 @@ All notable changes to this project are recorded here. The format follows
   (levels key), the model `LLM_EXTRACT_MODEL` (default `anthropic/claude-sonnet-5-5`) and
   `LLM_EXTRACT_MAX_TOKENS`, two prompts in AI Management. In a private space, Advanced mode is
   what sends a file to the AI provider; Basic mode still sends nothing.
+- Several entries erased at once: a type's list (table or cards) has a box for each entry and
+  one for the whole page, then **Erase the chosen**. kb-api: `POST
+  /v1/spaces/{id}/entries/erase`.
 - Folders: a space's Documents page takes a whole folder, and each file keeps its folder path;
   files of the same name in different folders are different documents.
 - More files are read, in both modes: pptx, xlsx, csv, eml, msg, epub, rtf, tex, adoc and images

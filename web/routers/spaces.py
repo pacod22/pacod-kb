@@ -33,6 +33,7 @@ _DONE = {
     "extracting": "It is being read for entries. What was found is shown here once that is"
     " done.",
     "erased": "It is being erased.",
+    "erased-many": "They are being erased.",
     "workspace": "The workspace is there. Give it members next.",
     "organisation": "The organisation is in the knowledge base. Name its first curator next.",
     "renamed": "Renamed.",

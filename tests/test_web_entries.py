@@ -403,6 +403,66 @@ def test_an_erased_entry_leads_back_to_its_list(
     assert levels.rows(Entry) == []
 
 
+def _chosen(html: str) -> list[str]:
+    return re.findall(r'name="entry" value="(ent_\w+)" form="erase-entries"', html)
+
+
+def test_entries_chosen_in_the_list_are_erased(
+    screens: Screens, levels: Levels, curator: Person, sales: str, supplier: str
+) -> None:
+    made = {t: curator.writes(sales, supplier, t, city="Sofia") for t in ("Bolt", "Nuts", "Gear")}
+    screens.sign_in(curator)
+    page = _list(screens, sales, supplier, "&q=sofia&sort=-title")
+    assert sorted(_chosen(page)) == sorted(m["id"] for m in made.values())
+    (action,) = re.findall(r'id="erase-entries" method="post" action="([^"]+)"', page)
+    action = unescape(action)
+    assert action.startswith(f"/kb/spaces/{sales}/entries/erase?") and "q=sofia" in action
+    assert 'name="entry"' in _list(screens, sales, supplier, "&view=cards")
+
+    # The list comes back as it was: the same words, the same order.
+    chosen = [made["Bolt"]["id"], made["Gear"]["id"]]
+    r = screens.browser.post(action, data={"entry": chosen}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "q=sofia" in r.headers["location"] and "sort=-title" in r.headers["location"]
+    shown = screens.browser.get(r.headers["location"]).text
+    assert "They are being erased." in shown and _titles(shown) == ["Nuts"]
+    levels.settle()
+    assert [e.title for e in levels.rows(Entry)] == ["Nuts"]
+
+    # One alone, and the one that is gone by now: said which, and why.
+    r = screens.browser.post(action, data={"entry": [made["Nuts"]["id"], chosen[0]]})
+    assert r.status_code == 409
+    assert "One entry erased." in r.text and "One entry not: There is nothing here" in r.text
+    r = screens.browser.post(action, data={})
+    assert r.status_code == 422 and "Choose the entries to erase." in r.text
+
+
+def test_the_last_page_emptied_shows_the_one_before(
+    screens: Screens, curator: Person, sales: str, supplier: str
+) -> None:
+    from web.routers.entries import PER_PAGE
+
+    rows = [{"title": f"Bolt {n:03}", "cells": {"city": "Sofia"}} for n in range(PER_PAGE + 1)]
+    curator.ok("POST", f"/v1/spaces/{sales}/import", json={"type": supplier, "rows": rows})
+    screens.sign_in(curator)
+    last = _list(screens, sales, supplier, "&at=2")
+    (only,) = _chosen(last)
+    curator.ok("POST", f"/v1/spaces/{sales}/entries/erase", json={"entries": [only]})
+    again = _list(screens, sales, supplier, "&at=2")
+    assert len(_titles(again)) == PER_PAGE and "Page 1 of 1" not in again
+
+
+def test_those_who_only_read_choose_nothing(
+    screens: Screens, curator: Person, viewer: Person, sales: str, supplier: str
+) -> None:
+    made = curator.writes(sales, supplier, "Bolt", city="Sofia")
+    screens.sign_in(viewer)
+    page = _list(screens, sales, supplier)
+    assert "Bolt" in _titles(page) and _chosen(page) == [] and "erase-entries" not in page
+    r = screens.post(f"/{sales}/entries/erase?type={supplier}", entry=[made["id"]])
+    assert r.status_code == 403
+
+
 def test_the_history(screens: Screens, curator: Person, sales: str, supplier: str) -> None:
     made = curator.writes(sales, supplier, "Bolt", city="Sofia")
     curator.saves(made, city="Varna")

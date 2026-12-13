@@ -715,6 +715,22 @@ async def erase_entry(entry_id: str, ask: Asks) -> dict[str, Any]:
     return {"erased": entry_id}
 
 
+class Erasing(BaseModel):
+    entries: list[Annotated[str, Field(max_length=100)]] = Field(
+        min_length=1, max_length=entries.PAGE_MAX
+    )
+
+
+@router.post("/spaces/{space_id}/entries/erase", status_code=202)
+async def erase_entries(space_id: str, body: Erasing, ask: Asks) -> dict[str, Any]:
+    """Several entries of the space erased at once; those that could not be, and why."""
+    told = await ask.kb.db.run(
+        lambda s: entries.erase_many(s, ask.access, space_id, body.entries)
+    )
+    ask.kb.worker.wake()
+    return told
+
+
 @router.get("/entries/{entry_id}/history")
 async def entry_history(entry_id: str, ask: Asks) -> dict[str, Any]:
     return {

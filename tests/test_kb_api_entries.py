@@ -786,6 +786,54 @@ def test_an_erased_entry_is_gone_for_good(
     assert "Sofia" not in editor.found("where?") and "price" not in editor.found("price")
 
 
+def test_several_entries_erased_at_once(
+    levels: Levels, editor: Person, curator: Person, sales: str, supplier: str, acme: str
+) -> None:
+    bolt = editor.writes(sales, supplier, "Bolt", city="Sofia")
+    nuts = editor.writes(sales, supplier, "Nuts", see=[bolt["id"]])
+    keep = editor.writes(sales, supplier, "Washer")
+    elsewhere = curator.writes(acme, supplier, "Gear")  # in another space
+    _add_file(editor, bolt["id"], "offer.md", "Bolts at a price.")
+    levels.settle()
+
+    chosen = [bolt["id"], nuts["id"], bolt["id"], elsewhere["id"], "ent_nothing"]
+    r = editor.call("POST", f"/v1/spaces/{sales}/entries/erase", json={"entries": chosen})
+    assert r.status_code == 202, r.text
+    told = r.json()
+    assert told["erased"] == [
+        {"id": bolt["id"], "title": "Bolt"}, {"id": nuts["id"], "title": "Nuts"}
+    ]  # fmt: skip
+    # Each that could not be: not here, whether it is somewhere else or nowhere.
+    assert [(x["id"], x["code"]) for x in told["refused"]] == [
+        (elsewhere["id"], "not_found"), ("ent_nothing", "not_found")
+    ]  # fmt: skip
+    assert _titles(editor, sales) == ["Washer"]
+    assert curator.entry(elsewhere["id"])["title"] == "Gear"
+    erasures = [a for a in _rows(levels, Audit) if a.action == "entry.erased"]
+    assert {(a.actor, a.subject) for a in erasures} == {
+        (editor.sub, bolt["id"]), (editor.sub, nuts["id"])
+    }  # fmt: skip
+    levels.settle()
+    assert sorted(e.title for e in _rows(levels)) == ["Gear", "Washer"]
+    assert _rows(levels, Document) == []  # the file went with its entry
+    assert keep["id"] in {e.id for e in _rows(levels)}
+
+
+def test_erasing_several_needs_the_right_to_change_them(
+    levels: Levels, editor: Person, sales: str, supplier: str
+) -> None:
+    made = editor.writes(sales, supplier, "Bolt")
+    viewer = levels.person("viewer", "kb.ws_viewer", *levels.at(workspace=sales))
+    path = f"/v1/spaces/{sales}/entries/erase"
+    assert _code(viewer.call("POST", path, json={"entries": [made["id"]]})) == (
+        403, "not_allowed"
+    )  # fmt: skip
+    assert editor.call("POST", path, json={"entries": []}).status_code == 422
+    too_many = {"entries": [made["id"]] * 501}
+    assert editor.call("POST", path, json=too_many).status_code == 422
+    assert _titles(editor, sales) == ["Bolt"]
+
+
 def test_an_entry_erased_before_it_was_found(
     levels: Levels, editor: Person, sales: str, supplier: str
 ) -> None:

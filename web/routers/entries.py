@@ -55,6 +55,14 @@ async def entries(
 ) -> HTMLResponse:
     """*at*: which page of them; *month*: which one a calendar shows, like 2026-03. A field's
     filter is the parameter ``f.`` and its key."""
+    return await _list(request, levels, space_id, type, q, view, sort, at, month)
+
+
+async def _list(
+    request: Request, levels: Levels, space_id: str, type: str, q: str, view: str, sort: str,
+    at: int, month: str, error: KbApiError | None = None,
+) -> HTMLResponse:  # fmt: skip
+    """A type's list, as the query asks for it (a form posted here keeps the list's query)."""
     place = await readable(levels, space_id)
     of = await type_of(levels, space_id, check_id(type))
     fields = entry_fields.here(of["fields"], place.kind)
@@ -80,10 +88,18 @@ async def entries(
     elif view == "timeline":
         # The latest are the ones to see, when there are too many.
         wanted["sort"] = f"-{entry_fields.starts(of, place.kind)}"
+    where = [f"{key}:{value}" for key, value in asked.items()]
     found = await levels.get(
-        "spaces", space_id, "entries", type=of["id"], q=q[:4000],
-        where=[f"{key}:{value}" for key, value in asked.items()], **wanted,
-    )  # fmt: skip
+        "spaces", space_id, "entries", type=of["id"], q=q[:4000], where=where, **wanted
+    )
+    last = max(1, -(-found["total"] // PER_PAGE))
+    if view in ("table", "cards") and not found["entries"] and at > last:
+        # A page that is no more, its entries erased: the last one there is.
+        at = last
+        wanted |= {"start": (at - 1) * PER_PAGE}
+        found = await levels.get(
+            "spaces", space_id, "entries", type=of["id"], q=q[:4000], where=where, **wanted
+        )
     params = {"type": of["id"], "q": q, "view": view, "sort": sort, "month": month}
     params |= {f"f.{key}": value for key, value in asked.items()}
 
@@ -92,9 +108,12 @@ async def entries(
         kept = {k: v for k, v in {**params, **changes}.items() if v not in ("", None)}
         return f"/kb/spaces/{space_id}/entries?{urlencode(kept)}"
 
+    here = {k: v for k, v in {**params, "at": at}.items() if v not in ("", None)}
     context = {
         "place": place,
         "of": of,
+        # Where the chosen entries go to be erased, and the list comes back as it was.
+        "erase_to": f"/kb/spaces/{space_id}/entries/erase?{urlencode(here)}",
         "columns": entry_fields.columns(of, place.kind),
         "filters": [f for f in fields if f["kind"] in ("choice", "yes_no")],
         "asked": asked,
@@ -113,7 +132,54 @@ async def entries(
     }
     # While someone types, htmx asks for the list alone.
     alone = request.headers.get("HX-Target") == "entries"
-    return page(request, "entries/_list.html" if alone else "entries/list.html", context)
+    template = "entries/_list.html" if alone else "entries/list.html"
+    return page(request, template, context, error=error)
+
+
+@router.post("/{space_id}/entries/erase")
+async def erase_many(
+    request: Request,
+    levels: LevelsDep,
+    space_id: str,
+    entry: Annotated[list[str] | None, Form()] = None,
+    type: str = "",
+    q: str = "",
+    view: str = "",
+    sort: str = "title",
+    at: int = 1,
+    month: str = "",
+) -> Response:
+    """The entries chosen in a type's list, erased; the list's query comes along, to go back
+    to it as it was."""
+    chosen = [check_id(e) for e in dict.fromkeys(entry or [])]
+    listed = (type, q, view, sort, at, month)
+    if not chosen:
+        told = KbApiError(422, "none_chosen", "Choose the entries to erase.")
+        return await _list(request, levels, check_id(space_id), *listed, error=told)
+    try:
+        answer = await levels.call(
+            "POST", "spaces", check_id(space_id), "entries", "erase", json={"entries": chosen}
+        )
+    except KbApiError as exc:
+        if exc.status not in (409, 422):
+            raise
+        return await _list(request, levels, space_id, *listed, error=exc)
+    refused: list[dict[str, str]] = answer["refused"]
+    if refused:
+        why: dict[str, int] = {}
+        for one in refused:
+            why[one["message"]] = why.get(one["message"], 0) + 1
+        lines = [f"{_some(len(answer['erased']))} erased."]
+        lines += [f"{_some(n)} not: {message}" for message, n in why.items()]
+        told = KbApiError(409, "some_refused", "\n".join(lines))
+        return await _list(request, levels, space_id, *listed, error=told)
+    kept = {k: v for k, v in request.query_params.items() if v and k != "done"}
+    done = "erased" if len(chosen) == 1 else "erased-many"
+    return back(f"/{space_id}/entries?{urlencode(kept)}", done)
+
+
+def _some(n: int) -> str:
+    return "One entry" if n == 1 else f"{n} entries"
 
 
 def _arranged(

@@ -612,6 +612,28 @@ def erase(s: Session, access: Access, entry_id: str) -> Entry:
     return entry
 
 
+def erase_many(s: Session, access: Access, space_id: str, ids: list[str]) -> dict[str, Any]:
+    """Several entries of one space erased at once, each as :func:`erase` would, by itself: one
+    that cannot be erased is said why and leaves the others be."""
+    space = visible(s, access, space_id)
+    if not access.may("write", space):
+        raise not_allowed()
+    erased: list[dict[str, str]] = []
+    refused: list[dict[str, str]] = []
+    for entry_id in dict.fromkeys(ids):
+        try:
+            with s.begin_nested():
+                entry = s.get(Entry, entry_id)
+                if entry is None or entry.space_id != space.id:
+                    raise not_found()
+                erase(s, access, entry_id)
+        except Refused as exc:
+            refused.append({"id": entry_id, "code": exc.code, "message": exc.message})
+        else:
+            erased.append({"id": entry.id, "title": entry.title})
+    return {"erased": erased, "refused": refused}
+
+
 def condemn(s: Session, entry: Entry) -> None:
     """From now on nobody sees it; kb_api/worker.py does the rest."""
     entry.status = "erasing"

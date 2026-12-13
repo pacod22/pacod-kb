@@ -216,6 +216,25 @@
      "title": "EntryChange",
      "type": "object"
     },
+    "Erasing": {
+     "properties": {
+      "entries": {
+       "items": {
+        "maxLength": 100,
+        "type": "string"
+       },
+       "maxItems": 500,
+       "minItems": 1,
+       "title": "Entries",
+       "type": "array"
+      }
+     },
+     "required": [
+      "entries"
+     ],
+     "title": "Erasing",
+     "type": "object"
+    },
     "HTTPValidationError": {
      "properties": {
       "detail": {
@@ -3450,6 +3469,74 @@
      "summary": "Add Entry"
     }
    },
+   "/v1/spaces/{space_id}/entries/erase": {
+    "post": {
+     "description": "Several entries of the space erased at once; those that could not be, and why.",
+     "operationId": "erase_entries_v1_spaces__space_id__entries_erase_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Erasing"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Erase Entries V1 Spaces  Space Id  Entries Erase Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Erase Entries"
+    }
+   },
    "/v1/spaces/{space_id}/export": {
     "get": {
      "description": "The space's entries and their types, as one file.",
@@ -4651,6 +4738,13 @@
     "DELETE"
    ],
    "erase_entry"
+  ],
+  [
+   "/v1/spaces/{space_id}/entries/erase",
+   [
+    "POST"
+   ],
+   "erase_entries"
   ],
   [
    "/v1/entries/{entry_id}/history",
