@@ -33,8 +33,11 @@ def get_parser(ext: str, source_uri: str = "", json_convert: bool = True) -> Par
     - ``True`` (default): convert to heading-aware Markdown via ``JsonParser``
     - ``False``: store verbatim as raw text via ``RawJsonParser``
     """
+    from pipeline.parsers.docling_any import DOCLING_FORMATS, DoclingAnyParser
     from pipeline.parsers.docx import DocxParser
     from pipeline.parsers.json_parser import JsonParser, RawJsonParser
+    from pipeline.parsers.metadata import UnknownFormatParser
+    from pipeline.parsers.pandoc_any import PANDOC_FORMATS, PandocAnyParser
     from pipeline.parsers.passthrough import PassthroughParser
     from pipeline.parsers.pdf import PdfParser
     from pipeline.parsers.web import WebParser
@@ -56,10 +59,21 @@ def get_parser(ext: str, source_uri: str = "", json_convert: bool = True) -> Par
         return PassthroughParser()
     if ext in ("html", "htm"):
         return WebParser()
-    # Default: try passthrough
-    return PassthroughParser()
+    if ext in DOCLING_FORMATS:
+        return DoclingAnyParser()
+    if ext in PANDOC_FORMATS:
+        return PandocAnyParser()
+    # Anything else: its text when it is text, else a note of its name, kind and size.
+    return UnknownFormatParser()
 
 
-SUPPORTED_EXTENSIONS: frozenset[str] = frozenset(
-    {"pdf", "docx", "json", "md", "txt", "html", "htm"}
-)
+def _supported() -> frozenset[str]:
+    from pipeline.parsers.docling_any import DOCLING_FORMATS
+    from pipeline.parsers.pandoc_any import PANDOC_FORMATS
+
+    plain = frozenset({"pdf", "docx", "json", "md", "txt", "html", "htm"})
+    return plain | DOCLING_FORMATS | frozenset(PANDOC_FORMATS)
+
+
+# The formats whose content is read; any other file is kept as text, or by its name alone.
+SUPPORTED_EXTENSIONS: frozenset[str] = _supported()

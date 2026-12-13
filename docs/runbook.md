@@ -203,7 +203,7 @@ From the UI (**Ingest**), from the dropzone, or with the CLI inside the pipeline
 (`make ingest URL=…`, `make ingest-file FILE=…`, or `docker exec kb-pipeline kb …`):
 
 ```sh
-kb ingest path/to/file.pdf                    # pdf / docx / md / txt / html / json
+kb ingest path/to/file.pdf                    # any file: docs/entries.md, Which files are read
 kb ingest https://example.com/page --doc-type web_page
 kb ingest new_version.txt --supersedes <prior-doc-id>
 kb ingest security-research-notes.md --trusted   # bypass the content-security scan
@@ -239,6 +239,14 @@ reinstates the earlier version. `kb watch --interval 1800` polls.
 Supported languages: `en`, `de`, `bg`, `ru`, `sr`, `mk`, `hr`, `sl` (others are refused; an
 undetectable language is accepted as `unknown` with a warning).
 
+**Advanced mode** (levels only: a space's Documents page, or `mode=advanced` on kb-api's
+`POST /v1/spaces/{id}/documents`) reads a file for entries after it has been ingested
+([entries.md](entries.md#reading-documents-for-entries)). kb-api's worker runs the rounds: each is
+a job `extract` of the pipeline (`POST /extract`, levels key only), which runs on a thread of its
+own so that ingests do not wait behind it. A round lost to a restart is asked again, three times
+at most; the document's page then says why it failed. `KB_EXTRACT_ROUNDS` (kb-api, 1-10,
+default 3) caps the rounds. Its cost is in AI Management, purpose `entry_extraction`.
+
 ### 3.2 Runtime switches
 
 The dashboard's switches (content-security scan, AI conversion, language validation) and the
@@ -254,7 +262,8 @@ curl -X POST -H "X-API-Key: $PIPELINE_API_SECRET" -H 'Content-Type: application/
 ```
 
 Models, output limits and prompts are changed in **AI Management** (admins); they are kept in
-the ledger and apply on the next call.
+the ledger and apply on the next call. Among them is Advanced mode's model (`LLM_EXTRACT_MODEL`,
+default `anthropic/claude-sonnet-5-5`; `LLM_EXTRACT_MAX_TOKENS`, 32000) and its two prompts.
 
 ### 3.3 People
 

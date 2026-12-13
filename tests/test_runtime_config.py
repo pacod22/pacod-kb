@@ -39,7 +39,8 @@ def factory(tmp_path: Any) -> Any:
 
 def test_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in ("LLM_CONVERTER_MODEL", "LLM_CONVERTER_TEMPERATURE", "LLM_CONVERTER_MAX_TOKENS",
-                "CONTENT_SECURITY_LLM_MODEL", "LLM_CONVERTER_PROVIDER"):
+                "CONTENT_SECURITY_LLM_MODEL", "LLM_CONVERTER_PROVIDER", "LLM_EXTRACT_MODEL",
+                "LLM_EXTRACT_MAX_TOKENS"):
         monkeypatch.delenv(var, raising=False)
     assert env_runtime_config() == {
         "converter_model": "anthropic/claude-opus-5-5",
@@ -47,7 +48,23 @@ def test_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         "converter_temperature": 0.2,
         "converter_temperature_enabled": False,
         "security_model": "anthropic/claude-haiku-4-5",
+        "extract_model": "anthropic/claude-sonnet-5-5",
+        "extract_max_tokens": 32000,
     }
+
+
+def test_extract_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pipeline.runtime_config import extract_settings
+
+    monkeypatch.setenv("LLM_EXTRACT_MODEL", "anthropic/claude-haiku-5-5")
+    monkeypatch.setenv("LLM_EXTRACT_MAX_TOKENS", "12000")
+    settings = extract_settings(None)
+    assert (settings.model, settings.max_tokens, settings.temperature) == (
+        "anthropic/claude-haiku-5-5", 12000, None,
+    )  # fmt: skip
+    runtime = {"extract_model": "@reader", "extract_max_tokens": 5000}
+    assert extract_settings(runtime).model == "@reader"
+    assert extract_settings(runtime).max_tokens == 5000
 
 
 def test_temperature_is_sent_only_when_configured(monkeypatch: pytest.MonkeyPatch) -> None:

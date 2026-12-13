@@ -13,6 +13,18 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 ---
 
+## Upgrade notes: December 2026 — Advanced mode
+
+Nothing is required. kb-api migrates its database at start: documents get `mode` (`basic` for
+those there) and `path` (empty), the unique index on a space's documents takes the path in, and
+the tables `extractions` and `entry_sources` are new. Rebuild the pipeline image (`make upgrade`)
+for the new readers of files. Optional settings: `LLM_EXTRACT_MODEL` and
+`LLM_EXTRACT_MAX_TOKENS` (the pipeline; blank: Claude Sonnet 5.5, 32000), `KB_EXTRACT_ROUNDS`
+(kb-api; 3). The gateway must offer that model to kb's key; until it does, Advanced mode's
+readings fail and say why.
+
+---
+
 ## Upgrade notes: November 2026 — gateway templates, pacod-broker
 
 Nothing is required. Two behaviours to know:

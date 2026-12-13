@@ -5,7 +5,8 @@ on the next call without a restart:
 
 * ``converter_model`` / ``converter_max_tokens`` / ``converter_temperature`` /
   ``converter_temperature_enabled`` — document conversion;
-* ``security_model`` — the content-security second opinion.
+* ``security_model`` — the content-security second opinion;
+* ``extract_model`` / ``extract_max_tokens`` — advanced reading (pipeline/extraction.py).
 
 Model names are the gateway's (``provider/model`` or a template ``@name``). The keys earlier
 releases actually read (``llm.primary_max_tokens``, ``llm.primary_temperature``,
@@ -23,6 +24,8 @@ from typing import TYPE_CHECKING, Any
 from pipeline.config import (
     DEFAULT_CONVERTER_MAX_TOKENS,
     DEFAULT_CONVERTER_MODEL,
+    DEFAULT_EXTRACT_MAX_TOKENS,
+    DEFAULT_EXTRACT_MODEL,
     DEFAULT_SECURITY_MODEL,
     qualify_model,
 )
@@ -48,7 +51,12 @@ _FIELDS: dict[str, _FieldSpec] = {
         "llm.converter_temperature_enabled", "bool", "llm.primary_temperature_enabled"
     ),
     "security_model": _FieldSpec("llm.security_model", "str"),
+    "extract_model": _FieldSpec("llm.extract_model", "str"),
+    "extract_max_tokens": _FieldSpec("llm.extract_max_tokens", "int"),
 }
+
+# The settings that name a model.
+MODEL_FIELDS: tuple[str, ...] = ("converter_model", "security_model", "extract_model")
 
 # A gateway model name: a pool, or provider/model.
 MODEL_NAME_RE = re.compile(r"^(@[a-z0-9_-]{1,64}|[a-z0-9-]{1,64}/[A-Za-z0-9._:-]{1,190})$")
@@ -88,6 +96,7 @@ def _serialize_value(kind: str, value: Any) -> str:
 def env_runtime_config() -> dict[str, Any]:
     temperature = os.environ.get("LLM_CONVERTER_TEMPERATURE", "").strip()
     max_tokens = os.environ.get("LLM_CONVERTER_MAX_TOKENS", "").strip()
+    extract_max_tokens = os.environ.get("LLM_EXTRACT_MAX_TOKENS", "").strip()
     return {
         "converter_model": qualify_model(
             os.environ.get("LLM_CONVERTER_MODEL", "") or DEFAULT_CONVERTER_MODEL,
@@ -100,6 +109,12 @@ def env_runtime_config() -> dict[str, Any]:
         "converter_temperature_enabled": bool(temperature),
         "security_model": qualify_model(
             os.environ.get("CONTENT_SECURITY_LLM_MODEL", "") or DEFAULT_SECURITY_MODEL
+        ),
+        "extract_model": qualify_model(
+            os.environ.get("LLM_EXTRACT_MODEL", "") or DEFAULT_EXTRACT_MODEL
+        ),
+        "extract_max_tokens": (
+            int(extract_max_tokens) if extract_max_tokens else DEFAULT_EXTRACT_MAX_TOKENS
         ),
     }
 
@@ -166,7 +181,7 @@ def get_runtime_config_state(
     env_default = _CACHE.get("env_default")
     if not isinstance(env_default, dict):
         env_default = env_runtime_config()
-    in_use = [str(effective.get(k) or "") for k in ("converter_model", "security_model")]
+    in_use = [str(effective.get(k) or "") for k in MODEL_FIELDS]
     models = [m for m in dict.fromkeys([*(available or []), *in_use]) if m]
     return {
         "effective": effective,
@@ -253,6 +268,17 @@ def converter_settings(runtime: dict[str, Any] | None, config: Config) -> Conver
         model=str(runtime.get("converter_model") or config.llm_converter_model),
         max_tokens=int(runtime.get("converter_max_tokens") or config.llm_converter_max_tokens),
         temperature=temperature,
+    )
+
+
+def extract_settings(runtime: dict[str, Any] | None) -> ConverterSettings:
+    """What advanced reading sends: the runtime overrides, else the environment's defaults.
+    No temperature: the model's own suits reading a document faithfully."""
+    effective = runtime if runtime is not None else env_runtime_config()
+    return ConverterSettings(
+        model=str(effective.get("extract_model") or DEFAULT_EXTRACT_MODEL),
+        max_tokens=int(effective.get("extract_max_tokens") or DEFAULT_EXTRACT_MAX_TOKENS),
+        temperature=None,
     )
 
 

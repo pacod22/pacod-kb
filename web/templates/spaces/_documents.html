@@ -16,10 +16,10 @@
               {{ icon("globe" if d.web else "file-text", 14) }}
               <a class="strong break" href="/kb/spaces/documents/{{ d.id }}">{{ d.title }}</a>
             </span>
-            {% if d.title != d.name %}<div class="small muted break">{{ d.name }}</div>{% endif %}
+            {% if d.title != d.name or d.path %}<div class="small muted break">{% if d.path %}{{ d.path }}/{% endif %}{{ d.name }}</div>{% endif %}
             {% if d.error %}<div class="small text-danger break">{{ d.error }}</div>{% endif %}
           </td>
-          <td data-label="Status">{{ ui.status_badge(d) }}</td>
+          <td data-label="Status">{{ ui.status_badge(d) }}{% if d.read_for_entries %} {{ ui.reading_badge(d.read_for_entries) }}{% endif %}</td>
           <td data-label="Added by" class="muted">{{ d.added_by.name or "—" }}</td>
           <td data-label="Added" class="muted nowrap">{{ d.added_at[:10] }}</td>
         </tr>

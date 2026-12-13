@@ -85,6 +85,7 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/documents/{document_id}": ("read", 200),
     "GET /v1/documents/{document_id}/{kind}": ("read", 200),
     "DELETE /v1/documents/{document_id}": ("write", 202),
+    "POST /v1/documents/{document_id}/extract": ("write", 202),
     "GET /v1/spaces/{space_id}/types": ("read", 200),
     "POST /v1/spaces/{space_id}/types": ("define", 201),
     "GET /v1/types": ("id_admin", 200),

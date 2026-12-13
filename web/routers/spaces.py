@@ -28,6 +28,10 @@ _ID = re.compile(r"[a-z]{3}_[a-z0-9_]{1,64}")
 
 _DONE = {
     "added": "Added. It can be found as soon as it has been read.",
+    "added-advanced": "Added. Once it has been read, an AI model reads it for entries; what"
+    " it found is shown with each file.",
+    "extracting": "It is being read for entries. What was found is shown here once that is"
+    " done.",
     "erased": "It is being erased.",
     "workspace": "The workspace is there. Give it members next.",
     "organisation": "The organisation is in the knowledge base. Name its first curator next.",
@@ -305,6 +309,21 @@ async def download_of(levels: Levels, *path: str) -> StreamingResponse:
     )
 
 
+@router.post("/documents/{document_id}/extract")
+async def extract(request: Request, levels: LevelsDep, document_id: str) -> Response:
+    """Read the document for entries (again)."""
+    try:
+        await levels.call("POST", "documents", check_id(document_id), "extract")
+    except KbApiError as exc:
+        if exc.status not in (409, 422):
+            raise
+        doc = await levels.get("documents", document_id)
+        place = await find(levels, doc["space"])
+        context = {"doc": doc, "place": place, "entry": None}
+        return page(request, "document.html", context, error=exc)
+    return back(f"/documents/{document_id}", "extracting")
+
+
 @router.post("/documents/{document_id}/erase")
 async def erase(levels: LevelsDep, document_id: str) -> Response:
     doc = await levels.get("documents", check_id(document_id))
@@ -349,7 +368,11 @@ async def _documents(
 
 def _table(place: Place, docs: list[dict[str, Any]]) -> dict[str, Any]:
     # While something is under way the table asks for itself again.
-    busy = any(d["status"] in ("sending", "reading", "erasing") for d in docs)
+    busy = any(
+        d["status"] in ("sending", "reading", "erasing")
+        or (d.get("read_for_entries") or {}).get("status") in ("waiting", "asking")
+        for d in docs
+    )
     return {"place": place, "docs": docs, "busy": busy}
 
 
@@ -361,21 +384,59 @@ async def documents_table(request: Request, levels: LevelsDep, space_id: str) ->
     return templates.TemplateResponse(request, "spaces/_documents.html", _table(place, docs))
 
 
+def _folder(paths: list[str], index: int, file: UploadFile) -> str:
+    """The folders a file came from: what the page said of it (a picked folder's files), or
+    the path some browsers send as its name."""
+    given = paths[index] if index < len(paths) else ""
+    if not given and "/" in (file.filename or "").replace("\\", "/"):
+        given = file.filename or ""
+    return given
+
+
+def _hidden(folder: str, name: str) -> bool:
+    """Whether a file of a picked folder is a hidden one, or in a hidden folder."""
+    if not folder:
+        return False  # chosen by itself
+    parts = (folder + "/" + name).replace("\\", "/").split("/")
+    return any(part.startswith(".") and part not in (".", "..") for part in parts)
+
+
 @router.post("/{space_id}/files")
 async def add_files(
     request: Request,
     levels: LevelsDep,
     space_id: str,
-    files: Annotated[list[UploadFile], File()],
+    files: Annotated[list[UploadFile | str] | None, File()] = None,
     replace: Annotated[bool, Form()] = False,
+    mode: Annotated[str, Form()] = "basic",
+    paths: Annotated[list[str] | None, Form()] = None,
 ) -> Response:
+    """*mode*: basic, or advanced (read for entries too). *paths*: of each file, in their
+    order, the folder path the page took from a picked folder; blank for single files."""
+    mode = "advanced" if mode == "advanced" else "basic"
+    files = files or []
+    paths = paths if paths is not None and len(paths) == len(files) else []
     refused: list[KbApiError] = []
-    for file in files:
+    # A picker left empty comes as a file with no name, which arrives as text. A picked folder's
+    # hidden files (.DS_Store, .git/…) are no documents.
+    chosen = [
+        (i, f)
+        for i, f in enumerate(files)
+        if not isinstance(f, str) and not _hidden(_folder(paths, i, f), f.filename or "")
+    ]
+    if not chosen:  # the pickers, left empty
+        told = KbApiError(422, "no_files", "Choose files, or a folder.")
+        return await _documents(request, levels, space_id, told)
+    for index, file in chosen:
         try:
             await levels.call(
                 "POST", "spaces", check_id(space_id), "documents",
                 files={"file": (file.filename or "", file.file)},
-                data={"replace": str(replace).lower()},
+                data={
+                    "replace": str(replace).lower(),
+                    "mode": mode,
+                    "path": _folder(paths, index, file),
+                },
             )
         except KbApiError as exc:
             if exc.status not in (409, 413, 422):
@@ -388,7 +449,7 @@ async def add_files(
         # Those that were taken are in the table by now.
         told = KbApiError(refused[0].status, "refused", "\n".join(e.message for e in refused))
         return await _documents(request, levels, space_id, told)
-    return back(f"/{space_id}/documents", "added")
+    return back(f"/{space_id}/documents", "added-advanced" if mode == "advanced" else "added")
 
 
 @router.post("/{space_id}/pages")

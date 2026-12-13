@@ -20,7 +20,7 @@ from pacod_id.client import ApiError
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from kb_api import leavers
+from kb_api import extracting, leavers
 from kb_api.access import Access
 from kb_api.db import (
     Audit,
@@ -31,6 +31,7 @@ from kb_api.db import (
     Entry,
     EntryType,
     EntryVersion,
+    Extraction,
     Notice,
     Person,
     Proposal,
@@ -57,11 +58,24 @@ DELETED = "deleted-user"  # as the pipeline calls them
 # last 100 jobs only.
 INDEXING_MAX = 20
 BLOCKED = "Content security check failed"  # how the pipeline refuses a text for good
+GONE = "The document was replaced or erased meanwhile."
+CLOSED = "Its space is closed."
+NO_LONGER = "Whoever had it read may no longer add to its space."
+RESTARTED = "The document store was restarted while it read this. Read it again."
 
 
 class Worker:
-    def __init__(self, db: Database, identity: Identity, pipeline: Pipeline) -> None:
+    def __init__(
+        self,
+        db: Database,
+        identity: Identity,
+        pipeline: Pipeline,
+        *,
+        rounds: int = extracting.ROUNDS,
+    ) -> None:
+        """*rounds*: of finding a document's entries and checking them, at most."""
         self._db, self._identity, self._pipeline = db, identity, pipeline
+        self._rounds = rounds
         self.registry = Registry(identity)
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -141,6 +155,9 @@ class Worker:
         for doc, project in unread:
             step = self._read if doc.status == "reading" else self._erase
             await self._try(f"{doc.status} {doc.id}", partial(step, doc, project))
+        reading = await self._db.run(extracting.unfinished)
+        for x in reading:
+            await self._try(f"extract {x.id}", partial(self._extract, x))
         at = time.monotonic()
         # Those that failed lately wait, and must not keep the others waiting too.
         failed = [
@@ -162,7 +179,7 @@ class Worker:
         deleted = await self._db.run(lambda s: [d.sub for d in s.scalars(select(Deletion))])
         for sub in deleted:
             await self._try(f"delete {sub}", partial(self._erase_person, sub))
-        return bool(waiting or unread or unindexed or failed or leaving or doomed)
+        return bool(waiting or unread or reading or unindexed or failed or leaving or doomed)
 
     async def _try(self, key: str, work: Callable[[], Awaitable[None]]) -> None:
         due, wait = self._later.get(key, (0.0, RETRY_FIRST_SECS))
@@ -266,6 +283,8 @@ class Worker:
                 return
             for name, value in values.items():
                 setattr(current, name, value)
+            if current.status == "ok" and current.mode == "advanced" and not current.entry_id:
+                extracting.begin(s, current, current.added_by)
 
         await self._db.run(_save)
 
@@ -322,6 +341,93 @@ class Worker:
                 s.delete(current)
 
         await self._db.run(_gone)
+
+    # ---- reading documents for entries (kb_api/extracting.py) ------------------------------
+
+    def _access(self, sub: str) -> Access:
+        return Access(self._identity.catalog, sub, self._identity.subject(sub))
+
+    async def _extract(self, x: Extraction) -> None:
+        if x.status == "waiting":
+            await self._ask_round(x)
+        else:
+            await self._follow_round(x)
+
+    async def _ask_round(self, x: Extraction) -> None:
+        """Have the pipeline do the extraction's next round."""
+
+        def _body(s: Session) -> dict[str, Any] | None:
+            current = s.get(Extraction, x.id)
+            if current is None or current.status != "waiting":
+                return None
+            doc, space = s.get(Document, current.document_id), s.get(Space, current.space_id)
+            if doc is None or space is None or (why := _unreadable(doc, space)):
+                extracting.failed(current, why if doc and space else GONE)
+                return None
+            access = self._access(current.started_by)
+            if not access.may("write", space):
+                extracting.failed(current, NO_LONGER)
+                return None
+            return extracting.request_for(s, access, space, doc, current)
+
+        body = await self._db.run(_body)
+        if body is None:
+            return
+        try:
+            job_id = await self._pipeline.extract(body, actor=x.started_by)
+        except PipelineRefused as exc:
+            if exc.status not in (404, 422):
+                raise
+            refused = f"The document store refused to read it: {exc.detail or exc.status}"
+            await self._db.run(lambda s: _fail_open(s, x.id, refused))
+            return
+
+        def _asked(s: Session) -> None:
+            current = s.get(Extraction, x.id)
+            if current is not None and current.status == "waiting":
+                current.status, current.job_id = "asking", job_id
+
+        await self._db.run(_asked)
+
+    async def _follow_round(self, x: Extraction) -> None:
+        """Follow the round's job; once it is done, judge what it found."""
+        job = await self._pipeline.job(x.job_id)
+        if job is not None and job["status"] in ("pending", "running"):
+            return
+        error = ""
+        if job is None:
+            error = RESTARTED
+        elif job["status"] == "error":
+            error = str(job.get("error") or "It could not be read for entries.")
+
+        def _judge(s: Session) -> None:
+            current = s.get(Extraction, x.id)
+            if current is None or current.status != "asking" or current.job_id != x.job_id:
+                return
+            doc, space = s.get(Document, current.document_id), s.get(Space, current.space_id)
+            if doc is None or space is None or (why := _unreadable(doc, space)):
+                extracting.failed(current, why if doc and space else GONE)
+                return
+            if error:
+                if job is not None:  # a round that went wrong may have cost all the same
+                    extracting.count(current, job.get("result") or {})
+                current.attempts += 1
+                if current.attempts >= extracting.ATTEMPTS:
+                    extracting.failed(current, error)
+                else:  # the round once more
+                    current.status, current.job_id = "waiting", ""
+                return
+            access = self._access(current.started_by)
+            if not access.may("write", space):
+                extracting.failed(current, NO_LONGER)
+                return
+            assert job is not None
+            result = job.get("result") or {}
+            extracting.take(s, access, space, doc, current, result, rounds=self._rounds)
+
+        await self._db.run(_judge)
+        if job is not None:
+            await self._pipeline.forget_job(x.job_id)
 
     # ---- entries ---------------------------------------------------------------------------
 
@@ -504,6 +610,21 @@ class Worker:
 
 
 # ---- what is unfinished --------------------------------------------------------------------
+
+
+def _unreadable(doc: Document, space: Space) -> str:
+    """Why a document cannot be read for entries now; blank when it can."""
+    if doc.status != "ok":
+        return GONE
+    if space.status != "active":
+        return CLOSED
+    return ""
+
+
+def _fail_open(s: Session, extraction_id: str, error: str) -> None:
+    current = s.get(Extraction, extraction_id)
+    if current is not None and current.status in extracting.OPEN:
+        extracting.failed(current, error)
 
 
 def _not_in_step(s: Session) -> list[Space]:

@@ -180,6 +180,66 @@ would be left out, and does nothing until told to.
 - **Links** are the titles of other entries, with semicolons between them.
 - Files are not imported, nor, into a shared space, fields for the owner alone.
 
+## Reading documents for entries
+
+A space's **Documents** page adds files, or a folder with everything in it, in one of two modes:
+
+- **Basic**: each file is converted to Markdown and kept for searches. Nothing else happens.
+- **Advanced**: the same, and then an AI model reads the file for entries of the space's types,
+  checks them and saves them. A document that is there already can be read so later, from its
+  page (**Read for entries**, then **Read it again for entries**), by whoever may change it. An
+  entry's own files are not read for entries.
+
+A file's folders, as the browser gives them for a picked folder, are kept with it: two files of
+the same name in different folders are two documents. The model is told the file's name and its
+folders too, and may take what they say ("Clients/ACME/Tender 2026-03.pdf").
+
+What the model is given:
+
+- the document's Markdown, its first 200,000 characters (the page says when there was more); for a
+  PDF with almost no text, the PDF itself
+- the space's types, without those no longer offered, with the fields that this kind of space
+  shows, files left out
+- the entries the person can read that the document names, by title or email address, so that it
+  links to them instead of making them again
+
+It answers entry by entry, each field as text, the way a spreadsheet's cell would be written, with
+the words of the document it took it from. Then three checks:
+
+1. A second call to the model compares the entries with the document: values that are wrong,
+   missing or not in it, entries that are missing or should not be there.
+2. Each value's words must be in the document, the file's name or its folders.
+3. The entries are saved for a trial and the trial is undone. What the real saving would refuse or
+   leave out (a date that cannot be read, a choice that is not offered, a link to nothing, a
+   required field that is missing) is known exactly, because it is the same code that saves.
+
+What the checks find goes back to the model for another round, at most `KB_EXTRACT_ROUNDS` (3)
+in all. The rounds also end when one fixes nothing. Then what holds is saved:
+
+- **New entries** are made in the name of whoever added the file, as if they had typed them.
+- **What is there already**, by the rule of [Importing](#importing): same type, same title, same
+  space, same email address if both have one. Only its empty fields are filled in, and links are
+  added to those it has. Nothing a person wrote is replaced.
+- **Fields are read as Import reads them** ([Importing](#importing)): dates in many forms, sums
+  with their currency, choices, yes and no, links as the titles of other entries, made in the
+  same reading or there already.
+
+The document's page then says what became of each entry (made, filled in, there already, not
+saved, and why), which fields were left out and which values could not be found in the document,
+what the check says it holds besides, and the rounds, the model, the tokens and the cost. An
+entry's page names the documents it was found in. Reading a document again keeps the entries; its
+report replaces the last one. Erasing it keeps them too.
+
+The model is `LLM_EXTRACT_MODEL` (Claude Sonnet 5.5 unless set), changed in AI Management, where
+each call is listed with its cost. In a private space, choosing Advanced is what sends the file to
+the AI provider ([levels.md](levels.md#private-spaces)).
+
+**Which files are read**: PDF, Word (docx), PowerPoint (pptx), Excel (xlsx), CSV, e-mails (eml,
+msg), EPUB, RTF, LaTeX, AsciiDoc, OpenDocument text (odt), reStructuredText, Org, HTML, JSON,
+Markdown and text, and images, by OCR. Any other file is read as text if it is text; otherwise
+the document says only its name, type and size, and in Advanced mode the model still has its
+name and folders. Old Word files (.doc) are refused: save them as .docx.
+
 ## Export and import of a space
 
 A space's tab **Export and import** is for those who make its types of entries: its curators, or

@@ -133,6 +133,10 @@ services:
       - LLM_CONVERTER_MAX_TOKENS=${LLM_CONVERTER_MAX_TOKENS:-}
       - LLM_CONVERTER_TEMPERATURE=${LLM_CONVERTER_TEMPERATURE:-}
       - LLM_CONVERTER_TIMEOUT_SECS=${LLM_CONVERTER_TIMEOUT_SECS:-1800}
+      # Advanced mode: the model that reads a document for entries; blank = the default
+      # (anthropic/claude-sonnet-5-5). AI Management may change both.
+      - LLM_EXTRACT_MODEL=${LLM_EXTRACT_MODEL:-}
+      - LLM_EXTRACT_MAX_TOKENS=${LLM_EXTRACT_MAX_TOKENS:-}
       - CONTENT_SECURITY_LLM_ENABLED=${CONTENT_SECURITY_LLM_ENABLED:-false}
       - CONTENT_SECURITY_LLM_MODEL=${CONTENT_SECURITY_LLM_MODEL:-}
       - CONTENT_SECURITY_LLM_TIMEOUT_SECS=${CONTENT_SECURITY_LLM_TIMEOUT_SECS:-15}
@@ -273,6 +277,8 @@ services:
       # it read their private space. And kb-api's own address, as the gateway has it.
       - KB_GATEWAY_URL=${KB_GATEWAY_URL:-}
       - KB_TOOLS_URL=${KB_TOOLS_URL:-http://kb-api:8000/mcp}
+      # Advanced mode: at most this many rounds of reading a document for entries (1-10).
+      - KB_EXTRACT_ROUNDS=${KB_EXTRACT_ROUNDS:-3}
       - SERVICE_NAME=kb-api
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FORMAT=${LOG_FORMAT:-json}

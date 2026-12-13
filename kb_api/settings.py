@@ -45,6 +45,8 @@ class Settings:
     gateway_url: str = ""
     tools_url: str = TOOLS_URL  # where the gateway finds the tools, as it is set there
     max_staleness: float = 60.0  # seconds after which the copy of pacod-id's feed is too old
+    # How many rounds of finding a document's entries and checking them, at most.
+    extract_rounds: int = 3
 
     @classmethod
     def from_env(cls) -> Settings | None:
@@ -68,6 +70,7 @@ class Settings:
             mcp_url=os.environ.get("KB_MCP_URL", "").strip(),
             gateway_url=os.environ.get("KB_GATEWAY_URL", "").strip().rstrip("/"),
             tools_url=os.environ.get("KB_TOOLS_URL", "").strip() or TOOLS_URL,
+            extract_rounds=_rounds(os.environ.get("KB_EXTRACT_ROUNDS", "")),
         )
         missing = [
             name
@@ -94,6 +97,16 @@ class Settings:
         if not (self.broker_url and self.broker_token and self.mcp_url):
             return None
         return Broker(self.broker_url, self.broker_token, self.mcp_url)
+
+
+def _rounds(given: str) -> int:
+    """KB_EXTRACT_ROUNDS: 1 to 10; blank or anything else, 3."""
+    text = given.strip()
+    if text.isdigit() and 1 <= int(text) <= 10:
+        return int(text)
+    if text:
+        logger.warning("KB_EXTRACT_ROUNDS is 1 to 10, not %r: 3 rounds it is", text)
+    return 3
 
 
 def database_url() -> URL:

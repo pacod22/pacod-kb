@@ -186,8 +186,9 @@ def _log_interaction(
     completion: Completion | None = None,
     error: Exception | None = None,
     meta: dict[str, Any] | None = None,
+    purpose: str = "document_conversion",
 ) -> None:
-    """Best-effort detailed interaction log for a document-conversion call."""
+    """Best-effort detailed interaction log for an LLM call about a document."""
     if session_factory is None:
         return
     from pipeline.gateway import GatewayError
@@ -199,7 +200,7 @@ def _log_interaction(
         session_factory=session_factory,
         provider=model,
         model=(completion.model_served if completion else None) or model,
-        purpose="document_conversion",
+        purpose=purpose,
         status=status,
         user_id=attribution.user_id,
         turn_id=attribution.trace,

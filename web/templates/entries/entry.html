@@ -90,6 +90,20 @@
 
 {% include "entries/_files.html" %}
 
+{% if entry.sources %}
+<section class="section-card">
+  <div class="sc-header"><h2>Found in</h2></div>
+  <div class="sc-body">
+    <ul class="list-plain stack-xs">
+      {% for src in entry.sources %}
+      <li><a class="break" href="/kb/spaces/documents/{{ src.document }}">{% if src.path %}{{ src.path }}/{% endif %}{{ src.name }}</a>
+        <span class="small muted">{{ "made from it" if src.what == "added" else ("completed from it" if src.what == "filled" else "named in it") }}, {{ src.at[:10] }}</span></li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
 {% if entry.linked_from %}
 <section class="section-card">
   <div class="sc-header"><h2>Linked from</h2></div>

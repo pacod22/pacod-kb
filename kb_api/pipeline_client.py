@@ -128,6 +128,11 @@ class Pipeline:
         answer = await self._call("POST", "/ingest/text", json=body)
         return str(answer["job_id"]), str(answer["doc_id"])
 
+    async def extract(self, body: dict[str, Any], *, actor: str) -> str:
+        """Have a round of finding the entries in a document done: the job's id."""
+        answer = await self._call("POST", "/extract", json=body, actor=actor)
+        return str(answer["job_id"])
+
     async def copy_document(
         self, project: str, doc_id: str, to_project: str, external_id: str
     ) -> tuple[str, str]:
