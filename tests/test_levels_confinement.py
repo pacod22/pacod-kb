@@ -26,6 +26,8 @@ SECRET = "nightingale"  # in the level's title, text, file name and AI record
 NOTE = external_doc_id(LEVEL, "e-1")
 FILE = external_doc_id(LEVEL, "f-1")
 
+_TYPE = {"key": "notes", "name": "Note", "fields": []}
+
 # Routes that take the name of something: named after the level's, they answer 404.
 NAMING = {
     "POST /reindex/{doc_id}",
@@ -65,6 +67,11 @@ BODIES: dict[str, list[tuple[dict[str, Any], int]]] = {
         ({"text": "x", "title": "x", "project": LEVEL, "external_id": "e-1"}, 404)
     ],
     "POST /web/check": [({"url": "http://localhost/"}, 422)],
+    # Advanced reading is kb-api's alone, whatever project it names.
+    "POST /extract": [
+        ({"project": LEVEL, "doc_id": NOTE, "file_name": "a.md", "types": [_TYPE]}, 403),
+        ({"project": "main", "doc_id": NOTE, "file_name": "a.md", "types": [_TYPE]}, 403),
+    ],
     "POST /projects": [
         ({"name": LEVEL}, 400),
         ({"name": "KBL_new"}, 400),
