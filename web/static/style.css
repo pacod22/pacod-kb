@@ -2110,6 +2110,10 @@ a.chip:hover {
 }
 
 .type-field-more {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  align-items: end;
   margin: var(--space-2) 0 var(--space-1) 4rem;
   padding: var(--space-3);
   border-radius: var(--radius);
@@ -2629,12 +2633,25 @@ svg.graph.moving {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Moved, name, kind; then required and the rest. */
+  /* Moved, name, kind; below them required under the name, the chevron under the kind. */
   .type-field-row {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
+  .type-field-row > select {
+    width: 7.5rem;
+  }
+
+  .type-field-row > :nth-child(4) {
+    grid-column: 2;
+  }
+
+  .type-field-row > :last-child {
+    justify-self: end;
+  }
+
   .type-field-more {
+    grid-template-columns: minmax(0, 1fr);
     margin-left: 0;
   }
 
