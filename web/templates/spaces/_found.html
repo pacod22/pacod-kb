@@ -1,0 +1,61 @@
+{# What reading the document for entries (Advanced mode) found, and what became of it. While
+   that is under way the section asks for itself again. #}
+{% set x = doc.extraction %}
+{% set r = x.report %}
+<section class="section-card" id="found"
+  {%- if x.status in ("waiting", "asking") %} hx-get="/kb/spaces/documents/{{ doc.id }}" hx-select="#found" hx-trigger="load delay:4s" hx-swap="outerHTML"{% endif %}>
+  <div class="sc-header"><h2>Found in it</h2></div>
+  <div class="sc-body stack">
+    {% if x.status in ("waiting", "asking") %}
+    <p class="muted">An AI model is reading it for entries{% if x.round > 1 %}: round {{ x.round }}, correcting what did not check out{% endif %}.</p>
+    {% elif x.status == "failed" %}
+    <div class="notice bad" role="alert">{{ icon("circle-alert") }}<div class="notice-text"><span>It could not be read for entries: {{ x.error }}</span></div></div>
+    {% endif %}
+    {% if r %}
+    {% if r.summary %}<p>{{ r.summary }}</p>{% endif %}
+    {% if r.entries %}
+    <div class="table-shell">
+      <table class="compact stack-table">
+        <thead><tr><th>Entry</th><th>Type</th><th>What became of it</th><th>Notes</th></tr></thead>
+        <tbody>
+        {% for e in r.entries %}
+          <tr>
+            <td data-label="Entry" class="break">{% if e.entry %}<a href="/kb/spaces/entries/{{ e.entry.id }}">{{ e.entry.title }}</a>{% else %}{{ e.title or "(no title)" }}{% endif %}</td>
+            <td data-label="Type">{{ e.type_name }}</td>
+            <td data-label="What became of it">{{ {
+              "add": "made",
+              "fill": "there already; empty fields filled in",
+              "same": "there already; nothing to add",
+              "wrong": "not saved",
+              "unknown": "no such type here",
+            }[e.what] }}</td>
+            <td data-label="Notes" class="small">
+              {% for label, why in e.left_out.items() %}<div><strong>{{ label }}</strong> left out: {{ why }}</div>{% endfor %}
+              {% for label, why in e.doubts.items() %}<div><strong>{{ label }}</strong> not verified: {{ why }}</div>{% endfor %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">Nothing in it matched one of this space’s types.</p>
+    {% endif %}
+    {% if r.missing %}
+    <div><p class="small"><strong>The check found more it holds, not saved:</strong></p>
+      <ul class="small list-plain stack-xs">{% for m in r.missing %}<li>{{ m }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    {% if r.truncated %}<p class="small muted">The file is long: only its beginning was read.</p>{% endif %}
+    {% if r.review_error %}<p class="small muted">The second look at the entries could not be had: {{ r.review_error }}</p>{% endif %}
+    {% endif %}
+    {% if x.model or x.input_tokens %}
+    <p class="small muted">
+      {% if x.status in ("done", "failed") %}{{ x.round }} round{{ "s" if x.round != 1 }}{% if x.model %}, {% endif %}{% endif %}
+      {%- if x.model %}{{ x.model }}{% endif %}
+      {%- if x.input_tokens %}, {{ x.input_tokens }} tokens in, {{ x.output_tokens }} out{% endif %}
+      {%- if x.cost %}, {{ x.cost }} {{ x.currency }}{% endif %}
+      {%- if x.finished_at %}; {{ x.finished_at[:16] | replace("T", " ") }}{% endif %}
+    </p>
+    {% endif %}
+  </div>
+</section>

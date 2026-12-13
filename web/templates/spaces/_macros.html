@@ -17,6 +17,17 @@
   <span class="badge {{ tone }}">{{ word }}</span>
 {%- endmacro %}
 
+{# A document's reading for entries (Advanced mode). #}
+{% macro reading_badge(read) -%}
+  {%- set tone, word = {
+    "waiting": ("info", "finding entries"),
+    "asking": ("info", "finding entries"),
+    "done": ("good", "entries found"),
+    "failed": ("bad", "entries not found"),
+  }[read.status] -%}
+  <span class="badge {{ tone }}" title="Advanced mode{% if read.status in ('waiting', 'asking') %}: round {{ read.round }}{% endif %}">{{ word }}</span>
+{%- endmacro %}
+
 {% macro messages(done, error) %}
 {% if done %}<div class="notice good" role="status">{{ icon("circle-check") }}<div class="notice-text"><span>{{ done }}</span></div></div>{% endif %}
 {% if error %}<div class="notice bad" role="alert">{{ icon("circle-alert") }}<div class="notice-text"><span class="pre-wrap">{{ error }}</span></div></div>{% endif %}

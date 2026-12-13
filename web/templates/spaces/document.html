@@ -18,13 +18,20 @@
       {% endif %}
     </nav>
     <h1 class="page-title break">{{ doc.title }}</h1>
-    <div class="row tight">{{ ui.status_badge(doc) }}</div>
+    <div class="row tight">{{ ui.status_badge(doc) }}{% if doc.read_for_entries %} {{ ui.reading_badge(doc.read_for_entries) }}{% endif %}</div>
   </div>
   {% if doc.status != "erasing" %}
   <div class="page-actions">
     {% if doc.status in ("ok", "held") %}
     <a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/original">{{ icon("download", 14) }} Original</a>
     <a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/markdown">{{ icon("download", 14) }} Markdown</a>
+    {% endif %}
+    {% if doc.may_write and doc.status == "ok" and not doc.entry and not doc.web
+          and (doc.extraction or {}).get("status") not in ("waiting", "asking") %}
+    <form method="post" action="/kb/spaces/documents/{{ doc.id }}/extract"
+          onsubmit="return confirm('An AI model reads this file, its name and its folders, and fills in entries of this space’s types. Go on?');">
+      <button class="btn btn-sm" type="submit">{{ icon("sparkles", 14) }} {{ "Read it again for entries" if doc.extraction else "Read for entries" }}</button>
+    </form>
     {% endif %}
     {% if doc.sharing and doc.status == "ok" %}<a class="btn btn-sm" href="/kb/spaces/documents/{{ doc.id }}/share">{{ icon("share-2", 14) }} Share</a>{% endif %}
     {% if doc.may_write %}
@@ -53,11 +60,15 @@
     <dl class="facts">
       <dt>{{ "Web page" if doc.web else "File" }}</dt>
       <dd>{% if doc.web %}<a href="{{ doc.name }}" target="_blank" rel="noopener noreferrer" class="break">{{ doc.name }}</a>{% else %}<span class="break">{{ doc.name }}</span>{% endif %}</dd>
+      {% if doc.path %}<dt>Folder</dt><dd><span class="break">{{ doc.path }}</span></dd>{% endif %}
+      {% if doc.mode == "advanced" %}<dt>Read</dt><dd>Advanced: also for entries</dd>{% endif %}
       <dt>Added</dt>
       <dd>{{ doc.added_at[:10] }}{% if doc.added_by.name %}, by {{ doc.added_by.name }}{% endif %}</dd>
     </dl>
   </div>
 </section>
+
+{% if doc.extraction %}{% include "spaces/_found.html" %}{% endif %}
 
 {{ sh.standing("documents", doc, {}, place.id) }}
 {{ pub.standing(doc, place, "document") }}
