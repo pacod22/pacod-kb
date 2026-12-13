@@ -104,6 +104,15 @@ def _types(person: Person, space: str) -> list[dict[str, Any]]:
     return found
 
 
+def _beta(levels: Levels, name: str = "Beta sales") -> tuple[Person, str]:
+    """A curator of another organisation, Beta, and a workspace of it."""
+    if not any(o.organisation_id == "org_beta" for o in levels.rows()):
+        levels.add_organisation("Beta", "org_beta")
+    other = levels.person("other", "kb.org_curator", *levels.at("org_beta"))
+    (beta,) = [o["id"] for o in other.tree()["organisations"] if o["organisation_id"] == "org_beta"]
+    return other, levels.workspace(other, beta, name)
+
+
 def _links(entry: dict[str, Any]) -> dict[str, list[str]]:
     return {key: [x["title"] for x in to] for key, to in entry["links"].items()}
 
@@ -221,15 +230,13 @@ def test_a_type_is_the_one_there_or_made(
     assert told["types"] == [{"name": "Persons", "key": "persons", "made": False}]
     assert _there(curator, north)["Ada"]["type"]["id"] == people
     # In another, whose type of that key has other fields: that one, with what fits.
-    levels.add_organisation("Beta", "org_beta")
-    other = levels.person("other", "kb.org_curator", *levels.at("org_beta"))
-    beta = levels.workspace(other, other.tree()["organisations"][0]["id"], "Beta sales")
+    other, beta = _beta(levels)
     other.makes_type(beta, {"key": "city", "label": "City", "kind": "number"}, name="Person")
     told = _import(other, beta, file)
     assert told["types"] == [{"name": "Persons", "key": "persons", "made": False}]
     assert told["entries"][0]["left_out"] == {"city": "There is no such field here."}
     # One whose key is taken by a retired type gets another.
-    gamma = levels.workspace(other, other.tree()["organisations"][0]["id"], "Gamma")
+    _, gamma = _beta(levels, "Gamma")
     retired = other.makes_type(gamma, name="Person")
     other.writes(gamma, retired, "Old")
     other.ok("DELETE", f"/v1/types/{retired}")
@@ -248,12 +255,47 @@ def test_links_lead_where_the_importer_may_look(
     _import(curator, north, file)
     assert _links(_there(curator, north)["Bolt"]) == {"see": ["Ada"]}
     # In another organisation, Ada is not there.
-    levels.add_organisation("Beta", "org_beta")
-    other = levels.person("other", "kb.org_curator", *levels.at("org_beta"))
-    beta = levels.workspace(other, other.tree()["organisations"][0]["id"], "Beta sales")
+    other, beta = _beta(levels)
     told = _import(other, beta, file)
     assert told["entries"][0]["left_out"] == {"see": "“Ada”: It is not here."}
     assert _links(_there(other, beta)["Bolt"]) == {}
+
+
+def test_a_family_stays_in_its_organisation(
+    levels: Levels, curator: Person, sales: str, north: str, supplier: str
+) -> None:
+    bolt = curator.writes(sales, supplier, "Bolt")
+    file = _export(curator, sales)
+    _import(curator, north, file)
+    other, beta = _beta(levels)
+    _import(other, beta, file)
+    forged = copy.deepcopy(file)
+    forged["entries"][0] |= {"id": "ent_forged", "title": "Forged", "family": bolt["id"]}
+    _import(other, beta, forged)
+    # Erasing in Beta reaches nothing of Acme's, nor erasing in Acme anything of Beta's.
+    for title in ("Bolt", "Forged"):
+        erased = other.post(f"/v1/entries/{_there(other, beta)[title]['id']}/erase-everywhere")
+        assert erased.status_code == 202
+    assert set(_there(curator, sales)) == {"Bolt"}
+    _import(other, beta, file)
+    assert curator.post(f"/v1/entries/{bolt['id']}/erase-everywhere").status_code == 202
+    assert set(_there(other, beta)) == {"Bolt"}
+    assert _there(curator, north) == {}  # in Acme, what came from it goes with it
+
+
+def test_two_types_of_one_key_stay_two(
+    levels: Levels, curator: Person, acme: str, sales: str
+) -> None:
+    mine = curator.makes_type(sales, name="Thing")
+    theirs = curator.makes_type(acme, name="Thing")  # the organisation's, made after
+    curator.writes(sales, mine, "Mine")
+    curator.writes(sales, theirs, "Theirs")
+    file = _export(curator, sales)
+    assert [t["key"] for t in file["types"]] == ["things", "things"]
+    other, beta = _beta(levels)
+    told = _import(other, beta, file)
+    assert sorted(t["key"] for t in told["types"]) == ["things", "things_2"]
+    assert told["counts"] == {"add": 2}
 
 
 def test_an_entry_without_its_required_links_is_not_taken_in(

@@ -20,7 +20,9 @@ Taking a file in, everything is looked at before anything is written:
 * **What is there already**: the same entry or a copy of it (its family); else, as an import
   from CSV goes, one of the type with the same title, and where both have one the same email
   address. It stays as it is, or gets what the file says. A new entry is of the family of the
-  file's: a later import finds it, and erasing the original everywhere erases it too.
+  file's when that family is in the organisation and whoever takes it in may read one of it: a
+  later import finds it, and erasing the original everywhere erases it too. Erasing everywhere
+  reaches every space, so a family never crosses into another organisation.
 * **Links** lead to the file's entries as they are here, and to entries elsewhere, by id, that
   whoever takes it in may read. Others are left out.
 """
@@ -244,7 +246,7 @@ def take_in(
     plans = _plans(s, space, file, mapped, existing)
     reader = Reader(s, access)
     _resolve(s, reader, plans, file)
-    _write(s, access, space, plans)
+    _write(s, access, space, plans, _families(s, reader, space, file))
     record(s, access.sub, "space.imported", space.id)
     return Taken(
         [
@@ -267,7 +269,7 @@ def _types(
     there = [t for t in available if not t.retired]
     taken = {t.key for t in available}
     found: dict[str, EntryType | None] = {}
-    keys: dict[str, str] = {}  # the file's key -> the key here
+    here: dict[str, str] = {}  # the file's type id -> its key here
     sources: dict[str, Definition] = {}
     for one in file.types:
         sources[one.id] = types.parse(copy.deepcopy(one.definition))
@@ -276,18 +278,21 @@ def _types(
         )
         found[one.id] = row
         if row is not None:
-            keys[one.key] = row.key
+            here[one.id] = row.key
+    # Two of a file's types can have one key: an organisation's, and a workspace's of its own.
     for one in file.types:
         if found[one.id] is None:
             key = one.key if one.key not in taken else ""
-            key = key or types.key_from(sources[one.id].plural, taken)
-            taken.add(key)
-            keys.setdefault(one.key, key)
+            here[one.id] = key or types.key_from(sources[one.id].plural, taken)
+            taken.add(here[one.id])
+    keys: dict[str, str] = {}  # the file's key -> the key here, of the first type with it
+    for one in file.types:
+        keys.setdefault(one.key, here[one.id])
     out, made = {}, set()
     for one in file.types:
         row = found[one.id]
         if row is None:
-            row = _make(s, access, space, one, sources[one.id], keys)
+            row = _make(s, access, space, one, sources[one.id], here[one.id], keys)
             made.add(row.id)
         out[one.id] = _Type(sources[one.id], row)
     return out, made
@@ -299,16 +304,18 @@ def _make(
     space: Space,
     one: FileType,
     source: Definition,
+    key: str,
     keys: dict[str, str],
 ) -> EntryType:
-    """A type in *space* like the file's *one*; its links lead to the types they led to there."""
+    """A type in *space* like the file's *one*, of *key*; its links lead to the types they led to
+    there."""
     shaped = types.as_here(source, space.kind).model_dump()
     for f in shaped["fields"]:
         f["to"] = [keys.get(x, x) for x in f["to"]]
     row = EntryType(
         id=new_id("typ"),
         space_id=space.id,
-        key=keys[one.key],
+        key=key,
         definition=Definition.model_validate(shaped).model_dump_json(),
         changed_at=now(),
         changed_by=access.sub,
@@ -493,14 +500,33 @@ def _why_not(
     return ""
 
 
-def _write(s: Session, access: Access, space: Space, plans: list[_Plan]) -> None:
+def _families(s: Session, reader: Reader, space: Space, file: File) -> set[str]:
+    """Of the families of the file's entries, those a new entry may join: of the space's
+    organisation, with an entry that whoever takes the file in may read."""
+    wanted = {e.family or e.id for e in file.entries}
+    query = (
+        select(Entry)
+        .join(Space, Space.id == Entry.space_id)
+        .where(
+            Entry.family.in_(wanted),
+            Entry.status == "active",
+            Space.organisation_id == space.organisation_id,
+        )
+    )
+    return {e.family for e in s.scalars(query) if reader.may_read(e)}
+
+
+def _write(
+    s: Session, access: Access, space: Space, plans: list[_Plan], families: set[str]
+) -> None:
     """Make the new entries, then give every entry its links: they may lead to each other."""
     for plan in plans:
         if plan.outcome.what == "add":
             assert plan.row is not None
+            family = plan.one.family or plan.one.id
             plan.entry = entries.create(
                 s, space, plan.row, plan.outcome.title, plan.values, {}, access.sub,
-                plan.one.family or plan.one.id,
+                family if family in families else "",
             )  # fmt: skip
             record(s, access.sub, "entry.added", space.id, plan.entry.id)
     by_id = {p.one.id: p for p in plans}

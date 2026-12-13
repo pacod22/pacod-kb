@@ -206,8 +206,9 @@ the page first shows what would happen, and does nothing until told to.
 - **Links** lead to the file's entries as they are in the space, and to entries elsewhere that the
   person importing may read. Others are left out. An entry whose required link field would lead
   nowhere is not added.
-- An imported entry counts as a copy of the exported one: erasing that one **everywhere** erases
-  it too, in the same knowledge base.
+- An imported entry counts as a copy of the exported one when that is in the same organisation
+  and the person importing may read it: erasing that one **everywhere** erases it too. From
+  another organisation, it is an entry of its own.
 - A file holds up to 10,000 entries, and 50 MB.
 
 ## Explore
