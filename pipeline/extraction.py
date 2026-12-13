@@ -294,7 +294,8 @@ def quote_problems(proposal: Proposal, sources: dict[str, str]) -> list[dict[str
             if not quote:
                 detail = "it has no quote from its source"
             elif quote not in normed.get(cell.source, ""):
-                detail = f"its quote “{cell.quote[:80]}” is not in the {cell.source.replace('_', ' ')}"
+                where = cell.source.replace("_", " ")
+                detail = f"its quote “{cell.quote[:80]}” is not in the {where}"
             else:
                 continue
             out.append({"entry": entry.title, "field": cell.field, "detail": detail})
@@ -351,7 +352,9 @@ class _Calls:
             "input_tokens": sum(c.usage.input_tokens for c in self.completions),
             "output_tokens": sum(c.usage.output_tokens for c in self.completions),
             "cost": sum(x for x in costs if x is not None) if any(costs) else None,
-            "currency": next((c.usage.currency for c in self.completions if c.usage.currency), None),
+            "currency": next(
+                (c.usage.currency for c in self.completions if c.usage.currency), None
+            ),
         }
 
 
