@@ -1,9 +1,14 @@
-<form method="post" action="/kb/spaces/{{ place.id }}/types" id="type-form" class="stack"
+<form method="post" action="{{ base }}" id="type-form" class="stack"
       hx-target="#type-form" hx-swap="outerHTML">
   {# Enter in a field presses the form's first button. #}
   <button class="visually-hidden" type="submit" name="do" value="save" tabindex="-1" aria-hidden="true">Save</button>
   <input type="hidden" name="type_id" value="{{ type_id }}">
   <input type="hidden" name="version" value="{{ version }}">
+  {% if follows_file %}
+  <div class="notice info" role="status">{{ icon("info") }}
+    <div class="notice-text"><p>This type comes from a file in the installation's folder. Once it is saved here, that file no longer counts: kb-api keeps the type as it is here.</p></div>
+  </div>
+  {% endif %}
 
   <section class="section-card">
     <div class="sc-header"><h2>The type</h2></div>
@@ -76,7 +81,7 @@
             <input type="hidden" name="{{ at }}kind" value="{{ f.kind }}">
             <input class="sm" type="text" id="{{ at }}kind" value="{{ kinds[f.kind] }}" disabled>
             {% else %}
-            <select class="sm" id="{{ at }}kind" name="{{ at }}kind" hx-post="/kb/spaces/{{ place.id }}/types" hx-trigger="change">
+            <select class="sm" id="{{ at }}kind" name="{{ at }}kind" hx-post="{{ base }}" hx-trigger="change">
               {% for key, name in kinds.items() %}<option value="{{ key }}"{% if f.kind == key %} selected{% endif %}>{{ name }}</option>{% endfor %}
             </select>
             {% endif %}
@@ -122,19 +127,19 @@
             </select></label>{% endif %}
           {% if f.key %}<label class="check"><input type="checkbox" name="{{ at }}hidden" value="1"{% if f.hidden %} checked{% endif %}> no longer used</label>{% endif %}
           <span class="row tight push">
-            {% if not loop.first %}<button class="icon-button" type="submit" name="do" value="up-{{ loop.index0 }}" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types" aria-label="Move up">{{ icon("arrow-up", 14) }}</button>{% endif %}
-            {% if not loop.last %}<button class="icon-button" type="submit" name="do" value="down-{{ loop.index0 }}" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types" aria-label="Move down">{{ icon("arrow-down", 14) }}</button>{% endif %}
-            {% if not f.key %}<button class="icon-button" type="submit" name="do" value="drop-{{ loop.index0 }}" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types" aria-label="Take the field away">{{ icon("trash", 14) }}</button>{% endif %}
+            {% if not loop.first %}<button class="icon-button" type="submit" name="do" value="up-{{ loop.index0 }}" formnovalidate hx-post="{{ base }}" aria-label="Move up">{{ icon("arrow-up", 14) }}</button>{% endif %}
+            {% if not loop.last %}<button class="icon-button" type="submit" name="do" value="down-{{ loop.index0 }}" formnovalidate hx-post="{{ base }}" aria-label="Move down">{{ icon("arrow-down", 14) }}</button>{% endif %}
+            {% if not f.key %}<button class="icon-button" type="submit" name="do" value="drop-{{ loop.index0 }}" formnovalidate hx-post="{{ base }}" aria-label="Take the field away">{{ icon("trash", 14) }}</button>{% endif %}
           </span>
         </div>
       </fieldset>
       {% endfor %}
-      <div><button class="btn btn-sm" type="submit" name="do" value="add" formnovalidate hx-post="/kb/spaces/{{ place.id }}/types">{{ icon("plus", 14) }} Add a field</button></div>
+      <div><button class="btn btn-sm" type="submit" name="do" value="add" formnovalidate hx-post="{{ base }}">{{ icon("plus", 14) }} Add a field</button></div>
     </div>
   </section>
 
   <div class="row">
     <button class="btn btn-primary" type="submit" name="do" value="save">Save</button>
-    <a class="btn btn-quiet" href="/kb/spaces/{{ place.id }}/types">Cancel</a>
+    <a class="btn btn-quiet" href="{{ base }}">Cancel</a>
   </div>
 </form>

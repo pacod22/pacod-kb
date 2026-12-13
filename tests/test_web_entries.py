@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import re
 from html import unescape
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from kb_api import types
 from kb_api.db import Entry, EntryType
 from kb_api.fields import KINDS as KB_API_KINDS
 from kb_api.fields import ShownTo
@@ -667,6 +669,111 @@ def test_types_from_elsewhere_are_not_changed_here(
     ):  # fmt: skip
         assert screens.post(path, **form).status_code == 404
     assert f"/types/{supplier}" in screens.page(f"/{acme}/types")
+
+
+# ---- the installation's -----------------------------------------------------------------------
+
+
+@pytest.fixture()
+def root(levels: Levels) -> Person:
+    """One of pacod-id's administrators."""
+    return levels.person("root", "id.admin")
+
+
+def test_pacod_ids_administrators_make_the_installations_types(
+    screens: Screens, levels: Levels, root: Person, curator: Person, sales: str, supplier: str
+) -> None:
+    screens.sign_in(root)
+    assert 'href="/kb/spaces/types"' in screens.page()
+    assert "None yet." in screens.page("/types")
+    # The form is the spaces' one; it leads to the installation's types alone.
+    r = screens.browser.post(
+        "/kb/spaces/types", data=_type(do="add", **{"field.2.to": []}),
+        headers={"HX-Request": "true"},
+    )  # fmt: skip
+    assert r.status_code == 200 and r.text.lstrip().startswith("<form")
+    assert 'action="/kb/spaces/types"' in r.text and 'hx-post="/kb/spaces/types"' in r.text
+    assert 'value="suppliers"' not in r.text
+    page = screens.done("/types", **_type(**{"field.2.to": []}))
+    assert "Saved." in page and "Deals" in page and "kept here" in page
+    (made,) = root.ok("GET", "/v1/types")["types"]
+    assert (made["key"], made["space"], made["name"]) == ("deals", None, "Deal")
+    (there,) = [
+        t for t in curator.ok("GET", f"/v1/spaces/{sales}/types")["types"] if t["key"] == "deals"
+    ]
+    assert there["id"] == made["id"]
+    # Changed.
+    form = screens.page(f"/types/{made['id']}")
+    assert 'action="/kb/spaces/types"' in form and "no longer counts" not in form
+    assert 'type="checkbox" name="field.2.to" value="deals"' in form
+    changed = _type(
+        type_id=made["id"], version="1", **{f"field.{n}.key": k for n, k in enumerate(
+            ("city", "terms", "contact"))},
+        **{"field.2.to": [], "field.0.label": "Town"},
+    )  # fmt: skip
+    assert "Saved." in screens.done("/types", **changed)
+    (made,) = root.ok("GET", "/v1/types")["types"]
+    assert (made["version"], made["fields"][0]["label"]) == (2, "Town")
+    r = screens.post("/types", **changed)
+    assert r.status_code == 409 and "Someone changed this type meanwhile." in r.text
+    # Removed: not in any space, but its row stays.
+    page = screens.done(f"/types/{made['id']}/remove")
+    assert "no longer offered" in page and "None yet." in page
+    assert "deals" not in {
+        t["key"] for t in curator.ok("GET", f"/v1/spaces/{sales}/types")["types"]
+    }
+    assert {t.id for t in levels.rows(EntryType) if t.retired} == {made["id"]}
+
+
+def test_a_type_of_the_folder_is_taken_over_on_screen(
+    screens: Screens, levels: Levels, root: Person, curator: Person, acme: str, tmp_path: Path
+) -> None:
+    folder = tmp_path / "types"
+    folder.mkdir()
+    (folder / "10-people.yaml").write_text(
+        "key: people\nname: Person\nplural: People\nfields:\n"
+        "  - {key: organisation, label: Organisation, kind: text}\n"
+    )
+    with levels.service.db.session() as s:
+        assert types.sync_folder(s, types.read_folder(folder)) == []
+    screens.sign_in(root)
+    page = screens.page("/types")
+    assert "People" in page and "follows its file" in page
+    assert "that file no longer counts" in screens.page("/types/std_people")
+    form = {
+        "do": "save", "type_id": "std_people", "version": "1", "name": "Person",
+        "plural": "People", "view": "table", "views": ["table"],
+        "field.0.key": "organisation", "field.0.label": "Company", "field.0.kind": "text",
+        "field.0.shown_to": "agents",
+        "field.1.key": "", "field.1.label": "Role", "field.1.kind": "text",
+        "field.1.shown_to": "agents",
+    }  # fmt: skip
+    page = screens.done("/types", **form)
+    assert "kept here" in page and "follows its file" not in page
+    assert "that file no longer counts" not in screens.page("/types/std_people")
+    with levels.service.db.session() as s:
+        assert types.sync_folder(s, types.read_folder(folder)) == []
+    (row,) = levels.rows(EntryType)
+    assert row.on_screen and row.version == 2
+    # A space's Types lead there, for pacod-id's administrators.
+    levels.give(root.sub, "kb.org_curator", *levels.at())
+    assert 'href="/kb/spaces/types/std_people"' in screens.page(f"/{acme}/types")
+    screens.sign_in(curator)
+    page = screens.page(f"/{acme}/types")
+    assert "People" in page and "/kb/spaces/types/std_people" not in page
+
+
+def test_only_pacod_ids_administrators_reach_the_installations_types(
+    screens: Screens, levels: Levels, curator: Person, acme: str
+) -> None:
+    screens.sign_in(curator)
+    assert "/kb/spaces/types" not in screens.page()
+    for path in ("/types", "/types/new", "/types/std_x"):
+        assert screens.get(path).status_code == 403, path
+    assert screens.post("/types", **_type(do="add")).status_code == 403
+    assert screens.post("/types", **_type()).status_code == 403
+    assert screens.post("/types/std_x/remove").status_code == 403
+    assert levels.rows(EntryType) == []
 
 
 # ---- what the UI knows of kb-api's fields ------------------------------------------------------

@@ -379,7 +379,7 @@ app.include_router(publishing_router.router)  # so is this: /kb/spaces/publicati
 app.include_router(sharing_router.router)  # before the entries: /kb/spaces/review is no space
 app.include_router(importing_router.router)
 app.include_router(entries_router.router)  # before the spaces: /kb/spaces/entries is none
-app.include_router(entry_types_router.router)
+app.include_router(entry_types_router.router)  # so is this: /kb/spaces/types
 app.include_router(spaces_router.router)
 
 
