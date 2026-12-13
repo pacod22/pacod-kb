@@ -630,6 +630,38 @@ def test_a_type_is_built_field_by_field(
     assert levels.rows(EntryType) == []
 
 
+def test_what_is_folded_stays_folded(screens: Screens, curator: Person, sales: str) -> None:
+    """A field's fold goes where the field goes; a choice with nothing to choose is open."""
+    screens.sign_in(curator)
+
+    def _open(**form: Any) -> tuple[list[str], list[str]]:
+        r = screens.browser.post(
+            f"/kb/spaces/{sales}/types", data=_type(**form), headers={"HX-Request": "true"}
+        )
+        assert r.status_code == 200
+        fields = re.findall(r'name="field\.\d+\.label" value="([^"]*)"', r.text)
+        ticked = re.findall(r'name="(field\.\d+)\.open" value="1" checked', r.text)
+        folds = re.findall(r'name="fold\.(\w+)" value="1" checked', r.text)
+        return [fields[int(x.split(".")[1])] for x in ticked], folds
+
+    assert _open(do="add") == ([], [])
+    folded = {"field.0.open": "1", "fold.more": "1"}
+    assert _open(do="add", **folded) == (["City"], ["more"])
+    assert _open(do="down-0", **folded) == (["City"], ["more"])
+    assert _open(do="add", **{"field.1.choices": "", "fold.icons": "1"}) == (["Terms"], ["icons"])
+    assert _open(do="add", **{"field.1.choices": "a\r\nA"}) == (["Terms"], [])
+    # The folded icons show the one ticked: an icon kb-ui has not is shown, and kept, as a tag.
+    for named, ticked in (("truck", "truck"), ("not-an-icon", "tag")):
+        r = screens.browser.post(
+            f"/kb/spaces/{sales}/types", data=_type(do="add", icon=named),
+            headers={"HX-Request": "true"},
+        )  # fmt: skip
+        assert re.findall(r'name="icon" value="([\w-]+)" checked', r.text) == [ticked]
+    # Saved, the folds are nothing kb-api hears of.
+    page = screens.done(f"/{sales}/types", **_type(**folded))
+    assert "Saved." in page
+
+
 def test_a_types_views_keep_their_order(screens: Screens, curator: Person, sales: str) -> None:
     """Its lists show them in that order: saving it changes nothing of it."""
     status = {"key": "status", "label": "Status", "kind": "choice", "choices": ["Open", "Won"]}

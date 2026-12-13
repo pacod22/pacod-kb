@@ -93,6 +93,9 @@ All notable changes to this project are recorded here. The format follows
 - The `/data/...` bind mounts are variables (`KB_DATA`/`KB_ROOT`, `KB_MODEL_CACHE`,
   `KB_QDRANT_DATA`, `KB_POSTGRES_DATA`); a name is a Docker volume (macOS).
 - `QDRANT_IMAGE_TAG` defaults to `v1.19.2`.
+- A type's form on screen is shorter: a field is one line (name, kind, required); who sees it,
+  its hint, choices and the rest open under it. The type shows its names and icon; its views,
+  title and what it is for open under **More**. What is open stays open while the form changes.
 - Logging follows the pacod convention (pacod-stack/docs/LOGGING.md): kb-pipeline and kb-ui (uvicorn's
   lines included) write one JSON event per line by default (`LOG_FORMAT=text` for a terminal;
   `LOG_LEVEL` takes `debug|info|warn|error`); request lines without the query string, health
