@@ -57,8 +57,9 @@ ERROR_MAX = 300
 
 
 def begin(s: Session, doc: Document, by: str) -> Extraction:
-    """A new reading of *doc*, in place of one that has not finished."""
-    drop_open(s, doc.id)
+    """A new reading of *doc*, in place of the one before: a document has its last reading
+    alone (what its entries came from stays with them, kb_api.db.EntrySource)."""
+    s.execute(delete(Extraction).where(Extraction.document_id == doc.id))
     x = Extraction(
         id=new_id("ext"),
         document_id=doc.id,
@@ -72,20 +73,10 @@ def begin(s: Session, doc: Document, by: str) -> Extraction:
     return x
 
 
-def drop_open(s: Session, document_id: str) -> None:
-    """The document changed: what was being found in it is of no use."""
-    s.execute(
-        delete(Extraction).where(Extraction.document_id == document_id, Extraction.status.in_(OPEN))
-    )
-
-
 def latest(s: Session, document_ids: list[str]) -> dict[str, Extraction]:
-    """The last reading of each document that had one."""
-    out: dict[str, Extraction] = {}
+    """The reading of each document that had one."""
     query = select(Extraction).where(Extraction.document_id.in_(document_ids))
-    for x in s.scalars(query.order_by(Extraction.started_at, Extraction.id)):
-        out[x.document_id] = x
-    return out
+    return {x.document_id: x for x in s.scalars(query)}
 
 
 def unfinished(s: Session) -> list[Extraction]:
@@ -583,5 +574,5 @@ def sources(s: Session, entry: Entry) -> list[dict[str, Any]]:
     )
     return [
         {"document": doc.id, "name": doc.name, "path": doc.path, "what": src.what, "at": src.at}
-        for src, doc in s.execute(query).tuples()
+        for src, doc in s.execute(query).all()
     ]
