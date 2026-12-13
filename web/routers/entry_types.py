@@ -7,7 +7,9 @@ stands for the installation.
 
 While someone builds a type, everything is in the form: each button posts it whole, and gets it
 back with a field more or in another place. Nothing is kept until it is saved. The controls of
-the form's fields are named ``field.`` + number + ``.`` + what they say.
+the form's fields are named ``field.`` + number + ``.`` + what they say. What most types never
+need is folded away; whether a fold is open is in the form too (``fold.`` + its name, and
+``field.`` + number + ``.open``), so it stays as it was.
 """
 
 from __future__ import annotations
@@ -116,7 +118,7 @@ def _blank_field() -> dict[str, Any]:
     return {
         "key": "", "label": "", "kind": "text", "required": False, "shown_to": "agents",
         "hidden": False, "hint": "", "long": False, "choices": [], "to": [], "in_lists": False,
-        "marks": "", "watched": False,
+        "marks": "", "watched": False, "open": False,
     }  # fmt: skip
 
 
@@ -155,6 +157,7 @@ def _read(form: FormData) -> dict[str, Any]:
                 "in_lists": f"{at}in_lists" in form,
                 "watched": f"{at}watched" in form and kind == "web",
                 "marks": _text(f"{at}marks") if _text(f"{at}marks") in _MARKS.get(kind, ()) else "",
+                "open": f"{at}open" in form,
             }
         )  # fmt: skip
         number += 1
@@ -181,7 +184,7 @@ def _kept(of: dict[str, Any]) -> dict[str, Any]:
         marked = (n for n, f in enumerate(of["fields"]) if f["marks"] == what)
         number = next(marked, None)
         named[what] = "" if number is None else of["fields"][number]["key"] or f"#{number}"
-    fields = [{k: v for k, v in f.items() if k != "marks"} for f in of["fields"]]
+    fields = [{k: v for k, v in f.items() if k not in ("marks", "open")} for f in of["fields"]]
     return {**of, **named, "fields": fields}
 
 
@@ -232,13 +235,18 @@ async def _form(
     type_id: str = "",
     version: int = 0,
     follows_file: bool = False,
+    folds: dict[str, bool] | None = None,
     alone: bool = False,
     error: KbApiError | None = None,
 ) -> HTMLResponse:
     """*alone*: without the page around it, for htmx. *follows_file*: one of the installation's
-    that the folder still decides."""
+    that the folder still decides. *folds*: which of the type's are open."""
     answer = await _answer(levels, place)
     found = answer["types"]
+    for f in of["fields"]:  # what still wants something is open
+        choices = [c.casefold() for c in f.get("choices", [])]
+        if f["kind"] == "choice" and (not choices or len(set(choices)) < len(choices)):
+            f["open"] = True
     context = {
         "place": place,
         "base": "/kb/spaces" + _below(place),
@@ -246,6 +254,7 @@ async def _form(
         "type_id": type_id,
         "version": version,
         "follows_file": follows_file,
+        "folds": folds or {},
         "writes_files": bool(answer.get("writes_files")),
         "kinds": KINDS,
         "shown_to": SHOWN_TO,
@@ -319,11 +328,12 @@ async def _save(request: Request, levels: Levels, place: Place | None) -> Respon
         follows_file = place is None and not kept["on_screen"]
     given = str(form.get("version", ""))
     version = int(given) if given.isascii() and given.isdigit() and len(given) < 10 else 0
+    folds = {name: f"fold.{name}" in form for name in ("icons", "more")}
 
     async def _again(error: KbApiError | None = None, alone: bool = False) -> HTMLResponse:
         return await _form(
             request, levels, place, of, type_id=type_id, version=version,
-            follows_file=follows_file, alone=alone, error=error,
+            follows_file=follows_file, folds=folds, alone=alone, error=error,
         )  # fmt: skip
 
     if what != "save":
