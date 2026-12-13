@@ -144,6 +144,26 @@ def test_spaces_from_before_their_owners_could_lend_them_are_not_lent(
         assert space.for_agents is False
 
 
+def test_the_folders_types_from_before_the_screen_could_change_them_follow_their_files(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:5])
+    database.migrate()
+    with database.session() as s:
+        s.execute(
+            text(
+                "INSERT INTO entry_types (id, space_id, key, definition, position, retired,"
+                " version, changed_at, changed_by)"
+                " VALUES ('std_things', NULL, 'things', '{}', 0, false, 1, '2026', 'folder')"
+            )
+        )
+    monkeypatch.undo()
+    database.migrate()
+    with database.session() as s:
+        (row,) = s.query(db_module.EntryType)
+        assert (row.id, row.on_screen) == ("std_things", False)
+
+
 def test_a_failing_migration_changes_nothing(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
