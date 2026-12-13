@@ -2,7 +2,8 @@
 {% set defaults = llm_state.get('env_default', {}) %}
 {% set models = llm_state.get('available_models', []) %}
 {% set template_models = llm_state.get('templates', {}) %}
-<section id="llm-config-panel" class="section-card">
+<section id="llm-config-panel" class="section-card"
+         hx-get="/kb/pipeline/settings/llm-config" hx-trigger="gateway-changed from:body" hx-swap="outerHTML">
   <div class="sc-header"><h2>Models</h2></div>
   <div class="sc-body">
     <p class="config-hint">

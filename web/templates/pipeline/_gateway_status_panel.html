@@ -1,4 +1,8 @@
-{# Partial — the AI gateway's status; rendered on page load and after a test. #}
+{# Partial — the AI gateway: its status, its tests and its connection (the deployment's, or
+   another set here); rendered on page load and after a test, save or reset.
+   The key is write-only: no value of it is ever rendered. #}
+{% import "broker/_macros.html" as m %}
+{% set conn = gateway_state.get('connection') or {} %}
 <section id="gateway-status-panel" class="section-card">
   <div class="sc-header"><h2>AI gateway</h2></div>
   <div class="config-row">
@@ -6,7 +10,8 @@
       <div class="config-label">pacod-gw</div>
       <div class="config-hint">
         Every LLM call goes through the gateway: it holds the provider keys, routes and fails over,
-        and prices each call. Set <code>PACOD_GW_URL</code> and <code>PACOD_GW_API_KEY</code> for the pipeline.
+        and prices each call. The deployment's is <code>PACOD_GW_URL</code> with <code>PACOD_GW_API_KEY</code>;
+        another gateway that speaks pacod-gw's API can be set below.
       </div>
     </div>
     {% if gateway_state.get('configured') %}
@@ -17,7 +22,10 @@
   </div>
   <div class="config-row">
     <div class="config-label">Address</div>
-    <code>{{ gateway_state.get('url') or '—' }}</code>
+    <div class="row">
+      <code>{{ gateway_state.get('url') or '—' }}</code>
+      {% if conn.get('url') %}{{ m.source_badge(conn.get('url', {}).get('source')) }}{% endif %}
+    </div>
   </div>
   <div class="config-row">
     <div class="config-label">Models in use</div>
@@ -27,6 +35,11 @@
       advanced reading <code>{{ gateway_state.get('extract_model') or '—' }}</code>{% if gateway_state.get('extract_model_uses') %} → <code>{{ gateway_state.get('extract_model_uses') }}</code>{% endif %}
     </div>
   </div>
+  {% set missing = gateway_state.get('models_missing') or [] %}
+  {% if missing %}
+    {% set msg %}This gateway does not offer {% for name in missing %}<code>{{ name }}</code>{% if not loop.last %}, {% endif %}{% endfor %} to kb's key: choose others under Models, or the calls to them fail.{% endset %}
+    {{ notice("warn", msg) }}
+  {% endif %}
   <div class="config-row">
     <div class="stack-sm grow">
       <div class="row end">
@@ -59,4 +72,83 @@
       {% endif %}
     </div>
   </div>
+
+  {% if error and not conn %}{{ notice("bad", error | e) }}{% endif %}
+  {% if conn %}
+  {% set url = conn.get('url', {}) %}
+  {% set key = conn.get('api_key', {}) %}
+  {% set agent = conn.get('agent_id', {}) %}
+  {% set idle = conn.get('idle_timeout_seconds', {}) %}
+  {% set bounds = conn.get('bounds', {}).get('idle_timeout_seconds', {}) %}
+  {% set overridden = 'console' in [url.get('source'), key.get('source'), agent.get('source'), idle.get('source')] %}
+  <details id="gateway-connection" class="sc-body history" {% if saved or error or key.get('unreadable') %}open{% endif %}>
+    <summary class="config-label">Change the gateway{% if overridden %} <span class="badge info">set here</span>{% endif %}</summary>
+    <div class="stack">
+      {% if saved %}{{ notice("good", "Saved. The next call goes through the gateway shown above.") }}{% endif %}
+      {% if error %}{{ notice("bad", error | e) }}{% endif %}
+      {% if key.get('unreadable') %}
+        {{ notice("warn", "The key saved here can no longer be read (was <code>PIPELINE_API_SECRET</code> changed?). It is sent nowhere: enter it again.") }}
+      {% endif %}
+
+      <form hx-post="/kb/pipeline/ai/gateway/config" hx-target="#gateway-status-panel" hx-swap="outerHTML" class="stack">
+        <input type="hidden" name="url_current" value="{{ url.get('value', '') }}">
+        <input type="hidden" name="agent_id_current" value="{{ agent.get('value', '') }}">
+        <input type="hidden" name="idle_timeout_current" value="{{ idle.get('value', '') }}">
+        <div class="grid-2">
+          <div class="field">
+            <label for="gateway_url">Address {{ m.source_badge(url.get('source')) }}</label>
+            <input id="gateway_url" name="url" class="sm mono" value="{{ url.get('value', '') }}" placeholder="http://pacod-gw:8080" maxlength="500">
+            <p class="hint break">Deployment <code>{{ url.get('default') or '—' }}</code> (<code>PACOD_GW_URL</code>). Blank turns AI off.</p>
+            <label class="check"><input type="checkbox" name="url_deployment" value="1" {% if url.get('source') != 'console' %}disabled{% endif %}> <span>Use the deployment's</span></label>
+          </div>
+          <div class="field">
+            <label for="gateway_agent_id">Agent id {{ m.source_badge(agent.get('source')) }}</label>
+            <input id="gateway_agent_id" name="agent_id" class="sm mono" value="{{ agent.get('value', '') }}" placeholder="none" maxlength="200">
+            <p class="hint">The agent the key is bound to, or blank. Deployment <code>{{ agent.get('default') or '—' }}</code> (<code>PACOD_GW_AGENT_ID</code>).</p>
+            <label class="check"><input type="checkbox" name="agent_id_deployment" value="1" {% if agent.get('source') != 'console' %}disabled{% endif %}> <span>Use the deployment's</span></label>
+          </div>
+          <div class="field">
+            <label for="gateway_idle">Idle timeout, seconds {{ m.source_badge(idle.get('source')) }}</label>
+            <input id="gateway_idle" name="idle_timeout_seconds" class="sm" inputmode="decimal" value="{{ idle.get('value', '') }}">
+            <p class="hint">The longest silence between bytes of an answer, {{ bounds.get('min', 10) }} to {{ bounds.get('max', 900) }} s. Deployment {{ idle.get('default', 120) }} s (<code>PACOD_GW_IDLE_TIMEOUT_SECS</code>).</p>
+            <label class="check"><input type="checkbox" name="idle_timeout_deployment" value="1" {% if idle.get('source') != 'console' %}disabled{% endif %}> <span>Use the deployment's</span></label>
+          </div>
+        </div>
+
+        <fieldset class="stack-sm">
+          <legend>Key {{ m.source_badge(key.get('source')) }}</legend>
+          <p class="hint">
+            {% if key.get('configured') %}
+              A key is in use{% if key.get('last4') %} (ending <code>{{ key.get('last4') }}</code>){% endif %}, {{ 'the deployment\'s' if key.get('source') == 'deployment' else 'saved here' }}.
+            {% elif not key.get('unreadable') %}
+              No key for this address.
+            {% endif %}
+            The gateway's <code>pgw_…</code> key for kb. A key and an agent id go only to the address they were given for: another address needs its own key, and has no agent id until one is given.
+          </p>
+          <div class="row loose">
+            <label class="check"><input type="radio" name="key_action" value="keep" checked> <span>Keep</span></label>
+            <label class="check"><input type="radio" name="key_action" value="set" {% if not conn.get('editable') %}disabled{% endif %}> <span>New key</span></label>
+            <label class="check"><input type="radio" name="key_action" value="deployment" {% if key.get('source') != 'console' %}disabled{% endif %}> <span>The deployment's</span></label>
+          </div>
+          <input type="password" name="api_key" class="sm mono" autocomplete="off" spellcheck="false" placeholder="pgw_…" aria-label="New key"
+                 {% if not conn.get('editable') %}disabled{% endif %}>
+          {% if not conn.get('editable') %}
+            <p class="hint">A key cannot be stored here: the pipeline has no <code>PIPELINE_API_SECRET</code>.</p>
+          {% endif %}
+        </fieldset>
+
+        <div class="row end">
+          <button class="btn btn-sm btn-primary" type="submit">Save</button>
+        </div>
+      </form>
+
+      <div class="row end">
+        <form hx-post="/kb/pipeline/ai/gateway/config/reset" hx-target="#gateway-status-panel" hx-swap="outerHTML"
+              hx-confirm="Return the gateway's address, key, agent id and idle timeout to the deployment's?">
+          <button class="btn btn-sm btn-quiet" type="submit" {% if not overridden %}disabled{% endif %}>Reset to the deployment's</button>
+        </form>
+      </div>
+    </div>
+  </details>
+  {% endif %}
 </section>
