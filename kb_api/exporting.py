@@ -97,8 +97,12 @@ def export(s: Session, access: Access, space_id: str) -> dict[str, Any]:
             elsewhere[target.id] = target.title
         linked[link.entry_id][link.field].append(target.id)
     out = []
+    shown_of: dict[str, list[FieldDef]] = {}
     for entry in held:
-        shown = definition(reader.type(entry.type_id).definition).here(space.kind)
+        if entry.type_id not in shown_of:
+            of = definition(reader.type(entry.type_id).definition)
+            shown_of[entry.type_id] = of.here(space.kind)
+        shown = shown_of[entry.type_id]
         values = json.loads(entry.data)
         out.append(
             {
@@ -330,6 +334,7 @@ def _plans(
     for entry in s.scalars(query.order_by(Entry.created_at, Entry.id)):
         families[entry.family].append(entry)
     there: dict[str, There] = {}
+    rows: dict[str, tuple[EntryType, Definition]] = {}  # by id: each read once
     claimed: set[str] = set()
     plans = []
     for one in file.entries:
@@ -342,9 +347,9 @@ def _plans(
             plan.outcome.left_out["type"] = "Its type is not in the file."
             continue
         here = kind.row
-        if kind.row.id not in there:
-            shown = definition(here.definition).here(space.kind)
-            there[here.id] = There(s, space, here.id, shown)
+        if here.id not in there:
+            rows[here.id] = (here, definition(here.definition))
+            there[here.id] = There(s, space, here.id, rows[here.id][1].here(space.kind))
         found = next(
             (e for e in families[one.family or one.id] if e.id not in claimed), None
         )
@@ -354,12 +359,16 @@ def _plans(
                 found = candidate
         if found is not None:
             claimed.add(found.id)
-            plan.entry, here = found, s.get_one(EntryType, found.type_id)
+            plan.entry = found
+            if found.type_id not in rows:
+                row = s.get_one(EntryType, found.type_id)
+                rows[row.id] = (row, definition(row.definition))
+            here = rows[found.type_id][0]
             if existing == "skip":
                 plan.outcome.what = "skip"
                 continue
             plan.outcome.what = "change"
-        plan.row, plan.of = here, definition(here.definition)
+        plan.row, plan.of = rows[here.id]
         _fill(plan, kind.source, space)
     return plans
 
