@@ -481,6 +481,13 @@ _ORDER = (
 )  # fmt: skip
 
 
+# A field's: what it is, what only its kind has, then who sees it and where.
+_FIELD_ORDER = (
+    "key", "label", "kind", "long", "choices", "to", "watched", "required", "shown_to", "in_lists",
+    "hidden", "hint",
+)  # fmt: skip
+
+
 class _Line(dict[str, Any]):
     """A field, on a line of its own."""
 
@@ -500,9 +507,12 @@ _Dumper.add_representer(_Line, _one_line)
 def file_text(key: str, made: Definition) -> str:
     """The file of the folder that says what *made* says, as short as it can be."""
     told = {"key": key, **made.model_dump(mode="json", exclude_defaults=True)}
+    told.setdefault("views", list(made.views))  # said, even as it would be left out
     body = {k: told[k] for k in (*_ORDER, *told) if k in told}
     if "fields" in body:
-        body["fields"] = [_Line(f) for f in body["fields"]]
+        body["fields"] = [
+            _Line({k: f[k] for k in (*_FIELD_ORDER, *f) if k in f}) for f in body["fields"]
+        ]
     text = yaml.dump(
         body, Dumper=_Dumper, sort_keys=False, allow_unicode=True, default_flow_style=None,
         width=10_000,
