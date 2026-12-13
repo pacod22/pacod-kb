@@ -147,3 +147,24 @@ def test_rst_with_pandoc(tmp_path: Path) -> None:
         result = get_parser("rst").parse(tmp_path / "notes.rst")
     assert result.title == "Title"
     assert result.converter == "pandoc/3.1"
+
+
+# ---- a Word file's title ---------------------------------------------------------------------
+
+
+def test_a_word_files_title_heads_its_text() -> None:
+    """pandoc keeps a Title-styled paragraph apart, as metadata: it comes back as the heading."""
+    from pipeline.parsers.docx import title_first
+
+    md = (
+        '---\ntitle: "Request for Proposal: Fibre backbone upgrade"\nsubtitle: Lot 2\n'
+        "author:\n- Procurement\n---\n\nIssued by Nordwind Stadtwerke GmbH.\n"
+    )
+    assert title_first(md) == (
+        "# Request for Proposal: Fibre backbone upgrade\n\nLot 2\n\n"
+        "Issued by Nordwind Stadtwerke GmbH.\n"
+    )
+    assert title_first("---\nauthor: Someone\n---\n\nText.\n") == "Text.\n"
+    assert title_first("---\n: [broken\n---\n\nText.\n") == "Text.\n"
+    assert title_first("# Plain\n\nText.\n") == "# Plain\n\nText.\n"
+    assert title_first("Text.\n\n---\n\nMore.\n") == "Text.\n\n---\n\nMore.\n"

@@ -453,7 +453,8 @@ def _doubts(result: dict[str, Any]) -> dict[tuple[str, str], str]:
     return out
 
 
-def _count(x: Extraction, result: dict[str, Any]) -> None:
+def count(x: Extraction, result: dict[str, Any]) -> None:
+    """What a round's calls used, added to the reading's."""
     usage = result.get("usage") or {}
     x.input_tokens += int(usage.get("input_tokens") or 0)
     x.output_tokens += int(usage.get("output_tokens") or 0)
@@ -475,7 +476,7 @@ def take(
     rounds: int = ROUNDS,
 ) -> None:
     """A round's answer: another round, or the entries saved."""
-    _count(x, result)
+    count(x, result)
     proposal = result.get("proposal") or {}
     found = found_in(proposal)
     labels = _labels(s, space)

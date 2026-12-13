@@ -323,6 +323,22 @@ def test_a_round_that_fails_is_tried_again_and_then_given_up(
     assert levels.rows(Entry) == []
 
 
+def test_a_reading_that_failed_says_what_it_cost(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    """The model answered, though not with entries: those calls were paid for all the same."""
+    _model("echo: not entries", "Sorry.", "I cannot.")
+    doc = _read(curator, sales, levels)
+
+    told = _doc(curator, doc)["extraction"]
+    assert told["status"] == "failed"
+    assert told["error"] == "The model's answer is not the entries asked for"
+    assert (told["input_tokens"], told["output_tokens"]) == (300, 150)
+    assert (told["cost"], told["currency"]) == ("0.03", "USD")
+    assert told["model"] == "anthropic/claude-sonnet-5-5"
+    assert levels.rows(Entry) == []
+
+
 def test_reading_stops_when_the_document_goes(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:

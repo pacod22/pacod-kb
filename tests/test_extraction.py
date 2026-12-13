@@ -233,10 +233,14 @@ def test_no_entries_need_no_review() -> None:
 
 
 def test_an_answer_that_is_not_the_entries_fails_the_round() -> None:
-    with pytest.raises(GatewayOutputError, match="not the entries"):
+    from pipeline.extraction import RoundFailedError
+
+    with pytest.raises(RoundFailedError, match="not the entries") as failed:
         _round(FakeGateway(_completion("Sorry, I cannot.")))
-    with pytest.raises(GatewayOutputError):
+    assert isinstance(failed.value.__cause__, GatewayOutputError)
+    with pytest.raises(RoundFailedError) as failed:
         _round(FakeGateway(_completion({"entries": [{"title": "no type"}]})))
+    assert isinstance(failed.value.__cause__, GatewayOutputError)
 
 
 def test_a_fenced_answer_is_read() -> None:
@@ -387,3 +391,14 @@ def test_a_title_kept_apart_from_the_text_heads_it() -> None:
         gw = FakeGateway(_completion({"summary": "", "entries": []}), _completion(REVIEW))
         _round(gw, store=FakeStore(body="Issued by ACME GmbH.\n", title=title))
         assert f"# {title}" not in gw.calls[0]["user"]
+
+
+def test_a_round_that_goes_wrong_after_the_model_answered_says_what_it_used() -> None:
+    from pipeline.extraction import RoundFailedError
+
+    gw = FakeGateway(_completion("echo: not entries"))
+    with pytest.raises(RoundFailedError) as failed:
+        _round(gw)
+    assert str(failed.value) == "The model's answer is not the entries asked for"
+    assert failed.value.usage["output_tokens"] == 50 and failed.value.usage["cost"] == 0.01
+    assert failed.value.model == "anthropic/claude-sonnet-5-5"

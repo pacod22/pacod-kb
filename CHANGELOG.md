@@ -126,6 +126,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- A Word file's title, a paragraph in its Title style, is the first heading of its Markdown and
+  the document's title again. pandoc kept it apart from the text, so it was lost, and the first
+  line of the text became the title.
 - Notices in the UI have the colour of what they say again; all were in the neutral one.
 - The same file in two projects is two documents. It was stored in the first only, yet indexed
   in both, so one project's search returned the other's text and deleting it emptied both.

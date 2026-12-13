@@ -346,6 +346,10 @@ class _Calls:
         self.completions.append(done)
         return done
 
+    def served(self, asked: str) -> str:
+        """The model that answered, as the gateway names it."""
+        return next((c.model_served for c in self.completions if c.model_served), None) or asked
+
     def usage(self) -> dict[str, Any]:
         costs = [c.usage.cost for c in self.completions]
         return {
@@ -374,6 +378,15 @@ def _proposal(completion: Completion) -> Proposal:
             code="bad_answer",
             request_id=completion.request_id,
         ) from exc
+
+
+class RoundFailedError(Exception):
+    """A round that went wrong after the model had answered: what its calls used, which was
+    spent all the same."""
+
+    def __init__(self, message: str, *, usage: dict[str, Any], model: str) -> None:
+        super().__init__(message)
+        self.usage, self.model = usage, model
 
 
 def _with_title(store: DocumentStore, doc_id: str, file_name: str, body: str) -> str:
@@ -425,12 +438,19 @@ def run_round(
         user = _with_pdf(store, req.doc_id, draft)
     system = get_prompt_text(session_factory, "extract_system")
     try:
-        answered = calls.ask(system, user, proposal_format(req), log)
-    except GatewayError as exc:
-        if user is draft or exc.code != "unsupported_feature":
+        try:
+            answered = calls.ask(system, user, proposal_format(req), log)
+        except GatewayError as exc:
+            if user is draft or exc.code != "unsupported_feature":
+                raise
+            answered = calls.ask(system, draft, proposal_format(req), log)
+        proposal = _proposal(answered)
+    except Exception as exc:
+        if not calls.completions:
             raise
-        answered = calls.ask(system, draft, proposal_format(req), log)
-    proposal = _proposal(answered)
+        raise RoundFailedError(
+            str(exc), usage=calls.usage(), model=calls.served(settings.model)
+        ) from exc
 
     review, review_error = Review(), ""
     if proposal.entries:
@@ -459,8 +479,7 @@ def run_round(
         "review": review.model_dump(),
         "review_error": review_error,
         "quote_problems": quote_problems(proposal, sources),
-        "model": next((c.model_served for c in calls.completions if c.model_served), None)
-        or settings.model,
+        "model": calls.served(settings.model),
         "usage": calls.usage(),
         "truncated": len(body) > MAX_DOC_CHARS,
         "known_sent": len(known),

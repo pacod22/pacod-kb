@@ -22,7 +22,7 @@ from pipeline.api import (
 )
 from pipeline.config import Config
 from pipeline.document_store import DocumentStore
-from pipeline.extraction import ExtractRequest, run_round
+from pipeline.extraction import ExtractRequest, RoundFailedError, run_round
 from pipeline.gateway import Gateway
 
 logger = logging.getLogger(__name__)
@@ -55,7 +55,11 @@ def _run_extract(
         )
     except Exception as exc:
         logger.warning("Advanced reading of %s failed: %s", req.doc_id[:8], exc)
-        _finish_job(job_id, error=str(exc)[:500] or type(exc).__name__)
+        # What the calls made before it went wrong used, to be counted all the same.
+        spent = (
+            {"usage": exc.usage, "model": exc.model} if isinstance(exc, RoundFailedError) else None
+        )
+        _finish_job(job_id, error=str(exc)[:500] or type(exc).__name__, result=spent)
         return
     _finish_job(job_id, result=result)
 

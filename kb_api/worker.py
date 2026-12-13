@@ -409,6 +409,8 @@ class Worker:
                 extracting.failed(current, why if doc and space else GONE)
                 return
             if error:
+                if job is not None:  # a round that went wrong may have cost all the same
+                    extracting.count(current, job.get("result") or {})
                 current.attempts += 1
                 if current.attempts >= extracting.ATTEMPTS:
                     extracting.failed(current, error)

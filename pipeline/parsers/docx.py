@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
+
+import yaml
 
 from pipeline.parsers import ParseResult
 from pipeline.parsers.passthrough import _detect_language
@@ -42,13 +45,38 @@ def _try_pandoc(path: Path) -> tuple[str | None, str]:
             str(path),
             "markdown",
             format="docx",
-            extra_args=["--wrap=none", "--markdown-headings=atx"],
+            # Standalone: a Title-styled paragraph is the document's metadata to pandoc, left
+            # out of plain Markdown; this way it comes as front matter, made the first heading.
+            extra_args=["--wrap=none", "--markdown-headings=atx", "--standalone"],
         )
         version: str = str(pypandoc.get_pandoc_version())
-        return body, f"pandoc/{version}"
+        return title_first(body), f"pandoc/{version}"
     except Exception as exc:
         logger.debug("pandoc failed: %s", exc)
         return None, ""
+
+
+def title_first(md: str) -> str:
+    """Markdown with pandoc's front matter (``---`` YAML ``---``) taken off, its title and
+    subtitle made the first heading and the line below it."""
+    match = re.match(r"---\n(.*?)\n(?:---|\.\.\.)\n", md, re.DOTALL)
+    if match is None:
+        return md
+    rest = md[match.end() :].lstrip("\n")
+    try:
+        meta = yaml.safe_load(match.group(1))
+    except yaml.YAMLError:
+        return rest
+    if not isinstance(meta, dict):
+        return rest
+    head = [
+        f"{mark}{' '.join(str(meta[key]).split())}"
+        for key, mark in (("title", "# "), ("subtitle", ""))
+        if isinstance(meta.get(key), str | int | float) and str(meta[key]).strip()
+    ]
+    if not head:
+        return rest
+    return "\n\n".join(head) + "\n\n" + rest
 
 
 def _try_mammoth(path: Path) -> tuple[str, str]:
