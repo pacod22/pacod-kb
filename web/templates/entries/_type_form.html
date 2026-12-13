@@ -4,7 +4,11 @@
   <button class="visually-hidden" type="submit" name="do" value="save" tabindex="-1" aria-hidden="true">Save</button>
   <input type="hidden" name="type_id" value="{{ type_id }}">
   <input type="hidden" name="version" value="{{ version }}">
-  {% if follows_file %}
+  {% if place is none and writes_files %}
+  <div class="notice info" role="status">{{ icon("info") }}
+    <div class="notice-text"><p>Saving writes {{ "its file" if type_id else "a file for it" }} in the installation's folder of types: kb-api goes on reading it from there.</p></div>
+  </div>
+  {% elif follows_file %}
   <div class="notice info" role="status">{{ icon("info") }}
     <div class="notice-text"><p>This type comes from a file in the installation's folder. Once it is saved here, that file no longer counts: kb-api keeps the type as it is here.</p></div>
   </div>
@@ -35,7 +39,7 @@
         <fieldset class="span-all">
           <legend>Can also be shown as</legend>
           <div class="row loose">
-            {% for v, (name, icon_name) in views.items() %}
+            {% for v in view_order %}{% set name, icon_name = views[v] %}
             <label class="check"><input type="checkbox" name="views" value="{{ v }}"{% if v in of.views %} checked{% endif %}> {{ icon(icon_name, 14) }} {{ name }}</label>
             {% endfor %}
           </div>

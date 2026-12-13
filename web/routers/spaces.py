@@ -36,6 +36,10 @@ _DONE = {
     "saved": "Saved.",
     "file": "Added. It can be read here as soon as it has been processed.",
     "type-removed": "The type is no longer offered. Entries of it stay as they are.",
+    "saved-no-file": "Saved. Its file could not be written, so kb-api keeps the type as it is"
+    " here: its log says why.",
+    "removed-no-file": "The type is no longer offered, and entries of it stay as they are. Its"
+    " file could not be taken away, so kb-api leaves it aside: its log says why.",
     "proposed": "Proposed. Those who decide on it find it under Review.",
     "yours": "This is yours to decide: look it over and approve it.",
     "withdrawn": "Withdrawn.",

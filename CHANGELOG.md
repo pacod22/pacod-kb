@@ -37,8 +37,10 @@ All notable changes to this project are recorded here. The format follows
   filtered and sorted, and a place in the search. What fields there are is up to their type;
   types are made on screen, or come from a folder of YAML files (`KB_TYPES`).
 - The installation's types of entries on screen: pacod-id's administrators make them, and change
-  or remove those of the folder, under **Spaces**, **Types of entries**. Once the screen has
-  changed one, kb-api no longer applies its file, and says so in its log at each start.
+  or remove those of the folder, under **Spaces**, **Types of entries**. With `KB_TYPES_MODE=rw`
+  kb-api writes that into the folder's files, which the types go on following; otherwise, once
+  the screen has changed one, kb-api no longer applies its file, and says so in its log at each
+  start. The folder's files are read with numbers in their names as numbers.
 - Sharing between levels (docs/levels.md): whoever may change an entry or a document proposes it
   to a workspace or the organisation, whose curators approve it as a copy, put it together with an
   entry that is there, or decline. Organisation curators can recover things from a private space

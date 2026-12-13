@@ -43,11 +43,16 @@ def _below(place: Place | None) -> str:
     return "/types" if place is None else f"/{place.id}/types"
 
 
-async def _found(levels: Levels, place: Place | None) -> list[dict[str, Any]]:
-    """The types entries in *place* have or can have; the installation's, for pacod-id's
-    administrators alone."""
+async def _answer(levels: Levels, place: Place | None) -> dict[str, Any]:
+    """kb-api's list of the types entries in *place* have or can have; the installation's, for
+    pacod-id's administrators alone (with whether kb-api writes their files)."""
     path = ("types",) if place is None else ("spaces", place.id, "types")
-    return list((await levels.get(*path))["types"])
+    answer: dict[str, Any] = await levels.get(*path)
+    return answer
+
+
+async def _found(levels: Levels, place: Place | None) -> list[dict[str, Any]]:
+    return list((await _answer(levels, place))["types"])
 
 
 # ---- the installation's ------------------------------------------------------------------------
@@ -56,7 +61,8 @@ async def _found(levels: Levels, place: Place | None) -> list[dict[str, Any]]:
 
 @router.get("/types", response_class=HTMLResponse)
 async def installation_types(request: Request, levels: LevelsDep) -> HTMLResponse:
-    context = {"types": await _found(levels, None)}
+    answer = await _answer(levels, None)
+    context = {"types": answer["types"], "writes_files": answer["writes_files"]}
     return page(request, "entries/installation_types.html", context)
 
 
@@ -152,7 +158,8 @@ def _read(form: FormData) -> dict[str, Any]:
             }
         )  # fmt: skip
         number += 1
-    ticked = [v for v in VIEWS if v in form.getlist("views")]
+    # In the order they came: the form has them in the type's, which its lists show them in.
+    ticked = list(dict.fromkeys(v for v in form.getlist("views") if v in VIEWS))
     first = _text("view") if _text("view") in VIEWS else next(iter(ticked), "table")
     return {
         "name": _text("name"),
@@ -230,7 +237,8 @@ async def _form(
 ) -> HTMLResponse:
     """*alone*: without the page around it, for htmx. *follows_file*: one of the installation's
     that the folder still decides."""
-    found = await _found(levels, place)
+    answer = await _answer(levels, place)
+    found = answer["types"]
     context = {
         "place": place,
         "base": "/kb/spaces" + _below(place),
@@ -238,10 +246,14 @@ async def _form(
         "type_id": type_id,
         "version": version,
         "follows_file": follows_file,
+        "writes_files": bool(answer.get("writes_files")),
         "kinds": KINDS,
         "shown_to": SHOWN_TO,
         "icons": TYPE_ICONS,
         "views": VIEWS,
+        "view_order": [
+            *(v for v in of["views"] if v in VIEWS), *(v for v in VIEWS if v not in of["views"])
+        ],
         # The installation's lead to the installation's alone: those are in every space.
         "targets": [(t["key"], t["plural"]) for t in found if not t["retired"]],
     }
@@ -322,16 +334,16 @@ async def _save(request: Request, levels: Levels, place: Place | None) -> Respon
     try:
         if type_id:
             body = {"version": version, "definition": _kept(of)}
-            await levels.call("PUT", "types", type_id, json=body)
+            told = await levels.call("PUT", "types", type_id, json=body)
         elif place is None:  # kb-api gives the fields their keys
-            await levels.call("POST", "types", json=_kept(of))
+            told = await levels.call("POST", "types", json=_kept(of))
         else:
-            await levels.call("POST", "spaces", place.id, "types", json=_kept(of))
+            told = await levels.call("POST", "spaces", place.id, "types", json=_kept(of))
     except KbApiError as exc:
         if exc.status not in (409, 422):
             raise
         return await _again(exc)
-    return back(_below(place), "saved")
+    return back(_below(place), "saved-no-file" if "file_problem" in told else "saved")
 
 
 @router.post("/{space_id}/types/{type_id}/remove")
@@ -341,5 +353,5 @@ async def remove(levels: LevelsDep, space_id: str, type_id: str) -> Response:
 
 async def _remove(levels: Levels, place: Place | None, type_id: str) -> Response:
     of = await _own(levels, place, type_id)
-    await levels.call("DELETE", "types", of["id"])
-    return back(_below(place), "type-removed")
+    told = await levels.call("DELETE", "types", of["id"])
+    return back(_below(place), "removed-no-file" if "file_problem" in told else "type-removed")

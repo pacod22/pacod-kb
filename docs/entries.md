@@ -22,7 +22,8 @@ and those made for it on screen.
 ### The folder
 
 `KB_TYPES` in `.env` names a directory with one YAML file per type. kb-api reads it when it
-starts, in the order of the files' names:
+starts, in the order of the files' names, with numbers in them read as numbers (`9-…` before
+`10-…`, `90-…` before `100-…`):
 
 ```yaml
 # 10-suppliers.yaml
@@ -46,11 +47,36 @@ A file that is wrong is named in kb-api's log, with the reason; the type then st
 When a file is taken away, its type is **retired**: entries of it stay, new ones cannot be made,
 and it is back with the file. The files must be readable for everyone (kb-api runs as uid 10001).
 
-### The screen takes over
+### Made and changed on screen
 
-pacod-id's administrators can also change and remove the folder's types on screen, under
-**Spaces**, then **Types of entries**. Once they have, kb-api no longer applies that type's file,
-and says so in its log at each start:
+pacod-id's administrators can also make types for every space, and change and remove the
+folder's, on screen: under **Spaces**, then **Types of entries**. What then happens to the files
+depends on `KB_TYPES_MODE` in `.env`.
+
+#### The files are written (`KB_TYPES_MODE=rw`)
+
+kb-api mounts the folder so that it can write in it, and writes there what is done on screen:
+
+- A new type gets a file after the others: a number ten more than the highest, and its key, such
+  as `100-suppliers.yaml`.
+- A changed type gets its file anew, one written by hand too. It is written as the example
+  above, so that it says the same in as few lines as can be; comments in it are lost.
+- A removed type loses its file. Its entries stay, and it is back with the file.
+
+The types then follow their files as before. kb-api writes a file only once the change is kept,
+replaces it whole, and reads it back first: it must say what the type says. A file is written as
+whoever kb-api runs as (uid 10001), who must therefore be able to write in the folder; kb-api's
+log says at start whether it can. New and changed files are changes to the folder, to be kept
+wherever the folder is kept, such as in git.
+
+A file that cannot be written, or a folder with a file kb-api cannot read (it may be the type's),
+leaves the type to the screen, as below. The page says so, and kb-api's log says why. The next
+change on screen that can be written makes it follow its file again.
+
+#### The screen takes over (`KB_TYPES_MODE` left out, or `ro`)
+
+The folder is mounted read-only. Once a type has been changed or removed on screen, kb-api no
+longer applies its file, and says so in its log at each start:
 
 - The type stays as the screen left it, and is not retired when its file goes.
 - A type removed on screen stays retired, with its file or without it. Its entries stay.

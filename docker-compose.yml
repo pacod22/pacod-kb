@@ -239,7 +239,8 @@ services:
     volumes:
       - kb-api-data:/data/kb-api
       # The folder of types of entries (docs/entries.md): a host directory, or an empty volume.
-      - ${KB_TYPES:-kb-types}:/types:ro
+      # rw: kb-api writes into it what pacod-id's administrators change on screen (KB_TYPES_MODE).
+      - ${KB_TYPES:-kb-types}:/types:${KB_TYPES_MODE:-ro}
     networks:
       - pacod-net
       # pacod-id's internal listener is there alone.
@@ -260,6 +261,7 @@ services:
       - KB_API_DB_PASSWORD=${KB_API_DB_PASSWORD:-}
       - KB_API_DB_PATH=/data/kb-api/kb-api.db
       - KB_TYPES_DIR=/types
+      - KB_TYPES_MODE=${KB_TYPES_MODE:-ro}
       # kb-ui's address as browsers use it: AI agents name it as the place to look something up.
       - KB_UI_ORIGIN=${KB_UI_ORIGIN:-http://localhost:8080}
       # What is published for AI agents is announced on pacod-broker, with the address of the

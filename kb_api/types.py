@@ -2,7 +2,10 @@
 
 The installation's are there in every space. The folder (``KB_TYPES_DIR``) holds one YAML file
 per type, read when kb-api starts; pacod-id's administrators can make more on screen, and change
-or remove the folder's. Once they have, the screen decides that type: its file no longer counts.
+or remove the folder's. Where kb-api may write into the folder (``KB_TYPES_MODE=rw``), what they
+do is written there: a new type gets a file, a changed one its file anew, a removed one loses it,
+and each goes on following its file. Otherwise, or when a file cannot be written, the screen
+decides that type (``on_screen``): its file no longer counts.
 A type made in a space is there in that space, and when that is an organisation, in the
 workspaces and private spaces in it too.
 
@@ -15,7 +18,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import secrets
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -262,7 +267,7 @@ def change(
     return row
 
 
-def remove(s: Session, access: Access, type_id: str) -> None:
+def remove(s: Session, access: Access, type_id: str) -> EntryType:
     """Offer a type no more. Whether entries keep it here is not told: they may be private.
 
     The installation's is only ever retired: so no file brings it back, and its key, still
@@ -276,6 +281,7 @@ def remove(s: Session, access: Access, type_id: str) -> None:
     else:
         row.retired = True
     record(s, access.sub, "type.removed", where, type_id)
+    return row
 
 
 def _set(s: Session, row: EntryType, made: Definition, by: str) -> None:
@@ -359,8 +365,13 @@ class Folder:
     files: dict[str, str] = field(default_factory=dict)  # the file of each type, by its key
 
 
+def _in_order(name: str) -> list[Any]:
+    """The place of a file among the others: by its name, with numbers as numbers (9 before 10)."""
+    return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", name)]
+
+
 def read_folder(path: Path | None) -> Folder:
-    """The types in *path*, in the order of the files' names."""
+    """The types in *path*, in the order of the files' names (numbers as numbers)."""
     folder = Folder()
     if path is None:
         return folder
@@ -368,7 +379,8 @@ def read_folder(path: Path | None) -> Folder:
         folder.problems.append(f"{path} is not a folder")
         return folder
     keys: set[str] = set()
-    for file in sorted(p for p in path.iterdir() if p.suffix in (".yaml", ".yml")):
+    files = (p for p in path.iterdir() if p.suffix in (".yaml", ".yml"))
+    for file in sorted(files, key=lambda p: _in_order(p.name)):
         try:
             found = FolderType.model_validate(yaml.safe_load(file.read_text(encoding="utf-8")))
         except ValidationError as exc:
@@ -453,3 +465,117 @@ def _merged(s: Session, row: EntryType, made: Definition) -> Definition:
     return Definition.model_validate(
         {**made.model_dump(), "fields": [f.model_dump() for f in (*made.fields, *left)]}
     )
+
+
+# ---- the folder, written from the screen ---------------------------------------------------
+
+
+class FolderTrouble(Exception):  # noqa: N818 - a reason
+    """Why a type's file was not written."""
+
+
+# As the files written by hand have it (docs/entries.md): what a type is, then its fields.
+_ORDER = (
+    "key", "name", "plural", "icon", "about", "title_label", "people", "views", "board_by",
+    "starts", "ends", "fields",
+)  # fmt: skip
+
+
+# A field's: what it is, what only its kind has, then who sees it and where.
+_FIELD_ORDER = (
+    "key", "label", "kind", "long", "choices", "to", "watched", "required", "shown_to", "in_lists",
+    "hidden", "hint",
+)  # fmt: skip
+
+
+class _Line(dict[str, Any]):
+    """A field, on a line of its own."""
+
+
+class _Dumper(yaml.SafeDumper):
+    def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
+        super().increase_indent(flow, False)  # a list a step in from its name
+
+
+def _one_line(dumper: yaml.SafeDumper, data: _Line) -> yaml.Node:
+    return dumper.represent_mapping("tag:yaml.org,2002:map", data, flow_style=True)
+
+
+_Dumper.add_representer(_Line, _one_line)
+
+
+def file_text(key: str, made: Definition) -> str:
+    """The file of the folder that says what *made* says, as short as it can be."""
+    told = {"key": key, **made.model_dump(mode="json", exclude_defaults=True)}
+    told.setdefault("views", list(made.views))  # said, even as it would be left out
+    body = {k: told[k] for k in (*_ORDER, *told) if k in told}
+    if "fields" in body:
+        body["fields"] = [
+            _Line({k: f[k] for k in (*_FIELD_ORDER, *f) if k in f}) for f in body["fields"]
+        ]
+    text = yaml.dump(
+        body, Dumper=_Dumper, sort_keys=False, allow_unicode=True, default_flow_style=None,
+        width=10_000,
+    )  # fmt: skip
+    return f"# Written by kb-api: changed on screen (Spaces, Types of entries).\n{text}"
+
+
+def _next_name(path: Path, key: str) -> str:
+    """A name for a new file, after every other one: the next ten."""
+    numbers = [
+        int(m[1])
+        for p in path.iterdir()
+        if p.suffix in (".yaml", ".yml") and (m := re.match(r"(\d+)-", p.name))
+    ]
+    return f"{(max(numbers, default=0) // 10 + 1) * 10}-{key}.yaml"
+
+
+def write_file(path: Path, key: str, made: Definition, *, new: bool) -> str:
+    """Write the file of one of the installation's types: anew in place of its own, or, *new*,
+    after the others. Its name. The folder is read first: a file in it that cannot be read may be
+    this type's, and is not written over by another."""
+    folder = read_folder(path)
+    if folder.problems:
+        raise FolderTrouble("; ".join(folder.problems))
+    name = folder.files.get(key)
+    if new and name is not None:
+        raise FolderTrouble(f"{name} has the key {key} already")
+    if name is None:
+        name = _next_name(path, key)
+        if (path / name).exists():
+            raise FolderTrouble(f"{name} is there already")
+    text = file_text(key, made)
+    if read_back(text) != made:  # it says the same, or it is not written
+        raise FolderTrouble(f"{name} would not say what the type says")
+    temp = path / f".{name}.{secrets.token_hex(4)}.part"  # no file of types until it is whole
+    try:
+        temp.write_text(text, encoding="utf-8")
+        temp.chmod(0o644)  # kb-api reads it as another user, wherever the folder is
+        os.replace(temp, path / name)
+    finally:
+        temp.unlink(missing_ok=True)
+    return name
+
+
+def read_back(text: str) -> Definition:
+    found = FolderType.model_validate(yaml.safe_load(text))
+    return Definition.model_validate(found.model_dump(exclude={"key"}))
+
+
+def remove_file(path: Path, key: str) -> str | None:
+    """Take away the file of one of the installation's types; its name, None if it had none."""
+    folder = read_folder(path)
+    if folder.problems:
+        raise FolderTrouble("; ".join(folder.problems))
+    name = folder.files.get(key)
+    if name is not None:
+        (path / name).unlink()
+    return name
+
+
+def follows_file(s: Session, type_id: str, version: int) -> None:
+    """The type's file says what it says now: it follows its file again, as long as it was not
+    changed meanwhile."""
+    row = s.get(EntryType, type_id, with_for_update=True)
+    if row is not None and row.space_id is None and row.version == version:
+        row.on_screen = False
