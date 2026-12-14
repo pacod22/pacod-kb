@@ -48,6 +48,12 @@ class Access:
         )
 
     @property
+    def kb_admin(self) -> bool:
+        """An administrator of kb (AI Management), who reads the log of what AI and agents
+        asked and were answered, the levels' too (kb_api/activity.py)."""
+        return self._catalog.allowed(self._subject, "kb.settings.manage", (PLATFORM,))
+
+    @property
     def reads_shared(self) -> bool:
         """Whether they read kb's shared projects (viewer, editor or admin)."""
         return self._catalog.allowed(self._subject, "kb.docs.read", (PLATFORM,))

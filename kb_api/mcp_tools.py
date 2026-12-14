@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from kb_api.agents import Agent, Found, Library, Narrow, Passage, Unclear
 from kb_api.db import Database, Document, Space
 from kb_api.errors import Refused
-from kb_api.pipeline_client import Pipeline, PipelineRefused
+from kb_api.pipeline_client import Pipeline, PipelineRefused, Run
 
 PROTOCOL = "2026-07-28"  # the revision of MCP they are spoken to by
 ROWS_MAX, HITS_MAX = 100, 20
@@ -280,6 +280,7 @@ class Desk:
     pipeline: Pipeline
     origin: str  # kb-ui's address, for the pages answers name
     note: str = NOTE  # what an answer begins with
+    run: Run | None = None  # the run of the pipeline's log its searches are steps of
 
     async def read[T](self, work: Callable[[Library], T]) -> T:
         def _read(s: Session) -> tuple[T, bool]:
@@ -329,7 +330,7 @@ async def _look(desk: Desk, narrow: Narrow, words: str, count: int) -> list[Pass
         return []
     hits = await desk.pipeline.search(
         words, list(targets), count, actor=desk.agent.sub, only=targets, for_ai=True,
-        within_secs=SEARCH_SECS,
+        within_secs=SEARCH_SECS, run=desk.run,
     )  # fmt: skip
     return [
         Passage(space_of[str(h["project"])], str(h["source_id"]), str(h["text"]))

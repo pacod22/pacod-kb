@@ -19,8 +19,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import kblog
-from kb_api import announcing as announcing_module
 from kb_api import (
+    activity,
     documents,
     downloads,
     entries,
@@ -38,13 +38,14 @@ from kb_api import (
     spaces,
     types,
 )
+from kb_api import announcing as announcing_module
 from kb_api.announcing import Announcer
 from kb_api.asking import Asking, Asks, Kb
 from kb_api.db import Database, Document, Entry, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
 from kb_api.fields import definition
 from kb_api.identity import Identity
-from kb_api.pipeline_client import Pipeline, PipelineRefused
+from kb_api.pipeline_client import Pipeline, PipelineRefused, Run
 from kb_api.registry import Organisation, refusal
 from kb_api.repeating import Repeating
 from kb_api.settings import Settings
@@ -789,9 +790,15 @@ async def search(body: Search, ask: Asks) -> dict[str, Any]:
     if body.shared and ask.access.reads_shared:
         projects += await ask.kb.pipeline.shared_projects()
     hits: list[dict[str, Any]] = []
+    # One run of the pipeline's log, its searches the steps (Activity).
+    run = Run.new("srch", "search", title=body.query[:120], actor=ask.caller.sub)
     for start in range(0, len(projects), SEARCH_MAX):
         hits += await ask.kb.pipeline.search(
-            body.query, projects[start : start + SEARCH_MAX], body.top_k, actor=ask.caller.sub
+            body.query,
+            projects[start : start + SEARCH_MAX],
+            body.top_k,
+            actor=ask.caller.sub,
+            run=run,
         )
     hits.sort(key=lambda h: -float(h["score"]))
 
@@ -849,6 +856,7 @@ def _results(
 
 
 app.include_router(router)
+app.include_router(activity.router)
 app.include_router(explore_routes.router)
 app.include_router(export_routes.router)
 app.include_router(import_routes.router)

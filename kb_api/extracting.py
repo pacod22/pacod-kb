@@ -40,6 +40,7 @@ from kb_api.db import Document, Entry, EntrySource, EntryType, Extraction, Space
 from kb_api.errors import Refused
 from kb_api.fields import LINKS_MAX, Definition, definition, fold, tidy
 from kb_api.importing import Cells, Row, There, Titled, linkable
+from kb_api.pipeline_client import Run
 from kb_api.spaces import new_id
 from kb_api.types import available
 
@@ -151,7 +152,40 @@ def request_for(
         "problems": [p[:_PROBLEM_MAX] for p in json.loads(x.problems)][:_PROBLEMS_MAX]
         if later
         else [],
+        # The reading's rounds are one run of the pipeline's log, named after it.
+        "run_id": x.id,
     }
+
+
+def logged(x: Extraction, space: Space, doc: Document) -> tuple[Run, list[dict[str, Any]]]:
+    """What became of a round, as steps of the reading's run in the pipeline's log: the trial
+    save's verdict, and the decision taken (another round, saved, or failed)."""
+    run = Run(
+        id=x.id,
+        kind="entry_reading",
+        title=doc.name[:300],
+        project=space.project,
+        doc_id=doc.doc_id or None,
+        actor=x.started_by,
+    )
+    if x.status == "failed":
+        failed = {"round": x.round, "attempts": x.attempts}
+        return run, [
+            {"kind": "decision", "name": "failed", "status": "error", "response": failed,
+             "error": x.error},
+        ]  # fmt: skip
+    problems = json.loads(x.problems or "[]")
+    judged = x.round if x.status == "done" else x.round - 1
+    steps: list[dict[str, Any]] = [
+        {"kind": "check", "name": "trial save", "status": "problems" if problems else "ok",
+         "response": {"round": judged, "problems": problems}},
+    ]  # fmt: skip
+    if x.status == "waiting":
+        steps.append({"kind": "decision", "name": "another round", "response": {"round": x.round}})
+    elif x.status == "done":
+        report = json.loads(x.report or "{}")
+        steps.append({"kind": "decision", "name": "saved", "response": report})
+    return run, steps
 
 
 # ---- what the pipeline proposes -------------------------------------------------------------

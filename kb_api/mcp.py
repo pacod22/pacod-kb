@@ -21,16 +21,21 @@ import base64
 import binascii
 import json
 import logging
+import re
 import time
 from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from kb_api import mcp_tools, statements
 from kb_api.agents import Agent, Unclear
 from kb_api.asking import Kb
+from kb_api.db import Document, Entry, Publication, Space
 from kb_api.errors import Refused, unavailable
+from kb_api.pipeline_client import Run
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -232,26 +237,101 @@ async def _call(kb: Kb, agent: Agent, params: dict[str, Any]) -> dict[str, Any]:
     name, given = params.get("name"), params.get("arguments")
     if not isinstance(name, str) or name not in mcp_tools.GIVEN:
         raise _Wrong(INVALID_PARAMS, "There is no such tool.", status=200)
-    desk = mcp_tools.Desk(agent, kb.db, kb.pipeline, kb.settings.ui_origin)
+    person = agent.person.sub if agent.person is not None else None
+    # A run of the pipeline's log (Activity): what was asked, what was answered.
+    run = Run.new("tool", "agent_tool", title=name, agent=agent.sub, actor=person)
+    desk = mcp_tools.Desk(agent, kb.db, kb.pipeline, kb.settings.ui_origin, run=run)
     started, outcome = time.perf_counter(), "ok"
+    found: Any = None
     try:
-        return _told(await mcp_tools.run(name, given, desk))
+        found = await mcp_tools.run(name, given, desk)
+        return _told(found)
     except Unclear as exc:
-        outcome = "refused"
+        outcome, found = "refused", str(exc)
         return _refused(str(exc))
     except Exception:
         outcome = "failed"
         logger.exception("The tool %s failed", name)
         return _refused("This did not work. Try again in a moment.")
     finally:
-        # Never what was asked for, nor what was found.
+        duration_ms = round((time.perf_counter() - started) * 1000)
+        # The log line never holds what was asked for, nor what was found: the run does,
+        # where kb's admins read it.
         logger.info(
             "An agent used a tool",
             extra={
                 "tool": name,
                 "outcome": outcome,
                 "agent": agent.sub,
-                "person": agent.person.sub if agent.person is not None else "",
-                "duration_ms": round((time.perf_counter() - started) * 1000),
+                "person": person or "",
+                "duration_ms": duration_ms,
             },
         )
+        await _log_call(kb, run, name, given, found, outcome, duration_ms)
+
+
+# What an answer names, by kb-api's ids: erasing any of them blanks the step that holds it.
+_KB_ID = re.compile(r"(?:ent|doc|pub|spc)_[0-9a-f]{20}")
+
+
+def _named(*values: Any) -> set[str]:
+    out: set[str] = set()
+    stack = list(values)
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            stack.extend(value.keys())
+            stack.extend(value.values())
+        elif isinstance(value, list | tuple):
+            stack.extend(value)
+        elif isinstance(value, str) and len(value) < 2000:
+            out.update(_KB_ID.findall(value))
+    return out
+
+
+def _refs(s: Session, ids: set[str]) -> list[dict[str, str]]:
+    """Each entry and file by the pipeline's external id in its space's project, and each space
+    an answer touched."""
+    if not ids:
+        return []
+    found: list[tuple[str, str | None]] = []  # (space id, external id)
+    found += [(x.space_id, x.id) for x in s.scalars(select(Entry).where(Entry.id.in_(ids)))]
+    found += [(x.space_id, x.id) for x in s.scalars(select(Document).where(Document.id.in_(ids)))]
+    found += [
+        (x.space_id, None) for x in s.scalars(select(Publication).where(Publication.id.in_(ids)))
+    ]
+    found += [(x, None) for x in ids if x.startswith("spc_")]
+    spaces = {x for x, _ in found}
+    project = {
+        x.id: x.project for x in s.scalars(select(Space).where(Space.id.in_(sorted(spaces))))
+    }
+    refs = [
+        {"project": project[space], "external_id": kb_id}
+        for space, kb_id in found
+        if kb_id is not None and space in project
+    ]
+    return refs + [{"project": p} for p in sorted(set(project.values()))]
+
+
+async def _log_call(
+    kb: Kb, run: Run, name: str, given: Any, found: Any, outcome: str, duration_ms: int
+) -> None:
+    try:
+        ids = _named(given, found)
+        refs = await kb.db.run(lambda s: _refs(s, ids)) if ids else []
+    except Exception:
+        logger.exception("What the tool %s named was not looked up", name)
+        refs = []
+    step = {
+        "kind": "tool",
+        "name": name,
+        "request": given,
+        "response": found,
+        "status": "ok" if outcome == "ok" else outcome,
+        "duration_ms": duration_ms,
+        "refs": refs,
+    }
+    if outcome == "failed":
+        step["error"] = "The tool failed (kb-api's log has the details)."
+    run.duration_ms = duration_ms
+    await kb.pipeline.record(run, [step], finish=True)
