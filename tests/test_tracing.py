@@ -221,6 +221,27 @@ def test_erasing_a_document_blanks_every_step_that_holds_it(kb: Kb) -> None:
             assert SECRET not in str(full), (run_id, step)
 
 
+def test_a_run_about_a_document_loses_its_name_with_it(kb: Kb) -> None:
+    doc = "a" * 64
+    made = api._create_job("ingest_file", {"project": "alpha", "filename": f"{SECRET}.pdf"})
+
+    def runner(job_id: str) -> None:
+        _call(turn_id=job_id)  # its conversion
+        api._finish_job(job_id, result={"doc_id": doc})  # a new file learns its id at the end
+
+    api._enqueue(runner, made)
+    with tracing.run_scope("job_other", "ingest", title="other.pdf"):
+        _call()
+    with tracing.run_scope("srch_9", "search", title="birds"), tracing.step("rag", "search") as n:
+        n.response, n.refs = SECRET, [("document", doc)]
+    assert _runs(kb)[made]["doc_id"] == doc
+    assert tracing.erase(api._ledger_factory, documents=[doc]) == 2
+    runs = _runs(kb)
+    assert runs[made]["title"] is None and runs["job_other"]["title"] == "other.pdf"
+    assert runs["srch_9"]["title"] == "birds"  # what was asked is the asker's, not the file's
+    assert all(s["erased"] for s in _steps(kb, made) + _steps(kb, "srch_9"))
+
+
 def test_kb_api_erases_what_was_never_indexed(kb: Kb) -> None:
     tracing.take_from_kb_api(
         {
@@ -245,11 +266,16 @@ def test_kb_api_erases_what_was_never_indexed(kb: Kb) -> None:
 
 
 def test_a_deleted_account_leaves_runs_that_name_nobody(kb: Kb) -> None:
-    with tracing.run_scope("run_p", "search", actor="usr_gone", title=SECRET):
-        _call()
+    try:
+        with tracing.run_scope("run_p", "search", actor="usr_gone", title=SECRET):
+            _call()
+            raise ValueError(f"no {SECRET} here")
+    except ValueError:
+        pass
+    assert SECRET in (_runs(kb)["run_p"]["error"] or "")
     assert kb.post("/people/usr_gone/erase").status_code == 200
     run = _runs(kb)["run_p"]
-    assert run["actor"] == "deleted-user" and run["title"] is None
+    assert run["actor"] == "deleted-user" and run["title"] is None and run["error"] is None
     (step,) = _steps(kb, "run_p")
     assert step["erased"]
 

@@ -67,8 +67,8 @@ PEOPLE = {
 }
 
 # route: (the action it takes, the status of success); "open" needs a sign-in only,
-# "id_admin" pacod-id's administrators, "kb_admin" kb's; None: no person at all. "own": it decides in a way of
-# its own, and has a test of its own below.
+# "id_admin" pacod-id's administrators, "kb_admin" kb's; None: no person at all. "own": it
+# decides in a way of its own, and has a test of its own below.
 RULES: dict[str, tuple[str | None, int]] = {
     "GET /health": (None, 200),
     "GET /v1/spaces": ("open", 200),

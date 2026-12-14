@@ -146,7 +146,7 @@ def run_scope(
         actor=actor,
         agent=agent,
         title=(title or "")[:300] or None,
-        refs=list(refs),
+        refs=list(dict.fromkeys([*refs, *refs_of(doc_ids=[doc_id])])),
         factory=session_factory,
     )
     token = _current.set(run)
@@ -161,6 +161,33 @@ def run_scope(
         _current.reset(token)
         if run.written:
             _finish(run, error, round((time.monotonic() - started) * 1000))
+
+
+def note_document(doc_id: str | None) -> None:
+    """The current run turned out to be about *doc_id* (an ingest learns it at its end): its
+    erasure blanks the run too."""
+    run = _current.get()
+    if run is None or not doc_id:
+        return
+    ref: Ref = ("document", doc_id)
+    if ref not in run.refs:
+        run.refs.append(ref)
+    run.doc_id = run.doc_id or doc_id
+    if not run.written:
+        return  # its row, refs included, is written with its first step
+    from pipeline.db_models import TraceRef, TraceRun
+    from pipeline.document_store import _session_scope
+
+    try:
+        with _session_scope(run.session_factory()) as s:
+            row = s.get(TraceRun, run.id)
+            if row is None:
+                return
+            row.doc_id = row.doc_id or doc_id
+            for kind, value in _new_refs(s, run.id, None, [ref]):
+                s.add(TraceRef(run_id=run.id, step_id=None, kind=kind, ref=value[:128]))
+    except Exception:
+        logger.warning("Run %s was not tied to its document", run.id, exc_info=True)
 
 
 def _ensure_run(s: Any, run: Run, at: str) -> Any:
@@ -600,7 +627,8 @@ def erase(
     projects: Iterable[str] = (),
 ) -> int:
     """Blank the texts of every step that holds something of these documents or projects,
-    and of the model calls behind them; the figures stay. The number of steps blanked."""
+    and of the model calls behind them, and the title and error of a run about one of them;
+    the figures stay. The number of steps blanked."""
     from sqlalchemy import or_, select, update
 
     from pipeline.db_models import AiInteraction, TraceRef, TraceStep
@@ -609,6 +637,8 @@ def erase(
     docs, slugs = sorted(set(documents)), sorted(set(projects))
     if session_factory is None or not (docs or slugs):
         return 0
+    from pipeline.db_models import TraceRun
+
     conds = []
     for start in range(0, len(docs), 500):
         conds.append((TraceRef.kind == "document") & TraceRef.ref.in_(docs[start : start + 500]))
@@ -616,8 +646,19 @@ def erase(
         conds.append((TraceRef.kind == "project") & TraceRef.ref.in_(slugs))
     with _session_scope(session_factory) as s:
         hits = s.execute(select(TraceRef.run_id, TraceRef.step_id).where(or_(*conds))).all()
-        whole = sorted({run_id for run_id, step_id in hits if step_id is None})
+        own = [TraceRun.project.in_(slugs)] if slugs else []
+        for start in range(0, len(docs), 500):
+            own.append(TraceRun.doc_id.in_(docs[start : start + 500]))
+        about = {str(r) for (r,) in s.execute(select(TraceRun.id).where(or_(*own))).all()}
+        whole = sorted({run_id for run_id, step_id in hits if step_id is None} | about)
         single = sorted({int(step_id) for _, step_id in hits if step_id is not None})
+        # A run about the thing names it: a file's name, a URL, an error that quotes it.
+        for start in range(0, len(whole), 500):
+            s.execute(
+                update(TraceRun)
+                .where(TraceRun.id.in_(whole[start : start + 500]))
+                .values(title=None, error=None)
+            )
         step_conds = []
         if whole:
             step_conds.append(TraceStep.run_id.in_(whole))
@@ -674,7 +715,7 @@ def erase_person(session_factory: Any, sub: str, replacement: str) -> None:
                 .where(TraceStep.run_id.in_(part))
                 .values(request=None, response=None, error=None, erased=True)
             )
-            s.execute(update(TraceRun).where(TraceRun.id.in_(part)).values(title=None))
+            s.execute(update(TraceRun).where(TraceRun.id.in_(part)).values(title=None, error=None))
         s.execute(update(TraceRun).where(TraceRun.actor == sub).values(actor=replacement))
         s.execute(update(TraceRun).where(TraceRun.agent == sub).values(agent=replacement))
 

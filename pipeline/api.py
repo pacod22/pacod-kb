@@ -135,6 +135,10 @@ def _as_run(fn: Callable[..., None]) -> Callable[..., None]:
             title=title,
         ):
             fn(*args, **kwargs)
+            # A new file's job learns its document at its end: so that erasing it reaches the run.
+            result = (_get_job(args[0]) or {}).get("result")
+            if isinstance(result, dict) and isinstance(result.get("doc_id"), str):
+                tracing.note_document(result["doc_id"])
 
     return runner
 

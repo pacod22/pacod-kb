@@ -19,16 +19,19 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import json
 import logging
 import re
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
 
 from kb_api import mcp_tools, statements
 from kb_api.agents import Agent, Unclear
@@ -201,13 +204,29 @@ async def mcp(request: Request) -> Response:
             _check_headers(request, message)
         if "id" not in message:
             return Response(status_code=202)
-        return _result(modern, rid, await _answer(kb, agent, message, modern))
+        later: list[Callable[[], Awaitable[None]]] = []
+        answer = _result(modern, rid, await _answer(kb, agent, message, modern, later))
+        if later:  # the log, once the agent has its answer
+            answer.background = BackgroundTask(_after, later)
+        return answer
     except _Wrong as wrong:
         return _error(modern, rid, wrong)
 
 
+async def _after(later: list[Callable[[], Awaitable[None]]]) -> None:
+    for job in later:
+        try:
+            await job()
+        except Exception:  # the log never fails what it logs
+            logger.exception("A tool's call was not logged")
+
+
 async def _answer(
-    kb: Kb, agent: Agent, message: dict[str, Any], modern: bool
+    kb: Kb,
+    agent: Agent,
+    message: dict[str, Any],
+    modern: bool,
+    later: list[Callable[[], Awaitable[None]]],
 ) -> dict[str, Any]:
     method, params = message["method"], _params(message)
     if method == "initialize" and not modern:
@@ -229,11 +248,14 @@ async def _answer(
     if method == "tools/list":
         return {"tools": mcp_tools.TOOLS}
     if method == "tools/call":
-        return await _call(kb, agent, params)
+        return await _call(kb, agent, params, later)
     raise _Wrong(METHOD_NOT_FOUND, "There is no such method.", status=404)
 
 
-async def _call(kb: Kb, agent: Agent, params: dict[str, Any]) -> dict[str, Any]:
+async def _call(
+    kb: Kb, agent: Agent, params: dict[str, Any], later: list[Callable[[], Awaitable[None]]]
+) -> dict[str, Any]:
+    """A tool's answer; *later* gets the logging of the call, done once it is sent."""
     name, given = params.get("name"), params.get("arguments")
     if not isinstance(name, str) or name not in mcp_tools.GIVEN:
         raise _Wrong(INVALID_PARAMS, "There is no such tool.", status=200)
@@ -267,7 +289,9 @@ async def _call(kb: Kb, agent: Agent, params: dict[str, Any]) -> dict[str, Any]:
                 "duration_ms": duration_ms,
             },
         )
-        await _log_call(kb, run, name, given, found, outcome, duration_ms)
+        later.append(
+            functools.partial(_log_call, kb, run, name, given, found, outcome, duration_ms)
+        )
 
 
 # What an answer names, by kb-api's ids: erasing any of them blanks the step that holds it.

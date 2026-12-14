@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 import pytest
 
-from kb_api.db import Extraction
+from kb_api.db import Entry, Extraction, Space
+from kb_api.pipeline_client import Run
 from tests.levels_support import Agent, Levels, Person
 from tests.test_kb_api_extracting import COMPLETE, GOOD, _model, _read
 from tests.test_kb_api_extracting import kinds as kinds  # noqa: F401 - a fixture
@@ -103,6 +105,35 @@ def test_erasing_an_entry_blanks_what_an_agent_was_told_of_it(
             assert not step["erased"]
 
 
+def test_erasing_an_entry_the_pipeline_never_had_reaches_the_log(
+    levels: Levels, acme: str, admin: Person, robot: Agent
+) -> None:
+    (space,) = [s for s in levels.rows(Space) if s.id == acme]
+    entry_id = "ent_" + "7" * 20  # never indexed: the pipeline has no document of it
+    run = Run.new("tool", "agent_tool", title="get", agent=robot.sub)
+    told = {"kind": "tool", "name": "get", "response": SECRET,
+            "refs": [{"project": space.project, "external_id": entry_id}]}  # fmt: skip
+    worker, portal = levels.service.worker, levels.client.portal
+    assert portal is not None
+    portal.call(functools.partial(worker._pipeline.record, run, [told], finish=True))
+    gone = Entry(id=entry_id, doc_id=None)
+    assert portal.call(worker._erase_text, gone, space.project) is None
+    (step,) = _steps(admin, run.id)
+    assert step["erased"] and SECRET not in str(_full(admin, run.id, step["id"]))
+
+
+def test_a_deleted_agent_leaves_runs_that_name_nobody(
+    levels: Levels, acme: str, curator: Person, admin: Person, robot: Agent
+) -> None:
+    _published(levels, curator, acme)
+    robot.ask("search", query=SECRET)
+    assert levels.kb.post(f"/people/{robot.sub}/erase").status_code == 200
+    (run,) = _runs(admin, kind="agent_tool")
+    assert run["agent"] == "deleted-user" and run["title"] is None
+    for step in _steps(admin, run["id"]):
+        assert step["erased"] and SECRET not in str(_full(admin, run["id"], step["id"]))
+
+
 def test_a_persons_search_is_a_run_of_its_own(
     levels: Levels, acme: str, curator: Person, admin: Person
 ) -> None:
@@ -144,3 +175,23 @@ def test_only_kbs_admins_read_the_log(
     assert _runs(admin)
     # kb-ui's own key reaches none of a level's runs.
     assert levels.kb.get("/traces").json()["runs"] == []
+
+
+def test_erasing_a_read_document_blanks_its_reading(
+    levels: Levels,
+    curator: Person,
+    admin: Person,
+    sales: str,  # noqa: F811
+    kinds: dict[str, str],  # noqa: F811
+) -> None:
+    _model(GOOD, COMPLETE)
+    doc = _read(curator, sales, levels)
+    assert curator.call("DELETE", f"/v1/documents/{doc}").status_code == 202
+    levels.settle()
+    (run,) = _runs(admin, kind="entry_reading")
+    assert run["title"] is None  # the file's name
+    steps = _steps(admin, run["id"])
+    assert len(steps) == 5
+    for step in steps:
+        full = str(_full(admin, run["id"], step["id"]))
+        assert step["erased"] and "jane@acme.example" not in full and "ACME GmbH" not in full
