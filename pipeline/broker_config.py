@@ -22,17 +22,13 @@ four characters.
 
 from __future__ import annotations
 
-import base64
 import logging
 import threading
 import urllib.parse
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Final
 
-from cryptography.fernet import Fernet, InvalidToken
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from pipeline import settings_store
 
 if TYPE_CHECKING:
     from pipeline.config import Config
@@ -89,66 +85,6 @@ class BrokerConnection:
         return bool(self.url)
 
 
-# ---- encryption ---------------------------------------------------------------------
-
-
-def _fernet(secret: str) -> Fernet:
-    key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=_HKDF_INFO).derive(
-        secret.encode()
-    )
-    return Fernet(base64.urlsafe_b64encode(key))
-
-
-def _decrypt(secret: str, ciphertext: str) -> str | None:
-    if not secret:
-        return None
-    try:
-        return _fernet(secret).decrypt(ciphertext.encode()).decode()
-    except (InvalidToken, ValueError):
-        return None
-
-
-# ---- the ledger ---------------------------------------------------------------------
-
-
-def _load_rows(session_factory: Any | None) -> dict[str, str]:
-    if session_factory is None:
-        return {}
-    from sqlalchemy import select
-
-    from pipeline.db_models import AppSetting
-    from pipeline.document_store import _session_scope
-
-    with _session_scope(session_factory) as s:
-        rows = s.execute(select(AppSetting).where(AppSetting.key.in_(KEYS))).scalars().all()
-        return {str(r.key): str(r.value) for r in rows}
-
-
-def _write_rows(
-    session_factory: Any,
-    upserts: dict[str, str],
-    deletes: set[str],
-    updated_by: str,
-) -> None:
-    from sqlalchemy import delete, select
-
-    from pipeline.db_models import AppSetting
-    from pipeline.document_store import _session_scope
-
-    now = datetime.now(UTC).isoformat()
-    with _session_scope(session_factory) as s:
-        if deletes:
-            s.execute(delete(AppSetting).where(AppSetting.key.in_(sorted(deletes))))
-        for key, value in upserts.items():
-            row = s.execute(select(AppSetting).where(AppSetting.key == key)).scalar_one_or_none()
-            if row is None:
-                s.add(AppSetting(key=key, value=value, updated_by=updated_by, updated_at=now))
-            else:
-                row.value = value
-                row.updated_by = updated_by
-                row.updated_at = now
-
-
 # ---- resolving ----------------------------------------------------------------------
 
 
@@ -180,7 +116,7 @@ def resolve(config: Config, rows: dict[str, str], secret: str) -> BrokerConnecti
     if url and rows.get(TOKEN_URL_KEY) == url:
         stored = rows.get(TOKEN_KEY, "")
         if stored:
-            plain = _decrypt(secret, stored)
+            plain = settings_store.decrypt(secret, _HKDF_INFO, stored)
             token, unreadable = (plain, False) if plain is not None else ("", True)
             sources["token"] = CONSOLE
         else:
@@ -222,7 +158,7 @@ def get_connection(config: Config, session_factory: Any | None, secret: str) -> 
         if _cache is not None and _cache[0] == key:
             return _cache[1]
     try:
-        rows = _load_rows(session_factory)
+        rows = settings_store.load_rows(session_factory, KEYS)
     except Exception as exc:
         logger.warning(
             "Broker settings unreadable; using the deployment's",
@@ -285,7 +221,7 @@ def save(
     """
     if session_factory is None:
         raise RuntimeError("broker settings cannot be saved: no ledger session factory")
-    rows = _load_rows(session_factory)
+    rows = settings_store.load_rows(session_factory, KEYS)
     before = resolve(config, rows, secret)
     after_rows = dict(rows)
 
@@ -327,7 +263,7 @@ def save(
                 "A token cannot be stored: the pipeline has no PIPELINE_API_SECRET.",
                 status=503,
             )
-        after_rows[TOKEN_KEY] = _fernet(secret).encrypt(plain.encode()).decode() if plain else ""
+        after_rows[TOKEN_KEY] = settings_store.encrypt(secret, _HKDF_INFO, plain) if plain else ""
         after_rows[TOKEN_URL_KEY] = target_url
 
     after = resolve(config, after_rows, secret)
@@ -348,7 +284,7 @@ def save(
     upserts = {k: v for k, v in after_rows.items() if rows.get(k) != v}
     deletes = set(rows) - set(after_rows)
     if upserts or deletes:
-        _write_rows(session_factory, upserts, deletes, updated_by)
+        settings_store.write_rows(session_factory, upserts, deletes, updated_by)
     invalidate()
     return after
 
@@ -357,7 +293,7 @@ def reset(session_factory: Any | None) -> None:
     """Back to the deployment's connection: every stored setting and token removed."""
     if session_factory is None:
         raise RuntimeError("broker settings cannot be reset: no ledger session factory")
-    _write_rows(session_factory, {}, set(KEYS), "api")
+    settings_store.write_rows(session_factory, {}, set(KEYS), "api")
     invalidate()
 
 

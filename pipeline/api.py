@@ -825,6 +825,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     _runtime["language_validation_enabled"] = config.language_validation_enabled
     _runtime["storage_backend"] = config.storage_backend
     _runtime["reranker_enabled"] = config.reranker_enabled
+    from pipeline import gateway_config
     from pipeline.gateway import get_gateway
     from pipeline.reranker import RerankerHolder
 
@@ -834,9 +835,14 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     if config.reranker_enabled:
         _ensure_reranker(app)  # loads in the background; searches use RRF until ready
-    app.state.gateway = get_gateway(config)
-    if not app.state.gateway.configured():
-        logger.info("AI gateway not set up (PACOD_GW_URL / PACOD_GW_API_KEY): AI features are off")
+    # The gateway is resolved on every call (get_gateway): the deployment's, or the one an
+    # admin set in AI Management, read from the ledger with this secret.
+    gateway_config.configure(_ledger_factory, _PIPELINE_API_SECRET)
+    if not get_gateway(config).configured():
+        logger.info(
+            "AI gateway not set up (PACOD_GW_URL / PACOD_GW_API_KEY, or AI Management): "
+            "AI features are off"
+        )
     app.state.embedder = embedder
     app.state.vector_store = vector_store
     # What requests see: levels only with kb-api's key (pipeline/levels.py).
@@ -909,6 +915,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     _dropzone_stop.set()
     _shutdown_jobs()
     configure_prompt_session_factory(None)
+    gateway_config.configure(None, "")
     _job_session_factory = None
     _ledger_factory = None
 
@@ -1036,12 +1043,17 @@ def _do_index(
 
 
 def _gateway_from_app(request: Request) -> Gateway:
-    """The process's AI gateway client (set in the lifespan)."""
+    """The AI gateway client in force: the deployment's, or the one set in AI Management.
+
+    ``app.state.gateway`` is the tests' seam: when set, it is used as is.
+    """
     gateway = getattr(request.app.state, "gateway", None)
     if gateway is None:
         from pipeline.gateway import get_gateway
 
-        gateway = get_gateway(request.app.state.config)
+        gateway = get_gateway(
+            request.app.state.config, _ledger_factory_from_app(request), _PIPELINE_API_SECRET
+        )
     return cast("Gateway", gateway)
 
 

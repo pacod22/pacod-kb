@@ -314,6 +314,58 @@
      "title": "FieldSpec",
      "type": "object"
     },
+    "GatewayConfigUpdate": {
+     "additionalProperties": false,
+     "description": "A field left out is kept; ``null`` returns it to the deployment's value.\n\n``api_key``: left out = kept; ``null`` = the deployment's pairing; text = the key for the\nresulting address. ``agent_id``: the same, and ``\"\"`` = none for the resulting address.",
+     "properties": {
+      "agent_id": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent Id"
+      },
+      "api_key": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Api Key"
+      },
+      "idle_timeout_seconds": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Idle Timeout Seconds"
+      },
+      "url": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Url"
+      }
+     },
+     "title": "GatewayConfigUpdate",
+     "type": "object"
+    },
     "GatewayPingRequest": {
      "properties": {
       "mode": {
@@ -1297,6 +1349,118 @@
       }
      ],
      "summary": "Gateway Status"
+    }
+   },
+   "/ai/gateway/config": {
+    "delete": {
+     "operationId": "reset_gateway_config_ai_gateway_config_delete",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Reset Gateway Config Ai Gateway Config Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Reset Gateway Config"
+    },
+    "get": {
+     "description": "The gateway connection: values, where each comes from, the deployment's; no key.",
+     "operationId": "get_gateway_config_ai_gateway_config_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Gateway Config Ai Gateway Config Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Gateway Config"
+    },
+    "put": {
+     "operationId": "put_gateway_config_ai_gateway_config_put",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GatewayConfigUpdate"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Put Gateway Config Ai Gateway Config Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Put Gateway Config"
     }
    },
    "/ai/gateway/ping": {
@@ -3985,6 +4149,27 @@
     "POST"
    ],
    "gateway_ping"
+  ],
+  [
+   "/ai/gateway/config",
+   [
+    "GET"
+   ],
+   "get_gateway_config"
+  ],
+  [
+   "/ai/gateway/config",
+   [
+    "PUT"
+   ],
+   "put_gateway_config"
+  ],
+  [
+   "/ai/gateway/config",
+   [
+    "DELETE"
+   ],
+   "reset_gateway_config"
   ],
   [
    "/usage-events/turn/{turn_id}",

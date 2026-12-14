@@ -308,7 +308,7 @@ def test_lifespan_retags_legacy_default_documents(
 ) -> None:
     from fastapi.testclient import TestClient
 
-    from pipeline import api
+    from pipeline import api, gateway_config
     from pipeline.acquisition import ingest_document
 
     _, folder = ingest_document(
@@ -330,12 +330,18 @@ def test_lifespan_retags_legacy_default_documents(
             docs = c.get("/documents").json()["documents"]
             active = api._runtime["active_project"]
             rebuild_resp = c.post("/rebuild")
+            # Code that calls get_gateway(config) itself reads the gateway set in AI Management
+            # through the ledger and secret the lifespan bound.
+            bound = gateway_config.bound()
+            ledger = api.app.state.ledger_factory
     finally:
         api._runtime.clear()
         api._runtime.update(saved_runtime)
         api._jobs.clear()
         api._jobs.update(saved_jobs)
 
+    assert bound == (ledger, "test-secret") and ledger is not None
+    assert gateway_config.bound() == (None, "")  # released at shutdown
     assert active == "kb_chunks"
     assert [d["project"] for d in docs] == ["kb_chunks"]
     assert json.loads((folder / "manifest.json").read_text())["project"] == "kb_chunks"

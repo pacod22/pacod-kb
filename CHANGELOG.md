@@ -8,6 +8,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Another AI gateway can be set in AI Management: its address, key, agent id and idle timeout,
+  each the deployment's (`PACOD_GW_*`) until set, with Reset. Every call follows the change at
+  once. A key or agent id goes only to the address it was given for; a saved key is encrypted
+  under `PIPELINE_API_SECRET` and never shown. The panel names models in use that the gateway
+  does not offer. Pipeline API: `GET`/`PUT`/`DELETE /ai/gateway/config`; `GET /ai/gateway` adds
+  `models_missing` and reads the gateway's list once.
 - Every document call can name its project instead of using the active one: `project` on
   `/ingest/url`, `/ingest/urls`, `/ingest/file`, `/rebuild`, `GET /documents`, and on a single
   document, where it answers 404 for another project's.

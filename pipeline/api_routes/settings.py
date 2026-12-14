@@ -11,9 +11,10 @@ from fastapi import (
     HTTPException,
     Request,
 )
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import pipeline.api as core
+from pipeline import gateway_config
 from pipeline.api import (
     AuthDep,
     _collection_owner,
@@ -274,24 +275,41 @@ def gateway_status(request: Request, _auth: AuthDep) -> dict[str, Any]:
     converter, security = str(effective["converter_model"]), str(effective["security_model"])
     extract = str(effective["extract_model"])
 
+    converter_on = bool(_runtime.get("llm_converter_enabled", False))
+    security_on = bool(request.app.state.config.content_security_llm_enabled)
+
+    # The gateway's list, read once (cached a minute): None when it is not set up or the list
+    # cannot be read, so a gateway that does not answer costs one wait, not one per model.
+    rows: list[GatewayModel] | None = None
+    if gateway.configured():
+        try:
+            rows = gateway.model_rows()
+        except GatewayError:
+            rows = None
+    templates = {r.id: r.model for r in rows or [] if r.kind == "template" and r.model}
+
     def uses(name: str) -> str | None:
-        # Only a template reads the gateway's list; None when it is not one (or unknown).
-        if not name.startswith("@") or not gateway.configured():
-            return None
-        model = gateway.uses(name)
-        return model if model != name else None
+        # The model behind a template; None for a model, or a template the list does not name.
+        return templates.get(name) if name.startswith("@") else None
+
+    # The models in use (a role switched off is not) that the gateway in force does not offer:
+    # another gateway may not. None when its list cannot be read.
+    roles = ((converter, converter_on), (security, security_on), (extract, True))
+    in_use = {name for name, on in roles if on and name}
+    models_missing = sorted(in_use - {r.id for r in rows}) if rows is not None else None
 
     return {
         "configured": gateway.configured(),
         "url": gateway.origin,
+        "models_missing": models_missing,
         "converter_model": converter,
         "converter_model_uses": uses(converter),
         "security_model": security,
         "security_model_uses": uses(security),
         "extract_model": extract,
         "extract_model_uses": uses(extract),
-        "converter_enabled": bool(_runtime.get("llm_converter_enabled", False)),
-        "security_llm_enabled": bool(request.app.state.config.content_security_llm_enabled),
+        "converter_enabled": converter_on,
+        "security_llm_enabled": security_on,
     }
 
 
@@ -349,3 +367,73 @@ def gateway_ping(request: Request, req: GatewayPingRequest, _auth: AuthDep) -> d
         "currency": done.usage.currency,
         "reply": done.text[:200],
     }
+
+
+# ---- the connection: the deployment's PACOD_GW_*, or another gateway set here ----------
+
+
+class GatewayConfigUpdate(BaseModel):
+    """A field left out is kept; ``null`` returns it to the deployment's value.
+
+    ``api_key``: left out = kept; ``null`` = the deployment's pairing; text = the key for the
+    resulting address. ``agent_id``: the same, and ``""`` = none for the resulting address.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str | None = None
+    api_key: str | None = None
+    agent_id: str | None = None
+    idle_timeout_seconds: float | None = None
+
+
+def _describe_gateway(request: Request) -> dict[str, Any]:
+    config = request.app.state.config
+    factory = _ledger_factory_from_app(request)
+    conn = gateway_config.get_connection(config, factory, core._PIPELINE_API_SECRET)
+    return gateway_config.describe(config, conn, core._PIPELINE_API_SECRET)
+
+
+@router.get("/ai/gateway/config")
+def get_gateway_config(request: Request, _auth: AuthDep) -> dict[str, Any]:
+    """The gateway connection: values, where each comes from, the deployment's; no key."""
+    return _describe_gateway(request)
+
+
+@router.put("/ai/gateway/config")
+def put_gateway_config(
+    request: Request, req: GatewayConfigUpdate, _auth: AuthDep
+) -> dict[str, Any]:
+    fields = req.model_fields_set
+    changes: dict[str, Any] = {
+        name: getattr(req, name) for name in ("url", "idle_timeout_seconds") if name in fields
+    }
+    # Left out: kept (save's default). Both belong to the address they are given with.
+    paired: dict[str, str | None] = {
+        name: getattr(req, name) for name in ("api_key", "agent_id") if name in fields
+    }
+    try:
+        gateway_config.save(
+            request.app.state.config,
+            _ledger_factory_from_app(request),
+            core._PIPELINE_API_SECRET,
+            changes,
+            updated_by=request_actor() or "api",
+            **paired,
+        )
+    except gateway_config.GatewayConfigError as exc:
+        raise HTTPException(
+            status_code=exc.status, detail={"code": exc.code, "message": exc.message}
+        ) from None
+    logger.info(
+        "AI gateway connection changed",
+        extra={"fields": sorted(fields), "actor": request_actor() or "api"},
+    )
+    return _describe_gateway(request)
+
+
+@router.delete("/ai/gateway/config")
+def reset_gateway_config(request: Request, _auth: AuthDep) -> dict[str, Any]:
+    gateway_config.reset(_ledger_factory_from_app(request))
+    logger.info("AI gateway connection reset", extra={"actor": request_actor() or "api"})
+    return _describe_gateway(request)

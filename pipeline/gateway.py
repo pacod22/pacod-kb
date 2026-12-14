@@ -1,12 +1,13 @@
 """pacod-gw: the one way pacod-kb calls a language model.
 
-Every LLM call — document conversion, the content-security second opinion, the AI
-Management connection test — goes through :class:`Gateway`, which speaks the OpenAI
-chat-completions shape to pacod-gw: ``POST {PACOD_GW_URL}/v1/chat/completions`` with a
-``pgw_`` key. The gateway picks the provider from the model name
-(``anthropic/claude-opus-5-5``, or a template ``@name``), translates a PDF file part for
-the models that read documents, fails over, and prices each call; kb keeps the cost and
-the gateway's request id with its usage rows.
+Every LLM call — document conversion, the content-security second opinion, advanced
+reading, the AI Management connection test — goes through :class:`Gateway`, which speaks the
+OpenAI chat-completions shape to pacod-gw: ``POST {url}/v1/chat/completions`` with a ``pgw_``
+key. The address and key are the deployment's (``PACOD_GW_URL``, ``PACOD_GW_API_KEY``) unless
+an admin set another gateway in AI Management (:mod:`pipeline.gateway_config`). The gateway
+picks the provider from the model name (``anthropic/claude-opus-5-5``, or a template
+``@name``), translates a PDF file part for the models that read documents, fails over, and
+prices each call; kb keeps the cost and the gateway's request id with its usage rows.
 
 ``GET /v1/models`` lists what the key may call: its models, then the workspace's
 templates (``@name``, each naming the model it uses). A call on a template sends
@@ -43,6 +44,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import httpx
+
+from pipeline import gateway_config
 
 if TYPE_CHECKING:
     from pipeline.config import Config
@@ -341,7 +344,8 @@ class Gateway:
         """One completion; raises :class:`GatewayError` when nothing usable came back."""
         if not self.configured():
             raise GatewayNotConfiguredError(
-                "AI is not set up: PACOD_GW_URL and PACOD_GW_API_KEY are blank",
+                "AI is not set up: no gateway address and key (AI Management, or PACOD_GW_URL "
+                "and PACOD_GW_API_KEY)",
                 code="not_configured",
             )
         body: dict[str, Any] = {
@@ -418,7 +422,8 @@ class Gateway:
             return list(self._models[1])
         if not self.configured():
             raise GatewayNotConfiguredError(
-                "AI is not set up: PACOD_GW_URL and PACOD_GW_API_KEY are blank",
+                "AI is not set up: no gateway address and key (AI Management, or PACOD_GW_URL "
+                "and PACOD_GW_API_KEY)",
                 code="not_configured",
             )
         try:
@@ -653,17 +658,23 @@ _lock = threading.Lock()
 _gateways: dict[tuple[str, str, float, str], Gateway] = {}
 
 
-def get_gateway(config: Config) -> Gateway:
-    """The process-wide gateway client for this configuration."""
-    key = (
-        config.gateway_url,
-        config.gateway_api_key,
-        config.gateway_idle_timeout_secs,
-        config.gateway_agent_id,
-    )
+def get_gateway(
+    config: Config, session_factory: Any | None = None, secret: str | None = None
+) -> Gateway:
+    """The process-wide client for the gateway in force: the deployment's ``PACOD_GW_*``, or
+    the one an admin set in AI Management (:mod:`pipeline.gateway_config`).
+
+    With neither *session_factory* nor *secret* given, the ledger and secret the pipeline's
+    lifespan bound. A client is kept per connection: one replaced in AI Management stays for
+    the calls already under way, and the next call gets the new one.
+    """
+    conn = gateway_config.get_connection(config, session_factory, secret)
+    key = (conn.url, conn.api_key, conn.idle_timeout, conn.agent_id)
     with _lock:
         gateway = _gateways.get(key)
         if gateway is None:
-            gateway = Gateway.from_config(config)
+            gateway = Gateway(
+                conn.url, conn.api_key, idle_timeout=conn.idle_timeout, agent_id=conn.agent_id
+            )
             _gateways[key] = gateway
         return gateway

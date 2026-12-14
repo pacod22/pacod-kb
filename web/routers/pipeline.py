@@ -93,6 +93,7 @@ def _empty_gateway_state() -> dict[str, Any]:
     return {
         "configured": False,
         "url": "",
+        "models_missing": None,
         "converter_model": "",
         "security_model": "",
         "extract_model": "",
@@ -100,9 +101,10 @@ def _empty_gateway_state() -> dict[str, Any]:
 
 
 async def _fetch_ai_management_state(client: PipelineClientDep) -> dict[str, Any]:
-    """Load the AI Management page's data (six independent pipeline calls, concurrently)."""
+    """Load the AI Management page's data (seven independent pipeline calls, concurrently)."""
     (
         gateway_state,
+        gateway_conn,
         llm_state,
         usage_overview,
         usage_summary,
@@ -110,6 +112,7 @@ async def _fetch_ai_management_state(client: PipelineClientDep) -> dict[str, Any
         interactions_state,
     ) = await asyncio.gather(
         _get_json(client, "/ai/gateway", _empty_gateway_state()),
+        _get_json(client, "/ai/gateway/config", {}),
         _get_json(
             client, "/llm-config", {"effective": {}, "env_default": {}, "available_models": []}
         ),
@@ -120,6 +123,7 @@ async def _fetch_ai_management_state(client: PipelineClientDep) -> dict[str, Any
     )
     return {
         "gateway_state": gateway_state,
+        "gateway_conn": gateway_conn,
         "llm_state": llm_state,
         "usage_overview": usage_overview,
         "usage_summary": usage_summary,
@@ -236,6 +240,17 @@ async def ai_management(request: Request, client: PipelineClientDep) -> HTMLResp
     )
 
 
+@router.get("/settings/llm-config", response_class=HTMLResponse, dependencies=_ADMIN)
+async def llm_config_panel(request: Request, client: PipelineClientDep) -> HTMLResponse:
+    """The Models panel alone: reloaded after the gateway changed (its list may differ)."""
+    llm_state = await _get_json(
+        client, "/llm-config", {"effective": {}, "env_default": {}, "available_models": []}
+    )
+    return templates.TemplateResponse(
+        request, "pipeline/_llm_config_panel.html", {"llm_state": llm_state}
+    )
+
+
 @router.post("/settings/llm-config", response_class=HTMLResponse, dependencies=_ADMIN)
 async def update_llm_config(
     request: Request,
@@ -293,6 +308,39 @@ async def update_llm_config(
     )
 
 
+async def _gateway_panel(
+    request: Request,
+    client: PipelineClientDep,
+    *,
+    ping: dict[str, Any] | None = None,
+    error: str | None = None,
+    saved: bool = False,
+    changed: bool = False,
+) -> HTMLResponse:
+    """The AI gateway panel; *changed* tells the page (``gateway-changed``) to reload the
+    models, which another gateway may offer differently.
+
+    The connection form comes from ``/ai/gateway/config``, a ledger read: a gateway that
+    does not answer costs the status its facts, never the form or its Reset.
+    """
+    gateway_state, gateway_conn = await asyncio.gather(
+        _get_json(client, "/ai/gateway", _empty_gateway_state()),
+        _get_json(client, "/ai/gateway/config", {}),
+    )
+    return templates.TemplateResponse(
+        request,
+        "pipeline/_gateway_status_panel.html",
+        {
+            "gateway_state": gateway_state,
+            "gateway_conn": gateway_conn,
+            "ping": ping,
+            "error": error,
+            "saved": saved,
+        },
+        headers={"HX-Trigger": "gateway-changed"} if changed else None,
+    )
+
+
 @router.post("/ai/ping", response_class=HTMLResponse, dependencies=_ADMIN)
 async def ping_gateway(
     request: Request,
@@ -311,12 +359,95 @@ async def ping_gateway(
         ping = resp.json()
     except Exception as exc:
         ping = {"ok": False, "mode": mode, "error": _pipeline_error(exc, client)}
-    gateway_state = await _get_json(client, "/ai/gateway", _empty_gateway_state())
-    return templates.TemplateResponse(
-        request,
-        "pipeline/_gateway_status_panel.html",
-        {"gateway_state": gateway_state, "ping": ping},
-    )
+    return await _gateway_panel(request, client, ping=ping)
+
+
+_KEY_ACTIONS = frozenset({"keep", "set", "deployment"})
+
+
+def gateway_config_body(form: dict[str, str]) -> tuple[dict[str, Any], str | None]:
+    """The gateway form as the pipeline's PUT body, and an error when it is incomplete.
+
+    A field is sent only when it changed (or goes back to the deployment's): an unchanged
+    value would otherwise become an override of the same value. An agent id left as it was
+    is not carried to another address: there it is none until one is given.
+    """
+    body: dict[str, Any] = {}
+    if form.get("url_deployment"):
+        body["url"] = None
+    else:
+        url = form.get("url", "").strip()
+        if url.rstrip("/") != form.get("url_current", "").strip().rstrip("/"):
+            body["url"] = url
+    if form.get("agent_id_deployment"):
+        body["agent_id"] = None
+    else:
+        agent = form.get("agent_id", "").strip()
+        if agent != form.get("agent_id_current", "").strip():
+            body["agent_id"] = agent
+    if form.get("idle_timeout_deployment"):
+        body["idle_timeout_seconds"] = None
+    else:
+        raw = form.get("idle_timeout_seconds", "").strip()
+        if raw:
+            try:
+                idle = float(raw)
+            except ValueError:
+                return body, "The idle timeout must be a number of seconds."
+            try:
+                current: float | None = float(form.get("idle_timeout_current", ""))
+            except ValueError:
+                current = None
+            if idle != current:
+                body["idle_timeout_seconds"] = idle
+    action = form.get("key_action", "keep")
+    if action not in _KEY_ACTIONS:
+        action = "keep"
+    if action == "set":
+        key = form.get("api_key", "").strip()
+        if not key:
+            return body, "Enter the key, or choose Keep."
+        body["api_key"] = key
+    elif action == "deployment":
+        body["api_key"] = None
+    return body, None
+
+
+def _refusal(resp: httpx.Response) -> str:
+    try:
+        detail = resp.json().get("detail")
+    except Exception:
+        detail = None
+    if isinstance(detail, dict) and detail.get("message"):
+        return str(detail["message"])
+    return f"The pipeline refused the change (HTTP {resp.status_code})."
+
+
+@router.post("/ai/gateway/config", response_class=HTMLResponse, dependencies=_ADMIN)
+async def save_gateway_config(request: Request, client: PipelineClientDep) -> HTMLResponse:
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    body, error = gateway_config_body(form)
+    if error is not None:
+        return await _gateway_panel(request, client, error=error)
+    if not body:
+        return await _gateway_panel(request, client, error="Nothing changed.")
+    try:
+        resp = await client.put("/ai/gateway/config", json=body)
+    except Exception as exc:
+        return await _gateway_panel(request, client, error=_pipeline_error(exc, client))
+    if resp.status_code != 200:
+        return await _gateway_panel(request, client, error=_refusal(resp))
+    return await _gateway_panel(request, client, saved=True, changed=True)
+
+
+@router.post("/ai/gateway/config/reset", response_class=HTMLResponse, dependencies=_ADMIN)
+async def reset_gateway_config(request: Request, client: PipelineClientDep) -> HTMLResponse:
+    try:
+        resp = await client.delete("/ai/gateway/config")
+        resp.raise_for_status()
+    except Exception as exc:
+        return await _gateway_panel(request, client, error=_pipeline_error(exc, client))
+    return await _gateway_panel(request, client, saved=True, changed=True)
 
 
 @router.post("/settings/llm-prompts/{prompt_id}", response_class=HTMLResponse, dependencies=_ADMIN)

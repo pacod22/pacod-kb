@@ -103,6 +103,12 @@ create accounts even though the realm is closed to sign-up.
 provider keys, routes by model name (`provider/model`, or a template `@name`), translates a PDF
 `file` part for models that read documents, fails over between models, and prices each call.
 
+- **Which gateway**: the deployment's `PACOD_GW_*`, or another an admin sets in AI Management
+  (`pipeline/gateway_config.py`: ledger rows `gateway.*`; the key Fernet-encrypted under
+  `PIPELINE_API_SECRET` and, like the agent id, bound to the address it was given for).
+  `get_gateway(config)` resolves the connection in force on every call, so every feature
+  follows a change at its next call.
+
 - **Models and templates**: `GET /v1/models` lists the models kb's key may call, then the
   workspace's templates (`@name`, each naming the model it uses). AI Management offers them in
   that order, labels a template with its model, and refuses a name the gateway does not list. A

@@ -1295,6 +1295,42 @@
      "summary": "Ai Management"
     }
    },
+   "/kb/pipeline/ai/gateway/config": {
+    "post": {
+     "operationId": "save_gateway_config_kb_pipeline_ai_gateway_config_post",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Save Gateway Config"
+    }
+   },
+   "/kb/pipeline/ai/gateway/config/reset": {
+    "post": {
+     "operationId": "reset_gateway_config_kb_pipeline_ai_gateway_config_reset_post",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Reset Gateway Config"
+    }
+   },
    "/kb/pipeline/ai/ping": {
     "post": {
      "description": "Test the gateway: its model list, or one tiny completion through the converter.",
@@ -2532,6 +2568,23 @@
     }
    },
    "/kb/pipeline/settings/llm-config": {
+    "get": {
+     "description": "The Models panel alone: reloaded after the gateway changed (its list may differ).",
+     "operationId": "llm_config_panel_kb_pipeline_settings_llm_config_get",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Llm Config Panel"
+    },
     "post": {
      "operationId": "update_llm_config_kb_pipeline_settings_llm_config_post",
      "responses": {
@@ -7203,6 +7256,13 @@
   [
    "/kb/pipeline/settings/llm-config",
    [
+    "GET"
+   ],
+   "llm_config_panel"
+  ],
+  [
+   "/kb/pipeline/settings/llm-config",
+   [
     "POST"
    ],
    "update_llm_config"
@@ -7213,6 +7273,20 @@
     "POST"
    ],
    "ping_gateway"
+  ],
+  [
+   "/kb/pipeline/ai/gateway/config",
+   [
+    "POST"
+   ],
+   "save_gateway_config"
+  ],
+  [
+   "/kb/pipeline/ai/gateway/config/reset",
+   [
+    "POST"
+   ],
+   "reset_gateway_config"
   ],
   [
    "/kb/pipeline/settings/llm-prompts/{prompt_id}",
