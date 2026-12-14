@@ -19,6 +19,7 @@
         <label class="check"><input type="radio" name="mode" value="advanced"> <span><strong>Advanced</strong>: an AI model also reads each file, its name and its folders, and fills in entries of this space's types</span></label>
       </div>
       {% if place.kind == "private" %}<p class="hint">Advanced mode sends these files to the AI provider; Basic mode sends nothing of your own space to AI.</p>{% endif %}
+      <p class="hint">In Advanced mode, what the AI model is sent and answers is kept in this knowledge base's log for a while (90 days unless its administrators chose otherwise), where its administrators can read it.</p>
       <div class="row">
         <label class="check"><input type="checkbox" name="replace" value="true"> Replace files of the same name</label>
         <button class="btn btn-sm btn-primary push" type="submit">{{ icon("upload", 14) }} Upload</button>

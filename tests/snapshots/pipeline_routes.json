@@ -234,6 +234,18 @@
        "title": "Round",
        "type": "integer"
       },
+      "run_id": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Run Id"
+      },
       "types": {
        "items": {
         "$ref": "#/components/schemas/TypeSpec"
@@ -314,6 +326,32 @@
      "title": "FieldSpec",
      "type": "object"
     },
+    "Forget": {
+     "additionalProperties": false,
+     "properties": {
+      "external_ids": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 1000,
+       "minItems": 1,
+       "title": "External Ids",
+       "type": "array"
+      },
+      "project": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Project",
+       "type": "string"
+      }
+     },
+     "required": [
+      "project",
+      "external_ids"
+     ],
+     "title": "Forget",
+     "type": "object"
+    },
     "GatewayConfigUpdate": {
      "additionalProperties": false,
      "description": "A field left out is kept; ``null`` returns it to the deployment's value.\n\n``api_key``: left out = kept; ``null`` = the deployment's pairing; text = the key for the\nresulting address. ``agent_id``: the same, and ``\"\"`` = none for the resulting address.",
@@ -390,6 +428,245 @@
       }
      },
      "title": "GatewayPingRequest",
+     "type": "object"
+    },
+    "GivenRef": {
+     "additionalProperties": false,
+     "properties": {
+      "doc_id": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Doc Id"
+      },
+      "external_id": {
+       "anyOf": [
+        {
+         "maxLength": 200,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "External Id"
+      },
+      "project": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      }
+     },
+     "title": "GivenRef",
+     "type": "object"
+    },
+    "GivenRun": {
+     "additionalProperties": false,
+     "properties": {
+      "actor": {
+       "anyOf": [
+        {
+         "maxLength": 128,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Actor"
+      },
+      "agent": {
+       "anyOf": [
+        {
+         "maxLength": 128,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent"
+      },
+      "doc_id": {
+       "anyOf": [
+        {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Doc Id"
+      },
+      "duration_ms": {
+       "default": 0,
+       "minimum": 0.0,
+       "title": "Duration Ms",
+       "type": "integer"
+      },
+      "error": {
+       "anyOf": [
+        {
+         "maxLength": 2000,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error"
+      },
+      "id": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "title": "Id",
+       "type": "string"
+      },
+      "kind": {
+       "enum": [
+        "agent_tool",
+        "search",
+        "entry_reading",
+        "reading_test"
+       ],
+       "title": "Kind",
+       "type": "string"
+      },
+      "project": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Project"
+      },
+      "refs": {
+       "items": {
+        "$ref": "#/components/schemas/GivenRef"
+       },
+       "maxItems": 2000,
+       "title": "Refs",
+       "type": "array"
+      },
+      "title": {
+       "default": "",
+       "maxLength": 300,
+       "title": "Title",
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "kind"
+     ],
+     "title": "GivenRun",
+     "type": "object"
+    },
+    "GivenStep": {
+     "additionalProperties": false,
+     "properties": {
+      "duration_ms": {
+       "default": 0,
+       "minimum": 0.0,
+       "title": "Duration Ms",
+       "type": "integer"
+      },
+      "error": {
+       "anyOf": [
+        {
+         "maxLength": 4000,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Error"
+      },
+      "kind": {
+       "enum": [
+        "tool",
+        "check",
+        "decision"
+       ],
+       "title": "Kind",
+       "type": "string"
+      },
+      "name": {
+       "maxLength": 128,
+       "minLength": 1,
+       "title": "Name",
+       "type": "string"
+      },
+      "refs": {
+       "items": {
+        "$ref": "#/components/schemas/GivenRef"
+       },
+       "maxItems": 2000,
+       "title": "Refs",
+       "type": "array"
+      },
+      "request": {
+       "title": "Request"
+      },
+      "response": {
+       "title": "Response"
+      },
+      "status": {
+       "default": "ok",
+       "maxLength": 16,
+       "title": "Status",
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "name"
+     ],
+     "title": "GivenStep",
+     "type": "object"
+    },
+    "GivenSteps": {
+     "additionalProperties": false,
+     "properties": {
+      "finish": {
+       "default": false,
+       "title": "Finish",
+       "type": "boolean"
+      },
+      "run": {
+       "$ref": "#/components/schemas/GivenRun"
+      },
+      "steps": {
+       "items": {
+        "$ref": "#/components/schemas/GivenStep"
+       },
+       "maxItems": 50,
+       "title": "Steps",
+       "type": "array"
+      }
+     },
+     "required": [
+      "run"
+     ],
+     "title": "GivenSteps",
      "type": "object"
     },
     "HTTPValidationError": {
@@ -901,6 +1178,26 @@
       "project"
      ],
      "title": "QueryTarget",
+     "type": "object"
+    },
+    "RetentionChange": {
+     "additionalProperties": false,
+     "properties": {
+      "retention_days": {
+       "anyOf": [
+        {
+         "maximum": 3650.0,
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Retention Days"
+      }
+     },
+     "title": "RetentionChange",
      "type": "object"
     },
     "SettingsRequest": {
@@ -2971,7 +3268,7 @@
    },
    "/people/{sub}/erase": {
     "post": {
-     "description": "Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI\ninteractions, who changed a setting, and job parameters. Idempotent; the UI calls it when\npacod-id deletes an account, then confirms the deletion to pacod-id.",
+     "description": "Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI\ninteractions, who changed a setting, job parameters and the log's runs (whose texts are\nblanked). Idempotent; the UI calls it when\npacod-id deletes an account, then confirms the deletion to pacod-id.",
      "operationId": "erase_person_people__sub__erase_post",
      "parameters": [
       {
@@ -3578,6 +3875,430 @@
       }
      ],
      "summary": "Update Settings"
+    }
+   },
+   "/traces": {
+    "get": {
+     "description": "Runs, newest first.",
+     "operationId": "list_traces_traces_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "kind",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Kind",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "status",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Status",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Project",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_id",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Doc Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "actor",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Actor",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "agent",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Agent",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "words",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 200,
+        "title": "Words",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "interaction_id",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Interaction Id"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Traces Traces Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "List Traces"
+    }
+   },
+   "/traces/erase": {
+    "post": {
+     "description": "Blank what the log holds of kb-api's entries or files by their own ids: for those the\npipeline has no document of (never indexed), whose erasure would otherwise not reach it.",
+     "operationId": "erase_traces_traces_erase_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Forget"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": {
+           "type": "integer"
+          },
+          "title": "Response Erase Traces Traces Erase Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Erase Traces"
+    }
+   },
+   "/traces/settings": {
+    "get": {
+     "description": "How long runs are kept, and whose setting that is.",
+     "operationId": "trace_settings_traces_settings_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Trace Settings Traces Settings Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Trace Settings"
+    },
+    "put": {
+     "description": "Keep runs so many days; the next sweep (within six hours) deletes older ones.",
+     "operationId": "change_trace_settings_traces_settings_put",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionChange"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Change Trace Settings Traces Settings Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Change Trace Settings"
+    }
+   },
+   "/traces/steps": {
+    "post": {
+     "description": "kb-api's steps: a tool an AI agent called, the checks of a reading. kb-api's alone.",
+     "operationId": "record_steps_traces_steps_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GivenSteps"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": {
+           "type": "integer"
+          },
+          "title": "Response Record Steps Traces Steps Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Record Steps"
+    }
+   },
+   "/traces/{run_id}": {
+    "get": {
+     "description": "A run and its steps, their texts in previews.",
+     "operationId": "get_trace_traces__run_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "run_id",
+       "required": true,
+       "schema": {
+        "title": "Run Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Trace Traces  Run Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Trace"
+    }
+   },
+   "/traces/{run_id}/steps/{step_id}": {
+    "get": {
+     "description": "A step with its whole texts: a model's call with its prompts and its answer.",
+     "operationId": "get_trace_step_traces__run_id__steps__step_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "run_id",
+       "required": true,
+       "schema": {
+        "title": "Run Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "step_id",
+       "required": true,
+       "schema": {
+        "title": "Step Id",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Trace Step Traces  Run Id  Steps  Step Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Trace Step"
     }
    },
    "/usage-events/overview": {
@@ -4212,6 +4933,55 @@
     "GET"
    ],
    "get_ai_interaction"
+  ],
+  [
+   "/traces",
+   [
+    "GET"
+   ],
+   "list_traces"
+  ],
+  [
+   "/traces/settings",
+   [
+    "GET"
+   ],
+   "trace_settings"
+  ],
+  [
+   "/traces/settings",
+   [
+    "PUT"
+   ],
+   "change_trace_settings"
+  ],
+  [
+   "/traces/{run_id}",
+   [
+    "GET"
+   ],
+   "get_trace"
+  ],
+  [
+   "/traces/{run_id}/steps/{step_id}",
+   [
+    "GET"
+   ],
+   "get_trace_step"
+  ],
+  [
+   "/traces/steps",
+   [
+    "POST"
+   ],
+   "record_steps"
+  ],
+  [
+   "/traces/erase",
+   [
+    "POST"
+   ],
+   "erase_traces"
   ],
   [
    "/projects/{slug}/regenerate-from-vector-db",

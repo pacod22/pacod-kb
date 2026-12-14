@@ -1,0 +1,112 @@
+{% set runs = state.get('runs', []) %}
+{% set total = state.get('total', 0) %}
+<section id="activity-runs" class="section-card">
+  <div class="sc-header">
+    <h2>Runs</h2>
+    <span class="badge neutral">{{ total }} total</span>
+  </div>
+  <div class="sc-body">
+    <form class="grid-form" action="/kb/activity" method="get"
+          hx-get="/kb/activity" hx-target="#activity-runs" hx-swap="outerHTML" hx-push-url="true">
+      <div class="field">
+        <label for="activity-kind">Kind</label>
+        <select id="activity-kind" class="sm" name="kind">
+          <option value="">Every kind</option>
+          {% for k in kind_options %}
+          <option value="{{ k }}" {% if filters.kind == k %}selected{% endif %}>{{ kinds.get(k, k) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="activity-status">Status</label>
+        <select id="activity-status" class="sm" name="status">
+          <option value="">Any</option>
+          {% for s in ['ok', 'error', 'running'] %}
+          <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="activity-words">Title holds</label>
+        <input id="activity-words" class="sm" name="words" value="{{ filters.words or '' }}" placeholder="file, tool or query">
+      </div>
+      <div class="field">
+        <label for="activity-actor">Person</label>
+        <input id="activity-actor" class="sm" name="actor" value="{{ filters.actor or '' }}" placeholder="usr_…">
+      </div>
+      <div class="field">
+        <label for="activity-agent">AI agent</label>
+        <input id="activity-agent" class="sm" name="agent" value="{{ filters.agent or '' }}" placeholder="agent id">
+      </div>
+      {% if filters.interaction_id %}
+      <input type="hidden" name="interaction_id" value="{{ filters.interaction_id }}">
+      {% endif %}
+      {% if filters.doc_id %}
+      <input type="hidden" name="doc_id" value="{{ filters.doc_id }}">
+      {% endif %}
+      <div class="row">
+        <button class="btn btn-sm" type="submit">Apply</button>
+        {% if filters.interaction_id or filters.doc_id %}
+        <a class="btn btn-sm btn-quiet" href="/kb/activity">Show all</a>
+        {% endif %}
+      </div>
+    </form>
+
+    {% if filters.interaction_id %}
+    <p class="small muted">The runs that made AI call #{{ filters.interaction_id }}.</p>
+    {% endif %}
+
+    {% if not runs %}
+    <div class="empty">No runs{% if query %} like these{% endif %}.</div>
+    {% else %}
+    <div class="table-shell">
+    <table class="compact stack-table">
+      <thead>
+        <tr>
+          <th class="table-col-job-time">Started</th>
+          <th class="table-col-job-type">Kind</th>
+          <th>What</th>
+          <th>Who</th>
+          <th class="num">Steps</th>
+          <th class="num">Tokens</th>
+          <th class="num">Cost</th>
+          <th class="num">Time</th>
+          <th class="table-col-job-status">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in runs %}
+        <tr>
+          <td data-label="Started" class="muted xs nowrap">{{ (r.started_at or '')[:19].replace('T', ' ') }}</td>
+          <td data-label="Kind"><span class="fmt-badge">{{ kinds.get(r.kind, r.kind) }}</span>{% if r.level %} <span class="badge info">space</span>{% endif %}</td>
+          <td data-label="What"><a href="/kb/activity/runs/{{ r.id | urlencode }}">{{ r.title or r.id }}</a></td>
+          <td data-label="Who" class="xs"><code class="small break">{{ r.agent or r.actor or '' }}</code></td>
+          <td data-label="Steps" class="num">{{ r.steps }}</td>
+          <td data-label="Tokens" class="num">{{ r.input_tokens + r.output_tokens }}</td>
+          <td data-label="Cost" class="num">{% if r.cost_usd %}{{ '%.4f'|format(r.cost_usd) }} {{ r.currency or 'USD' }}{% else %}<span class="muted">-</span>{% endif %}</td>
+          <td data-label="Time" class="num nowrap">{{ r.duration_ms }} ms</td>
+          <td data-label="Status">
+            <span class="badge {{ 'good' if r.status == 'ok' else ('warn' if r.status == 'running' else 'bad') }}">{{ r.status }}</span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% endif %}
+
+    {% set next_offset = offset + limit %}
+    {% set prev_offset = offset - limit if offset - limit > 0 else 0 %}
+    <div class="spread">
+      <span class="small muted">Showing {{ offset + 1 if runs else 0 }}–{{ offset + runs|length }} of {{ total }}</span>
+      <div class="row tight">
+        <button class="btn btn-sm" type="button" {% if offset <= 0 %}disabled{% endif %}
+                hx-get="/kb/activity?{{ query }}{{ '&' if query }}offset={{ prev_offset }}"
+                hx-target="#activity-runs" hx-swap="outerHTML">← Newer</button>
+        <button class="btn btn-sm" type="button" {% if next_offset >= total %}disabled{% endif %}
+                hx-get="/kb/activity?{{ query }}{{ '&' if query }}offset={{ next_offset }}"
+                hx-target="#activity-runs" hx-swap="outerHTML">Older →</button>
+      </div>
+    </div>
+  </div>
+</section>

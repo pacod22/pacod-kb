@@ -8,6 +8,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Activity** (kb-ui, admins): a log of every AI call, search and AI agent's tool call, as runs
+  (an ingest, a reading for entries across its rounds, a search, a tool call) and their steps,
+  with what each was sent and answered, its model, tokens, cost and time. Kept
+  `KB_TRACE_RETENTION_DAYS` (90) days, changeable on the page. Erasing a document, an entry, a
+  space or a project blanks what any run kept of it. Pipeline API: `GET /traces`,
+  `/traces/{run}`, `/traces/{run}/steps/{id}`, `GET`/`PUT /traces/settings`, and for kb-api
+  `POST /traces/steps`, `POST /traces/erase`; kb-api: `GET /v1/activity…`, for kb's admins.
+  AI Management's calls link to their run. Readings for entries now write usage rows, so their
+  cost shows in Usage & costs.
 - Another AI gateway can be set in AI Management: its address, key, agent id and idle timeout,
   each the deployment's (`PACOD_GW_*`) until set, with Reset. Every call follows the change at
   once. A key or agent id goes only to the address it was given for; a saved key is encrypted
@@ -105,6 +114,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **AI agents' tool calls are kept**, with what the agent asked and what it was given, in kb's
+  log for kb's administrators (docs/agents.md). kb-api's own log still names only the tool, the
+  agent and the outcome. The tools' definitions do not change.
+- **The texts of AI calls made for organisations, workspaces and private spaces are kept** (the
+  prompt and the answer), readable by kb's administrators in Activity and never with the
+  ordinary key; AI Management still lists them without texts. They go when the log's runs do.
 - pacod-id's internal listener is on `pacod-admin-net` only, an internal network shared by the pacod
   stacks, bound to its alias there, `pacod-id-internal:8071`; kb-ui joins it to call that
   address. `make network` creates the network (MIGRATIONS.md).

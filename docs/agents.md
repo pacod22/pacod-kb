@@ -49,7 +49,7 @@ is locked because its owner left.
 
 What an agent has read leaves the space: its AI provider gets it, it stays in the conversation,
 which the administrators of that application may be able to read, and in the gateway's records, if
-those keep what agents read. The page says so.
+those keep what agents read. kb keeps it too, in its log ([below](#the-tools)). The page says so.
 
 It needs a gateway that says whom an agent works for: [below](#whom-an-agent-works-for).
 
@@ -72,6 +72,12 @@ switch on its page.
 
 The tools are the same on every installation. Categories and publications are ordinary text
 arguments, because a gateway has to approve a tool again when its definition changes.
+
+Each call is kept in kb's log (**Activity** in kb-ui) with what the agent asked, what it was
+given, the agent, the person it worked for and how long it took, for `KB_TRACE_RETENTION_DAYS`
+(90) days. Only kb's administrators read it ([levels.md](levels.md#how-the-pipeline-keeps-levels-apart)).
+Erasing an entry, a document or a space blanks what the log kept of it. kb-api's own log names
+the tool, the agent and the outcome, never what was asked or given.
 
 ## Connecting agents
 

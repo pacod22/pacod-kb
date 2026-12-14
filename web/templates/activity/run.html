@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ run.title or run.id }} · Activity{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <p class="caption"><a href="/kb/activity">Activity</a></p>
+    <h1 class="page-title row">
+      <span class="truncate">{{ run.title or run.id }}</span>
+      <span class="badge {{ 'good' if run.status == 'ok' else ('warn' if run.status == 'running' else 'bad') }}">{{ run.status }}</span>
+    </h1>
+    <p class="page-subtitle">{{ kinds.get(run.kind, run.kind) }}{% if run.level %}, in a space{% endif %}.</p>
+  </div>
+</header>
+
+<div class="stack-lg">
+  <section class="section-card">
+    <div class="sc-body">
+      <dl class="facts">
+        <dt>Run</dt><dd><code class="small break">{{ run.id }}</code></dd>
+        <dt>Started</dt><dd>{{ (run.started_at or '')[:19].replace('T', ' ') }}{% if run.finished_at %}, done {{ run.finished_at[11:19] }}{% endif %}</dd>
+        {% if run.actor %}<dt>Person</dt><dd><code class="small break">{{ run.actor }}</code></dd>{% endif %}
+        {% if run.agent %}<dt>AI agent</dt><dd><code class="small break">{{ run.agent }}</code></dd>{% endif %}
+        {% if run.project %}<dt>Project</dt><dd><code class="small break">{{ run.project }}</code></dd>{% endif %}
+        {% if run.doc_id %}<dt>Document</dt><dd><code class="small break">{{ run.doc_id }}</code></dd>{% endif %}
+        <dt>Steps</dt><dd>{{ run.steps }}</dd>
+        <dt>Tokens</dt><dd>in {{ run.input_tokens }} · out {{ run.output_tokens }}</dd>
+        <dt>Cost</dt><dd>{% if run.cost_usd %}{{ '%.6f'|format(run.cost_usd) }} {{ run.currency or 'USD' }}{% else %}none recorded{% endif %}</dd>
+        <dt>Time</dt><dd>{{ run.duration_ms }} ms</dd>
+      </dl>
+      {% if run.error %}{{ notice("bad", run.error | e) }}{% endif %}
+    </div>
+  </section>
+
+  <section class="section-card">
+    <div class="sc-header">
+      <h2>Steps</h2>
+      <span class="small muted">Open a step for what it was given and what it gave back.</span>
+    </div>
+    <div class="sc-body">
+      {% if not steps %}
+      <div class="empty">No steps were recorded.</div>
+      {% endif %}
+      <ol class="list">
+        {% for s in steps %}
+        <li>
+          <details class="history" hx-get="/kb/activity/runs/{{ run.id | urlencode }}/steps/{{ s.id }}" hx-trigger="toggle once" hx-target="find .history-body">
+            <summary class="spread">
+              <span class="row nowrap grow">
+                <span class="muted xs">{{ s.seq }}</span>
+                <span class="fmt-badge">{{ step_kinds.get(s.kind, s.kind) }}</span>
+                <strong class="truncate">{{ s.name }}</strong>
+                {% if s.model %}<code class="small truncate hide-narrow">{{ s.model }}</code>{% endif %}
+              </span>
+              <span class="row nowrap">
+                {% if s.input_tokens or s.output_tokens %}<span class="small muted hide-narrow">{{ s.input_tokens + s.output_tokens }} tok</span>{% endif %}
+                {% if s.cost_usd %}<span class="small muted hide-narrow">{{ '%.4f'|format(s.cost_usd) }}</span>{% endif %}
+                <span class="small muted">{{ s.duration_ms }} ms</span>
+                <span class="meter w-sm {{ 'good' if s.status == 'ok' else ('near' if s.status == 'problems' else 'bad') }}" aria-hidden="true"><span style="margin-left: {{ s.bar_left }}%; width: {{ s.bar_width }}%"></span></span>
+                {% if s.erased %}<span class="badge neutral">erased</span>{% endif %}
+                <span class="badge {{ 'good' if s.status == 'ok' else ('warn' if s.status == 'problems' else 'bad') }}">{{ s.status }}</span>
+              </span>
+            </summary>
+            {% if s.request_preview or s.response_preview %}
+            <p class="small muted break">{{ s.response_preview or s.request_preview }}</p>
+            {% endif %}
+            <div class="history-body"></div>
+          </details>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+  </section>
+</div>
+{% endblock %}

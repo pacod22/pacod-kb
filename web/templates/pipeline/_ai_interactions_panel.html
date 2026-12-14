@@ -67,6 +67,7 @@
         <span class="small muted hide-narrow">{{ r.created_at[11:19] }}</span>
         <code class="small truncate grow">{{ r.model }}</code>
         <span class="fmt-badge hide-narrow">{{ r.purpose }}</span>
+        {% if r.level %}<span class="badge info hide-narrow">space</span>{% endif %}
         <span class="small muted hide-narrow">{{ r.input_tokens + r.output_tokens + r.cached_tokens }} tok</span>
         <span class="small muted hide-narrow">{{ r.duration_ms }} ms</span>
         <span class="small">{% if r.cost_source == 'unpriced' %}<span class="muted">not priced</span>{% else %}${{ '%.4f'|format(r.cost_usd) }}{% endif %}</span>

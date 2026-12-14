@@ -123,7 +123,8 @@ let the AI agents that work for them read it, which does send what they read to 
 ([agents.md](agents.md#private-spaces)). And a file they add in Advanced mode, or read for entries
 later, goes to the AI provider to be read for entries ([entries.md](entries.md#reading-documents-for-entries)),
 with the names and email addresses of the entries it mentions that they can read; Basic mode
-sends nothing.
+sends nothing. What the AI is sent and answers then, and what agents ask and are given, is kept
+in kb's log for kb's administrators ([below](#how-the-pipeline-keeps-levels-apart)).
 
 **When its owner leaves** the organisation (they lose their last role there, or their account is
 deleted):
@@ -160,8 +161,16 @@ leave the `kbl_` collections out too, for admins as well.
 - **The two secrets must differ.** If they are the same, neither opens a level and the pipeline
   says so in its log at start.
 - **Without `PIPELINE_LEVELS_SECRET` there are no levels.** Levels that already exist stay hidden.
-- **AI calls** made while converting a level's document are still listed in AI Management with
-  their cost, without their texts.
+- **AI calls** made for a level (converting its documents, reading them for entries) are listed
+  in AI Management with their cost, without their texts.
+- **The log** (**Activity** in kb-ui): every AI call, search and AI agent's tool call is a step
+  of a run, such as a reading or an agent's call, with what it was sent and what it answered.
+  A level's runs, texts included, are shown to kb's administrators alone
+  (`kb.settings.manage` at the platform), whose kb-ui reads them through kb-api
+  (`GET /v1/activity`); the ordinary key reaches none of them. Runs are kept
+  `KB_TRACE_RETENTION_DAYS` (90) days, which an administrator can change in Activity; the texts
+  of a level's AI calls go with them. Erasing a document, an entry, a space or a project blanks
+  what any run kept of it, and a deleted account's runs lose their texts.
 - **The archive's Git history** (`GIT_AUTOCOMMIT`) never gets a level's documents: a commit would
   outlive the erasing of a document.
 

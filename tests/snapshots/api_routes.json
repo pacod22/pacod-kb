@@ -743,6 +743,296 @@
      "summary": "Health"
     }
    },
+   "/v1/activity": {
+    "get": {
+     "description": "Runs, newest first.",
+     "operationId": "runs_v1_activity_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "kind",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 32,
+        "title": "Kind",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "status",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 16,
+        "title": "Status",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "project",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 64,
+        "title": "Project",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_id",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 64,
+        "title": "Doc Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "actor",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 128,
+        "title": "Actor",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "agent",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 128,
+        "title": "Agent",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "words",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 200,
+        "title": "Words",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "interaction_id",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Interaction Id"
+       }
+      },
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 50,
+        "maximum": 500,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Runs V1 Activity Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Runs"
+    }
+   },
+   "/v1/activity/{run_id}": {
+    "get": {
+     "description": "A run with its steps.",
+     "operationId": "run_v1_activity__run_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "run_id",
+       "required": true,
+       "schema": {
+        "title": "Run Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Run V1 Activity  Run Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Run"
+    }
+   },
+   "/v1/activity/{run_id}/steps/{step_id}": {
+    "get": {
+     "description": "A step with its whole texts.",
+     "operationId": "step_v1_activity__run_id__steps__step_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "run_id",
+       "required": true,
+       "schema": {
+        "title": "Run Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "step_id",
+       "required": true,
+       "schema": {
+        "title": "Step Id",
+        "type": "integer"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Step V1 Activity  Run Id  Steps  Step Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Step"
+    }
+   },
    "/v1/calendar": {
     "get": {
      "description": "Entries with a day between *first* and *last*, both included.",
@@ -4766,6 +5056,27 @@
     "POST"
    ],
    "search"
+  ],
+  [
+   "/v1/activity",
+   [
+    "GET"
+   ],
+   "runs"
+  ],
+  [
+   "/v1/activity/{run_id}",
+   [
+    "GET"
+   ],
+   "run"
+  ],
+  [
+   "/v1/activity/{run_id}/steps/{step_id}",
+   [
+    "GET"
+   ],
+   "step"
   ],
   [
    "/v1/calendar",

@@ -147,6 +147,22 @@
      "title": "Body_bulk_delete_kb_qdrant__collection__delete_post",
      "type": "object"
     },
+    "Body_change_retention_kb_activity_retention_post": {
+     "properties": {
+      "days": {
+       "default": "",
+       "title": "Days",
+       "type": "string"
+      },
+      "deployment": {
+       "default": "",
+       "title": "Deployment",
+       "type": "string"
+      }
+     },
+     "title": "Body_change_retention_kb_activity_retention_post",
+     "type": "object"
+    },
     "Body_change_role_kb_spaces__space_id__members__principal__role_post": {
      "properties": {
       "role": {
@@ -736,6 +752,295 @@
       }
      },
      "summary": "Index"
+    }
+   },
+   "/kb/activity": {
+    "get": {
+     "description": "Runs, newest first, with filters; the list alone when htmx asks.",
+     "operationId": "activity_kb_activity_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "kind",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 32,
+        "title": "Kind",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "status",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 16,
+        "title": "Status",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "words",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 200,
+        "title": "Words",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "actor",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 128,
+        "title": "Actor",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "agent",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 128,
+        "title": "Agent",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_id",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 64,
+        "title": "Doc Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "interaction_id",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Interaction Id"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": 0,
+        "minimum": 0,
+        "title": "Offset",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Activity"
+    }
+   },
+   "/kb/activity/of-call/{interaction_id}": {
+    "get": {
+     "description": "The run a model's call (AI Management's Interactions) was made in.",
+     "operationId": "of_call_kb_activity_of_call__interaction_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "interaction_id",
+       "required": true,
+       "schema": {
+        "title": "Interaction Id",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Of Call"
+    }
+   },
+   "/kb/activity/retention": {
+    "post": {
+     "description": "Keep the log so many days; *deployment*: the deployment's own number again.",
+     "operationId": "change_retention_kb_activity_retention_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_change_retention_kb_activity_retention_post"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Change Retention"
+    }
+   },
+   "/kb/activity/runs/{run_id}": {
+    "get": {
+     "description": "A run: what it is, and its steps one after the other.",
+     "operationId": "run_kb_activity_runs__run_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "run_id",
+       "required": true,
+       "schema": {
+        "title": "Run Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Run"
+    }
+   },
+   "/kb/activity/runs/{run_id}/steps/{step_id}": {
+    "get": {
+     "description": "A step's whole texts, shown when it is opened.",
+     "operationId": "step_kb_activity_runs__run_id__steps__step_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "run_id",
+       "required": true,
+       "schema": {
+        "title": "Run Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "step_id",
+       "required": true,
+       "schema": {
+        "title": "Step Id",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Step"
     }
    },
    "/kb/auth/callback": {
@@ -7735,6 +8040,41 @@
     "POST"
    ],
    "test_connection"
+  ],
+  [
+   "/kb/activity",
+   [
+    "GET"
+   ],
+   "activity"
+  ],
+  [
+   "/kb/activity/of-call/{interaction_id}",
+   [
+    "GET"
+   ],
+   "of_call"
+  ],
+  [
+   "/kb/activity/runs/{run_id}",
+   [
+    "GET"
+   ],
+   "run"
+  ],
+  [
+   "/kb/activity/runs/{run_id}/steps/{step_id}",
+   [
+    "GET"
+   ],
+   "step"
+  ],
+  [
+   "/kb/activity/retention",
+   [
+    "POST"
+   ],
+   "change_retention"
   ],
   [
    "/kb/spaces/{space_id}/members",

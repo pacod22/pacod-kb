@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Activity{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Activity</h1>
+    <p class="page-subtitle">What AI, searches and AI agents were asked, and what they answered: readings, ingests, searches and agents' tool calls, each with its steps.</p>
+  </div>
+</header>
+
+<div class="stack-lg">
+  {% include "activity/_retention.html" %}
+  {% include "activity/_runs.html" %}
+</div>
+{% endblock %}

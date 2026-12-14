@@ -57,5 +57,8 @@
       {%- if x.finished_at %}; {{ x.finished_at[:16] | replace("T", " ") }}{% endif %}
     </p>
     {% endif %}
+    {% if user_can("admin") %}
+    <p class="small"><a href="/kb/activity/runs/{{ x.id }}">{{ icon("activity", 14) }} Every step of this reading, in Activity</a></p>
+    {% endif %}
   </div>
 </section>
