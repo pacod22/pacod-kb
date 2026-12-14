@@ -7,7 +7,7 @@ Tables:
 
 from __future__ import annotations
 
-from sqlalchemy import Float, ForeignKey, Index, Integer, LargeBinary, String, Text
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -171,4 +171,75 @@ class AiInteraction(Base):
     cost_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     model_served: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Added Dec 2026: the project the call was about (a level's texts are shown to kb-api only).
+    project: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
+
+class TraceRun(Base):
+    """A piece of work whose AI, search and tool requests are logged as its steps
+    (pipeline/tracing.py): a job, a search, an AI agent's tool call, a reading for entries."""
+
+    __tablename__ = "trace_runs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="running", index=True)
+    # Begun by kb-api's key: shown to kb-api alone, never to the ordinary key.
+    level: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    started_at: Mapped[str] = mapped_column(String(40), index=True)
+    finished_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    project: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    doc_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    actor: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    agent: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    steps: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class TraceStep(Base):
+    """One request of a run: a model's (``llm``, its texts in ``ai_interactions``), a search
+    (``rag``), a tool's (``tool``), a check or a decision."""
+
+    __tablename__ = "trace_steps"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    seq: Mapped[int] = mapped_column(Integer, default=0)
+    kind: Mapped[str] = mapped_column(String(16), index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16), default="ok")
+    started_at: Mapped[str] = mapped_column(String(40), index=True)
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    model: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Float, default=0.0)
+    currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    interaction_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    request: Mapped[str | None] = mapped_column(Text, nullable=True)
+    response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    erased: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class TraceRef(Base):
+    """What a step (or, without one, every step of its run) holds the text of: a document,
+    by its id, or a project. Erasing either blanks those steps (pipeline/erasure.py)."""
+
+    __tablename__ = "trace_refs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), index=True)
+    step_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    ref: Mapped[str] = mapped_column(String(128))
+
+
+Index("ix_trace_refs_kind_ref", TraceRef.kind, TraceRef.ref)
+Index("ix_trace_steps_run_seq", TraceStep.run_id, TraceStep.seq)

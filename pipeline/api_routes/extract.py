@@ -39,20 +39,31 @@ def _run_extract(
     ledger: Any | None,
     actor: str | None,
 ) -> None:
+    from pipeline import tracing
     from pipeline.runtime_config import get_runtime_config
 
     _set_running(job_id)
+    run_id = req.run_id or job_id
     try:
-        result = run_round(
-            req,
-            store=store,
-            config=config,
-            gateway=gateway,
-            session_factory=ledger,
-            runtime=get_runtime_config(ledger),
-            trace=job_id,
+        with tracing.run_scope(
+            run_id,
+            "entry_reading",
+            level=True,
+            project=req.project,
+            doc_id=req.doc_id,
             actor=actor,
-        )
+            title=req.file_name,
+        ):
+            result = run_round(
+                req,
+                store=store,
+                config=config,
+                gateway=gateway,
+                session_factory=ledger,
+                runtime=get_runtime_config(ledger),
+                trace=run_id,
+                actor=actor,
+            )
     except Exception as exc:
         logger.warning("Advanced reading of %s failed: %s", req.doc_id[:8], exc)
         # What the calls made before it went wrong used, to be counted all the same.

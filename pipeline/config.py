@@ -93,6 +93,8 @@ class Config:
     broker_url: str = ""
     broker_token: str = field(default="", repr=False)
     broker_timeout_secs: float = 5.0
+    # How long the log of runs keeps them (pipeline/tracing.py); AI Management may change it.
+    trace_retention_days: int = 90
 
 
 # Shared components on pacod-net (pacod-stack/docs/NETWORK.md).
@@ -321,4 +323,5 @@ def load_config() -> Config:
         broker_url=os.environ.get("BROKER_URL", "").strip().rstrip("/"),
         broker_token=os.environ.get("BROKER_TOKEN", "").strip(),
         broker_timeout_secs=min(30.0, max(1.0, _float_env("BROKER_TIMEOUT_SECONDS", 5.0))),
+        trace_retention_days=min(3650, max(1, _int_env("KB_TRACE_RETENTION_DAYS", 90))),
     )

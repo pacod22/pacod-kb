@@ -20,7 +20,8 @@ DELETED = "deleted-user"
 @router.post("/people/{sub}/erase")
 def erase_person(request: Request, sub: str, _auth: AuthDep) -> dict[str, int]:
     """Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI
-    interactions, who changed a setting, and job parameters. Idempotent; the UI calls it when
+    interactions, who changed a setting, job parameters and the log's runs (whose texts are
+    blanked). Idempotent; the UI calls it when
     pacod-id deletes an account, then confirms the deletion to pacod-id."""
     if not _ACTOR_RE.fullmatch(sub):
         raise HTTPException(status_code=400, detail="not a pacod-id id")
@@ -41,6 +42,10 @@ def erase_person(request: Request, sub: str, _auth: AuthDep) -> dict[str, int]:
                 table: Any = column.class_
                 result = s.execute(update(table).where(column == sub).values({column: DELETED}))
                 counts[name] = int(result.rowcount or 0)
+        from pipeline import tracing
+
+        # The runs they began or an agent made for them: what was asked goes too.
+        tracing.erase_person(factory, sub, DELETED)
     if core._job_session_factory is not None:
         with _session_scope(core._job_session_factory) as s:
             result = s.execute(

@@ -12,10 +12,12 @@ from fastapi import (
     Request,
 )
 
+from pipeline import levels
 from pipeline.api import (
     AuthDep,
     _ledger_factory_from_app,
 )
+from pipeline.projects import is_level
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +28,14 @@ router: APIRouter = APIRouter()
 # ---------------------------------------------------------------------------
 
 
+def _hidden(row: Any) -> bool:
+    """A level's call, seen with the ordinary key: its texts and what it names are kb-api's to
+    show (pipeline/levels.py); kb's admins read them in Activity, through kb-api."""
+    return is_level(row.project) and not levels.by_levels_key()
+
+
 def _ai_interaction_summary(row: Any) -> dict[str, Any]:
+    hidden = _hidden(row)
     return {
         "id": int(row.id),
         "created_at": str(row.created_at),
@@ -37,8 +46,9 @@ def _ai_interaction_summary(row: Any) -> dict[str, Any]:
         "status": str(row.status),
         "user_id": row.user_id,
         "session_id": row.session_id,
-        "turn_id": row.turn_id,
-        "doc_id": row.doc_id,
+        "turn_id": None if hidden else row.turn_id,
+        "doc_id": None if hidden else row.doc_id,
+        "level": is_level(row.project),
         "input_tokens": int(row.input_tokens or 0),
         "output_tokens": int(row.output_tokens or 0),
         "cached_tokens": int(row.cached_tokens or 0),
@@ -49,20 +59,21 @@ def _ai_interaction_summary(row: Any) -> dict[str, Any]:
         "model_served": row.model_served,
         "duration_ms": int(row.duration_ms or 0),
         "finish_reason": row.finish_reason,
-        "error": row.error,
+        "error": None if hidden else row.error,
     }
 
 
 def _ai_interaction_detail(row: Any) -> dict[str, Any]:
     detail = _ai_interaction_summary(row)
+    hidden = _hidden(row)
     detail.update(
         {
-            "request_system": row.request_system,
-            "request_user": row.request_user,
-            "response_text": row.response_text,
+            "request_system": None if hidden else row.request_system,
+            "request_user": None if hidden else row.request_user,
+            "response_text": None if hidden else row.response_text,
             "temperature": row.temperature,
             "max_tokens": row.max_tokens,
-            "meta_json": row.meta_json,
+            "meta_json": None if hidden else row.meta_json,
         }
     )
     return detail
@@ -105,6 +116,12 @@ def list_ai_interactions(
             conds.append(AiInteraction.turn_id == turn_id.strip())
         if doc_id.strip():
             conds.append(AiInteraction.doc_id == doc_id.strip())
+        if (turn_id.strip() or doc_id.strip()) and not levels.by_levels_key():
+            # What a level's call names is not matched for the ordinary key either.
+            conds.append(
+                AiInteraction.project.is_(None)
+                | ~func.lower(AiInteraction.project).like("kbl\\_%", escape="\\")
+            )
 
         with _session_scope(session_factory) as s:
             total = int(s.execute(select(func.count(AiInteraction.id)).where(*conds)).scalar_one())
@@ -156,16 +173,22 @@ def ai_interactions_turn(
     if session_factory is None:
         return {"turn_id": turn_id, "interactions": []}
     try:
-        from sqlalchemy import select
+        from sqlalchemy import func, select
 
         from pipeline.db_models import AiInteraction
         from pipeline.document_store import _session_scope
 
         with _session_scope(session_factory) as s:
+            conds: list[Any] = [AiInteraction.turn_id == turn_id]
+            if not levels.by_levels_key():
+                conds.append(
+                    AiInteraction.project.is_(None)
+                    | ~func.lower(AiInteraction.project).like("kbl\\_%", escape="\\")
+                )
             rows = (
                 s.execute(
                     select(AiInteraction)
-                    .where(AiInteraction.turn_id == turn_id)
+                    .where(*conds)
                     .order_by(AiInteraction.id.asc())
                 )
                 .scalars()

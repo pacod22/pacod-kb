@@ -1,7 +1,8 @@
 """What kb keeps about a document besides the document: removed when it is erased.
 
 Saved uploads (kept so a job can be restarted), what jobs recorded (file names, URLs,
-errors), the text the jobs' LLM calls were logged with, and the OCR review queue's entry.
+errors), the text the jobs' LLM calls were logged with, the steps of the log that hold its text
+(pipeline/tracing.py), and the OCR review queue's entry.
 """
 
 from __future__ import annotations
@@ -91,6 +92,38 @@ def _erase_reviews(config: Config, doc_ids: list[str]) -> None:
         shutil.rmtree(config.review_dir / doc_id[:8], ignore_errors=True)
 
 
+def _erase_log(documents: list[str], projects: list[str]) -> None:
+    """Blank the steps of the log that hold their text, whatever run they belong to: a search
+    that found it, a tool's answer, a reading (pipeline/tracing.py)."""
+    from pipeline import tracing
+
+    tracing.erase(core._ledger_factory, documents=documents, projects=projects)
+
+
+def _erase_documents_calls(doc_ids: list[str]) -> None:
+    """The texts of model calls about these documents, by the document they name."""
+    if core._ledger_factory is None or not doc_ids:
+        return
+    from sqlalchemy import update
+
+    from pipeline.db_models import AiInteraction
+    from pipeline.document_store import _session_scope
+
+    with _session_scope(core._ledger_factory) as s:
+        for start in range(0, len(doc_ids), 500):
+            s.execute(
+                update(AiInteraction)
+                .where(AiInteraction.doc_id.in_(doc_ids[start : start + 500]))
+                .values(
+                    request_system=None,
+                    request_user=None,
+                    response_text=None,
+                    error=None,
+                    meta_json=None,
+                )
+            )
+
+
 def erase_document_traces(doc_id: str, config: Config) -> None:
     """Remove what kb kept about *doc_id* besides the document itself."""
 
@@ -100,6 +133,8 @@ def erase_document_traces(doc_id: str, config: Config) -> None:
 
     _erase_jobs(config, about, doc_id)
     _erase_interactions({doc_id, doc_id[:16]})
+    _erase_documents_calls([doc_id])
+    _erase_log([doc_id], [])
     _erase_reviews(config, [doc_id])
     logger.info("Erased the traces of document %s", doc_id[:8])
 
@@ -112,5 +147,7 @@ def erase_project_traces(project: str, doc_ids: list[str], config: Config) -> No
 
     _erase_jobs(config, about, project)
     _erase_interactions({i for doc_id in doc_ids for i in (doc_id, doc_id[:16])})
+    _erase_documents_calls(doc_ids)
+    _erase_log(doc_ids, [project])
     _erase_reviews(config, doc_ids)
     logger.info("Erased the traces of a project and its %d documents", len(doc_ids))

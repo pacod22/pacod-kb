@@ -15,14 +15,15 @@ import pytest
 from fastapi import HTTPException
 from fastapi.routing import iter_route_contexts
 
-from pipeline import api, levels
+from pipeline import api, levels, tracing
 from pipeline.doc_ids import external_doc_id
 from pipeline.llm_management import log_ai_interaction
 from pipeline.projects import ProjectRegistry, is_level, make_project_registry
 from tests.pipeline_support import KEY, LEVELS_KEY, Kb
 
 LEVEL = "kbl_w1"
-SECRET = "nightingale"  # in the level's title, text, file name and AI record
+SECRET = "nightingale"  # in the level's title, text, file name, AI record and runs
+RUN = "ext_reading"  # a level's run in the log
 NOTE = external_doc_id(LEVEL, "e-1")
 FILE = external_doc_id(LEVEL, "f-1")
 
@@ -72,6 +73,11 @@ BODIES: dict[str, list[tuple[dict[str, Any], int]]] = {
         ({"project": LEVEL, "doc_id": NOTE, "file_name": "a.md", "types": [_TYPE]}, 403),
         ({"project": "main", "doc_id": NOTE, "file_name": "a.md", "types": [_TYPE]}, 403),
     ],
+    # The log: kb-api records its own steps, and erases what its entries left, alone.
+    "POST /traces/steps": [
+        ({"run": {"id": "run_1", "kind": "agent_tool", "project": LEVEL}, "steps": []}, 403),
+    ],
+    "POST /traces/erase": [({"project": LEVEL, "external_ids": ["e-1"]}, 403)],
     "POST /projects": [
         ({"name": LEVEL}, 400),
         ({"name": "KBL_new"}, 400),
@@ -109,6 +115,12 @@ NEUTRAL = {
     "GET /ai-interactions",
     "GET /ai-interactions/turn/{turn_id}",
     "GET /ai-interactions/{interaction_id}",
+    # A level's runs are not there for the ordinary key.
+    "GET /traces",
+    "GET /traces/settings",
+    "PUT /traces/settings",
+    "GET /traces/{run_id}",
+    "GET /traces/{run_id}/steps/{step_id}",
     "POST /people/{sub}/erase",
     "GET /broker",
     "GET /broker/catalogue",
@@ -131,17 +143,26 @@ def level(kb: Kb) -> dict[str, Any]:
             kb.upload(f"# {SECRET}\n\nA file.\n", f"{SECRET}.md", project=LEVEL, external_id="f-1")
         )
     kb.result(kb.upload("# Public\n\nThe open shelf.\n", project="main"))
-    log_ai_interaction(
-        session_factory=api._ledger_factory,
-        provider="p",
-        model="m",
-        purpose="document_conversion",
-        turn_id=note.json()["job_id"],
-        project=LEVEL,
-        request_system=SECRET,
-        request_user=SECRET,
-        response_text=SECRET,
-        error=SECRET,
+    with tracing.run_scope(RUN, "entry_reading", level=True, project=LEVEL, title=SECRET):
+        log_ai_interaction(
+            session_factory=api._ledger_factory,
+            provider="p",
+            model="m",
+            purpose="document_conversion",
+            turn_id=note.json()["job_id"],
+            doc_id=NOTE,
+            project=LEVEL,
+            request_system=SECRET,
+            request_user=SECRET,
+            response_text=SECRET,
+            error=SECRET,
+        )
+    tracing.take_from_kb_api(
+        {
+            "run": {"id": "tool_1", "kind": "agent_tool", "title": SECRET, "project": LEVEL},
+            "steps": [{"kind": "tool", "name": "search", "request": SECRET, "response": SECRET}],
+        },
+        api._ledger_factory,
     )
     return {"job_id": note.json()["job_id"], "before": _holdings(kb)}
 
@@ -180,6 +201,8 @@ def _path(name: str, level: dict[str, Any]) -> tuple[str, str]:
         "job_id": level["job_id"],
         "turn_id": level["job_id"],
         "interaction_id": "1",
+        "run_id": RUN,
+        "step_id": "1",
         "sub": "usr_somebody",
         "prompt_id": "converter_system",
     }
@@ -291,12 +314,29 @@ def test_hidden_jobs_leave_the_page_of_visible_ones_full(kb: Kb) -> None:
 
 
 def test_the_record_of_a_levels_ai_calls_has_no_text(kb: Kb, level: dict[str, Any]) -> None:
+    """For the ordinary key: kb-api's key is shown the texts, which kb-api shows kb's admins."""
     (row,) = kb.get("/ai-interactions").json()["interactions"]
     detail = kb.get(f"/ai-interactions/{row['id']}").json()
-    assert detail["purpose"] == "document_conversion"
-    assert [detail[k] for k in ("request_system", "request_user", "response_text", "error")] == (
-        [None] * 4
-    )
+    assert detail["purpose"] == "document_conversion" and detail["level"] is True
+    texts = ("request_system", "request_user", "response_text", "error")
+    assert [detail[k] for k in texts] == [None] * 4
+    assert detail["doc_id"] is None and detail["turn_id"] is None
+    assert kb.get("/ai-interactions", doc_id=NOTE).json()["total"] == 0
+    with kb.as_kb_api():
+        detail = kb.get(f"/ai-interactions/{row['id']}").json()
+        assert [detail[k] for k in texts] == [SECRET] * 4 and detail["doc_id"] == NOTE
+
+
+def test_a_levels_runs_are_kb_apis(kb: Kb, level: dict[str, Any]) -> None:
+    assert kb.get("/traces").json()["runs"] == []
+    assert kb.get(f"/traces/{RUN}").status_code == 404
+    with kb.as_kb_api():
+        runs = {r["id"]: r for r in kb.get("/traces").json()["runs"]}
+        assert {RUN, "tool_1"} <= set(runs) and runs[RUN]["title"] == SECRET  # and searches
+        steps = kb.get(f"/traces/{RUN}").json()["steps_list"]
+        assert [x["kind"] for x in steps] == ["llm"]
+        step = kb.get(f"/traces/{RUN}/steps/{steps[0]['id']}").json()
+        assert step["interaction"]["request_user"] == SECRET
 
 
 # ---------------------------------------------------------------------------

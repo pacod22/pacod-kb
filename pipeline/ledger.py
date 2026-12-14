@@ -5,7 +5,8 @@ is never silently dropped:
 
 * database mode — the document database itself (the store's session factory);
 * filesystem mode — ``{index_dir}/ledger.db``, a small SQLite file (WAL) holding only
-  the ``app_settings``, ``usage_events`` and ``ai_interactions`` tables.
+  the ``app_settings``, ``usage_events`` and ``ai_interactions`` tables, and the log of runs
+  (``trace_runs``, ``trace_steps``, ``trace_refs``: pipeline/tracing.py).
 
 Columns added to these tables after a database was created are back-filled by
 :func:`ensure_ledger_columns` (``create_all`` never ALTERs an existing table).
@@ -22,7 +23,14 @@ from pipeline.document_store import DatabaseDocumentStore, DocumentStore
 
 logger = logging.getLogger(__name__)
 
-LEDGER_TABLES = ("app_settings", "usage_events", "ai_interactions")
+LEDGER_TABLES = (
+    "app_settings",
+    "usage_events",
+    "ai_interactions",
+    "trace_runs",
+    "trace_steps",
+    "trace_refs",
+)
 
 # (table, column, DDL type) added after the first release of each table.
 _LATE_COLUMNS: tuple[tuple[str, str, str], ...] = (
@@ -33,6 +41,7 @@ _LATE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("ai_interactions", "cost_source", "VARCHAR(16)"),
     ("ai_interactions", "request_id", "VARCHAR(64)"),
     ("ai_interactions", "model_served", "VARCHAR(255)"),
+    ("ai_interactions", "project", "VARCHAR(64)"),
 )
 
 _lock = threading.Lock()

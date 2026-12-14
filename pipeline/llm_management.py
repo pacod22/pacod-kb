@@ -13,8 +13,6 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from pipeline.projects import is_level
-
 logger = logging.getLogger(__name__)
 
 
@@ -138,17 +136,17 @@ def log_ai_interaction(
     error: str | None = None,
     meta: dict[str, Any] | None = None,
     occurred_at: str | None = None,
-) -> None:
-    """Best-effort append-only write of a single detailed LLM interaction.
+) -> int | None:
+    """Best-effort append-only write of a single detailed LLM interaction: its id.
 
     Never raises; logging detail must not block user-facing flows. Large request
-    and response payloads are truncated before storage. For a level's *project*
-    (pipeline/levels.py) they are left out: kb's admins read this record.
+    and response payloads are truncated before storage. The texts are kept for a level's
+    *project* too; only kb-api's key is shown them (pipeline/api_routes/ai_interactions.py).
+    Inside a run (pipeline/tracing.py) the call is also a step of it.
     """
     if session_factory is None:
-        return
-    if is_level(project):
-        request_system = request_user = response_text = error = None
+        return None
+    row_id: int | None = None
     try:
         from pipeline.db_models import AiInteraction
         from pipeline.document_store import _session_scope
@@ -161,40 +159,59 @@ def log_ai_interaction(
                 meta_json = None
 
         with _session_scope(session_factory) as s:
-            s.add(
-                AiInteraction(
-                    created_at=occurred_at or datetime.now(UTC).isoformat(),
-                    provider=provider_of(provider or model),
-                    model=model or "unknown",
-                    purpose=purpose,
-                    model_role=model_role,
-                    status=status,
-                    user_id=user_id,
-                    session_id=session_id,
-                    turn_id=turn_id,
-                    doc_id=doc_id,
-                    request_system=_truncate_text(request_system),
-                    request_user=_truncate_text(request_user),
-                    response_text=_truncate_text(response_text),
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    finish_reason=finish_reason,
-                    input_tokens=max(int(input_tokens), 0),
-                    output_tokens=max(int(output_tokens), 0),
-                    cached_tokens=max(int(cached_tokens), 0),
-                    cost_usd=float(cost_usd or 0.0),
-                    currency=currency if cost_usd is not None else None,
-                    cost_source=cost_source(cost_usd),
-                    request_id=request_id,
-                    model_served=model_served,
-                    duration_ms=max(int(duration_ms), 0),
-                    error=_truncate_text(error),
-                    meta_json=meta_json,
-                )
+            row = AiInteraction(
+                created_at=occurred_at or datetime.now(UTC).isoformat(),
+                provider=provider_of(provider or model),
+                model=model or "unknown",
+                purpose=purpose,
+                model_role=model_role,
+                status=status,
+                user_id=user_id,
+                session_id=session_id,
+                turn_id=turn_id,
+                doc_id=doc_id,
+                request_system=_truncate_text(request_system),
+                request_user=_truncate_text(request_user),
+                response_text=_truncate_text(response_text),
+                temperature=temperature,
+                max_tokens=max_tokens,
+                finish_reason=finish_reason,
+                input_tokens=max(int(input_tokens), 0),
+                output_tokens=max(int(output_tokens), 0),
+                cached_tokens=max(int(cached_tokens), 0),
+                cost_usd=float(cost_usd or 0.0),
+                currency=currency if cost_usd is not None else None,
+                cost_source=cost_source(cost_usd),
+                request_id=request_id,
+                model_served=model_served,
+                duration_ms=max(int(duration_ms), 0),
+                error=_truncate_text(error),
+                meta_json=meta_json,
+                project=project,
             )
+            s.add(row)
+            s.flush()
+            row_id = int(row.id)
     except Exception as exc:
         # Detailed logging never blocks user-facing flows.
         logger.debug("AI interaction not recorded: %s", exc)
+    from pipeline import tracing
+
+    tracing.record_step(
+        "llm",
+        purpose,
+        status=status,
+        error=error,
+        duration_ms=duration_ms,
+        model=model_served or model,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cost=cost_usd,
+        currency=currency,
+        interaction_id=row_id,
+        refs=tracing.refs_of(doc_ids=[doc_id], projects=[project]),
+    )
+    return row_id
 
 
 def to_usage_payload(data: dict[str, Any] | None) -> dict[str, Any]:
