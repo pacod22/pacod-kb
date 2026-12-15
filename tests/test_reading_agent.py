@@ -209,6 +209,34 @@ def test_only_a_draft_without_errors_goes_out_and_versions_stay_as_they_were(led
         store.load_compiled(ledger, 99)
 
 
+def test_a_draft_keeps_its_settings_as_their_types_say(ledger: Any) -> None:
+    # A form sends text: a number as digits, a line end as \r\n.
+    graph = _graph(draft={"max_tokens": "9000", "prompt": "Read.\r\nThen check."})
+    saved = store.save_draft(ledger, graph, 1, actor="usr_a")
+    assert _node(saved["graph"], "draft")["config"] == {
+        "max_tokens": 9000,
+        "prompt": "Read.\nThen check.",
+    }
+    assert saved["issues"] == []
+    # One that is not valid stays as it came, for its issue to name.
+    saved = store.save_draft(ledger, _graph(loop={"max_rounds": "lots"}), 2, actor="usr_a")
+    assert _node(saved["graph"], "loop")["config"] == {"max_rounds": "lots"}
+    assert [(i["code"], i["field"]) for i in saved["issues"]] == [("invalid_config", "max_rounds")]
+
+
+def test_a_draft_changed_since_it_was_seen_does_not_go_out(ledger: Any) -> None:
+    store.save_draft(ledger, _graph(draft={"model": "b/model-b"}), 1, actor="usr_a")
+    with pytest.raises(AgentEditorError) as stale:
+        store.publish(ledger, note="", actor="usr_b", revision=1)
+    _refused("stale_revision", 409)(stale.value)
+    with pytest.raises(AgentEditorError) as stale:
+        store.deploy_dev(ledger, actor="usr_b", revision=1)
+    _refused("stale_revision", 409)(stale.value)
+    assert [v["number"] for v in store.versions(ledger)] == [1]
+    told = store.publish(ledger, note="", actor="usr_b", revision=2)
+    assert told["published"]["number"] == 2
+
+
 def test_who_changed_the_reader_goes_with_their_account(kb: Kb) -> None:
     from pipeline.db_models import AgentDefinition, AgentDeployment, AgentVersion
 
@@ -247,6 +275,9 @@ def test_what_is_wrong_with_a_graph() -> None:
     (issue,) = validate_graph(_graph(loop={"max_rounds": 99}))
     assert (issue.code, issue.node_id, issue.field) == ("invalid_config", "loop", "max_rounds")
     assert codes(_graph(review={"enabled": False}, quotes={"enabled": False})) == []
+    (alone,) = validate_graph(_graph(route={"enabled": True}, review={"enabled": False}))
+    assert (alone.code, alone.severity) == ("route_without_review", "warning")
+    assert codes(_graph(route={"enabled": True})) == []
     assert codes([]) == ["invalid_graph"]
 
 
@@ -440,6 +471,7 @@ def test_ai_management_shows_what_the_reading_agent_sets(
     assert '<select id="extract_model" class="sm mono" name="extract_model" disabled>' in html
     assert '<select id="converter_model" class="sm mono" name="converter_model" >' in html
     assert "Set by the reading agent's published version" in html
+    assert 'change it in the <a href="/kb/agents/reader">Agent editor</a>' in html
     assert 'name="value" readonly>Own.</textarea>' in html
     assert 'name="value" >Conv.</textarea>' in html
 
@@ -625,3 +657,99 @@ def test_a_type_left_out_that_the_check_finds_is_read_for_next(
     assert "not read for this time" not in gw.calls[4]["user"]
     routed = readings._report(curator, doc)["routed"]
     assert routed["widened"] is True and [t["key"] for t in routed["types"]] == ["tenders"]
+
+
+# ---- the editor's routes -------------------------------------------------------------------
+
+
+def test_the_editor_changes_the_reader_in_the_name_of_its_admin(
+    kb: Kb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipeline.api_routes import agents
+
+    monkeypatch.setattr(agents, "_known_models", lambda _request: ["b/model-b"])
+    admin = {**kb.key, "X-KB-Actor": "usr_admin1"}
+
+    def call(method: str, path: str, body: Any = None, **params: Any) -> httpx.Response:
+        return kb.client.request(method, path, json=body, params=params, headers=admin)
+
+    registry = call("GET", "/agents/registry").json()
+    assert [s["id"] for s in registry["slots"]] == [s.id for s in SLOTS]
+    assert registry["prompts"]["extract_system"]["label"]
+    draft_schema = next(t for t in registry["node_types"] if t["type"] == "generate.draft")
+    assert draft_schema["config_schema"]["properties"]["model"]["x-widget"] == "model"
+
+    told = call("GET", "/agents/reader").json()
+    assert (told["revision"], told["published"]["number"]) == (1, 1)
+    unknown = _graph(draft={"model": "a/model-a"})
+    issues = call("POST", "/agents/reader/validate", {"graph": unknown}).json()["issues"]
+    assert [i["code"] for i in issues] == ["unknown_model"]
+
+    graph = _graph(draft={"model": "b/model-b", "max_tokens": "9000"}, route={"enabled": True})
+    saved = call("PUT", "/agents/reader/draft", {"graph": graph, "revision": 1})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["revision"] == 2
+    stale = call("PUT", "/agents/reader/draft", {"graph": graph, "revision": 1})
+    assert stale.status_code == 409 and stale.json()["detail"]["code"] == "stale_revision"
+
+    # What publishing would change: a prompt by its name alone.
+    base = call("GET", "/agents/reader/effective", source="base").json()["values"]
+    inherited = base["runtime.extract_model"]
+    effective = call("GET", "/agents/reader/effective", source="draft").json()
+    assert effective["values"]["runtime.extract_model"] == "b/model-b"
+    assert effective["own"] == ["runtime.extract_max_tokens", "runtime.extract_model"]
+    assert effective["diff_vs_prod"] == [
+        {"target": "runtime.extract_max_tokens", "value": 9000,
+         "prod": base["runtime.extract_max_tokens"]},
+        {"target": "runtime.extract_model", "value": "b/model-b", "prod": inherited},
+        {"step": "route.types", "on": True},
+    ]  # fmt: skip
+    prompt = _graph(draft={"prompt": "Mine."})
+    assert call("PUT", "/agents/reader/draft", {"graph": prompt, "revision": 2}).status_code == 200
+    diff = call("GET", "/agents/reader/effective", source="draft").json()["diff_vs_prod"]
+    assert diff == [{"target": "prompt.extract_system", "text": True}]
+    assert call("GET", "/agents/reader/effective", source="dev").status_code == 404
+    assert call("GET", "/agents/reader/effective", source="version:9").status_code == 404
+    assert call("GET", "/agents/reader/effective", source="else").status_code == 422
+
+    # A draft changed since the page was loaded is not published unseen.
+    assert call("POST", "/agents/reader/publish", {"revision": 2}).status_code == 409
+    published = call("POST", "/agents/reader/publish", {"note": " Mine ", "revision": 3})
+    assert published.status_code == 200, published.text
+    v2 = published.json()["published"]
+    assert (v2["number"], v2["note"], v2["created_by"]) == (2, "Mine", "usr_admin1")
+    dev = call("POST", "/agents/reader/deploy-dev", {"revision": 3}).json()["dev"]
+    assert dev["number"] == 3
+    on_dev = call("GET", "/agents/reader/effective", source="dev").json()
+    assert on_dev["version"] == {"id": dev["id"], "number": 3} and on_dev["diff_vs_prod"] == []
+    v1 = call("GET", "/agents/reader/effective", source="version:1").json()
+    assert v1["own"] == []
+    assert v1["diff_vs_prod"] == [{"target": "prompt.extract_system", "text": True}]
+
+    versions = call("GET", "/agents/reader/versions").json()["versions"]
+    assert [v["number"] for v in versions] == [3, 2, 1]
+    assert call("GET", f"/agents/reader/versions/{v2['id']}").json()["graph"] == _graph(
+        draft={"prompt": "Mine."}
+    )
+    assert call("GET", "/agents/reader/versions/999").status_code == 404
+    refused = call("POST", "/agents/reader/rollback", {"version_id": dev["id"]})
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "not_a_release"
+    first = versions[-1]["id"]
+    assert (
+        call("POST", "/agents/reader/rollback", {"version_id": first}).json()["published"]["number"]
+        == 1
+    )
+    stale = call("POST", "/agents/reader/draft/reset", {"version_id": v2["id"], "revision": 2})
+    assert stale.status_code == 409
+    reset = call("POST", "/agents/reader/draft/reset", {"version_id": v2["id"], "revision": 3})
+    assert reset.json()["draft"] == _graph(draft={"prompt": "Mine."})
+    assert reset.json()["revision"] == 4
+    assert call("POST", "/agents/reader/adopt", {"revision": 3}).status_code == 409
+    assert call("POST", "/agents/reader/adopt").json()["draft"] == adopted_graph()
+    log = call("GET", "/agents/reader/deployments").json()["deployments"]
+    assert [(d["action"], d["number"], d["by"]) for d in log] == [
+        ("rollback", 1, "usr_admin1"),
+        ("deploy_dev", 3, "usr_admin1"),
+        ("publish", 2, "usr_admin1"),
+        ("adopt", 1, None),
+    ]

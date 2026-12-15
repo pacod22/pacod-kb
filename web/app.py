@@ -32,6 +32,7 @@ from web.auth import (
 )
 from web.identity import Identity, IdSettings
 from web.routers import activity as activity_router
+from web.routers import agents as agents_router
 from web.routers import auth_routes as auth_router
 from web.routers import broker as broker_router
 from web.routers import entries as entries_router
@@ -376,6 +377,7 @@ app.include_router(pipeline_router.router)
 app.include_router(qdrant_router.router)
 app.include_router(broker_router.router)
 app.include_router(activity_router.router)
+app.include_router(agents_router.router)
 app.include_router(space_members_router.router)
 app.include_router(explore_router.router)
 app.include_router(publishing_router.router)  # so is this: /kb/spaces/publications

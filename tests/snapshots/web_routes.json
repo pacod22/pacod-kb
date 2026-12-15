@@ -244,6 +244,19 @@
      "title": "Body_decline_kb_spaces_proposals__proposal_id__decline_post",
      "type": "object"
     },
+    "Body_deploy_dev_kb_agents_reader_deploy_dev_post": {
+     "properties": {
+      "revision": {
+       "title": "Revision",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "revision"
+     ],
+     "title": "Body_deploy_dev_kb_agents_reader_deploy_dev_post",
+     "type": "object"
+    },
     "Body_edit_project_kb_pipeline_projects__slug__edit_post": {
      "properties": {
       "collection_name": {
@@ -416,6 +429,24 @@
      "title": "Body_invite_kb_users_invite_post",
      "type": "object"
     },
+    "Body_load_version_kb_agents_reader_load_post": {
+     "properties": {
+      "revision": {
+       "title": "Revision",
+       "type": "integer"
+      },
+      "version_id": {
+       "title": "Version Id",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "version_id",
+      "revision"
+     ],
+     "title": "Body_load_version_kb_agents_reader_load_post",
+     "type": "object"
+    },
     "Body_move_kb_spaces__space_id__entries_move_post": {
      "properties": {
       "entry": {
@@ -456,6 +487,25 @@
      "title": "Body_ping_gateway_kb_pipeline_ai_ping_post",
      "type": "object"
     },
+    "Body_publish_kb_agents_reader_publish_post": {
+     "properties": {
+      "note": {
+       "default": "",
+       "maxLength": 500,
+       "title": "Note",
+       "type": "string"
+      },
+      "revision": {
+       "title": "Revision",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "revision"
+     ],
+     "title": "Body_publish_kb_agents_reader_publish_post",
+     "type": "object"
+    },
     "Body_put_item_kb_spaces_publications__publication_id__items_post": {
      "properties": {
       "how": {
@@ -488,6 +538,19 @@
       "query"
      ],
      "title": "Body_query_submit_kb_pipeline_query_post",
+     "type": "object"
+    },
+    "Body_readopt_kb_agents_reader_adopt_post": {
+     "properties": {
+      "revision": {
+       "title": "Revision",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "revision"
+     ],
+     "title": "Body_readopt_kb_agents_reader_adopt_post",
      "type": "object"
     },
     "Body_remove_kb_spaces__space_id__remove_post": {
@@ -537,6 +600,19 @@
       "file"
      ],
      "title": "Body_restore_snapshot_kb_qdrant__collection__snapshots_restore_post",
+     "type": "object"
+    },
+    "Body_rollback_kb_agents_reader_rollback_post": {
+     "properties": {
+      "version_id": {
+       "title": "Version Id",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "version_id"
+     ],
+     "title": "Body_rollback_kb_agents_reader_rollback_post",
      "type": "object"
     },
     "Body_search_kb_qdrant__collection__search_post": {
@@ -1041,6 +1117,350 @@
       }
      },
      "summary": "Step"
+    }
+   },
+   "/kb/agents": {
+    "get": {
+     "operationId": "home_kb_agents_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Home"
+    }
+   },
+   "/kb/agents/reader": {
+    "get": {
+     "description": "The reading agent: its draft step by step, or its versions.",
+     "operationId": "reader_page_kb_agents_reader_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "step",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 40,
+        "title": "Step",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "tab",
+       "required": false,
+       "schema": {
+        "default": "steps",
+        "maxLength": 20,
+        "title": "Tab",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Reader Page"
+    }
+   },
+   "/kb/agents/reader/adopt": {
+    "post": {
+     "description": "The draft sets nothing of its own again: every setting is inherited.",
+     "operationId": "readopt_kb_agents_reader_adopt_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_readopt_kb_agents_reader_adopt_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Readopt"
+    }
+   },
+   "/kb/agents/reader/check/{node_id}": {
+    "post": {
+     "description": "What would be wrong with the step as the form has it now, unsaved.",
+     "operationId": "check_step_kb_agents_reader_check__node_id__post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "node_id",
+       "required": true,
+       "schema": {
+        "title": "Node Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Check Step"
+    }
+   },
+   "/kb/agents/reader/deploy-dev": {
+    "post": {
+     "description": "Make the draft the page showed the dev version, which test readings run.",
+     "operationId": "deploy_dev_kb_agents_reader_deploy_dev_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_deploy_dev_kb_agents_reader_deploy_dev_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Deploy Dev"
+    }
+   },
+   "/kb/agents/reader/load": {
+    "post": {
+     "description": "The draft becomes a copy of a version.",
+     "operationId": "load_version_kb_agents_reader_load_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_load_version_kb_agents_reader_load_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Load Version"
+    }
+   },
+   "/kb/agents/reader/publish": {
+    "post": {
+     "description": "Publish the draft the page showed: readings from now on run it.",
+     "operationId": "publish_kb_agents_reader_publish_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_publish_kb_agents_reader_publish_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Publish"
+    }
+   },
+   "/kb/agents/reader/rollback": {
+    "post": {
+     "description": "Readings from now on run an earlier release.",
+     "operationId": "rollback_kb_agents_reader_rollback_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_rollback_kb_agents_reader_rollback_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Rollback"
+    }
+   },
+   "/kb/agents/reader/steps/{node_id}": {
+    "post": {
+     "description": "Save the draft with this step as the form has it, over the revision the page showed.",
+     "operationId": "save_step_kb_agents_reader_steps__node_id__post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "node_id",
+       "required": true,
+       "schema": {
+        "title": "Node Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Save Step"
     }
    },
    "/kb/auth/callback": {
@@ -8075,6 +8495,69 @@
     "POST"
    ],
    "change_retention"
+  ],
+  [
+   "/kb/agents",
+   [
+    "GET"
+   ],
+   "home"
+  ],
+  [
+   "/kb/agents/reader",
+   [
+    "GET"
+   ],
+   "reader_page"
+  ],
+  [
+   "/kb/agents/reader/steps/{node_id}",
+   [
+    "POST"
+   ],
+   "save_step"
+  ],
+  [
+   "/kb/agents/reader/check/{node_id}",
+   [
+    "POST"
+   ],
+   "check_step"
+  ],
+  [
+   "/kb/agents/reader/publish",
+   [
+    "POST"
+   ],
+   "publish"
+  ],
+  [
+   "/kb/agents/reader/deploy-dev",
+   [
+    "POST"
+   ],
+   "deploy_dev"
+  ],
+  [
+   "/kb/agents/reader/rollback",
+   [
+    "POST"
+   ],
+   "rollback"
+  ],
+  [
+   "/kb/agents/reader/load",
+   [
+    "POST"
+   ],
+   "load_version"
+  ],
+  [
+   "/kb/agents/reader/adopt",
+   [
+    "POST"
+   ],
+   "readopt"
   ],
   [
    "/kb/spaces/{space_id}/members",

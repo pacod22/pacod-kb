@@ -1,0 +1,240 @@
+{# The whole editor, drawn again after every change. It carries the draft's revision, which
+   every form sends back: a change to a draft changed meanwhile is refused. #}
+<div id="agent-editor" class="stack-lg">
+{% if message %}{{ notice(message[0], message[1] | e) }}{% endif %}
+{% if unavailable %}
+  {% if not message %}{{ notice("bad", "The pipeline cannot be reached, or the reading agent is not set up yet. Try again in a moment.") }}{% endif %}
+{% else %}
+  {% if refused %}
+  <ul class="list-plain stack-xs">
+    {% for i in refused %}
+    <li>{{ notice("bad" if i.severity == "error" else "warn", ((((i.field ~ ": ") if i.field else "") ~ i.message) | e)) }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% set published = reader.published %}
+  {% set dev = reader.dev %}
+  <section class="section-card">
+    <div class="sc-header">
+      <h2>Draft and versions</h2>
+      {% if errors %}
+      <span class="badge bad">{{ errors }} error{{ "s" if errors != 1 }}</span>
+      {% elif issues %}
+      <span class="badge warn">{{ issues | length }} warning{{ "s" if issues | length != 1 }}</span>
+      {% else %}
+      <span class="badge good">ready</span>
+      {% endif %}
+    </div>
+    <div class="sc-body stack">
+      <dl class="facts">
+        <dt>Published</dt>
+        <dd>{% if published %}<strong>v{{ published.number }}</strong>{% if published.note %}: {{ published.note }}{% endif %} <span class="muted small">{{ (published.created_at or "")[:16].replace("T", " ") }}</span>{% else %}none{% endif %}</dd>
+        <dt>Dev</dt>
+        <dd>{% if dev %}<strong>v{{ dev.number }}</strong> <span class="muted small">{{ (dev.created_at or "")[:16].replace("T", " ") }}</span>{% else %}none{% endif %} <span class="hint">for test readings, which are not available yet</span></dd>
+        <dt>Draft</dt>
+        <dd>revision {{ revision }}{% if reader.updated_at %} <span class="muted small">saved {{ reader.updated_at[:16].replace("T", " ") }}{% if reader.updated_by %} by <code class="small">{{ reader.updated_by }}</code>{% endif %}</span>{% endif %}</dd>
+      </dl>
+      {% if changes is none %}
+      <p class="small muted">The draft has errors: what publishing it would change shows once they are fixed.</p>
+      {% elif changes %}
+      <div class="stack-xs">
+        <p class="small strong">Publishing the draft would change:</p>
+        <ul class="small">
+          {% for c in changes %}<li>{{ c }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <p class="small muted">The draft reads as the published version does.</p>
+      {% endif %}
+      <div class="row">
+        <form class="row" hx-post="/kb/agents/reader/publish" hx-target="#agent-editor" hx-swap="outerHTML"
+              hx-confirm="Publish the draft? Readings from now on run it.">
+          <input type="hidden" name="revision" value="{{ revision }}">
+          <label class="visually-hidden" for="publish-note">Note</label>
+          <input id="publish-note" class="sm w-lg" name="note" maxlength="500" placeholder="What changed, for the list of versions">
+          <button class="btn btn-sm btn-primary" type="submit" {% if errors %}disabled{% endif %}>Publish</button>
+        </form>
+        <form hx-post="/kb/agents/reader/deploy-dev" hx-target="#agent-editor" hx-swap="outerHTML">
+          <input type="hidden" name="revision" value="{{ revision }}">
+          <button class="btn btn-sm" type="submit" {% if errors %}disabled{% endif %}>Deploy to dev</button>
+        </form>
+        <form hx-post="/kb/agents/reader/adopt" hx-target="#agent-editor" hx-swap="outerHTML"
+              hx-confirm="Make the draft set nothing of its own? Every setting is then inherited; the published version stays as it is until you publish.">
+          <input type="hidden" name="revision" value="{{ revision }}">
+          <button class="btn btn-sm btn-quiet" type="submit">Inherit everything</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs line" aria-label="Agent editor">
+    {% for key, label in tabs.items() %}
+    <a class="tab" href="/kb/agents/reader?tab={{ key }}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+
+  {% if tab == "steps" %}
+  <div class="editor-split">
+    <nav class="list" aria-label="Steps">
+      {% for n in nodes %}
+      {% set t = types[n.type] %}
+      {% set mine = issues | selectattr("node_id", "equalto", n.id) | list %}
+      <a href="/kb/agents/reader?step={{ n.id | urlencode }}" {% if node and n.id == node.id %}aria-current="true"{% endif %}>
+        <span class="spread">
+          <span class="row nowrap"><span class="muted xs">{{ loop.index }}</span><strong class="truncate">{{ t.label }}</strong></span>
+          <span class="row nowrap">
+            {% if mine | selectattr("severity", "equalto", "error") | list %}<span class="badge bad">error</span>{% elif mine %}<span class="badge warn">warning</span>{% endif %}
+            {% if n.config %}<span class="badge info">{{ n.config | length }} set</span>{% endif %}
+            {% if t.toggleable and not n.enabled %}<span class="badge neutral">off</span>{% endif %}
+            {% if t.where == "kb-api" %}<span class="fmt-badge">kb-api</span>{% endif %}
+          </span>
+        </span>
+      </a>
+      {% endfor %}
+    </nav>
+
+    {% if node %}
+    <section class="section-card">
+      <div class="sc-header">
+        <h2>{{ node_type.label }}</h2>
+        <span class="small muted">{{ "Runs in kb-api" if node_type.where == "kb-api" else "Runs in the pipeline" }}</span>
+      </div>
+      <div class="sc-body">
+        <form class="stack" hx-post="/kb/agents/reader/steps/{{ node.id | urlencode }}" hx-target="#agent-editor" hx-swap="outerHTML">
+          <p class="config-hint">{{ node_type.description }}</p>
+          <input type="hidden" name="revision" value="{{ revision }}">
+          {% if node_type.toggleable %}
+          <label class="check"><input type="checkbox" name="enabled" {% if node.enabled %}checked{% endif %}><span>This step runs</span></label>
+          {% else %}
+          <p class="hint">This step always runs.</p>
+          {% endif %}
+          {% for f in fields %}
+          {% set fid = "agent-" ~ node.id ~ "-" ~ f.name %}
+          <fieldset class="field stack-xs">
+            <legend class="config-label">{{ f.title }}</legend>
+            <label class="check">
+              <input type="checkbox" name="o_{{ f.name }}" {% if f.own %}checked{% endif %}>
+              <span>Set here <span class="hint">Otherwise inherited: {{ f.inherited }}</span></span>
+            </label>
+            {% if f.widget == "bool" %}
+            <label class="check"><input type="checkbox" name="v_{{ f.name }}" {% if f.value %}checked{% endif %} onchange="agentOwn(this)"><span>Yes</span></label>
+            {% elif f.widget == "prompt" %}
+            <textarea id="{{ fid }}" class="mono" rows="10" name="v_{{ f.name }}" aria-label="{{ f.title }}" oninput="agentOwn(this)">{{ f.value or "" }}</textarea>
+            {% elif f.widget == "type_map" %}
+            <div class="stack-xs">
+              {% for key, text in f.rows + [("", ""), ("", "")] %}
+              <div class="grid-form top">
+                <input class="sm mono" name="k_{{ f.name }}" value="{{ key }}" placeholder="a type's key, e.g. tenders" aria-label="Type key" oninput="agentOwn(this)">
+                <textarea rows="2" name="t_{{ f.name }}" aria-label="How to read things of that type" oninput="agentOwn(this)">{{ text }}</textarea>
+              </div>
+              {% endfor %}
+              <p class="hint">A type's key, as its space's types show it, and how to read things of that type. A row left blank is left out; save for two more rows.</p>
+            </div>
+            {% elif f.widget == "model" %}
+            <input id="{{ fid }}" class="sm mono w-lg" name="v_{{ f.name }}" list="agent-models" value="{{ f.value if f.own else '' }}" placeholder="{{ f.value or '' }}" aria-label="{{ f.title }}" oninput="agentOwn(this)">
+            {% else %}
+            <input id="{{ fid }}" class="sm w-sm" name="v_{{ f.name }}" inputmode="numeric" value="{{ f.value if f.own and f.value is not none else '' }}" placeholder="{{ f.value if f.value is not none else '' }}" aria-label="{{ f.title }}" oninput="agentOwn(this)">
+            {% if f.min is not none and f.max is not none %}<p class="hint">From {{ f.min }} to {{ f.max }}.</p>{% endif %}
+            {% endif %}
+          </fieldset>
+          {% endfor %}
+          {% if not fields %}<p class="small muted">This step has no settings.</p>{% endif %}
+          {# Its own target: it would inherit the form's, and the issues would replace the editor. #}
+          <div id="step-check" hx-post="/kb/agents/reader/check/{{ node.id | urlencode }}" hx-trigger="change delay:600ms from:closest form" hx-include="closest form" hx-target="this" hx-swap="innerHTML">
+            {% include "agents/_issues.html" %}
+          </div>
+          {% if fields or node_type.toggleable %}
+          <div class="row"><button class="btn btn-primary" type="submit">Save the draft</button></div>
+          {% endif %}
+        </form>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+  <datalist id="agent-models">
+    {% for m in models %}<option value="{{ m.id }}">{% endfor %}
+  </datalist>
+
+  {% else %}
+  <section class="section-card">
+    <div class="sc-header">
+      <h2>Versions</h2>
+      <span class="small muted">A version is never changed once made.</span>
+    </div>
+    <div class="sc-body">
+      {% if not versions %}
+      <div class="empty">No versions.</div>
+      {% else %}
+      <div class="table-shell">
+      <table class="compact stack-table">
+        <thead>
+          <tr><th>Version</th><th>Note</th><th>Made</th><th class="table-col-actions"></th></tr>
+        </thead>
+        <tbody>
+          {% for v in versions %}
+          {% set is_published = published and v.id == published.id %}
+          <tr>
+            <td data-label="Version" class="nowrap">
+              <strong>v{{ v.number }}</strong>
+              {% if is_published %}<span class="badge good">published</span>{% endif %}
+              {% if dev and v.id == dev.id %}<span class="badge info">dev</span>{% endif %}
+              {% if v.kind == "dev_snapshot" %}<span class="fmt-badge">dev snapshot</span>{% endif %}
+            </td>
+            <td data-label="Note">{{ v.note or "" }}</td>
+            <td data-label="Made" class="muted xs nowrap">{{ (v.created_at or "")[:16].replace("T", " ") }}{% if v.created_by %} <code class="small">{{ v.created_by }}</code>{% endif %}</td>
+            <td data-label="" class="table-col-actions">
+              <div class="row nowrap">
+                <form hx-post="/kb/agents/reader/load" hx-target="#agent-editor" hx-swap="outerHTML"
+                      hx-confirm="Replace the draft with a copy of v{{ v.number }}?">
+                  <input type="hidden" name="version_id" value="{{ v.id }}">
+                  <input type="hidden" name="revision" value="{{ revision }}">
+                  <button class="btn btn-xs" type="submit">Load into the draft</button>
+                </form>
+                {% if v.kind == "release" and not is_published %}
+                <form hx-post="/kb/agents/reader/rollback" hx-target="#agent-editor" hx-swap="outerHTML"
+                      hx-confirm="Roll back to v{{ v.number }}? Readings from now on run it.">
+                  <input type="hidden" name="version_id" value="{{ v.id }}">
+                  <button class="btn btn-xs btn-danger" type="submit">Roll back to it</button>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="section-card">
+    <div class="sc-header"><h2>Deployments</h2></div>
+    <div class="sc-body">
+      {% if not deployments %}
+      <div class="empty">Nothing was deployed yet.</div>
+      {% else %}
+      <div class="table-shell">
+      <table class="compact stack-table">
+        <thead>
+          <tr><th class="table-col-job-time">When</th><th>What</th><th>Version</th><th>Who</th><th>Note</th></tr>
+        </thead>
+        <tbody>
+          {% for d in deployments %}
+          <tr>
+            <td data-label="When" class="muted xs nowrap">{{ (d.at or "")[:19].replace("T", " ") }}</td>
+            <td data-label="What">{{ actions.get(d.action, d.action) }}</td>
+            <td data-label="Version">{% if d.number %}v{{ d.number }}{% endif %}</td>
+            <td data-label="Who" class="xs"><code class="small break">{{ d.by or "" }}</code></td>
+            <td data-label="Note">{{ d.note or "" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+{% endif %}
+</div>
