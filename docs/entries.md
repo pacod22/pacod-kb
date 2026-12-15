@@ -247,16 +247,18 @@ round. A setting a version leaves blank is AI Management's, or the environment's
 itself is shown in AI Management and cannot be changed there. The first version sets nothing of
 its own, so the reader reads as described here until a version says otherwise.
 
-kb's administrators change the reader in the **Agent editor**: each step with its settings, set
-there or inherited, in a draft that is checked as it is typed. Publishing the draft makes it a new
-version, which readings from then on run; the versions stay, and the published one can be rolled
-back to an earlier one. A change made from a page left open while someone else changed the draft
-is refused rather than undoing theirs.
+kb's administrators change the reader in the **Agent editor**, laid out as pacod-ap's: the steps
+as cards on a canvas, each with its switch, and beside them the chosen step's settings, each
+inherited (what it would be is shown) or set there with Override. Changes stay in the page,
+checked as they are typed, until **Save** keeps them in the draft; Deploy to dev and Publish
+save first. Publishing the draft makes it a new version, which readings from then on run; the
+versions stay, and the published one can be rolled back to an earlier one. A change made from a
+page left open while someone else changed the draft is refused rather than undoing theirs.
 
 A step with instructions can be written with the editor's **assistant**: the administrator says
 what they want, and it suggests the step's instructions (for finding the entries, instructions
-by type too). A suggestion goes into the form only when the administrator puts it there, and is
-kept only when the draft is saved. The assistant calls an AI model, which is billed: AI
+by type too), or only the one text chosen. A suggestion goes into the step's settings only when
+the administrator applies it, and is kept only when the draft is saved. The assistant calls an AI model, which is billed: AI
 Management's "Agent editor's assistant": by default the model readings run with, whatever
 changes it, until another is chosen there. It is told the installation's types by their keys,
 which instructions by type go under: a type's key is not always its name. Each request is a run

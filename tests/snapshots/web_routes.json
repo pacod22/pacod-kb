@@ -244,19 +244,6 @@
      "title": "Body_decline_kb_spaces_proposals__proposal_id__decline_post",
      "type": "object"
     },
-    "Body_deploy_dev_kb_agents_reader_deploy_dev_post": {
-     "properties": {
-      "revision": {
-       "title": "Revision",
-       "type": "integer"
-      }
-     },
-     "required": [
-      "revision"
-     ],
-     "title": "Body_deploy_dev_kb_agents_reader_deploy_dev_post",
-     "type": "object"
-    },
     "Body_edit_project_kb_pipeline_projects__slug__edit_post": {
      "properties": {
       "collection_name": {
@@ -485,25 +472,6 @@
       }
      },
      "title": "Body_ping_gateway_kb_pipeline_ai_ping_post",
-     "type": "object"
-    },
-    "Body_publish_kb_agents_reader_publish_post": {
-     "properties": {
-      "note": {
-       "default": "",
-       "maxLength": 500,
-       "title": "Note",
-       "type": "string"
-      },
-      "revision": {
-       "title": "Revision",
-       "type": "integer"
-      }
-     },
-     "required": [
-      "revision"
-     ],
-     "title": "Body_publish_kb_agents_reader_publish_post",
      "type": "object"
     },
     "Body_put_item_kb_spaces_publications__publication_id__items_post": {
@@ -1157,7 +1125,7 @@
    },
    "/kb/agents/reader": {
     "get": {
-     "description": "The reading agent: its draft step by step, its versions, or a test reading.",
+     "description": "The reading agent: its steps on a canvas, the chosen one's settings, its versions, or a\ntest reading.",
      "operationId": "reader_page_kb_agents_reader_get",
      "parameters": [
       {
@@ -1176,7 +1144,7 @@
        "name": "tab",
        "required": false,
        "schema": {
-        "default": "steps",
+        "default": "",
         "maxLength": 20,
         "title": "Tab",
         "type": "string"
@@ -1271,7 +1239,7 @@
    },
    "/kb/agents/reader/assist/{node_id}": {
     "post": {
-     "description": "The assistant's texts for the step as the form has it: a suggestion, put in the form by\nthe page (agentUse), saved only with the form. It calls a model, which is billed.",
+     "description": "The assistant's texts for the step as the form has it: a suggestion, which Apply puts\nin the form; saved only with the form. It calls a model, which is billed.",
      "operationId": "assist_kb_agents_reader_assist__node_id__post",
      "parameters": [
       {
@@ -1309,21 +1277,10 @@
      "summary": "Assist"
     }
    },
-   "/kb/agents/reader/check/{node_id}": {
+   "/kb/agents/reader/check": {
     "post": {
-     "description": "What would be wrong with the step as the form has it now, unsaved.",
-     "operationId": "check_step_kb_agents_reader_check__node_id__post",
-     "parameters": [
-      {
-       "in": "path",
-       "name": "node_id",
-       "required": true,
-       "schema": {
-        "title": "Node Id",
-        "type": "string"
-       }
-      }
-     ],
+     "description": "What would be wrong with the draft as the form has it now, unsaved: the header's count,\neach card's, each step's and each setting's, each put in its place (out of band).",
+     "operationId": "check_kb_agents_reader_check_post",
      "responses": {
       "200": {
        "content": {
@@ -1334,35 +1291,15 @@
         }
        },
        "description": "Successful Response"
-      },
-      "422": {
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/HTTPValidationError"
-         }
-        }
-       },
-       "description": "Validation Error"
       }
      },
-     "summary": "Check Step"
+     "summary": "Check"
     }
    },
    "/kb/agents/reader/deploy-dev": {
     "post": {
-     "description": "Make the draft the page showed the dev version, which test readings run.",
+     "description": "Make the draft as the form has it (saved first when it differs) the dev version, which\ntest readings run.",
      "operationId": "deploy_dev_kb_agents_reader_deploy_dev_post",
-     "requestBody": {
-      "content": {
-       "application/x-www-form-urlencoded": {
-        "schema": {
-         "$ref": "#/components/schemas/Body_deploy_dev_kb_agents_reader_deploy_dev_post"
-        }
-       }
-      },
-      "required": true
-     },
      "responses": {
       "200": {
        "content": {
@@ -1373,16 +1310,6 @@
         }
        },
        "description": "Successful Response"
-      },
-      "422": {
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/HTTPValidationError"
-         }
-        }
-       },
-       "description": "Validation Error"
       }
      },
      "summary": "Deploy Dev"
@@ -1429,18 +1356,8 @@
    },
    "/kb/agents/reader/publish": {
     "post": {
-     "description": "Publish the draft the page showed: readings from now on run it.",
+     "description": "Publish the draft as the form has it (saved first when it differs): readings from now on\nrun it.",
      "operationId": "publish_kb_agents_reader_publish_post",
-     "requestBody": {
-      "content": {
-       "application/x-www-form-urlencoded": {
-        "schema": {
-         "$ref": "#/components/schemas/Body_publish_kb_agents_reader_publish_post"
-        }
-       }
-      },
-      "required": true
-     },
      "responses": {
       "200": {
        "content": {
@@ -1451,16 +1368,6 @@
         }
        },
        "description": "Successful Response"
-      },
-      "422": {
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/HTTPValidationError"
-         }
-        }
-       },
-       "description": "Validation Error"
       }
      },
      "summary": "Publish"
@@ -1505,17 +1412,49 @@
      "summary": "Rollback"
     }
    },
-   "/kb/agents/reader/steps/{node_id}": {
+   "/kb/agents/reader/save": {
     "post": {
-     "description": "Save the draft with this step as the form has it, over the revision the page showed.",
-     "operationId": "save_step_kb_agents_reader_steps__node_id__post",
+     "description": "Save the draft as the form has it, over the revision the page showed. A form that\nchanges nothing saves nothing: the revision stays, so no one else's open page goes stale.",
+     "operationId": "save_kb_agents_reader_save_post",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Save"
+    }
+   },
+   "/kb/agents/reader/test": {
+    "get": {
+     "description": "The Test tab: asked for when it is first opened, and again as a space or a document is\nchosen.",
+     "operationId": "test_pane_kb_agents_reader_test_get",
      "parameters": [
       {
-       "in": "path",
-       "name": "node_id",
-       "required": true,
+       "in": "query",
+       "name": "space",
+       "required": false,
        "schema": {
-        "title": "Node Id",
+        "default": "",
+        "maxLength": 64,
+        "title": "Space",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "document",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 64,
+        "title": "Document",
         "type": "string"
        }
       }
@@ -1542,12 +1481,10 @@
        "description": "Validation Error"
       }
      },
-     "summary": "Save Step"
-    }
-   },
-   "/kb/agents/reader/test": {
+     "summary": "Test Pane"
+    },
     "post": {
-     "description": "Have kb-api read the document with the dev version, saving nothing. It is billed.",
+     "description": "Have kb-api read the document with the dev version, saving nothing. It is billed. The\nTest tab is drawn again (the editor's unsaved changes stay in the page), or, asked without\nhtmx, the whole page.",
      "operationId": "start_test_kb_agents_reader_test_post",
      "requestBody": {
       "content": {
@@ -1633,6 +1570,25 @@
       }
      },
      "summary": "Test Result"
+    }
+   },
+   "/kb/agents/reader/versions": {
+    "get": {
+     "description": "The Versions tab, asked for when it is first opened.",
+     "operationId": "versions_pane_kb_agents_reader_versions_get",
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      }
+     },
+     "summary": "Versions Pane"
     }
    },
    "/kb/auth/callback": {
@@ -8683,6 +8639,20 @@
    "reader_page"
   ],
   [
+   "/kb/agents/reader/versions",
+   [
+    "GET"
+   ],
+   "versions_pane"
+  ],
+  [
+   "/kb/agents/reader/test",
+   [
+    "GET"
+   ],
+   "test_pane"
+  ],
+  [
    "/kb/agents/reader/test",
    [
     "POST"
@@ -8697,18 +8667,18 @@
    "test_result"
   ],
   [
-   "/kb/agents/reader/steps/{node_id}",
+   "/kb/agents/reader/save",
    [
     "POST"
    ],
-   "save_step"
+   "save"
   ],
   [
-   "/kb/agents/reader/check/{node_id}",
+   "/kb/agents/reader/check",
    [
     "POST"
    ],
-   "check_step"
+   "check"
   ],
   [
    "/kb/agents/reader/assist/{node_id}",

@@ -208,12 +208,14 @@ def test_an_admin_tests_the_dev_version_from_the_editor(
     page = browser.get("/kb/agents/reader", params=chosen).text
     assert f'<option value="{doc}" selected>tender.md</option>' in page
     assert "This document has not been tested yet." in page
-    assert '<button class="btn btn-primary" type="submit" >Run a test reading</button>' in page
+    (run,) = re.findall(r'<button class="btn btn-sm btn-primary" type="submit" >.*?</button>', page)
+    assert run.endswith("Run a test reading</button>")
 
     gw = _model(GARDEN, COMPLETE)
     form = {"space": sales, "document": doc}
     started = browser.post("/kb/agents/reader/test", data=form, headers={"HX-Request": "true"})
     assert "The test reading has begun" in started.text
+    assert started.text.lstrip().startswith('<div id="agent-test"')  # the tab alone: edits stay
     (polling,) = re.findall(r'<div id="test-result"[^>]*>', started.text)
     assert 'hx-target="this"' in polling and "/kb/agents/reader/test/result?" in polling
     levels.settle()

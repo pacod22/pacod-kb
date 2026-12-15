@@ -189,6 +189,7 @@ def suggest(
     node_id: str,
     instruction: str,
     types: list[dict[str, Any]] | None = None,
+    field: str | None = None,
     gateway: Any,
     session_factory: Any,
     runtime: dict[str, Any],
@@ -197,7 +198,8 @@ def suggest(
 ) -> dict[str, Any]:
     """Texts for step *node_id* of *graph* (as the editor's form has it), as the admin asks:
     ``fields`` (valid ones), ``notes``, ``issues`` (of the rest), ``model``, ``run_id``.
-    *types*: the installation's (``key``, ``name``, ``about``), whose keys the brief lists."""
+    *types*: the installation's (``key``, ``name``, ``about``), whose keys the brief lists.
+    *field*: the one text to write; None: all the step's."""
     from pipeline import tracing
     from pipeline.extraction import _Calls, parse_answer
     from pipeline.gateway import Attribution, GatewayError
@@ -213,6 +215,10 @@ def suggest(
     fields = assistable(nt)
     if not fields:
         raise AssistError("nothing_to_write", f"{nt.label} has no texts to write.", 422)
+    if field is not None:
+        if field not in fields:
+            raise AssistError("no_such_text", f"{nt.label} has no such text to write.", 422)
+        fields = {field: fields[field]}
     inherited = effective_values(None, session_factory=session_factory, runtime=runtime)
     user = _brief(parsed, node, nt, fields, inherited, instruction, types or [])
     model = str(runtime.get("assist_model") or runtime.get("extract_model") or "")

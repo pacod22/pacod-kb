@@ -169,6 +169,12 @@ class NodeType:
     toggleable: bool = False  # False: always on
     where: Where = "pipeline"  # the service that runs it
 
+    @property
+    def category(self) -> str:
+        """What kind of step it is, as its type begins: input, route, context, generate, check,
+        loop or output (the editor colours a step by it)."""
+        return self.type.split(".", 1)[0]
+
     def field_targets(self) -> dict[str, str]:
         """{config field: its target}."""
         out: dict[str, str] = {}
@@ -296,6 +302,7 @@ def registry_payload() -> dict[str, Any]:
                 "type": nt.type,
                 "label": nt.label,
                 "description": nt.description,
+                "category": nt.category,
                 "toggleable": nt.toggleable,
                 "where": nt.where,
                 "config_schema": nt.config_model.model_json_schema(),

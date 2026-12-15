@@ -62,6 +62,7 @@ class Assist(_Body):
     node_id: str = Field(min_length=1, max_length=40)
     instruction: str = Field(min_length=1, max_length=2000)
     types: list[TypeNote] = Field(default_factory=list, max_length=200)  # kb-ui's, from kb-api
+    field: str | None = Field(default=None, min_length=1, max_length=64)  # one text, or all
 
 
 class VersionChoice(_Body):
@@ -90,10 +91,16 @@ def _refused(exc: store.AgentEditorError) -> HTTPException:
 
 @router.get("/agents/registry")
 def get_registry(request: Request, _auth: AuthDep) -> dict[str, Any]:
-    """The steps with their settings' schemas, the prompts they set, and the gateway's models."""
+    """The steps with their settings' schemas, the prompts they set (``value``: AI Management's
+    text now, which a step that sets none inherits), and the gateway's models."""
     rows = _gateway_model_rows(_gateway_from_app(request))
     prompts = {
-        p["id"]: {"label": p["label"], "description": p["description"], "default": p["default"]}
+        p["id"]: {
+            "label": p["label"],
+            "description": p["description"],
+            "default": p["default"],
+            "value": p["value"],
+        }
         for p in list_prompt_state(_ledger_factory_from_app(request))["prompts"]
     }
     return {
@@ -173,11 +180,45 @@ def _compiled(factory: Any, source: str) -> tuple[CompiledReading | None, dict[s
     return compiled, {"id": compiled.version_id, "number": compiled.number}
 
 
+def _meta(factory: Any, version_id: int | None) -> dict[str, Any]:
+    if version_id is None:
+        return {}
+    return dict(store.version(factory, version_id)["graph"].get("meta") or {})
+
+
+def _metas(factory: Any, source: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """The name and description *source* has, and the published version's; None for ``base``,
+    which has none."""
+    if source == "base":
+        return None
+    shown = store.reader(factory)
+    published = shown["published"]["id"] if shown["published"] else None
+    if source == "draft":
+        mine = dict(shown["draft"].get("meta") or {})
+    elif source == "dev":
+        mine = _meta(factory, shown["dev"]["id"] if shown["dev"] else None)
+    elif source.startswith("version:"):
+        mine = _meta(factory, _version_by_number(factory, int(source[8:])))
+    else:
+        mine = _meta(factory, published)
+    return mine, _meta(factory, published)
+
+
 def _differences(
-    values: dict[str, Any], on: frozenset[str], prod: dict[str, Any], prod_on: frozenset[str]
+    values: dict[str, Any],
+    on: frozenset[str],
+    prod: dict[str, Any],
+    prod_on: frozenset[str],
+    metas: tuple[dict[str, Any], dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """What differs from the published version: a prompt only by name (its texts are long)."""
+    """What differs from the published version: a prompt only by name (its texts are long), and
+    the name or description it is shown by."""
     out: list[dict[str, Any]] = []
+    if metas is not None:
+        mine, published = metas
+        for key in ("name", "description"):
+            if (mine.get(key) or "") != (published.get(key) or ""):
+                out.append({"meta": key, "value": mine.get(key) or "", "prod": published.get(key)})
     for target in sorted(values):
         if values[target] == prod.get(target):
             continue
@@ -209,6 +250,7 @@ def post_assist(given: Assist, request: Request, _auth: AuthDep) -> dict[str, An
             node_id=given.node_id,
             instruction=given.instruction,
             types=[t.model_dump() for t in given.types],
+            field=given.field,
             gateway=_gateway_from_app(request),
             session_factory=factory,
             runtime=runtime,
@@ -248,7 +290,9 @@ def get_effective(
         "values": values,
         "own": sorted(mine.values),
         "on": sorted(mine.on),
-        "diff_vs_prod": _differences(values, mine.on, prod_values, prod.on),
+        "diff_vs_prod": _differences(
+            values, mine.on, prod_values, prod.on, _metas(factory, source)
+        ),
     }
 
 

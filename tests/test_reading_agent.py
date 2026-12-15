@@ -662,6 +662,41 @@ def test_a_type_left_out_that_the_check_finds_is_read_for_next(
 # ---- the editor's routes -------------------------------------------------------------------
 
 
+def test_the_editor_is_told_each_steps_kind_and_the_instructions_inherited(kb: Kb) -> None:
+    registry = kb.client.get("/agents/registry", headers=kb.key).json()
+    kinds = {t["type"]: t["category"] for t in registry["node_types"]}
+    assert kinds["generate.draft"] == "generate" and kinds["check.trial_save"] == "check"
+    assert set(kinds.values()) == {
+        "input", "route", "context", "generate", "check", "loop", "output"
+    }  # fmt: skip
+    prompt = registry["prompts"]["extract_system"]
+    assert prompt["value"] == prompt["default"]  # AI Management sets none
+    changed = kb.client.patch(
+        "/llm-prompts/extract_system", json={"value": "Mine."}, headers=kb.key
+    )
+    assert changed.status_code == 200, changed.text
+    registry = kb.client.get("/agents/registry", headers=kb.key).json()
+    assert registry["prompts"]["extract_system"]["value"] == "Mine."
+
+
+def test_a_draft_named_anew_differs_from_the_published_version(kb: Kb) -> None:
+    graph = _graph()
+    graph["meta"] = {"name": "Reader of tenders", "description": graph["meta"]["description"]}
+    saved = kb.client.put(
+        "/agents/reader/draft", json={"graph": graph, "revision": 1}, headers=kb.key
+    )
+    assert saved.status_code == 200, saved.text
+
+    def diff(source: str) -> list[dict[str, Any]]:
+        r = kb.client.get("/agents/reader/effective", params={"source": source}, headers=kb.key)
+        found: list[dict[str, Any]] = r.json()["diff_vs_prod"]
+        return found
+
+    assert diff("draft") == [{"meta": "name", "value": "Reader of tenders", "prod": "Reader"}]
+    assert diff("prod") == [] and diff("version:1") == []
+    assert not [d for d in diff("base") if "meta" in d]  # a version that sets nothing
+
+
 def test_the_editor_changes_the_reader_in_the_name_of_its_admin(
     kb: Kb, monkeypatch: pytest.MonkeyPatch
 ) -> None:
