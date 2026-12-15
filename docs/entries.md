@@ -208,9 +208,8 @@ take a plan, a lookup for each person, a check and a second opinion.
 What it is given at the start:
 
 - the file's name and folders;
-- the space's types, without those no longer offered: their fields that this kind of space shows
-  and that are shown to agents (a field for colleagues or for the owner alone is not), files left
-  out, and for each type which link fields of other types lead to it;
+- the space's types, without those no longer offered, with the fields that this kind of space
+  shows, files left out, and for each type which link fields of other types lead to it;
 - the document's Markdown, its first 30,000 characters; it reads on in parts as it needs. For a
   PDF with almost no text, the PDF itself.
 
@@ -234,7 +233,9 @@ Its tools:
 read, in the document's space and the spaces above it: from a private space, its organisation
 and the workspaces the person reads; from a workspace, its organisation; from an organisation,
 the organisation alone. It never sees someone else's private space, nor a workspace beside the
-document's.
+document's. Of an entry it sees only the fields shown to agents: it may write an email address
+the document gives, but is never shown one a field for colleagues holds. Matching by email
+address is kb's, not the model's.
 
 **Nothing is saved until it finishes.** What it stages is kept apart, then saved in one go.
 **finish** is refused once while something staged cannot be saved, and once while a second opinion
