@@ -30,7 +30,7 @@
         <dt>Published</dt>
         <dd>{% if published %}<strong>v{{ published.number }}</strong>{% if published.note %}: {{ published.note }}{% endif %} <span class="muted small">{{ (published.created_at or "")[:16].replace("T", " ") }}</span>{% else %}none{% endif %}</dd>
         <dt>Dev</dt>
-        <dd>{% if dev %}<strong>v{{ dev.number }}</strong> <span class="muted small">{{ (dev.created_at or "")[:16].replace("T", " ") }}</span>{% else %}none{% endif %} <span class="hint">the version test readings run</span></dd>
+        <dd>{% if dev %}<strong>v{{ dev.number }}</strong> <span class="muted small">{{ (dev.created_at or "")[:16].replace("T", " ") }}</span>{% else %}none{% endif %} <span class="hint">for test readings, which are not available yet</span></dd>
         <dt>Draft</dt>
         <dd>revision {{ revision }}{% if reader.updated_at %} <span class="muted small">saved {{ reader.updated_at[:16].replace("T", " ") }}{% if reader.updated_by %} by <code class="small">{{ reader.updated_by }}</code>{% endif %}</span>{% endif %}</dd>
       </dl>
@@ -139,7 +139,8 @@
           </fieldset>
           {% endfor %}
           {% if not fields %}<p class="small muted">This step has no settings.</p>{% endif %}
-          <div id="step-check" hx-post="/kb/agents/reader/check/{{ node.id | urlencode }}" hx-trigger="change delay:600ms from:closest form, input delay:600ms from:closest form" hx-swap="innerHTML">
+          {# Its own target: it would inherit the form's, and the issues would replace the editor. #}
+          <div id="step-check" hx-post="/kb/agents/reader/check/{{ node.id | urlencode }}" hx-trigger="change delay:600ms from:closest form" hx-include="closest form" hx-target="this" hx-swap="innerHTML">
             {% include "agents/_issues.html" %}
           </div>
           {% if fields or node_type.toggleable %}

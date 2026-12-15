@@ -48,6 +48,9 @@ def test_an_admin_sets_steps_and_publishes_them(ui: tuple[TestClient, FakeId]) -
     assert "<h2>Finding entries</h2>" in page.text and _revision(page.text) == 1
     assert "Otherwise inherited: the text in AI Management&#39;s Prompts" in page.text
     assert "The draft reads as the published version does." in page.text
+    # The live check fills its own place, not the editor the form's saves redraw.
+    (check,) = re.findall(r'<div id="step-check"[^>]*>', page.text)
+    assert 'hx-target="this"' in check and 'hx-include="closest form"' in check
 
     # One page, two saves: the editor is drawn again with the revision the draft has now.
     form = {
