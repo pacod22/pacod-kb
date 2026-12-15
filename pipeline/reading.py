@@ -603,6 +603,7 @@ def run_turn(
         except GatewayError as exc:
             if told is first or exc.code != "unsupported_feature":
                 raise
+            told = first
             done = _turn(first)
     except Exception as exc:
         if not calls.completions:
@@ -639,5 +640,8 @@ def run_turn(
         "model": calls.served(reading.model),
         "usage": calls.usage(),
         "agent": reading.agent(),
+        # The text the reader's positions and quotes are in, by its length: kb-api reads the
+        # same. With the PDF sent as it is, the model may quote what the text lacks.
         "doc_chars": len(body),
+        "as_pdf": told is not first,
     }

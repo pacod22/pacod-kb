@@ -1,5 +1,7 @@
-"""Advanced reading in kb-api: a document read for the entries it holds, in rounds, and those
-saved (kb_api/extracting.py), over the real pipeline with a fake model."""
+"""Advanced reading in kb-api: the reader, an agent, reads a document turn by turn with the tools
+kb-api runs, and what it staged is saved with decisions (kb_api/extracting.py,
+kb_api/reading_tools.py, kb_api/reading_save.py, kb_api/suggestions.py), over the real pipeline
+with a fake model."""
 
 from __future__ import annotations
 
@@ -8,17 +10,27 @@ from typing import Any
 
 import pytest
 
-from kb_api.db import Document, Entry, EntrySource, Extraction
+from kb_api.db import (
+    Document,
+    Entry,
+    EntryLink,
+    EntrySource,
+    Extraction,
+    ReadingTurn,
+    Suggestion,
+)
+from kb_api.extracting import NUDGE
 from pipeline import api
+from pipeline.agents import effective
+from pipeline.gateway import Completion, GatewayError, GatewayOutputError
 from tests.levels_support import Levels, Person
-from tests.test_extraction import FakeGateway, _completion
+from tests.reading_support import FakeGateway, answer, call, turn
 
 TEXT = (
     "Call for tenders: website relaunch. Issued by ACME GmbH.\n\n"
     "Submissions until 2026-03-31. Budget: 120000 EUR.\n\n"
     "Contact: Jane Doe, jane@acme.example, phone +43 1 234 567.\n"
 )
-COMPLETE = {"verdict": "complete", "issues": []}
 
 
 @pytest.fixture()
@@ -47,56 +59,99 @@ def kinds(curator: Person, acme: str) -> dict[str, str]:
         return str(made["id"])
 
     people = make(
-        "Person", "People",
+        "Person",
+        "People",
         {"key": "email", "label": "Email", "kind": "email"},
         {"key": "phone", "label": "Phone", "kind": "phone"},
         {"key": "role", "label": "Role", "kind": "text"},
-        title_label="Name", people=True,
-    )  # fmt: skip
+        {"key": "topics", "label": "Topics", "kind": "tags"},
+        {"key": "notes", "label": "Notes", "kind": "text", "shown_to": "colleagues"},
+        title_label="Name",
+        people=True,
+    )
     tenders = make(
-        "Tender", "Tenders",
+        "Tender",
+        "Tenders",
         {"key": "deadline", "label": "Deadline", "kind": "date", "required": True},
         {"key": "value", "label": "Value", "kind": "money"},
         {"key": "contacts", "label": "Contacts", "kind": "link", "to": ["people"]},
-    )  # fmt: skip
+    )
     return {"people": people, "tenders": tenders}
 
 
-def _cell(field: str, text: str, quote: str = "", source: str = "document") -> dict[str, str]:
-    return {"field": field, "text": text, "source": source, "quote": quote or text}
+def _cell(field: str, text: str, quote: str = "") -> dict[str, str]:
+    return {"field": field, "text": text, "quote": quote or text}
 
 
-def _tender(*cells: dict[str, str], title: str = "Website relaunch") -> dict[str, Any]:
-    return {"type": "tenders", "title": title, "cells": list(cells)}
+def _put(
+    ref: str,
+    kind: str,
+    title: str,
+    *cells: dict[str, str],
+    quote: str = "",
+    sure: float = 0.95,
+    same_as: dict[str, Any] | None = None,
+) -> tuple[str, dict[str, Any]]:
+    return call(
+        "put_entry",
+        ref=ref,
+        type=kind,
+        title=title,
+        quote=quote or title,
+        cells=list(cells),
+        same_as=same_as,
+        confidence=sure,
+        why="The document says so.",
+    )
 
 
-def _jane(*cells: dict[str, str]) -> dict[str, Any]:
-    return {"type": "people", "title": "Jane Doe", "cells": list(cells)}
+def _link(source: str, field: str, target: str, quote: str, sure: float = 0.9) -> Any:
+    return call(
+        "link",
+        from_=source,
+        field=field,
+        to=target,
+        quote=quote,
+        confidence=sure,
+        why="The document says so.",
+    )
 
 
-def _proposal(*found: dict[str, Any]) -> dict[str, Any]:
-    return {"summary": "A call for tenders by ACME.", "entries": list(found)}
-
-
-GOOD = _proposal(
-    _tender(
-        _cell("deadline", "2026-03-31"),
-        _cell("value", "120000 EUR"),
-        _cell("contacts", "Jane Doe"),
-    ),
-    _jane(_cell("email", "jane@acme.example"), _cell("phone", "+43 1 234 567")),
+TENDER = _put(
+    "t1",
+    "tenders",
+    "Website relaunch",
+    _cell("deadline", "2026-03-31", "Submissions until 2026-03-31"),
+    _cell("value", "120000 EUR", "Budget: 120000 EUR"),
+    quote="Call for tenders: website relaunch",
 )
+JANE = _put(
+    "p1",
+    "people",
+    "Jane Doe",
+    _cell("email", "jane@acme.example"),
+    _cell("phone", "+43 1 234 567", "phone +43 1 234 567"),
+    quote="Contact: Jane Doe",
+)
+CONTACT = _link("t1", "contacts", "p1", "Contact: Jane Doe")
+FINISH = call("finish", summary="A call for tenders by ACME, with its contact.")
 
 
-def _model(*answers: Any) -> FakeGateway:
-    """The model behind the pipeline: each answer a proposal or a review, in turn."""
-    gw = FakeGateway(*(a if isinstance(a, Exception) else _completion(a) for a in answers))
+def _model(*answers: Completion | Exception) -> FakeGateway:
+    gw = FakeGateway(*answers)
     api.app.state.gateway = gw
     return gw
 
 
-def _read(person: Person, space: str, levels: Levels, name: str = "tender.md", **form: Any) -> str:
-    r = person.add(space, TEXT, name, mode="advanced", **form)
+def _read(
+    person: Person,
+    space: str,
+    levels: Levels,
+    text: str = TEXT,
+    name: str = "tender.md",
+    **form: Any,
+) -> str:
+    r = person.add(space, text, name, mode="advanced", **form)
     assert r.status_code == 202, r.text
     levels.settle()
     return str(r.json()["id"])
@@ -118,175 +173,518 @@ def _entries(levels: Levels) -> dict[str, Entry]:
     return {e.title: e for e in levels.rows(Entry)}
 
 
-# ---- reading for entries -------------------------------------------------------------------
+def _links(levels: Levels, entry: Entry) -> list[str]:
+    return [x.target_id for x in levels.rows(EntryLink) if x.entry_id == entry.id]
 
 
-def test_a_file_read_in_advanced_mode_makes_entries_that_link(
+def _suggestions(person: Person, doc: str) -> list[dict[str, Any]]:
+    told = person.ok("GET", f"/v1/documents/{doc}/suggestions")
+    found: list[dict[str, Any]] = told["suggestions"]
+    return found
+
+
+def _answers(gw: FakeGateway, n: int, name: str) -> list[dict[str, Any]]:
+    """What the tool *name* answered, as turn *n* (from 0) was told it."""
+    told = gw.answers_of(n)
+    return [a for call_id, a in told.items() if call_id.startswith(f"call_{name}_")]
+
+
+# ---- reading for entries ---------------------------------------------------------------------
+
+
+def test_the_reader_looks_up_stages_links_checks_and_finishes(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    gw = _model(GOOD, COMPLETE)
+    gw = _model(
+        turn(
+            call("find_entries", query="Jane Doe", type="people"),
+            text="A call for tenders by ACME: I will look up Jane Doe, then stage both.",
+        ),
+        turn(TENDER, JANE, CONTACT, call("check")),
+        turn(FINISH),
+    )
     doc = _read(curator, sales, levels, path="Clients/ACME/tender.md")
 
-    assert len(gw.calls) == 2  # one round: the proposal and the second opinion
-    asked = gw.calls[0]["user"]
-    assert "File name: tender.md" in asked and "Folder path: Clients/ACME" in asked
-    assert "- deadline (Deadline): date; needed" in asked
+    assert len(gw.turns()) == 3
+    opening = gw.turns()[0]["messages"][1]["content"]
+    assert "File name: tender.md" in opening and "Folder path: Clients/ACME" in opening
+    assert "Linked from: tenders.contacts (Tender › Contacts)" in opening
+    (looked,) = _answers(gw, 1, "find_entries")
+    assert looked == {"found": [], "note": "Nothing like it is there."}
+    put = _answers(gw, 2, "put_entry")
+    assert [a["would"] for a in put] == ["made", "made"]
+    (checked,) = _answers(gw, 2, "check")
+    assert [e["would"] for e in checked["entries"]] == ["made", "made"]
+    assert checked["links"] == {"linked": 1} and "problems" not in checked
+
     found = _entries(levels)
     tender, jane = found["Website relaunch"], found["Jane Doe"]
     assert json.loads(tender.data) == {
-        "deadline": "2026-03-31", "value": {"amount": "120000", "currency": "EUR"},
-    }  # fmt: skip
+        "deadline": "2026-03-31",
+        "value": {"amount": "120000", "currency": "EUR"},
+    }
     assert json.loads(jane.data) == {"email": "jane@acme.example", "phone": "+43 1 234 567"}
+    assert _links(levels, tender) == [jane.id]
     assert tender.created_by == curator.sub
-    shown = curator.entry(tender.id)
-    assert [x["title"] for x in shown["links"]["contacts"]] == ["Jane Doe"]
-    assert shown["sources"] == [
-        {"document": doc, "name": "tender.md", "path": "Clients/ACME", "what": "added",
-         "at": shown["sources"][0]["at"]},
-    ]  # fmt: skip
+    assert {s.what for s in levels.rows(EntrySource)} == {"added"}
 
-    told = _doc(curator, doc)
-    assert told["mode"] == "advanced" and told["path"] == "Clients/ACME"
-    reading = told["extraction"]
-    assert reading["round"] == 1 and reading["model"] == "anthropic/claude-sonnet-5-5"
-    assert reading["input_tokens"] == 200 and reading["cost"] == "0.02"
+    reading = _doc(curator, doc)["extraction"]
+    assert reading["turns"] == 3 and reading["cost"] == "0.03"
     report = reading["report"]
-    assert report["summary"] == "A call for tenders by ACME."
-    assert report["types"] == ["people", "tenders"]
-    lines = report["entries"]
-    assert [(e["type_name"], e["title"], e["what"], e["entry"]["id"]) for e in lines] == [
-        ("Tender", "Website relaunch", "add", tender.id),
-        ("Person", "Jane Doe", "add", jane.id),
-    ]  # fmt: skip
-    listed = curator.ok("GET", f"/v1/spaces/{sales}/documents")["documents"]
-    assert listed[0]["read_for_entries"]["status"] == "done"
-
-
-def test_what_is_wrong_is_sent_back_and_mended(
-    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
-) -> None:
-    first = _proposal(
-        _tender(_cell("deadline", "the end of March", "until 2026-03-31"), _cell("color", "red")),
-        _jane(_cell("email", "jane@acme.example")),
-    )
-    doubted = {
-        "verdict": "needs_changes",
-        "issues": [{"entry": "Jane Doe", "field": "phone", "kind": "missing",
-                    "detail": "The phone number is given."}],
-    }  # fmt: skip
-    gw = _model(first, doubted, GOOD, COMPLETE)
-    doc = _read(curator, sales, levels)
-
-    assert len(gw.calls) == 4
-    again = gw.calls[2]["user"]
-    assert "Your last answer:" in again and '"the end of March"' in again
-    assert (
-        "Tender “Website relaunch” cannot be saved: Deadline: “the end of March”: This is a date"
-        in again
-    )
-    assert "A Tender has no field “color” here." in again
-    assert "its quote “the end of March” is not in the document" not in again  # it quoted well
-    assert "“Jane Doe”, phone: missing: The phone number is given." in again
-    report = _report(curator, doc)
-    assert {e["title"]: e["what"] for e in report["entries"]} == {
-        "Website relaunch": "add", "Jane Doe": "add",
-    }  # fmt: skip
-    (x,) = levels.rows(Extraction)
-    assert x.round == 2 and json.loads(x.problems) == []
-
-
-def test_an_entry_there_already_only_has_its_empty_fields_filled(
-    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
-) -> None:
-    jane = curator.writes(sales, kinds["people"], "Jane Doe", role="CEO")
-    tender = curator.writes(sales, kinds["tenders"], "Website relaunch", deadline="2026-04-30")
-    answer = _proposal(
-        _tender(_cell("deadline", "2026-03-31"), _cell("contacts", "Jane Doe")),
-        _jane(_cell("email", "jane@acme.example"), _cell("role", "CTO", "ACME")),
-    )
-    gw = _model(answer, COMPLETE)
-    doc = _read(curator, sales, levels)
-
-    # The model was told of the entries the document names.
-    assert "[people] Jane Doe" in gw.calls[0]["user"]
-    now = curator.entry(jane["id"])
-    assert now["values"] == {"role": "CEO", "email": "jane@acme.example"}  # CEO stays
-    assert now["version"] == 2
-    kept = curator.entry(tender["id"])
-    assert kept["values"]["deadline"] == "2026-04-30"
-    assert [x["id"] for x in kept["links"]["contacts"]] == [jane["id"]]
-    report = _report(curator, doc)
+    assert report["agent"] is True
+    assert report["plan"].startswith("A call for tenders by ACME")
+    assert report["summary"] == "A call for tenders by ACME, with its contact."
     assert [(e["title"], e["what"]) for e in report["entries"]] == [
-        ("Website relaunch", "fill"), ("Jane Doe", "fill"),
-    ]  # fmt: skip
-    assert len(levels.rows(Entry)) == 2
-
-    # Read again, nothing is new.
-    _model(answer, COMPLETE)
-    curator.ok("POST", f"/v1/documents/{doc}/extract")
-    levels.settle()
-    assert {e["what"] for e in _report(curator, doc)["entries"]} == {"same"}
-    assert curator.entry(jane["id"])["version"] == 2
+        ("Website relaunch", "made"),
+        ("Jane Doe", "made"),
+    ]
+    assert [(x["field_label"], x["what"]) for x in report["links"]] == [("Contacts", "linked")]
+    assert report["stopped"] == "" and report["suggestions"] == 0
+    assert levels.rows(Suggestion) == []
+    # The conversation is kept with the reading: three turns of the model, six tools' answers.
+    assert len(levels.rows(ReadingTurn)) == 9
 
 
-def test_a_round_that_changes_nothing_ends_the_rounds(
+def test_an_entry_there_already_gets_what_it_lacks_and_a_person_decides_what_differs(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    lacking = _proposal(_tender(_cell("value", "120000 EUR")), _jane(_cell("role", "x", "ACME")))
-    gw = _model(lacking, COMPLETE, lacking, COMPLETE, lacking, COMPLETE)
+    jane = curator.writes(sales, kinds["people"], "Jane Doe", role="Buyer", topics=["Web"])
+    text = "Minutes. Jane Doe (jane@acme.example), head of purchasing, follows web and design."
+    gw = _model(
+        turn(call("find_entries", query="Jane Doe", type=None)),
+        turn(
+            _put(
+                "p1",
+                "people",
+                "Jane Doe",
+                _cell("email", "jane@acme.example"),
+                _cell("role", "Head of purchasing", "head of purchasing"),
+                _cell("topics", "Web, Design", "follows web and design"),
+                same_as={"entry": jane["id"], "confidence": 0.95, "why": "Her name."},
+            )
+        ),
+        turn(FINISH),
+    )
+    doc = _read(curator, sales, levels, text, "minutes.md")
+
+    (looked,) = _answers(gw, 1, "find_entries")
+    assert [h["id"] for h in looked["found"]] == [jane["id"]]
+    assert looked["found"][0]["where"] == "here"
+    (put,) = _answers(gw, 2, "put_entry")
+    assert put["would"] == "completed" and put["to_a_person"] == {"role": "Head of purchasing"}
+
+    now = curator.entry(jane["id"])
+    assert now["values"] == {
+        "email": "jane@acme.example",
+        "role": "Buyer",
+        "topics": ["Web", "Design"],
+    }
+    (line,) = _report(curator, doc)["entries"]
+    assert line["what"] == "completed" and line["suggested"] == {"Role": "Head of purchasing"}
+
+    (waiting,) = _suggestions(curator, doc)
+    assert waiting["kind"] == "value" and waiting["entry"]["id"] == jane["id"]
+    assert (waiting["field"], waiting["value"], waiting["before"]) == (
+        "Role",
+        "Head of purchasing",
+        "Buyer",
+    )
+    assert waiting["quote"] == "head of purchasing" and waiting["may_decide"] is True
+    curator.ok("POST", f"/v1/suggestions/{waiting['id']}/accept")
+    assert curator.entry(jane["id"])["values"]["role"] == "Head of purchasing"
+    assert _suggestions(curator, doc) == []
+
+
+def test_a_value_changed_meanwhile_is_not_written_over(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    jane = curator.writes(sales, kinds["people"], "Jane Doe", role="Buyer")
+    _model(
+        turn(
+            _put(
+                "p1",
+                "people",
+                "Jane Doe",
+                _cell("role", "Head of purchasing"),
+                same_as={"entry": jane["id"], "confidence": 0.9, "why": "Her name."},
+            )
+        ),
+        turn(FINISH),
+    )
+    doc = _read(curator, sales, levels, "Jane Doe, Head of purchasing.", "minutes.md")
+    (waiting,) = _suggestions(curator, doc)
+    assert curator.saves(curator.entry(jane["id"]), role="CEO").status_code == 200
+    r = curator.post(f"/v1/suggestions/{waiting['id']}/accept")
+    assert r.status_code == 409
+    curator.ok("POST", f"/v1/suggestions/{waiting['id']}/decline")
+    assert curator.entry(jane["id"])["values"]["role"] == "CEO"
+    assert _suggestions(curator, doc) == []
+
+
+def test_an_entry_is_found_by_its_email_address_first(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    known = curator.writes(sales, kinds["people"], "J. Doe", email="jane@acme.example")
+    _model(turn(TENDER, JANE, CONTACT), turn(FINISH))
+    doc = _read(curator, sales, levels)
+    assert "Jane Doe" not in _entries(levels)
+    assert curator.entry(known["id"])["values"]["phone"] == "+43 1 234 567"
+    assert _links(levels, _entries(levels)["Website relaunch"]) == [known["id"]]
+    assert [e["what"] for e in _report(curator, doc)["entries"]] == ["made", "completed"]
+
+
+def test_an_entry_of_a_space_above_is_linked_to_and_left_as_it_is(
+    levels: Levels, curator: Person, acme: str, sales: str, kinds: dict[str, str]
+) -> None:
+    jane = curator.writes(acme, kinds["people"], "Jane Doe", email="jane@acme.example")
+    _model(turn(TENDER, JANE, CONTACT), turn(FINISH))
     doc = _read(curator, sales, levels)
 
-    assert len(gw.calls) == 4  # the second round said the same as the first
+    assert [e.space_id for e in levels.rows(Entry) if e.title == "Jane Doe"] == [acme]
+    assert _links(levels, _entries(levels)["Website relaunch"]) == [jane["id"]]
+    assert "phone" not in curator.entry(jane["id"])["values"]
+    line = _report(curator, doc)["entries"][1]
+    assert (line["what"], line["where"], line["entry"]["id"]) == ("linked", "Acme", jane["id"])
+    # What is new about her is put to a person, who may write there.
+    (waiting,) = _suggestions(curator, doc)
+    assert waiting["kind"] == "value" and waiting["field"] == "Phone"
+    curator.ok("POST", f"/v1/suggestions/{waiting['id']}/accept")
+    assert curator.entry(jane["id"])["values"]["phone"] == "+43 1 234 567"
+
+
+def test_tags_add_up_to_thirty(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    many = [f"t{i}" for i in range(29)]
+    jane = curator.writes(sales, kinds["people"], "Jane Doe", topics=many)
+    text = "Jane Doe works on web, design and print."
+    _model(
+        turn(
+            _put(
+                "p1",
+                "people",
+                "Jane Doe",
+                _cell("topics", "T1, web, design, print", "web, design and print"),
+            )
+        ),
+        turn(FINISH),
+    )
+    doc = _read(curator, sales, levels, text, "note.md")
+    assert curator.entry(jane["id"])["values"]["topics"] == [*many, "web"]
+    (line,) = _report(curator, doc)["entries"]
+    assert line["left_out"] == {"Topics": "At most 30 tags; left out: design, print"}
+
+
+# ---- decisions ---------------------------------------------------------------------------------
+
+
+def test_what_the_reader_is_unsure_of_waits_for_a_person(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    unsure = _put(
+        "p1",
+        "people",
+        "Jane Doe",
+        _cell("email", "jane@acme.example"),
+        quote="Contact: Jane Doe",
+        sure=0.6,
+    )
+    gw = _model(turn(TENDER, unsure, CONTACT, FINISH), turn(FINISH))
+    doc = _read(curator, sales, levels)
+
+    # The version wants a second opinion when a decision is unsure: finish is refused once.
+    (refused,) = _answers(gw, 1, "finish")
+    assert "second opinion" in refused["error"]
+    assert "Jane Doe" not in _entries(levels)
+    tender = _entries(levels)["Website relaunch"]
+    assert _links(levels, tender) == []
     report = _report(curator, doc)
-    tender, jane = report["entries"]
-    assert (tender["what"], tender["entry"]) == ("wrong", None)
-    assert tender["left_out"] == {"Deadline": "This is needed."}
-    assert jane["what"] == "add"
-    assert jane["doubts"] == {}
-    assert [e.title for e in levels.rows(Entry)] == ["Jane Doe"]
+    assert [e["what"] for e in report["entries"]] == ["made", "waiting"]
+    assert report["links"][0]["what"] == "waiting" and report["suggestions"] == 1
+
+    (waiting,) = _suggestions(curator, doc)
+    assert waiting["kind"] == "entry" and waiting["title"] == "Jane Doe"
+    assert waiting["values"] == {"Email": "jane@acme.example"} and waiting["links"] == 1
+    told = curator.ok("POST", f"/v1/suggestions/{waiting['id']}/accept")
+    jane = _entries(levels)["Jane Doe"]
+    assert told["entry"] == jane.id and told["notes"] == []
+    assert _links(levels, tender) == [jane.id]
 
 
-def test_the_rounds_end_at_the_last_one(
+def test_an_entry_thought_the_same_as_one_there_is_a_person_s_decision(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    def answer(phone: str) -> dict[str, Any]:
-        return _proposal(_jane(_cell("phone", phone, "+43 1 234 567")))
+    known = curator.writes(sales, kinds["people"], "Jane Doe")
+    maybe = _put(
+        "p1",
+        "people",
+        "J. Doe",
+        _cell("email", "jdoe@other.example"),
+        quote="J. Doe",
+        same_as={"entry": known["id"], "confidence": 0.6, "why": "The same surname."},
+    )
+    _model(turn(maybe, FINISH), turn(FINISH))
+    doc = _read(curator, sales, levels, "Met J. Doe (jdoe@other.example).", "note.md")
 
-    gw = _model(answer("?"), COMPLETE, answer("??"), COMPLETE, answer("???"), COMPLETE)
+    (waiting,) = _suggestions(curator, doc)
+    assert waiting["kind"] == "same_as" and waiting["entry"]["id"] == known["id"]
+    assert curator.entry(known["id"])["values"] == {}
+    curator.ok("POST", f"/v1/suggestions/{waiting['id']}/decline")
+    made = _entries(levels)["J. Doe"]
+    assert json.loads(made.data) == {"email": "jdoe@other.example"}
+    assert curator.entry(known["id"])["values"] == {}
+
+
+def test_finish_is_refused_once_while_something_cannot_be_saved(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    undated = _put(
+        "t1",
+        "tenders",
+        "Website relaunch",
+        _cell("value", "120000 EUR", "Budget"),
+        quote="Call for tenders: website relaunch",
+    )
+    gw = _model(turn(undated, JANE, FINISH), turn(FINISH))
     doc = _read(curator, sales, levels)
 
-    assert len(gw.calls) == 6  # three rounds, as many as there are
-    (jane,) = _report(curator, doc)["entries"]
-    assert jane["what"] == "add"
-    assert jane["left_out"] == {"Phone": "“???”: This is a phone number."}
-    assert levels.rows(Extraction)[0].round == 3
+    (refused,) = _answers(gw, 1, "finish")
+    assert refused["error"].startswith("Not finished")
+    assert any("deadline" in p for p in refused["problems"])
+    assert set(_entries(levels)) == {"Jane Doe"}
+    report = _report(curator, doc)
+    assert [e["what"] for e in report["entries"]] == ["not_saved", "made"]
+    assert report["entries"][0]["left_out"] == {"Deadline": "This is needed."}
 
 
-def test_what_the_checks_doubt_is_saved_and_said(
+def test_values_whose_quote_is_not_in_the_document_are_left_out(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    unsure = _proposal(_jane(_cell("role", "Head of IT", "Jane is our head of IT")))
-    review = {
+    made_up = _put(
+        "p1",
+        "people",
+        "Jane Doe",
+        _cell("email", "jane@acme.example"),
+        _cell("role", "CEO", "Jane Doe, CEO"),
+        quote="Contact: Jane Doe",
+    )
+    gw = _model(turn(made_up, call("check")), turn(FINISH), turn(FINISH))
+    doc = _read(curator, sales, levels)
+
+    (put,) = _answers(gw, 1, "put_entry")
+    assert put["left_out"] == {"role": "Its quote “Jane Doe, CEO” is not in the document."}
+    (checked,) = _answers(gw, 1, "check")
+    assert checked["problems"] == [
+        "“Jane Doe” (p1): Role: Its quote “Jane Doe, CEO” is not in the document."
+    ]
+    assert json.loads(_entries(levels)["Jane Doe"].data) == {"email": "jane@acme.example"}
+    assert _report(curator, doc)["entries"][0]["what"] == "made"
+
+
+def test_the_second_opinion_is_had_when_the_reader_asks_for_it(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    found = {
         "verdict": "needs_changes",
-        "issues": [{"entry": "Jane Doe", "field": "role", "kind": "unsupported", "detail": "?"}],
+        "issues": [
+            {
+                "entry": "Website relaunch",
+                "field": "",
+                "kind": "missing_link",
+                "detail": "Jane Doe is its contact.",
+            }
+        ],
     }
-    _model(unsure, review, unsure, review)
+    gw = _model(
+        turn(TENDER, call("second_opinion", focus="the contacts")),
+        answer(found),
+        turn(JANE, CONTACT, FINISH),
+    )
     doc = _read(curator, sales, levels)
 
-    (jane,) = _report(curator, doc)["entries"]
-    assert jane["what"] == "add"
-    assert jane["doubts"] == {
-        "Role": "its quote “Jane is our head of IT” is not in the document",
+    assert [bool(c.get("turn")) for c in gw.calls] == [True, False, True]
+    assert '"Website relaunch"' in gw.calls[1]["user"]
+    assert "Look most at: the contacts" in gw.calls[1]["user"]
+    (opinion,) = _answers(gw, 1, "second_opinion")
+    assert opinion["issues"][0]["kind"] == "missing_link"
+    report = _report(curator, doc)
+    assert report["reviews"] == 1 and report["issues"][0]["kind"] == "missing_link"
+    assert [e["what"] for e in report["entries"]] == ["made", "made"]
+
+
+# ---- the budget, and what goes wrong -------------------------------------------------------
+
+
+def test_a_reading_stops_at_its_turns_and_saves_what_it_staged(
+    levels: Levels,
+    curator: Person,
+    sales: str,
+    kinds: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(effective, "MAX_TURNS", 2)
+    gw = _model(turn(TENDER), turn(call("read_document", start=0, length=20)))
+    doc = _read(curator, sales, levels)
+    assert len(gw.turns()) == 2
+    report = _report(curator, doc)
+    assert report["stopped"] == "turns" and report["entries"][0]["what"] == "made"
+    assert set(_entries(levels)) == {"Website relaunch"}
+
+
+def test_a_reading_stops_at_its_cost(
+    levels: Levels,
+    curator: Person,
+    sales: str,
+    kinds: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(effective, "MAX_COST", 0.024)
+    gw = _model(turn(TENDER), turn(JANE), turn(CONTACT))
+    doc = _read(curator, sales, levels)
+    assert len(gw.turns()) == 3
+    # Told after the second turn that the budget is nearly spent.
+    (put,) = _answers(gw, 2, "put_entry")
+    assert "nearly spent" in put["budget"]
+    report = _report(curator, doc)
+    assert report["stopped"] == "cost" and [x["what"] for x in report["links"]] == ["linked"]
+
+
+def test_a_reader_that_answers_in_words_is_told_once_to_use_the_tools(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    gw = _model(turn(TENDER), turn(text="I think that is all."), turn(text="Done."))
+    doc = _read(curator, sales, levels)
+    assert gw.told(2)[-1] == {"role": "user", "content": NUDGE}
+    report = _report(curator, doc)
+    assert report["stopped"] == "words" and report["entries"][0]["what"] == "made"
+
+
+def test_a_turn_that_fails_is_asked_again_and_then_the_reading_fails(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    busy = GatewayError("The AI budget is used up", status=402)
+    gw = _model(busy, busy, busy)
+    doc = _read(curator, sales, levels)
+    assert len(gw.calls) == 3
+    told = _doc(curator, doc)
+    assert told["status"] == "ok"  # the document itself is read and kept
+    assert told["extraction"]["status"] == "failed"
+    assert told["extraction"]["error"] == "The AI budget is used up"
+    assert levels.rows(Entry) == []
+
+
+def test_a_turn_cut_off_after_something_was_staged_saves_it(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    cut = turn(text="Now I")
+    gw = _model(turn(TENDER), GatewayOutputError("cut off", code="length", completion=cut))
+    doc = _read(curator, sales, levels)
+    assert len(gw.calls) == 2  # not asked again
+    reading = _doc(curator, doc)["extraction"]
+    assert reading["status"] == "done" and reading["cost"] == "0.02"
+    assert reading["error"].startswith("The model's turn was cut off at its limit of")
+    assert reading["report"]["stopped"] == "error"
+    assert set(_entries(levels)) == {"Website relaunch"}
+
+
+def test_reading_stops_when_the_document_goes(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    _model(turn(TENDER), turn(FINISH))
+    r = curator.add(sales, TEXT, "tender.md", mode="advanced")
+    levels.round()  # read by the pipeline, and its first turn asked for
+    (x,) = levels.rows(Extraction)
+    assert x.status == "asking"
+    curator.call("DELETE", f"/v1/documents/{r.json()['id']}")
+    levels.settle()
+    assert levels.rows(Extraction) == []  # gone with the document
+    assert levels.rows(Entry) == []
+
+
+# ---- what the reader may see ------------------------------------------------------------------
+
+
+def test_the_reader_sees_the_document_s_space_and_those_above_it_alone(
+    levels: Levels, curator: Person, acme: str, sales: str, kinds: dict[str, str]
+) -> None:
+    mine = curator.private()
+    private = curator.writes(mine, kinds["people"], "Pat Private")
+    above = curator.writes(acme, kinds["people"], "Pat Acme", notes="Not for agents.")
+    curator.writes(sales, kinds["people"], "Pat Sales")
+    # A tender of the private space leads to Pat Acme: a workspace's reader does not learn it.
+    curator.writes(
+        mine, kinds["tenders"], "Private bid", deadline="2026-01-01", contacts=[above["id"]]
+    )
+    looking = [
+        call("find_entries", query="Pat", type="people"),
+        call("get_entry", id=above["id"]),
+        call("get_entry", id=private["id"]),
+        _link("t1", "contacts", private["id"], "Pat"),
+    ]
+    gw = _model(
+        turn(_put("t1", "tenders", "Pat", _cell("deadline", "2026-03-31")), *looking), turn(FINISH)
+    )
+    _read(curator, sales, levels, "Pat, 2026-03-31.", "pat.md")
+
+    (found,) = _answers(gw, 1, "find_entries")
+    assert {h["title"]: h["where"] for h in found["found"]} == {
+        "Pat Sales": "here",
+        "Pat Acme": "the organisation space “Acme” above this one",
     }
-    assert json.loads(_entries(levels)["Jane Doe"].data) == {"role": "Head of IT"}
+    seen, hidden = _answers(gw, 1, "get_entry")
+    assert seen["values"] == {} and seen["linked_from"] == []  # notes are not for agents
+    assert "space above" in seen["note"]
+    assert hidden == {"error": f"There is no entry “{private['id']}” here or in the spaces above."}
+    (link,) = _answers(gw, 1, "link")
+    assert "neither a staged ref nor an entry" in link["error"]
+
+    # Read in the private space, everything of the organisation the person reads is in reach.
+    gw = _model(turn(call("find_entries", query="Pat", type="people")), turn(FINISH))
+    _read(curator, mine, levels, "Pat.", "pat.md")
+    (found,) = _answers(gw, 1, "find_entries")
+    assert {h["title"] for h in found["found"]} == {"Pat Private", "Pat Acme", "Pat Sales"}
 
 
-# ---- AI, and when it fails -------------------------------------------------------------------
+def test_a_link_may_name_a_known_entry_by_its_title(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    jane = curator.writes(sales, kinds["people"], "Jane Doe")
+    _model(turn(TENDER, _link("t1", "contacts", "jane doe", "Contact: Jane Doe")), turn(FINISH))
+    _read(curator, sales, levels)
+    assert _links(levels, _entries(levels)["Website relaunch"]) == [jane["id"]]
+
+
+def test_who_sees_and_decides_what_waits(
+    levels: Levels, curator: Person, acme: str, sales: str, kinds: dict[str, str]
+) -> None:
+    unsure = _put("p1", "people", "Jane Doe", quote="Contact: Jane Doe", sure=0.5)
+    _model(turn(unsure, FINISH), turn(FINISH))
+    doc = _read(curator, sales, levels)
+    (waiting,) = _suggestions(curator, doc)
+    member = levels.person("member", "kb.org_member", *levels.at())
+    assert member.get(f"/v1/documents/{doc}/suggestions").status_code in (403, 404)
+    assert member.post(f"/v1/suggestions/{waiting['id']}/accept").status_code in (403, 404)
+    assert curator.post("/v1/suggestions/sug_nothing/accept").status_code == 404
+    curator.ok("POST", f"/v1/suggestions/{waiting['id']}/decline")
+    r = curator.post(f"/v1/suggestions/{waiting['id']}/accept")
+    assert r.status_code == 409
+    assert levels.rows(Entry) == []
+
+    # Erasing the document takes what waits with it.
+    _model(turn(unsure, FINISH), turn(FINISH))
+    doc = _read(curator, sales, levels, name="again.md")
+    assert len(_suggestions(curator, doc)) == 1
+    curator.call("DELETE", f"/v1/documents/{doc}")
+    assert [s for s in levels.rows(Suggestion) if s.status == "open"] == []
+
+
+# ---- reading again, erasing, folders -----------------------------------------------------------
 
 
 def _no_ai(levels: Levels) -> list[bool]:
-    with levels.kb.as_kb_api():
-        jobs = levels.kb.get("/jobs").json()["jobs"]
+    from pipeline.api import _jobs
+
+    jobs = list(_jobs.values())
     return [bool(j["params"].get("no_ai")) for j in jobs if j["type"] == "ingest_file"]
 
 
@@ -298,85 +696,18 @@ def test_a_private_file_goes_to_ai_only_when_advanced_mode_is_chosen(
     assert ann.add(mine, "Plain words.", "basic.md").status_code == 202
     assert _no_ai(levels) == [True]
     levels.settle()
-    gw = _model(GOOD, COMPLETE)
+    gw = _model(turn(TENDER, JANE, CONTACT, FINISH))
     assert ann.add(mine, TEXT, "advanced.md", mode="advanced").status_code == 202
     assert _no_ai(levels) == [False]
     levels.settle()
-    assert len(gw.calls) == 2
+    assert len(gw.calls) == 1
     assert {e.title for e in levels.rows(Entry)} == {"Website relaunch", "Jane Doe"}
-
-
-def test_a_round_that_fails_is_tried_again_and_then_given_up(
-    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
-) -> None:
-    from pipeline.gateway import GatewayError
-
-    busy = GatewayError("The AI budget is used up", status=402)
-    gw = _model(busy, busy, busy)
-    doc = _read(curator, sales, levels)
-
-    assert len(gw.calls) == 3
-    told = _doc(curator, doc)
-    assert told["status"] == "ok"  # the document itself is read and kept
-    assert told["extraction"]["status"] == "failed"
-    assert told["extraction"]["error"] == "The AI budget is used up"
-    assert levels.rows(Entry) == []
-
-
-def test_a_reading_that_failed_says_what_it_cost(
-    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
-) -> None:
-    """The model answered, though not with entries: those calls were paid for all the same."""
-    _model("echo: not entries", "Sorry.", "I cannot.")
-    doc = _read(curator, sales, levels)
-
-    told = _doc(curator, doc)["extraction"]
-    assert told["status"] == "failed"
-    assert told["error"] == "The model's answer is not the entries asked for"
-    assert (told["input_tokens"], told["output_tokens"]) == (300, 150)
-    assert (told["cost"], told["currency"]) == ("0.03", "USD")
-    assert told["model"] == "anthropic/claude-sonnet-5-5"
-    assert levels.rows(Entry) == []
-
-
-def test_an_answer_cut_off_at_the_limit_is_not_asked_for_again(
-    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
-) -> None:
-    from pipeline.gateway import GatewayOutputError
-
-    cut = _completion('{"summary": "A call for tenders", "entries": [{"ty')
-    gw = _model(GatewayOutputError("cut off", code="length", completion=cut))
-    doc = _read(curator, sales, levels)
-
-    assert len(gw.calls) == 1  # not three times
-    told = _doc(curator, doc)["extraction"]
-    assert told["status"] == "failed"
-    assert told["error"].startswith("The model's answer was cut off at its limit of")
-    assert (told["output_tokens"], told["cost"]) == (50, "0.01")
-    assert levels.rows(Entry) == []
-
-
-def test_reading_stops_when_the_document_goes(
-    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
-) -> None:
-    _model(GOOD, COMPLETE)
-    r = curator.add(sales, TEXT, "tender.md", mode="advanced")
-    levels.round()  # read by the pipeline, and its first round asked for
-    (x,) = levels.rows(Extraction)
-    assert x.status == "asking"
-    curator.call("DELETE", f"/v1/documents/{r.json()['id']}")
-    levels.settle()
-    assert levels.rows(Extraction) == []  # gone with the document
-    assert levels.rows(Entry) == []
-
-
-# ---- reading again, erasing, folders -----------------------------------------------------------
 
 
 def test_a_basic_document_can_be_read_for_entries_later(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    gw = _model(GOOD, COMPLETE)
+    gw = _model(turn(TENDER, JANE, CONTACT, FINISH))
     doc = curator.has(sales, TEXT, "tender.md")
     assert gw.calls == []
     assert _doc(curator, doc)["extraction"] is None

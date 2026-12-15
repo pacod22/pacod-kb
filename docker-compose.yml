@@ -283,7 +283,6 @@ services:
       - KB_GATEWAY_URL=${KB_GATEWAY_URL:-}
       - KB_TOOLS_URL=${KB_TOOLS_URL:-http://kb-api:8000/mcp}
       # Advanced mode: at most this many rounds of reading a document for entries (1-10).
-      - KB_EXTRACT_ROUNDS=${KB_EXTRACT_ROUNDS:-3}
       - SERVICE_NAME=kb-api
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FORMAT=${LOG_FORMAT:-json}

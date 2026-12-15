@@ -8,7 +8,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -36,6 +36,7 @@ from kb_api import (
     sharing_routes,
     shown,
     spaces,
+    suggestions,
     types,
 )
 from kb_api import announcing as announcing_module
@@ -90,7 +91,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.pipeline_secret,
         transport=getattr(app.state, "pipeline_transport", None),
     )
-    worker = Worker(db, identity, pipeline, rounds=settings.extract_rounds)
+    worker = Worker(db, identity, pipeline)
     watcher = Watcher(db, pipeline)
     pages = Repeating("Looking at web pages", ROUND_SECS, watcher.round)
     announcer = Announcer(
@@ -463,6 +464,23 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
         else None
     )
     return {**told, "text": str((stored or {}).get("body") or "")}
+
+
+@router.get("/documents/{document_id}/suggestions")
+async def document_suggestions(document_id: str, ask: Asks) -> dict[str, Any]:
+    """What its reading left to a person, of what they may see."""
+    told = await ask.kb.db.run(lambda s: suggestions.of_document(s, ask.access, document_id))
+    return {"suggestions": told}
+
+
+@router.post("/suggestions/{suggestion_id}/{decision}")
+async def decide_suggestion(
+    suggestion_id: str, decision: Literal["accept", "decline"], ask: Asks
+) -> dict[str, Any]:
+    decide = suggestions.accept if decision == "accept" else suggestions.decline
+    told = await ask.kb.db.run(lambda s: decide(s, ask.access, suggestion_id))
+    ask.kb.worker.wake()  # what was made or changed is to be indexed
+    return told
 
 
 @router.get("/documents/{document_id}/{kind}")

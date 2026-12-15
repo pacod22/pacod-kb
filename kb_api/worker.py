@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import time
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Any
 
@@ -36,6 +39,7 @@ from kb_api.db import (
     Person,
     Proposal,
     Space,
+    Suggestion,
     now,
     record,
 )
@@ -45,6 +49,7 @@ from kb_api.errors import Refused
 from kb_api.fields import definition
 from kb_api.identity import Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused, Run
+from kb_api.reading_tools import scope, with_title
 from kb_api.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -62,20 +67,15 @@ GONE = "The document was replaced or erased meanwhile."
 CLOSED = "Its space is closed."
 NO_LONGER = "Whoever had it read may no longer add to its space."
 RESTARTED = "The document store was restarted while it read this. Read it again."
+BODIES_KEPT = 4
+STEPS_MAX = 50  # of the log, recorded at once
 
 
 class Worker:
-    def __init__(
-        self,
-        db: Database,
-        identity: Identity,
-        pipeline: Pipeline,
-        *,
-        rounds: int = extracting.ROUNDS,
-    ) -> None:
-        """*rounds*: of finding a document's entries and checking them, at most."""
+    def __init__(self, db: Database, identity: Identity, pipeline: Pipeline) -> None:
         self._db, self._identity, self._pipeline = db, identity, pipeline
-        self._rounds = rounds
+        # The texts of documents being read for entries, the latest few.
+        self._bodies: OrderedDict[tuple[str, str], str] = OrderedDict()
         self.registry = Registry(identity)
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
@@ -349,12 +349,12 @@ class Worker:
 
     async def _extract(self, x: Extraction) -> None:
         if x.status == "waiting":
-            await self._ask_round(x)
+            await self._ask_turn(x)
         else:
-            await self._follow_round(x)
+            await self._follow_turn(x)
 
-    async def _ask_round(self, x: Extraction) -> None:
-        """Have the pipeline do the extraction's next round."""
+    async def _ask_turn(self, x: Extraction) -> None:
+        """Have the pipeline do the reading's next turn."""
 
         def _body(s: Session) -> dict[str, Any] | None:
             current = s.get(Extraction, x.id)
@@ -368,15 +368,15 @@ class Worker:
             if not _may_read_for_entries(access, space, current):
                 extracting.failed(current, NO_LONGER)
                 return None
-            return extracting.request_for(s, access, space, doc, current)
+            return extracting.turn_body(s, space, doc, current)
 
         body = await self._db.run(_body)
         if body is None:
             return
         try:
-            job_id, agent = await self._pipeline.extract(body, actor=x.started_by)
+            job_id, agent = await self._pipeline.reading_turn(body, actor=x.started_by)
         except PipelineRefused as exc:
-            # 409: a test reading, and no dev version of the reading agent to test.
+            # 409: a test reading, and no dev version of the reader to test.
             if exc.status not in (404, 409, 422):
                 raise
             refused = (
@@ -395,8 +395,8 @@ class Worker:
 
         await self._db.run(_asked)
 
-    async def _follow_round(self, x: Extraction) -> None:
-        """Follow the round's job; once it is done, judge what it found."""
+    async def _follow_turn(self, x: Extraction) -> None:
+        """Follow the turn's job; once it is done, run the tools the reader called."""
         job = await self._pipeline.job(x.job_id)
         if job is not None and job["status"] in ("pending", "running"):
             return
@@ -405,9 +405,17 @@ class Worker:
             error = RESTARTED
         elif job["status"] == "error":
             error = str(job.get("error") or "It could not be read for entries.")
+        result = (job or {}).get("result") or {}
+        needs = await self._db.run(lambda s: _needs(s, self._access(x.started_by), x, result))
+        if needs is None:
+            body: str | None = None
+            meant: dict[str, list[str]] = {}
+        else:
+            body = await self._body(needs)
+            meant = await self._meant(x, needs, result) if not error else {}
 
-        def _judge(s: Session) -> tuple[Run, list[dict[str, Any]], bool] | None:
-            """What the round came to, as steps of the reading's run of the log."""
+        def _take(s: Session) -> tuple[Run, list[dict[str, Any]], bool] | None:
+            """What the turn came to, as steps of the reading's run of the log."""
             current = s.get(Extraction, x.id)
             if current is None or current.status != "asking" or current.job_id != x.job_id:
                 return None
@@ -415,31 +423,84 @@ class Worker:
             if doc is None or space is None or (why := _unreadable(doc, space)):
                 extracting.failed(current, why if doc and space else GONE)
                 return None
-            if error:
-                spent = (job or {}).get("result") or {}
-                extracting.count(current, spent)  # a round that went wrong may have cost
-                current.attempts += 1
-                # final: the pipeline knows that asking again would go wrong the same way.
-                if spent.get("final") or current.attempts >= extracting.attempts_of(current):
-                    extracting.failed(current, error)
-                    return (*extracting.logged(current, space, doc), True)
-                current.status, current.job_id = "waiting", ""  # the round once more
-                return None
             access = self._access(current.started_by)
             if not _may_read_for_entries(access, space, current):
                 extracting.failed(current, NO_LONGER)
                 return None
-            assert job is not None
-            result = job.get("result") or {}
-            extracting.take(s, access, space, doc, current, result, rounds=self._rounds)
-            return (*extracting.logged(current, space, doc), current.status != "waiting")
+            run = extracting.run_of(current, space, doc)
+            if error:
+                extracting.count(current, result)  # a turn that went wrong may have cost
+                current.attempts += 1
+                # final: the pipeline knows that asking again would go wrong the same way.
+                if result.get("final") or current.attempts >= extracting.attempts_of(current):
+                    steps = extracting.stop(s, access, space, doc, current, error, body=body)
+                    return run, steps, True
+                current.status, current.job_id = "waiting", ""  # the turn once more
+                return None
+            if body is None:
+                extracting.failed(current, GONE)
+                return run, [], True
+            steps = extracting.take_turn(
+                s, access, space, doc, current, result, body=body, meant=meant
+            )
+            return run, steps, current.status != "waiting"
 
-        told = await self._db.run(_judge)
+        told = await self._db.run(_take)
         if job is not None:
             await self._pipeline.forget_job(x.job_id)
         if told is not None:
             run, steps, finished = told
-            await self._pipeline.record(run, steps, finish=finished)
+            for start in range(0, max(len(steps), 1), STEPS_MAX):
+                last = start + STEPS_MAX >= len(steps)
+                await self._pipeline.record(
+                    run, steps[start : start + STEPS_MAX], finish=finished and last
+                )
+
+    async def _body(self, needs: _Needs) -> str | None:
+        """The text the reader reads, as the pipeline gave it to the model."""
+        key = (needs.project, needs.doc_id)
+        if key in self._bodies:
+            self._bodies.move_to_end(key)
+            return self._bodies[key]
+        stored = await self._pipeline.document(needs.project, needs.doc_id)
+        if stored is None:
+            return None
+        title = str((stored.get("manifest") or {}).get("title") or "")
+        body = with_title(str(stored.get("body") or ""), title, needs.file_name)
+        self._bodies[key] = body
+        while len(self._bodies) > BODIES_KEPT:
+            self._bodies.popitem(last=False)
+        return body
+
+    async def _meant(
+        self, x: Extraction, needs: _Needs, result: dict[str, Any]
+    ) -> dict[str, list[str]]:
+        """What searches by meaning find for the turn's find_entries: entries of the reading's
+        scope alone (kb_api/reading_tools.scope), never the document itself."""
+        if not needs.by_meaning or not needs.indexed:
+            return {}
+        queries = []
+        for call in result.get("tool_calls") or []:
+            if isinstance(call, dict) and call.get("name") == "find_entries":
+                args = _json(call.get("arguments"))
+                query = str(args.get("query") or "").strip()
+                if query and query not in queries:
+                    queries.append(query)
+        only = {project: list(ids) for project, ids in needs.indexed.items()}
+        meant: dict[str, list[str]] = {}
+        for query in queries[: extracting.QUERIES_MAX]:
+            try:
+                hits = await self._pipeline.search(
+                    query, list(only), needs.limit * 2, actor=x.started_by, only=only,
+                    for_ai=True, run=needs.run,
+                )  # fmt: skip
+            except (PipelineRefused, Refused) as exc:
+                logger.info("A search by meaning of reading %s failed: %s", x.id, exc)
+                continue
+            found = [needs.indexed.get(str(h["project"]), {}).get(str(h["source_id"]))
+                     for h in hits]  # fmt: skip
+            meant[query] = list(dict.fromkeys(e for e in found if e))
+        return meant
 
     # ---- entries ---------------------------------------------------------------------------
 
@@ -612,7 +673,7 @@ class Worker:
             for column in (
                 Space.created_by, Document.added_by, Entry.created_by, Entry.changed_by,
                 EntryVersion.by, EntryType.changed_by, Proposal.made_by, Proposal.decided_by,
-                Copy.approved_by, Audit.actor,
+                Copy.approved_by, Audit.actor, Suggestion.decided_by,
             ):
                 s.execute(update(column.class_).where(column == sub).values({column: DELETED}))
 
@@ -643,6 +704,64 @@ def _unreadable(doc: Document, space: Space) -> str:
 def _may_read_for_entries(access: Access, space: Space, x: Extraction) -> bool:
     """Whoever had it read may still save in the space; a test's, test the reading agent."""
     return access.may("write", space) and (not x.test or access.kb_admin)
+
+
+@dataclass
+class _Needs:
+    """What a reading's turn needs from the pipeline besides its answer: the document, and the
+    entries of the reading's scope that the search index has (project -> its doc id -> the
+    entry), for searches by meaning."""
+
+    project: str
+    doc_id: str
+    file_name: str
+    run: Run
+    by_meaning: bool
+    limit: int
+    indexed: dict[str, dict[str, str]] = field(default_factory=dict)
+
+
+def _needs(
+    s: Session, access: Access, x: Extraction, result: dict[str, Any]
+) -> _Needs | None:
+    current = s.get(Extraction, x.id)
+    if current is None:
+        return None
+    doc, space = s.get(Document, current.document_id), s.get(Space, current.space_id)
+    if doc is None or space is None or not doc.doc_id:
+        return None
+    given = extracting.settings_of(current)
+    finds = any(
+        isinstance(c, dict) and c.get("name") == "find_entries"
+        for c in result.get("tool_calls") or []
+    )
+    needs = _Needs(
+        project=space.project,
+        doc_id=doc.doc_id,
+        file_name=doc.name,
+        run=extracting.run_of(current, space, doc),
+        by_meaning=finds and given.get("find_by_meaning") is not False,
+        limit=int(given.get("find_limit") or 10),
+    )
+    if needs.by_meaning:
+        for there in scope(s, access, space):
+            if not there.project_made:
+                continue
+            query = select(Entry.doc_id, Entry.id).where(
+                Entry.space_id == there.id, Entry.status == "active", Entry.doc_id != ""
+            )
+            ids = {str(row[0]): str(row[1]) for row in s.execute(query)}
+            if ids:
+                needs.indexed.setdefault(there.project, {}).update(ids)
+    return needs
+
+
+def _json(text: Any) -> dict[str, Any]:
+    try:
+        out = json.loads(text or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return out if isinstance(out, dict) else {}
 
 
 def _fail_open(s: Session, extraction_id: str, error: str) -> None:
