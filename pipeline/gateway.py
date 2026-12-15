@@ -9,6 +9,10 @@ picks the provider from the model name (``anthropic/claude-opus-5-5``, or a temp
 ``@name``), translates a PDF file part for the models that read documents, fails over, and
 prices each call; kb keeps the cost and the gateway's request id with its usage rows.
 
+The reading agent talks with the model in turns (:meth:`Gateway.converse`): the messages so
+far and its tools go along, and the model answers with the tools it wants run, which kb runs
+itself; the gateway only passes them on.
+
 ``GET /v1/models`` lists what the key may call: its models, then the workspace's
 templates (``@name``, each naming the model it uses). A call on a template sends
 ``@name`` as is; :meth:`Gateway.uses` names the model behind it, for labels and the
@@ -33,6 +37,7 @@ Rules (shared with pacod-cms's AiGateway):
 from __future__ import annotations
 
 import base64
+import dataclasses
 import json
 import logging
 import re
@@ -115,6 +120,16 @@ class Usage:
 
 
 @dataclass(frozen=True)
+class ToolCall:
+    """A tool the model asked for: its call's id, the tool's name, the arguments as the JSON
+    text the model wrote (read by whoever runs the tool)."""
+
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True)
 class Completion:
     text: str
     finish_reason: str
@@ -123,6 +138,11 @@ class Completion:
     usage: Usage
     dropped_params: tuple[str, ...] = ()
     duration_ms: int = 0
+    # Of a conversation (:meth:`Gateway.converse`): the tools asked for, and the assistant's
+    # message as it came, to be sent back unchanged with the next turn (a thinking model needs
+    # its thinking blocks back).
+    tool_calls: tuple[ToolCall, ...] = ()
+    message: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -360,6 +380,43 @@ class Gateway:
             body["temperature"] = temperature
         if response_format is not None:
             body["response_format"] = response_format
+        return self._send(body, attribution, stream=stream, total_timeout=total_timeout)
+
+    def converse(
+        self,
+        *,
+        model: str,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        max_tokens: int,
+        attribution: Attribution,
+        tool_choice: str | None = None,
+        reasoning_effort: str | None = None,
+        stream: bool = True,
+        total_timeout: float = 600.0,
+    ) -> Completion:
+        """One turn of a conversation with tools: *messages* as they went so far (the
+        assistant's sent back as :attr:`Completion.message` gave them), *tools* in the
+        chat-completions shape. The answer's ``tool_calls`` are the tools the model asks for;
+        an answer of tool calls alone has no text, and that is no failure."""
+        if not self.configured():
+            raise GatewayNotConfiguredError(
+                "AI is not set up: no gateway address and key (AI Management, or PACOD_GW_URL "
+                "and PACOD_GW_API_KEY)",
+                code="not_configured",
+            )
+        body: dict[str, Any] = {"model": model, "messages": messages, "max_tokens": max_tokens}
+        if tools:
+            body["tools"] = tools
+        if tool_choice is not None:
+            body["tool_choice"] = tool_choice
+        if reasoning_effort is not None:
+            body["reasoning_effort"] = reasoning_effort
+        return self._send(body, attribution, stream=stream, total_timeout=total_timeout)
+
+    def _send(
+        self, body: dict[str, Any], attribution: Attribution, *, stream: bool, total_timeout: float
+    ) -> Completion:
         headers = {**self._identity(), **attribution.headers()}
         started = self._clock()
         deadline = started + total_timeout
@@ -378,18 +435,12 @@ class Gateway:
                 logger.info("AI gateway busy; retrying in %.0f s", busy.retry_after)
                 self._sleep(busy.retry_after)
         assert completion is not None
-        done = Completion(
-            text=completion.text,
-            finish_reason=completion.finish_reason,
-            model_served=completion.model_served,
-            request_id=completion.request_id,
-            usage=completion.usage,
-            dropped_params=completion.dropped_params,
-            duration_ms=int((self._clock() - started) * 1000),
-        )
+        done = dataclasses.replace(completion, duration_ms=int((self._clock() - started) * 1000))
         if done.dropped_params:
             logger.info(
-                "AI gateway dropped parameters %s for %s", ",".join(done.dropped_params), model
+                "AI gateway dropped parameters %s for %s",
+                ",".join(done.dropped_params),
+                body.get("model"),
             )
         _check_output(done)
         return done
@@ -522,6 +573,7 @@ class Gateway:
         finish = str(choice.get("finish_reason") or "")
         if refusal:
             finish = "refusal"
+        calls = _tool_calls(message.get("tool_calls"))
         return Completion(
             text=str(content or ""),
             finish_reason=finish,
@@ -529,6 +581,8 @@ class Gateway:
             request_id=request_id,
             usage=_usage_from(data.get("usage"), resp.headers.get("x-gw-cost")),
             dropped_params=_dropped(resp.headers),
+            tool_calls=calls,
+            message=_sent_back(message) if isinstance(message, dict) else None,
         )
 
     def _stream(
@@ -536,6 +590,7 @@ class Gateway:
     ) -> Completion:
         body = {**body, "stream": True, "stream_options": {"include_usage": True}}
         parts: list[str] = []
+        message = _Assembled()
         refused = False
         finish = ""
         usage_raw: Any = None
@@ -589,6 +644,7 @@ class Gateway:
                             parts.append(str(delta["content"]))
                         if delta.get("refusal"):
                             refused = True
+                        message.add(delta)
                         if choice.get("finish_reason"):
                             finish = str(choice["finish_reason"])
                     if chunk.get("usage"):
@@ -615,13 +671,17 @@ class Gateway:
             raise GatewayOutputError(
                 "The answer stream ended early", code="stream_cut", request_id=request_id
             )
+        text = "".join(parts)
+        whole = message.whole(text)
         return Completion(
-            text="".join(parts),
+            text=text,
             finish_reason="refusal" if refused else finish,
             model_served=model_served,
             request_id=request_id,
             usage=_usage_from(usage_raw),
             dropped_params=dropped,
+            tool_calls=_tool_calls(whole.get("tool_calls")),
+            message=whole,
         )
 
     def _failure(self, resp: httpx.Response) -> Exception:
@@ -648,10 +708,90 @@ def _check_output(c: Completion) -> None:
         raise GatewayOutputError(
             "The model declined", code="refused", request_id=c.request_id, completion=c
         )
-    if not c.text.strip():
+    if not c.text.strip() and not c.tool_calls:
         raise GatewayOutputError(
             "The model returned no text", code="empty", request_id=c.request_id, completion=c
         )
+
+
+def _tool_calls(raw: Any) -> tuple[ToolCall, ...]:
+    """The tool calls of an assistant's message, those with a name."""
+    out = []
+    for call in raw if isinstance(raw, list) else []:
+        function = call.get("function") if isinstance(call, dict) else None
+        if not isinstance(function, dict) or not function.get("name"):
+            continue
+        out.append(
+            ToolCall(
+                id=str(call.get("id") or ""),
+                name=str(function["name"]),
+                arguments=str(function.get("arguments") or ""),
+            )
+        )
+    return tuple(out)
+
+
+def _sent_back(message: dict[str, Any]) -> dict[str, Any]:
+    """An assistant's message as the next turn sends it back: as it came, with its role."""
+    out = {k: v for k, v in message.items() if v is not None}
+    out["role"] = "assistant"
+    out.setdefault("content", None)
+    return out
+
+
+class _Assembled:
+    """An assistant's message put together from a stream's deltas: its text, its reasoning,
+    its tool calls by their index (the arguments in pieces), and the fields a provider adds
+    (``provider_specific_fields``, where a thinking model's blocks come)."""
+
+    def __init__(self) -> None:
+        self.reasoning: list[str] = []
+        self.calls: dict[int, dict[str, Any]] = {}
+        self.fields: dict[str, Any] = {}
+
+    def add(self, delta: dict[str, Any]) -> None:
+        if delta.get("reasoning_content"):
+            self.reasoning.append(str(delta["reasoning_content"]))
+        for piece in delta.get("tool_calls") or []:
+            if not isinstance(piece, dict):
+                continue
+            index = piece.get("index")
+            index = index if isinstance(index, int) else len(self.calls)
+            call = self.calls.setdefault(
+                index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}}
+            )
+            for key, value in piece.items():
+                if key == "index" or value is None:
+                    continue
+                if key == "function" and isinstance(value, dict):
+                    function = call["function"]
+                    if value.get("name"):
+                        function["name"] = str(value["name"])
+                    function["arguments"] += str(value.get("arguments") or "")
+                    function.update(
+                        {k: v for k, v in value.items() if k not in ("name", "arguments")}
+                    )
+                elif key == "id":
+                    call["id"] = call["id"] or str(value)
+                else:
+                    call[key] = value
+        extra = delta.get("provider_specific_fields")
+        if isinstance(extra, dict):
+            for key, value in extra.items():
+                if isinstance(value, list):
+                    self.fields.setdefault(key, []).extend(value)
+                elif value is not None:
+                    self.fields[key] = value
+
+    def whole(self, text: str) -> dict[str, Any]:
+        out: dict[str, Any] = {"role": "assistant", "content": text or None}
+        if self.reasoning:
+            out["reasoning_content"] = "".join(self.reasoning)
+        if self.calls:
+            out["tool_calls"] = [self.calls[i] for i in sorted(self.calls)]
+        if self.fields:
+            out["provider_specific_fields"] = self.fields
+        return out
 
 
 _lock = threading.Lock()
