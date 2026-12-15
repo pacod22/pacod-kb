@@ -554,8 +554,9 @@ async def add_type(space_id: str, body: dict[str, Any], ask: Asks) -> dict[str, 
 @router.get("/types")
 async def list_installation_types(ask: Asks) -> dict[str, Any]:
     """The installation's types, for pacod-id's administrators: whether the screen decides each,
-    but not how many entries any has (they see nothing in the spaces)."""
-    if not ask.access.id_admin:
+    but not how many entries any has (they see nothing in the spaces). kb's administrators read
+    them too: the Agent editor tells its assistant their keys."""
+    if not (ask.access.id_admin or ask.access.kb_admin):
         raise not_allowed()
 
     def _list(s: Session) -> list[dict[str, Any]]:

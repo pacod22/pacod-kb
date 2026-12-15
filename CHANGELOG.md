@@ -16,7 +16,9 @@ All notable changes to this project are recorded here. The format follows
   `/traces/{run}`, `/traces/{run}/steps/{id}`, `GET`/`PUT /traces/settings`, and for kb-api
   `POST /traces/steps`, `POST /traces/erase`; kb-api: `GET /v1/activity…`, for kb's admins.
   AI Management's calls link to their run. Readings for entries now write usage rows, so their
-  cost shows in Usage & costs.
+  cost shows in Usage & costs. A run is "error" only when one of its steps failed (`error`,
+  `failed`); a check that found something to fix (`problems`) or a tool that refused does not
+  fail it, so a reading that took more than one round and was saved is "ok".
 - Another AI gateway can be set in AI Management: its address, key, agent id and idle timeout,
   each the deployment's (`PACOD_GW_*`) until set, with Reset. Every call follows the change at
   once. A key or agent id goes only to the address it was given for; a saved key is encrypted
@@ -143,8 +145,10 @@ All notable changes to this project are recorded here. The format follows
   calls are a run in Activity (kind `editor_assist`), purpose `agent_editor_assist` in AI
   Management, where its model is chosen: "Agent editor's assistant", by default "The reading's
   model" (the one readings run with, the published version's if it sets one), unless
-  `LLM_ASSIST_MODEL` names one. Pipeline: `POST /agents/reader/assist`, and `assist_model` in
-  `/llm-config` (blank: none of its own).
+  `LLM_ASSIST_MODEL` names one. It is told the installation's types by key, so instructions by
+  type go under the keys readings use, not a guess from a type's name. Pipeline:
+  `POST /agents/reader/assist` (`types`: kb-ui's, from kb-api), and `assist_model` in
+  `/llm-config` (blank: none of its own). kb-api: `GET /v1/types` is kb admins' too.
 
 ### Changed
 

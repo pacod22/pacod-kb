@@ -19,8 +19,12 @@ ADMIN = "usr_admin1"
 TENDERS = {"key": "tenders", "text": "The deadline is the day offers close."}
 
 
-def _assist(kb: Kb, node_id: str = "draft", **graph: dict[str, Any]) -> httpx.Response:
+def _assist(
+    kb: Kb, node_id: str = "draft", types: list[Any] | None = None, **graph: dict[str, Any]
+) -> httpx.Response:
     body = {"graph": _graph(**graph), "node_id": node_id, "instruction": "Mind the tenders."}
+    if types is not None:
+        body["types"] = types
     headers = {**kb.key, "X-KB-Actor": ADMIN}
     return kb.client.post("/agents/reader/assist", json=body, headers=headers)
 
@@ -56,6 +60,7 @@ def test_the_assistant_suggests_a_steps_texts_and_saves_nothing(kb: Kb) -> None:
     asked = call["user"]
     assert "The step to write for: Finding entries." in asked
     assert "now, as it is inherited:" in asked  # the prompt AI Management has
+    assert "The installation's types" not in asked  # kb-ui did not say
     assert asked.rstrip().endswith("What the administrator wants:\nMind the tenders.")
     schema = call["response_format"]["json_schema"]["schema"]
     assert set(schema["properties"]["fields"]["properties"]) == {"prompt", "type_instructions"}
@@ -94,6 +99,22 @@ def test_without_a_model_of_its_own_the_assistant_uses_the_readings(
     assert asked() == "c/assist"
     patch({"assist_model": ""})  # "The reading's model" in AI Management
     assert asked() == "b/published"
+
+
+def test_the_assistant_is_told_the_types_by_key(kb: Kb) -> None:
+    sources = {"key": "reports", "text": "Name where it was found."}
+    gw = _model({"fields": {"prompt": None, "type_instructions": [sources]}, "notes": "One."})
+    types = [
+        {"key": "reports", "name": "Sources", "about": "Where\n a finding  comes from."},
+        {"key": "tenders", "name": "Tenders"},
+    ]
+    told = _assist(kb, types=types)
+    assert told.status_code == 200, told.text
+    assert told.json()["fields"] == {"type_instructions": {"reports": sources["text"]}}
+    lines = "- `reports`: Sources. Where a finding comes from.\n- `tenders`: Tenders\n"
+    assert lines in gw.calls[0]["user"]
+    assert "is not its key" in gw.calls[0]["system"]
+    assert _assist(kb, types=[{"key": "x"}] * 201).status_code == 422
 
 
 def test_a_suggestion_that_is_not_valid_is_asked_for_once_more(kb: Kb) -> None:

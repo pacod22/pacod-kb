@@ -225,3 +225,21 @@ def test_an_admin_tests_the_dev_version_from_the_editor(
     assert '<td data-label="Entry" class="break">Garden</td>' in result
     assert "would be made" in result and "1 round, " in result
     assert "Garden" not in {e.title for e in levels.rows(Entry)}
+
+
+def test_the_assistant_is_told_the_installations_types(editor: Screens, levels: Levels) -> None:
+    root = levels.person("root", "id.admin")
+    about = "Where a finding comes from."
+    source = {"name": "Source", "plural": "Sources", "about": about}
+    made = root.ok("POST", "/v1/types", json=source)
+    admin = levels.person("kbadmin", "kb.admin")  # kb's administrator, not pacod-id's
+    editor.sign_in(admin)
+
+    gw = _model({"fields": {"prompt": None, "type_instructions": []}, "notes": "Nothing."})
+    form = {"revision": "1", "assist_instruction": "Mind the sources."}
+    told = editor.browser.post(
+        "/kb/agents/reader/assist/draft", data=form, headers={"HX-Request": "true"}
+    )
+    assert told.status_code == 200, told.text
+    (call,) = gw.calls
+    assert f"- `{made['key']}`: Sources. {about}" in call["user"]

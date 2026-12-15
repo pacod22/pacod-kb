@@ -165,6 +165,8 @@ leave the `kbl_` collections out too, for admins as well.
   in AI Management with their cost, without their texts.
 - **The log** (**Activity** in kb-ui): every AI call, search and AI agent's tool call is a step
   of a run, such as a reading or an agent's call, with what it was sent and what it answered.
+  A run fails only when one of its steps failed: a check that found something to fix, or a tool
+  that refused what it was asked, does not fail it.
   A level's runs, texts included, are shown to kb's administrators alone
   (`kb.settings.manage` at the platform), whose kb-ui reads them through kb-api
   (`GET /v1/activity`); the ordinary key reaches none of them. Runs are kept

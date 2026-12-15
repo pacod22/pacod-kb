@@ -21,6 +21,14 @@
        "minLength": 1,
        "title": "Node Id",
        "type": "string"
+      },
+      "types": {
+       "items": {
+        "$ref": "#/components/schemas/TypeNote"
+       },
+       "maxItems": 200,
+       "title": "Types",
+       "type": "array"
       }
      },
      "required": [
@@ -1455,6 +1463,35 @@
       }
      },
      "title": "SettingsRequest",
+     "type": "object"
+    },
+    "TypeNote": {
+     "additionalProperties": false,
+     "description": "One of the installation's types, as kb-api has it: its key, its name and what it is.",
+     "properties": {
+      "about": {
+       "default": "",
+       "maxLength": 1000,
+       "title": "About",
+       "type": "string"
+      },
+      "key": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Key",
+       "type": "string"
+      },
+      "name": {
+       "default": "",
+       "maxLength": 200,
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "key"
+     ],
+     "title": "TypeNote",
      "type": "object"
     },
     "TypeSpec": {

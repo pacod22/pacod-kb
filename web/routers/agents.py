@@ -16,6 +16,7 @@ kb_api/extracting.py), as the signed-in admin: in a space they may save in, as a
 from __future__ import annotations
 
 import copy
+import logging
 from typing import Annotated, Any
 
 import httpx
@@ -28,6 +29,7 @@ from web.dependencies import PipelineClientDep
 from web.kb_api import KbApiError, Levels
 from web.templates_config import templates
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/kb/agents")
 
 AdminDep = Annotated[Principal, Depends(require_role("admin"))]
@@ -449,9 +451,31 @@ async def check_step(
     )
 
 
+async def _types(request: Request, me: Principal) -> list[dict[str, str]]:
+    """The installation's types, for the assistant to write instructions under their keys:
+    none when kb-api cannot say (the assistant is then told no keys)."""
+    levels = _levels(request, me)
+    if levels is None:
+        return []
+    try:
+        listed = await levels.get("types")
+    except KbApiError as exc:
+        logger.warning("The types were not listed for the assistant: %s", exc.code)
+        return []
+    return [
+        {
+            "key": str(t["key"])[:64],
+            "name": str(t.get("plural") or t.get("name") or "")[:200],
+            "about": str(t.get("about") or "")[:1000],
+        }
+        for t in listed.get("types", [])[:200]
+        if t.get("key")
+    ]
+
+
 @router.post("/reader/assist/{node_id}", response_class=HTMLResponse)
 async def assist(
-    request: Request, _me: AdminDep, client: PipelineClientDep, node_id: str
+    request: Request, me: AdminDep, client: PipelineClientDep, node_id: str
 ) -> HTMLResponse:
     """The assistant's texts for the step as the form has it: a suggestion, put in the form by
     the page (agentUse), saved only with the form. It calls a model, which is billed."""
@@ -472,7 +496,8 @@ async def assist(
         elif not instruction:
             context["error"] = "Say what the assistant should write."
         else:
-            body = {"graph": graph, "node_id": node_id, "instruction": instruction[:2000]}
+            body: dict[str, Any] = {"graph": graph, "node_id": node_id}
+            body.update(instruction=instruction[:2000], types=await _types(request, me))
             r = await _send(client, "POST", "/agents/reader/assist", body)
             if r.status_code == 200:
                 context["suggestion"] = r.json()

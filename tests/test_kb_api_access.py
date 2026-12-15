@@ -67,8 +67,8 @@ PEOPLE = {
 }
 
 # route: (the action it takes, the status of success); "open" needs a sign-in only,
-# "id_admin" pacod-id's administrators, "kb_admin" kb's; None: no person at all. "own": it
-# decides in a way of its own, and has a test of its own below.
+# "id_admin" pacod-id's administrators, "kb_admin" kb's, "admins" either; None: no person at
+# all. "own": it decides in a way of its own, and has a test of its own below.
 RULES: dict[str, tuple[str | None, int]] = {
     "GET /health": (None, 200),
     "GET /v1/spaces": ("open", 200),
@@ -88,7 +88,7 @@ RULES: dict[str, tuple[str | None, int]] = {
     "POST /v1/documents/{document_id}/extract": ("write", 202),
     "GET /v1/spaces/{space_id}/types": ("read", 200),
     "POST /v1/spaces/{space_id}/types": ("define", 201),
-    "GET /v1/types": ("id_admin", 200),
+    "GET /v1/types": ("admins", 200),
     "POST /v1/types": ("id_admin", 201),
     "PUT /v1/types/{type_id}": ("define", 200),
     "DELETE /v1/types/{type_id}": ("define", 200),
@@ -257,6 +257,8 @@ def _expected(route: str, name: str, level: str) -> int:
         return success if id_admin else 403
     if action == "kb_admin":
         return success if name in ("kb_admin", "everything") else 403
+    if action == "admins":
+        return success if id_admin or name == "kb_admin" else 403
     if level == "organisation" and id_admin and action == "curate":
         return success  # an organisation's name is every product's
     if level == "organisation" and id_admin and action == "remove":
@@ -289,7 +291,7 @@ def world(levels: Levels, monkeypatch: pytest.MonkeyPatch) -> World:
 @pytest.mark.parametrize("route", _ORDER)
 def test_route(world: World, route: str) -> None:
     method = route.split(" ", 1)[0]
-    once = RULES[route][0] in ("id_admin", "kb_admin")
+    once = RULES[route][0] in ("id_admin", "kb_admin", "admins")
     for level in ("organisation",) if once else tuple(MAY):
         # Those who are refused first: a removal would hide that they are.
         for name in sorted(PEOPLE, key=lambda n: _expected(route, n, level) < 300):
