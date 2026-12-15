@@ -108,7 +108,7 @@ def _enqueue(fn: Callable[..., None], *args: Any, **kwargs: Any) -> None:
 # A job's AI, search and tool requests are logged as the steps of a run (pipeline/tracing.py)
 # named after it: written with its first step, so a job that asks nothing leaves nothing.
 _RUN_KINDS = {"ingest_file": "ingest", "ingest_url": "ingest", "ingest_urls": "ingest",
-              "ingest_text": "ingest", "extract": "entry_reading"}  # fmt: skip
+              "ingest_text": "ingest", "reading_turn": "entry_reading"}  # fmt: skip
 
 
 def _as_run(fn: Callable[..., None]) -> Callable[..., None]:
@@ -1140,7 +1140,6 @@ from pipeline.api_routes import (  # noqa: E402
     ai_interactions,
     broker,
     documents,
-    extract,
     ingest,
     jobs,
     maintenance,
@@ -1148,6 +1147,7 @@ from pipeline.api_routes import (  # noqa: E402
     project_tasks,
     projects,
     query,
+    reading,
     settings,
     traces,
     usage,
@@ -1156,7 +1156,7 @@ from pipeline.api_routes import (  # noqa: E402
 
 app.include_router(query.router)
 app.include_router(ingest.router)
-app.include_router(extract.router)
+app.include_router(reading.router)
 app.include_router(maintenance.router)
 app.include_router(documents.router)
 app.include_router(projects.router)

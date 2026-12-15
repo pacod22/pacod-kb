@@ -2,9 +2,9 @@
 and the environment's, over the code's own defaults.
 
 A version that leaves a setting blank inherits it, so the adopted version (every setting blank)
-reads exactly as advanced reading did before it was an agent. The rounds and the tries of a
-round are kb-api's to apply when the version leaves them blank (``KB_EXTRACT_ROUNDS``): they stay
-None here.
+reads with AI Management's model and prompts and the defaults below. What kb-api applies itself
+(the tools it runs, the decisions, the budget) is given to it with each turn
+(:meth:`Reading.agent`).
 """
 
 from __future__ import annotations
@@ -14,45 +14,63 @@ from dataclasses import dataclass
 from typing import Any
 
 from pipeline.agents.compile import CompiledReading
+from pipeline.agents.registry import TOOLS_OF
+
+HEAD_CHARS = 30_000  # of the document, given at the start
+SCANT_CHARS = 200  # with less text than this, a PDF goes to the model as it is too
+READ_MAX_CHARS = 20_000  # one read_document call, at most
+FIND_LIMIT = 10
+AUTO_CONFIDENCE, SUGGEST_CONFIDENCE = 0.8, 0.4
+MAX_TURNS, MAX_COST, ATTEMPTS = 60, 1.0, 3
+REVIEW_MANY = 15
 
 
 @dataclass(frozen=True)
 class Reading:
     version_id: int | None
     number: int | None  # the version's number, as admins see it (v3)
-    max_chars: int
+    head_chars: int
     pdf_text_threshold: int
     use_file_name: bool
     use_path: bool
-    known_max_sent: int
-    known_min_word_len: int
     model: str
     max_tokens: int
+    reasoning_effort: str | None  # None: the model's own
     prompt: str
     type_instructions: dict[str, str]  # by type key
-    route: bool  # the types are picked first
-    route_model: str
-    route_max_tokens: int
-    route_prompt: str
-    route_head_chars: int
-    review: bool
+    tools: frozenset[str]  # the tools the model is offered
+    review: bool  # the second opinion is there
     review_model: str
     review_max_tokens: int
     review_prompt: str
-    quotes: bool
-    max_rounds: int | None  # None: kb-api's KB_EXTRACT_ROUNDS
-    attempts: int | None  # None: kb-api's
-    stop_when_unchanged: bool
+    review_required: str  # never | unsure | many | always
+    review_many: int
+    read_max_chars: int
+    find_limit: int
+    find_by_meaning: bool
+    auto_confidence: float
+    suggest_confidence: float
+    max_turns: int
+    max_cost: float
+    attempts: int
     own: frozenset[str]  # the targets the version sets itself
 
     def agent(self) -> dict[str, Any]:
-        """What kb-api keeps of the version for the reading's later rounds."""
+        """What kb-api applies of the version: the tools it runs, how it decides, the budget."""
         return {
             "version_id": self.version_id,
             "number": self.number,
-            "max_rounds": self.max_rounds,
+            "tools": sorted(self.tools),
+            "read_max_chars": self.read_max_chars,
+            "find_limit": self.find_limit,
+            "find_by_meaning": self.find_by_meaning,
+            "review_required": self.review_required if self.review else "never",
+            "review_many": self.review_many,
+            "auto_confidence": self.auto_confidence,
+            "suggest_confidence": self.suggest_confidence,
+            "max_turns": self.max_turns,
+            "max_cost": self.max_cost,
             "attempts": self.attempts,
-            "stop_when_unchanged": self.stop_when_unchanged,
         }
 
 
@@ -60,7 +78,6 @@ def base_sources(
     session_factory: Any, runtime: dict[str, Any] | None
 ) -> dict[str, Callable[[], Any]]:
     """Each target's inherited value, read only when asked for."""
-    from pipeline import extraction
     from pipeline.prompt_config import get_prompt_text
     from pipeline.runtime_config import extract_settings
 
@@ -70,27 +87,32 @@ def base_sources(
     def prompt(prompt_id: str) -> Callable[[], str]:
         return lambda: get_prompt_text(session_factory, prompt_id)
 
+    def fixed(value: Any) -> Callable[[], Any]:
+        return lambda: value
+
     return {
-        "reading.max_chars": lambda: extraction.MAX_DOC_CHARS,
-        "reading.pdf_text_threshold": lambda: extraction._SCANT_CHARS,
-        "reading.use_file_name": lambda: True,
-        "reading.use_path": lambda: True,
-        "reading.known_max_sent": lambda: extraction.KNOWN_MAX,
-        "reading.known_min_word_len": lambda: extraction.MIN_WORD_LEN,
-        "reading.route_model": lambda: None,  # the draft's
-        "reading.route_max_tokens": lambda: extraction.ROUTE_MAX_TOKENS,
-        "prompt.extract_route_system": prompt("extract_route_system"),
-        "reading.route_head_chars": lambda: extraction.ROUTE_HEAD_CHARS,
-        "reading.type_instructions": dict,
+        "reading.head_chars": fixed(HEAD_CHARS),
+        "reading.pdf_text_threshold": fixed(SCANT_CHARS),
+        "reading.use_file_name": fixed(True),
+        "reading.use_path": fixed(True),
         "runtime.extract_model": setting("model"),
         "runtime.extract_max_tokens": setting("max_tokens"),
-        "prompt.extract_system": prompt("extract_system"),
-        "prompt.extract_review_system": prompt("extract_review_system"),
-        "reading.review_model": lambda: None,  # the draft's
-        "reading.review_max_tokens": lambda: None,  # the draft's
-        "kb_api.max_rounds": lambda: None,
-        "kb_api.attempts": lambda: None,
-        "reading.stop_when_unchanged": lambda: True,
+        "reading.reasoning_effort": fixed(None),  # the model's own
+        "prompt.reader_agent_system": prompt("reader_agent_system"),
+        "reading.type_instructions": dict,
+        "kb_api.read_max_chars": fixed(READ_MAX_CHARS),
+        "kb_api.find_limit": fixed(FIND_LIMIT),
+        "kb_api.find_by_meaning": fixed(True),
+        "reading.review_model": fixed(None),  # the agent's
+        "reading.review_max_tokens": fixed(None),  # the agent's
+        "prompt.reader_second_opinion_system": prompt("reader_second_opinion_system"),
+        "kb_api.review_required": fixed("unsure"),
+        "kb_api.review_many": fixed(REVIEW_MANY),
+        "kb_api.auto_confidence": fixed(AUTO_CONFIDENCE),
+        "kb_api.suggest_confidence": fixed(SUGGEST_CONFIDENCE),
+        "kb_api.max_turns": fixed(MAX_TURNS),
+        "kb_api.max_cost": fixed(MAX_COST),
+        "kb_api.attempts": fixed(ATTEMPTS),
     }
 
 
@@ -110,37 +132,38 @@ def resolve(
         str(value("runtime.extract_model")),
         int(value("runtime.extract_max_tokens")),
     )
-    rounds, attempts = value("kb_api.max_rounds"), value("kb_api.attempts")
+    effort = value("reading.reasoning_effort")
     return Reading(
         version_id=compiled.version_id,
         number=compiled.number,
-        max_chars=int(value("reading.max_chars")),
+        head_chars=int(value("reading.head_chars")),
         pdf_text_threshold=int(value("reading.pdf_text_threshold")),
         use_file_name=bool(value("reading.use_file_name")),
         use_path=bool(value("reading.use_path")),
-        known_max_sent=int(value("reading.known_max_sent")),
-        known_min_word_len=int(value("reading.known_min_word_len")),
         model=model,
         max_tokens=max_tokens,
-        prompt=str(value("prompt.extract_system")),
+        reasoning_effort=str(effort) if effort else None,
+        prompt=str(value("prompt.reader_agent_system")),
         type_instructions={
             str(k): str(v).strip()
             for k, v in dict(value("reading.type_instructions") or {}).items()
             if str(v).strip()
         },
-        route="route.types" in compiled.on,
-        route_model=str(value("reading.route_model") or model),
-        route_max_tokens=int(value("reading.route_max_tokens")),
-        route_prompt=str(value("prompt.extract_route_system")),
-        route_head_chars=int(value("reading.route_head_chars")),
-        review="check.review" in compiled.on,
+        tools=frozenset(name for t in compiled.on for name in TOOLS_OF.get(t, ())),
+        review="tool.second_opinion" in compiled.on,
         review_model=str(value("reading.review_model") or model),
         review_max_tokens=int(value("reading.review_max_tokens") or max_tokens),
-        review_prompt=str(value("prompt.extract_review_system")),
-        quotes="check.quotes" in compiled.on,
-        max_rounds=int(rounds) if rounds is not None else None,
-        attempts=int(attempts) if attempts is not None else None,
-        stop_when_unchanged=bool(value("reading.stop_when_unchanged")),
+        review_prompt=str(value("prompt.reader_second_opinion_system")),
+        review_required=str(value("kb_api.review_required")),
+        review_many=int(value("kb_api.review_many")),
+        read_max_chars=int(value("kb_api.read_max_chars")),
+        find_limit=int(value("kb_api.find_limit")),
+        find_by_meaning=bool(value("kb_api.find_by_meaning")),
+        auto_confidence=float(value("kb_api.auto_confidence")),
+        suggest_confidence=float(value("kb_api.suggest_confidence")),
+        max_turns=int(value("kb_api.max_turns")),
+        max_cost=float(value("kb_api.max_cost")),
+        attempts=int(value("kb_api.attempts")),
         own=frozenset(compiled.values),
     )
 
@@ -149,8 +172,8 @@ def effective_values(
     compiled: CompiledReading | None, *, session_factory: Any, runtime: dict[str, Any] | None
 ) -> dict[str, Any]:
     """Every setting by its target, as a reading by *compiled* (None: a version that sets
-    nothing) runs with it: the version's own, else the inherited one. None where the draft's
-    model or limit is taken, or kb-api decides."""
+    nothing) runs with it: the version's own, else the inherited one. None where the agent's
+    model or limit is taken, or the model's own effort."""
     compiled = compiled or CompiledReading()
     base = base_sources(session_factory, runtime)
     return {t: compiled.values[t] if t in compiled.values else f() for t, f in base.items()}

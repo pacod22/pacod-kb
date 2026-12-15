@@ -83,7 +83,7 @@ def assistable(nt: NodeType) -> dict[str, dict[str, Any]]:
 
 
 def answer_format(fields: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    from pipeline.extraction import _object, _strict
+    from pipeline.reading import _object, _strict
 
     texts: dict[str, Any] = {}
     for name, field in fields.items():
@@ -201,8 +201,8 @@ def suggest(
     *types*: the installation's (``key``, ``name``, ``about``), whose keys the brief lists.
     *field*: the one text to write; None: all the step's."""
     from pipeline import tracing
-    from pipeline.extraction import _Calls, parse_answer
     from pipeline.gateway import Attribution, GatewayError
+    from pipeline.reading import _Calls, parse_answer
 
     try:
         parsed = parse_graph(graph)

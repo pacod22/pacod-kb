@@ -6,7 +6,7 @@ on the next call without a restart:
 * ``converter_model`` / ``converter_max_tokens`` / ``converter_temperature`` /
   ``converter_temperature_enabled`` — document conversion;
 * ``security_model`` — the content-security second opinion;
-* ``extract_model`` / ``extract_max_tokens`` — advanced reading (pipeline/extraction.py).
+* ``extract_model`` / ``extract_max_tokens`` — advanced reading (pipeline/reading.py).
 * ``assist_model`` — the Agent editor's assistant (pipeline/agents/assistant.py).
 
 Model names are the gateway's (``provider/model`` or a template ``@name``). The keys earlier

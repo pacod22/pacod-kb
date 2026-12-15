@@ -6,7 +6,11 @@
   (``dev_snapshot`` or ``release``); versions are never changed or removed.
 * Readings run the published version; a rollback points it at an earlier release.
 * At the first start the reader is adopted (:func:`ensure_reader`): its draft and version 1
-  set nothing of their own, so it reads as advanced reading did before.
+  set nothing of their own, so it reads with AI Management's model and prompts.
+* A reader of a retired template (the fixed reader, ``entry_reading_v1``) is adopted anew as
+  the agent at start: a new published version, the draft replaced. Its versions stay listed,
+  marked retired; they can no longer be published, rolled back to or copied into the draft, and
+  a reading that names one runs the published version instead.
 """
 
 from __future__ import annotations
@@ -22,7 +26,14 @@ from sqlalchemy.exc import IntegrityError
 
 from pipeline.agents.compile import CompiledReading, compile_graph
 from pipeline.agents.graph import AgentGraph, GraphNode, parse_graph
-from pipeline.agents.registry import NODE_TYPES, READER, SLOTS, TEMPLATE, adopted_graph
+from pipeline.agents.registry import (
+    NODE_TYPES,
+    READER,
+    RETIRED_TEMPLATES,
+    SLOTS,
+    TEMPLATE,
+    adopted_graph,
+)
 from pipeline.agents.validate import GraphIssue, has_errors, validate_graph
 
 logger = logging.getLogger(__name__)
@@ -102,8 +113,11 @@ def _normalized(graph: AgentGraph) -> dict[str, Any]:
 
 
 def _shown(raw: str) -> dict[str, Any]:
-    """A stored graph as the editor shows it: with the steps added since it was saved."""
+    """A stored graph as the editor shows it: with the capabilities added since it was saved
+    (one of a retired template as it was stored)."""
     graph = json.loads(raw)
+    if retired(raw):
+        return graph  # type: ignore[no-any-return]
     try:
         return _normalized(parse_graph(graph))
     except ValueError:
@@ -114,8 +128,9 @@ def _shown(raw: str) -> dict[str, Any]:
 
 
 def ensure_reader(factory: Any) -> bool:
-    """Adopt the reader when the ledger has none: True when it was adopted now. Two processes
-    starting at once adopt it once (the second's insert fails, and it finds the first's)."""
+    """Adopt the reader when the ledger has none, or has one of a retired template: True when
+    it was adopted now. Two processes starting at once adopt it once (the second's insert
+    fails, and it finds the first's)."""
     from pipeline.db_models import AgentDefinition, AgentDeployment, AgentVersion
 
     if factory is None:
@@ -124,20 +139,32 @@ def ensure_reader(factory: Any) -> bool:
     at = _now()
     try:
         with _scope(factory) as s:
-            if s.get(AgentDefinition, READER) is not None:
+            definition = s.get(AgentDefinition, READER)
+            if definition is not None and definition.template == TEMPLATE:
                 return False
-            definition = AgentDefinition(
-                id=READER, template=TEMPLATE, draft=graph, revision=1, updated_at=at
+            anew = definition is not None
+            if definition is None:
+                definition = AgentDefinition(
+                    id=READER, template=TEMPLATE, draft=graph, revision=1, updated_at=at
+                )
+                s.add(definition)
+                s.flush()
+            else:  # the fixed reader: its draft goes, its versions stay
+                definition.template, definition.draft = TEMPLATE, graph
+                definition.revision = int(definition.revision) + 1
+                definition.updated_at, definition.updated_by = at, None
+                definition.dev_version = None
+            last = s.scalar(
+                select(func.max(AgentVersion.number)).where(AgentVersion.agent_id == READER)
             )
-            s.add(definition)
-            s.flush()
             version = AgentVersion(
                 agent_id=READER,
-                number=1,
+                number=int(last or 0) + 1,
                 kind="release",
                 graph=graph,
-                revision=1,
-                note="Adopted: advanced reading's settings as they were",
+                revision=int(definition.revision),
+                note="Adopted: the reader as an agent"
+                + (", in place of the fixed reader" if anew else ""),
                 created_at=at,
             )
             s.add(version)
@@ -150,8 +177,24 @@ def ensure_reader(factory: Any) -> bool:
             )
     except IntegrityError:
         return False
-    logger.info("The reading agent was adopted as version 1")
+    logger.info("The reading agent was adopted as an agent")
     return True
+
+
+def _template_of(raw: str) -> str:
+    try:
+        return str(json.loads(raw).get("template") or "")
+    except (ValueError, AttributeError):
+        return ""
+
+
+def retired(raw: str) -> bool:
+    """Whether a stored graph is of a retired template."""
+    return _template_of(raw) in RETIRED_TEMPLATES
+
+
+class RetiredVersionError(LookupError):
+    """A version of a retired template: it no longer runs."""
 
 
 # ---- reading -------------------------------------------------------------------------------
@@ -168,6 +211,7 @@ def _summary(v: Any) -> dict[str, Any] | None:
         "note": v.note,
         "created_at": v.created_at,
         "created_by": v.created_by,
+        "retired": retired(v.graph),
     }
 
 
@@ -270,6 +314,8 @@ def load_compiled(
         v = s.get(AgentVersion, version_id)
         if v is None or v.agent_id != READER:
             raise LookupError(f"no version {version_id} of the reading agent")
+        if retired(v.graph):
+            raise RetiredVersionError(f"version {v.number} of the reader is retired")
         return compile_graph(parse_graph(json.loads(v.graph)), version_id=v.id, number=v.number)
 
 
@@ -432,6 +478,10 @@ def rollback(factory: Any, version_id: int, *, actor: str | None) -> dict[str, A
             raise AgentEditorError(
                 "not_a_release", "Only a published version can be rolled back to.", 422
             )
+        if retired(v.graph):
+            raise AgentEditorError(
+                "retired", "That version is of the fixed reader, which no longer runs.", 422
+            )
         d.published_version = v.id
         s.add(
             AgentDeployment(
@@ -451,12 +501,15 @@ def reset_draft(
 ) -> dict[str, Any]:
     """The draft becomes a copy of a version (over *revision* alone, when one is given)."""
     graph = version(factory, version_id)["graph"]
+    if graph.get("template") in RETIRED_TEMPLATES:
+        raise AgentEditorError(
+            "retired", "That version is of the fixed reader, which no longer runs.", 422
+        )
     _replace_draft(factory, graph, actor=actor, revision=revision)
     return reader(factory)
 
 
 def readopt(factory: Any, *, actor: str | None, revision: int | None = None) -> dict[str, Any]:
-    """The draft becomes the adopted one again: every setting inherited, every step as it was
-    (on, but for picking the types)."""
+    """The draft becomes the adopted one again: every setting inherited, every capability on."""
     _replace_draft(factory, adopted_graph(), actor=actor, revision=revision)
     return reader(factory)
