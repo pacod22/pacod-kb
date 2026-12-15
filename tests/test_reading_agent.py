@@ -204,6 +204,24 @@ def test_only_a_draft_without_errors_goes_out_and_versions_stay_as_they_were(led
         store.load_compiled(ledger, 99)
 
 
+def test_who_changed_the_reader_goes_with_their_account(kb: Kb) -> None:
+    from pipeline.db_models import AgentDefinition, AgentDeployment, AgentVersion
+
+    ledger = api._ledger_factory
+    store.save_draft(ledger, _graph(), 1, actor="usr_gone")
+    store.publish(ledger, note="", actor="usr_gone")
+    r = kb.post("/people/usr_gone/erase")
+    assert r.status_code == 200, r.text
+    assert (r.json()["agent_definitions"], r.json()["agent_versions"]) == (1, 1)
+    with ledger() as s:
+        who = {
+            *s.scalars(select(AgentDefinition.updated_by)),
+            *s.scalars(select(AgentVersion.created_by)),
+            *s.scalars(select(AgentDeployment.by)),
+        }
+    assert "usr_gone" not in who and "deleted-user" in who
+
+
 def test_what_is_wrong_with_a_graph() -> None:
     def codes(graph: Any, **kw: Any) -> list[str]:
         return [i.code for i in validate_graph(graph, **kw)]
@@ -294,7 +312,6 @@ def test_the_route_runs_the_published_version_or_the_one_named(kb: Kb) -> None:
     from tests.test_extraction import TYPES, _stored
 
     ledger = api._ledger_factory
-    store.ensure_reader(ledger)
     v1 = store.reader(ledger)["published"]
     v2 = _publish(ledger, draft={"model": "b/model-b"})
     doc_id = _stored(kb)
@@ -329,7 +346,6 @@ def test_ai_management_cannot_change_what_the_published_version_sets(kb: Kb) -> 
     from pipeline.db_models import AppSetting
 
     ledger = api._ledger_factory
-    store.ensure_reader(ledger)
 
     def patch(path: str, body: dict[str, Any]) -> httpx.Response:
         return kb.client.patch(path, json=body, headers=kb.key)
@@ -436,7 +452,6 @@ def test_a_reading_keeps_to_the_version_its_first_round_was_given(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
     ledger = api._ledger_factory
-    store.ensure_reader(ledger)
     v1 = store.reader(ledger)["published"]
     lacking = _proposal(_tender(_cell("value", "120000 EUR")))
     gw = _model(lacking, COMPLETE, GOOD, COMPLETE)
@@ -464,7 +479,6 @@ def test_a_reading_keeps_to_the_version_its_first_round_was_given(
 def test_the_version_says_how_many_rounds_there_are(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    store.ensure_reader(api._ledger_factory)
     _publish(api._ledger_factory, loop={"max_rounds": 1})
     lacking = _proposal(_tender(_cell("value", "120000 EUR")))
     gw = _model(lacking, COMPLETE, GOOD, COMPLETE)

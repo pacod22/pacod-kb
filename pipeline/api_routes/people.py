@@ -20,14 +20,22 @@ DELETED = "deleted-user"
 @router.post("/people/{sub}/erase")
 def erase_person(request: Request, sub: str, _auth: AuthDep) -> dict[str, int]:
     """Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI
-    interactions, who changed a setting, job parameters and the log's runs (whose texts are
-    blanked). Idempotent; the UI calls it when
+    interactions, who changed a setting or the reading agent, job parameters and the log's runs
+    (whose texts are blanked). Idempotent; the UI calls it when
     pacod-id deletes an account, then confirms the deletion to pacod-id."""
     if not _ACTOR_RE.fullmatch(sub):
         raise HTTPException(status_code=400, detail="not a pacod-id id")
     from sqlalchemy import func, update
 
-    from pipeline.db_models import AiInteraction, AppSetting, KbJob, UsageEvent
+    from pipeline.db_models import (
+        AgentDefinition,
+        AgentDeployment,
+        AgentVersion,
+        AiInteraction,
+        AppSetting,
+        KbJob,
+        UsageEvent,
+    )
     from pipeline.document_store import _session_scope
 
     counts: dict[str, int] = {}
@@ -38,6 +46,9 @@ def erase_person(request: Request, sub: str, _auth: AuthDep) -> dict[str, int]:
                 ("usage_events", UsageEvent.user_id),
                 ("ai_interactions", AiInteraction.user_id),
                 ("app_settings", AppSetting.updated_by),
+                ("agent_definitions", AgentDefinition.updated_by),
+                ("agent_versions", AgentVersion.created_by),
+                ("agent_deployments", AgentDeployment.by),
             ):
                 table: Any = column.class_
                 result = s.execute(update(table).where(column == sub).values({column: DELETED}))

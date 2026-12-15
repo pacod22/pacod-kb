@@ -154,6 +154,10 @@ def running(
     ledger = ledger_session_factory(config, store)
     monkeypatch.setattr(api, "_job_session_factory", factory)
     monkeypatch.setattr(api, "_ledger_factory", ledger)
+    # As the lifespan (a noop here) does: readings run the adopted reader, version 1.
+    from pipeline.agents.store import ensure_reader
+
+    ensure_reader(ledger)
 
     registry = make_project_registry(config, factory)
     for name in ("main", "alpha", "beta"):
