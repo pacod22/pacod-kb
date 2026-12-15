@@ -89,6 +89,35 @@ def test_a_failing_step_fails_its_run(kb: Kb) -> None:
     assert step["status"] == "error" and "no luck" in step["error"]
 
 
+def test_problems_found_or_a_refusal_do_not_fail_a_run(kb: Kb) -> None:
+    # A reading whose checks found something to fix in each round, and that was then saved.
+    with tracing.run_scope("ext_9", "entry_reading", level=True):
+        _call(purpose="entry_extraction")
+        with tracing.step("check", "quotes") as note:
+            note.status = "problems"
+    assert _runs(kb)["ext_9"]["status"] == "ok"
+    checked = [
+        {"kind": "check", "name": "trial save", "status": "problems"},
+        {"kind": "decision", "name": "saved"},
+    ]
+    run = {"id": "ext_9", "kind": "entry_reading"}
+    tracing.take_from_kb_api({"run": run, "steps": checked, "finish": True}, api._ledger_factory)
+    # An AI agent's tool that refused what it was asked.
+    refused = [{"kind": "tool", "name": "get", "status": "refused"}]
+    run = {"id": "tool_9", "kind": "agent_tool"}
+    tracing.take_from_kb_api({"run": run, "steps": refused, "finish": True}, api._ledger_factory)
+    # What broke still fails its run: a failed reading, a tool that failed.
+    for status in ("error", "failed"):
+        broke = [{"kind": "decision", "name": status, "status": status}]
+        run = {"id": f"bad_{status}", "kind": "agent_tool"}
+        tracing.take_from_kb_api({"run": run, "steps": broke, "finish": True}, api._ledger_factory)
+    runs = _runs(kb)
+    assert [runs[x]["status"] for x in ("ext_9", "tool_9")] == ["ok", "ok"]
+    assert [runs[x]["status"] for x in ("bad_error", "bad_failed")] == ["error", "error"]
+    shown = [(x["name"], x["status"]) for x in _steps(kb, "ext_9")]
+    assert shown[1:] == [("quotes", "problems"), ("trial save", "problems"), ("saved", "ok")]
+
+
 def test_a_run_joined_again_continues_its_steps(kb: Kb) -> None:
     for _ in range(2):  # a reading's rounds are jobs of their own
         with tracing.run_scope("ext_1", "entry_reading", level=True):

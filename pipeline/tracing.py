@@ -249,6 +249,12 @@ def _new_refs(s: Any, run_id: str, step_id: int | None, refs: Iterable[Ref]) -> 
     return [r for r in wanted if r not in have]
 
 
+# A step's statuses that fail its run. Others say how it went, not that something broke: a
+# check's "problems" (what the next round fixes), a tool's "refused" (the agent asked unclearly
+# or for what it may not have).
+FAILING = frozenset({"error", "failed"})
+
+
 def record_step(
     kind: str,
     name: str,
@@ -320,7 +326,7 @@ def record_step(
             row.cost_usd = float(row.cost_usd or 0.0) + step.cost_usd
             if step.currency and not row.currency:
                 row.currency = step.currency
-            if status != "ok":
+            if status in FAILING:
                 run.failed = True
             step_id = int(step.id)
         run.written = True
