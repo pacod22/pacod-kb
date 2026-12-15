@@ -75,6 +75,12 @@ _INHERITED = {
     "kb_api.max_rounds": "kb-api's own (KB_EXTRACT_ROUNDS)",
     "kb_api.attempts": "kb-api's own (3 tries)",
 }
+# Settings that, left blank, follow the Finding entries step's: an Override starts from its.
+_FOLLOWS = {
+    "reading.route_model": "model",
+    "reading.review_model": "model",
+    "reading.review_max_tokens": "max_tokens",
+}
 _ACTIONS = {
     "adopt": "Adopted",
     "publish": "Published",
@@ -320,11 +326,17 @@ async def _context(
                 "warnings": sum(1 for i in mine if i.get("severity") != "error"),
             }
         )
-    # A step that reads with the Finding entries step's model says so on its card.
-    finding = next((n["chip"] for n in nodes if n["type"] == "generate.draft"), None)
+    # A setting that follows the Finding entries step's starts an Override from its value, and
+    # a step that reads with its model says so on its card.
+    finding = next((n for n in nodes if n["type"] == "generate.draft"), None)
+    theirs = {f["name"]: f["value"] for f in finding["fields"]} if finding else {}
     for n in nodes:
-        if n["chip"] is None and any(f["widget"] == "model" for f in n["fields"]):
-            n["chip"] = finding
+        for f in n["fields"]:
+            follows = _FOLLOWS.get(f["target"])
+            if follows and not f["own"] and f["value"] is None:
+                f["value"] = theirs.get(follows)
+        if n["chip"] is None:
+            n["chip"] = _chip(n["fields"])
     selected = next((n for n in nodes if n["id"] == step), None)
     tab = "step" if tab == "steps" else tab
     if tab not in TABS or (tab == "step" and selected is None):
@@ -647,9 +659,13 @@ async def _saved_first(
 
 @router.post("/reader/save", response_class=HTMLResponse)
 async def save(request: Request, me: AdminDep, client: PipelineClientDep) -> HTMLResponse:
-    """Save the draft as the form has it, over the revision the page showed."""
+    """Save the draft as the form has it, over the revision the page showed. A form that
+    changes nothing saves nothing: the revision stays, so no one else's open page goes stale."""
     form = await request.form()
-    _stored, graph, _types_of = await _draft_and_form(client, form)
+    stored, graph, _types_of = await _draft_and_form(client, form)
+    if graph == stored:
+        said = "Nothing to save: the draft is as it was."
+        return await _render(request, client, me, message=("good", said), **_view(form))
     body = {"graph": graph, "revision": _int(form.get("revision")) or 0}
     r = await _send(client, "PUT", "/agents/reader/draft", body)
     if r.status_code == 200:

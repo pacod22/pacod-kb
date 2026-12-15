@@ -225,19 +225,15 @@
   document.addEventListener('pointerup', endPan);
   document.addEventListener('pointercancel', endPan);
 
-  // Ctrl or ⌘ and the wheel zooms where the pointer is; the wheel alone moves the view.
+  // The wheel zooms where the pointer is, as xyflow's canvas does (a pinch is the wheel with
+  // ctrl, faster); dragging the ground moves the view.
   document.addEventListener('wheel', function (event) {
     var canvas = event.target.closest && event.target.closest('[data-agent-canvas]');
     if (!canvas) return;
     event.preventDefault();
-    if (!view) fit(canvas);
-    if (event.ctrlKey || event.metaKey) {
-      var box = canvas.getBoundingClientRect();
-      zoom(canvas, Math.exp(-event.deltaY * 0.002), event.clientX - box.left, event.clientY - box.top);
-    } else {
-      view = { x: view.x - event.deltaX, y: view.y - event.deltaY, k: view.k };
-      paint(canvas);
-    }
+    var box = canvas.getBoundingClientRect();
+    var rate = event.ctrlKey ? 0.01 : 0.002;
+    zoom(canvas, Math.exp(-event.deltaY * rate), event.clientX - box.left, event.clientY - box.top);
   }, { passive: false });
 
   // ---- clicks -----------------------------------------------------------------------------
@@ -320,6 +316,11 @@
 
   document.addEventListener('keydown', function (event) {
     if (event.key === 'Escape') closeMenus(null);
+    // Enter in a field of the form is not a Save (as in pacod-ap's editor): Save is the button.
+    var t = event.target;
+    if (event.key === 'Enter' && t instanceof HTMLInputElement && t.closest('#agent-draft')) {
+      event.preventDefault();
+    }
   });
 
   // ---- typing in the form -----------------------------------------------------------------
@@ -350,6 +351,10 @@
     syncClean();
     remember(current('step'), current('tab'));
   }
+
+  // After every answer, out-of-band swaps included (the live check's count).
+  document.addEventListener('htmx:afterOnLoad', syncClean);
+  document.addEventListener('htmx:afterSettle', syncClean);
 
   if (window.htmx) {
     window.htmx.onLoad(setUp);

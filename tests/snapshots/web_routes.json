@@ -1414,7 +1414,7 @@
    },
    "/kb/agents/reader/save": {
     "post": {
-     "description": "Save the draft as the form has it, over the revision the page showed.",
+     "description": "Save the draft as the form has it, over the revision the page showed. A form that\nchanges nothing saves nothing: the revision stays, so no one else's open page goes stale.",
      "operationId": "save_kb_agents_reader_save_post",
      "responses": {
       "200": {

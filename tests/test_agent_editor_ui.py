@@ -105,9 +105,11 @@ def test_an_admin_edits_steps_and_one_save_keeps_them(ui: tuple[TestClient, Fake
     assert "<li>Finding entries: Instructions: changed</li>" in saved.text
     assert "Rounds: Stop when a round leaves the same problems: on → off" in saved.text
 
-    # A form that carries no step (an older page, a bare post) changes none of them.
+    # A form that carries no step (an older page, a bare post) changes none of them, and a
+    # form that changes nothing saves nothing: the revision stays.
     before = store.reader(api._ledger_factory)["draft"]["nodes"]
-    client.post("/kb/agents/reader/save", data={"revision": "2"}, headers=HX)
+    same = client.post("/kb/agents/reader/save", data={"revision": "2"}, headers=HX)
+    assert "Nothing to save: the draft is as it was." in same.text and _revision(same.text) == 2
     assert store.reader(api._ledger_factory)["draft"]["nodes"] == before
 
     # A tab left open on an older draft changes nothing, and says so.
@@ -242,6 +244,18 @@ def test_a_step_is_switched_on_its_card_and_its_settings_inherited_or_set(
         rf'name="draft.v_prompt"[^>]*>{re.escape(str(escape(prompt)))}</textarea>', html
     )
     assert "Show inherited instructions" in html
+    # The second opinion's model and limit follow Finding entries': an Override starts there.
+    pane = html.split('data-agent-step="review"', 1)[1].split('data-agent-pane="', 1)[0]
+    (chosen,) = re.findall(r'<select id="agent-review-model"[^>]*>.*?</select>', pane, re.S)
+    (picked,) = re.findall(r'<option value="([^"]+)" selected>', chosen)
+    finding = html.split('data-agent-step="draft"', 1)[1].split('data-agent-pane="', 1)[0]
+    (theirs,) = re.findall(r'<select id="agent-draft-model"[^>]*>.*?</select>', finding, re.S)
+    assert re.findall(r'<option value="([^"]+)" selected>', theirs) == [picked]
+    assert 'name="review.v_max_tokens" inputmode="numeric" value="' in pane
+    (limit,) = re.findall(r'name="review.v_max_tokens" inputmode="numeric" value="(\d+)"', pane)
+    (own,) = re.findall(r'name="draft.v_max_tokens" inputmode="numeric" value="(\d+)"', finding)
+    assert limit == own
+    assert "the Finding entries step&#39;s model" in pane
     assert '<option value="tenders">' not in html  # no kb-api here: no type keys offered
 
 
