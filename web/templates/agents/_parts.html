@@ -1,0 +1,28 @@
+{# The editor's pieces the live check draws again in their place (_check.html, out of band):
+   the header's count, a card's count, a step's issues and a setting's message. #}
+
+{% macro issue_count(errors, warnings, oob=false) -%}
+<span id="agent-issue-count" class="agent-count{{ ' bad' if errors else (' warn' if warnings else '') }}" data-errors="{{ errors }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- if errors %}{{ icon("circle-alert", 13) }}{{ errors }} error{{ "s" if errors != 1 }}
+  {%- elif warnings %}{{ icon("triangle-alert", 13) }}{{ warnings }} warning{{ "s" if warnings != 1 }}{% endif -%}
+</span>
+{%- endmacro %}
+
+{% macro node_count(node_id, errors, warnings, oob=false) -%}
+<span id="agent-node-issues-{{ node_id }}" class="agent-node-count{{ ' bad' if errors else (' warn' if warnings else '') }}"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- if errors %}<span title="{{ errors }} error{{ 's' if errors != 1 }}">{{ icon("circle-alert", 11) }}{{ errors }}</span>
+  {%- elif warnings %}<span title="{{ warnings }} warning{{ 's' if warnings != 1 }}">{{ icon("triangle-alert", 11) }}{{ warnings }}</span>{% endif -%}
+</span>
+{%- endmacro %}
+
+{% macro step_issues(node_id, issues, oob=false) -%}
+<div id="agent-step-issues-{{ node_id }}" class="agent-step-issues"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- for i in issues %}
+  <p class="agent-issue{{ ' bad' if i.severity == 'error' else ' warn' }}">{{ icon("circle-alert" if i.severity == "error" else "triangle-alert", 12) }}<span>{{ i.message }}</span></p>
+  {%- endfor -%}
+</div>
+{%- endmacro %}
+
+{% macro field_issue(node_id, name, message, oob=false) -%}
+<p id="agent-issue-{{ node_id }}-{{ name }}" class="agent-field-issue"{% if oob %} hx-swap-oob="true"{% endif %}>{{ message or "" }}</p>
+{%- endmacro %}

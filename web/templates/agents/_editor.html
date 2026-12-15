@@ -1,302 +1,296 @@
-{# The whole editor, drawn again after every change. It carries the draft's revision, which
-   every form sends back: a change to a draft changed meanwhile is refused. #}
-<div id="agent-editor" class="stack-lg">
-{% if message %}{{ notice(message[0], message[1] | e) }}{% endif %}
+{# The whole editor, laid out as pacod-ap's: a header with Save, Deploy to dev and Publish; the
+   steps as a palette and as cards on a canvas; a side panel with the chosen step's settings,
+   the agent's own, its versions and a test reading. Drawn again after every change, with the
+   draft's revision, which every change sends back: a change to a draft changed meanwhile is
+   refused. Every step's settings are in one form (#agent-draft), kept in the page until Save;
+   agent-editor.js selects, switches tabs, marks unsaved changes and moves the canvas. #}
+{% from "agents/_parts.html" import issue_count, node_count, step_issues, field_issue %}
+<div id="agent-editor" class="agent-editor" data-revision="{{ revision }}">
 {% if unavailable %}
-  {% if not message %}{{ notice("bad", "The pipeline cannot be reached, or the reading agent is not set up yet. Try again in a moment.") }}{% endif %}
+  {% if message %}{{ notice(message[0], message[1] | e) }}{% else %}{{ notice("bad", "The pipeline cannot be reached, or the reading agent is not set up yet. Try again in a moment.") }}{% endif %}
 {% else %}
-  {% if refused %}
-  <ul class="list-plain stack-xs">
-    {% for i in refused %}
-    <li>{{ notice("bad" if i.severity == "error" else "warn", i.message | e) }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
   {% set published = reader.published %}
   {% set dev = reader.dev %}
-  <section class="section-card">
-    <div class="sc-header">
-      <h2>Draft and versions</h2>
-      {% if errors %}
-      <span class="badge bad">{{ errors }} error{{ "s" if errors != 1 }}</span>
-      {% elif issues %}
-      <span class="badge warn">{{ issues | length }} warning{{ "s" if issues | length != 1 }}</span>
-      {% else %}
-      <span class="badge good">ready</span>
-      {% endif %}
+  <header class="agent-head">
+    <div class="agent-title">
+      <h1>{{ meta.name or "Reader" }}</h1>
+      <p class="agent-sub">
+        <span class="mono">reader</span>
+        <span aria-hidden="true">·</span>
+        {% if published %}<span class="agent-state good">Production</span>{% else %}<span class="agent-state">Not published</span>{% endif %}
+        <span>prod {{ ("v" ~ published.number) if published else "—" }}</span>
+        <span>dev {{ ("v" ~ dev.number) if dev else "—" }}</span>
+        <span class="agent-dirty" data-agent-dirty hidden>● unsaved changes</span>
+      </p>
     </div>
-    <div class="sc-body stack">
-      <dl class="facts">
-        <dt>Published</dt>
-        <dd>{% if published %}<strong>v{{ published.number }}</strong>{% if published.note %}: {{ published.note }}{% endif %} <span class="muted small">{{ (published.created_at or "")[:16].replace("T", " ") }}</span>{% else %}none{% endif %}</dd>
-        <dt>Dev</dt>
-        <dd>{% if dev %}<strong>v{{ dev.number }}</strong> <span class="muted small">{{ (dev.created_at or "")[:16].replace("T", " ") }}</span>{% else %}none{% endif %} <span class="hint">for test readings, which are not available yet</span></dd>
-        <dt>Draft</dt>
-        <dd>revision {{ revision }}{% if reader.updated_at %} <span class="muted small">saved {{ reader.updated_at[:16].replace("T", " ") }}{% if reader.updated_by %} by <code class="small">{{ reader.updated_by }}</code>{% endif %}</span>{% endif %}</dd>
-      </dl>
-      {% if changes is none %}
-      <p class="small muted">The draft has errors: what publishing it would change shows once they are fixed.</p>
-      {% elif changes %}
-      <div class="stack-xs">
-        <p class="small strong">Publishing the draft would change:</p>
-        <ul class="small">
-          {% for c in changes %}<li>{{ c }}</li>{% endfor %}
-        </ul>
+    <span class="spacer"></span>
+    {{ issue_count(errors, warnings) }}
+    <button class="btn btn-sm" type="submit" form="agent-draft" data-agent-save title="Save the draft">{{ icon("save", 13) }}Save</button>
+    <button class="btn btn-sm" type="button" data-agent-needs-clean {% if errors %}disabled{% endif %}
+            hx-post="/kb/agents/reader/deploy-dev" hx-include="#agent-draft" hx-target="#agent-editor" hx-swap="outerHTML"
+            title="Make the draft the dev version, which test readings run (saved first)">{{ icon("flask-conical", 13) }}Deploy to dev</button>
+    <button class="btn btn-sm btn-primary" type="button" data-agent-needs-clean data-agent-dialog="agent-publish" {% if errors %}disabled{% endif %}>{{ icon("rocket", 13) }}Publish</button>
+    <details class="agent-menu">
+      <summary class="icon-button sm" aria-label="More">{{ icon("ellipsis", 16) }}</summary>
+      <div class="agent-menu-panel">
+        <button class="panel-item" type="button" hx-post="/kb/agents/reader/adopt" hx-include="#agent-revision" hx-target="#agent-editor" hx-swap="outerHTML"
+                hx-confirm="Make the draft set nothing of its own? Every setting is then inherited, and changes not saved are lost; the published version stays as it is until you publish.">{{ icon("rotate-ccw", 14) }} Inherit everything</button>
+        <button class="panel-item" type="button" data-agent-discard>{{ icon("x", 14) }} Discard unsaved changes</button>
+        <a class="panel-item" href="/kb/pipeline/ai-management">{{ icon("sparkles", 14) }} AI Management</a>
       </div>
-      {% else %}
-      <p class="small muted">The draft reads as the published version does.</p>
-      {% endif %}
-      <div class="row">
-        <form class="row" hx-post="/kb/agents/reader/publish" hx-target="#agent-editor" hx-swap="outerHTML"
-              hx-confirm="Publish the draft? Readings from now on run it.">
-          <input type="hidden" name="revision" value="{{ revision }}">
-          <label class="visually-hidden" for="publish-note">Note</label>
-          <input id="publish-note" class="sm w-lg" name="note" maxlength="500" placeholder="What changed, for the list of versions">
-          <button class="btn btn-sm btn-primary" type="submit" {% if errors %}disabled{% endif %}>Publish</button>
-        </form>
-        <form hx-post="/kb/agents/reader/deploy-dev" hx-target="#agent-editor" hx-swap="outerHTML">
-          <input type="hidden" name="revision" value="{{ revision }}">
-          <button class="btn btn-sm" type="submit" {% if errors %}disabled{% endif %}>Deploy to dev</button>
-        </form>
-        <form hx-post="/kb/agents/reader/adopt" hx-target="#agent-editor" hx-swap="outerHTML"
-              hx-confirm="Make the draft set nothing of its own? Every setting is then inherited; the published version stays as it is until you publish.">
-          <input type="hidden" name="revision" value="{{ revision }}">
-          <button class="btn btn-sm btn-quiet" type="submit">Inherit everything</button>
-        </form>
-      </div>
+    </details>
+  </header>
+
+  {% if message or refused %}
+  <div class="agent-banner {{ message[0] if message else 'bad' }}" data-agent-banner>
+    <div class="agent-banner-text">
+      {% if message %}<p>{{ message[1] }}</p>{% endif %}
+      {% for i in refused %}<p>{{ i.message }}</p>{% endfor %}
     </div>
-  </section>
-
-  <nav class="tabs line" aria-label="Agent editor">
-    {% for key, label in tabs.items() %}
-    <a class="tab" href="/kb/agents/reader?tab={{ key }}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-
-  {% if tab == "steps" %}
-  <div class="editor-split">
-    <nav class="list" aria-label="Steps">
-      {% for n in nodes %}
-      {% set t = types[n.type] %}
-      {% set mine = issues | selectattr("node_id", "equalto", n.id) | list %}
-      <a href="/kb/agents/reader?step={{ n.id | urlencode }}" {% if node and n.id == node.id %}aria-current="true"{% endif %}>
-        <span class="spread">
-          <span class="row nowrap"><span class="muted xs">{{ loop.index }}</span><strong class="truncate">{{ t.label }}</strong></span>
-          <span class="row nowrap">
-            {% if mine | selectattr("severity", "equalto", "error") | list %}<span class="badge bad">error</span>{% elif mine %}<span class="badge warn">warning</span>{% endif %}
-            {% if n.config %}<span class="badge info">{{ n.config | length }} set</span>{% endif %}
-            {% if t.toggleable and not n.enabled %}<span class="badge neutral">off</span>{% endif %}
-            {% if t.where == "kb-api" %}<span class="fmt-badge">kb-api</span>{% endif %}
-          </span>
-        </span>
-      </a>
-      {% endfor %}
-    </nav>
-
-    {% if node %}
-    <section class="section-card">
-      <div class="sc-header">
-        <h2>{{ node_type.label }}</h2>
-        <span class="small muted">{{ "Runs in kb-api" if node_type.where == "kb-api" else "Runs in the pipeline" }}</span>
-      </div>
-      <div class="sc-body">
-        <form class="stack" hx-post="/kb/agents/reader/steps/{{ node.id | urlencode }}" hx-target="#agent-editor" hx-swap="outerHTML">
-          <p class="config-hint">{{ node_type.description }}</p>
-          <input type="hidden" name="revision" value="{{ revision }}">
-          {% if node_type.toggleable %}
-          <label class="check"><input type="checkbox" name="enabled" {% if node.enabled %}checked{% endif %}><span>This step runs</span></label>
-          {% else %}
-          <p class="hint">This step always runs.</p>
-          {% endif %}
-          {% for f in fields %}
-          {% set fid = "agent-" ~ node.id ~ "-" ~ f.name %}
-          <fieldset class="field stack-xs">
-            <legend class="config-label">{{ f.title }}</legend>
-            <label class="check">
-              <input type="checkbox" name="o_{{ f.name }}" {% if f.own %}checked{% endif %}>
-              <span>Set here <span class="hint">Otherwise inherited: {{ f.inherited }}</span></span>
-            </label>
-            {% if f.widget == "bool" %}
-            <label class="check"><input type="checkbox" name="v_{{ f.name }}" {% if f.value %}checked{% endif %} onchange="agentOwn(this)"><span>Yes</span></label>
-            {% elif f.widget == "prompt" %}
-            <textarea id="{{ fid }}" class="mono" rows="10" name="v_{{ f.name }}" aria-label="{{ f.title }}" oninput="agentOwn(this)">{{ f.value or "" }}</textarea>
-            {% elif f.widget == "type_map" %}
-            <div class="stack-xs">
-              {% for key, text in f.rows + [("", ""), ("", "")] %}
-              <div class="grid-form top">
-                <input class="sm mono" name="k_{{ f.name }}" value="{{ key }}" placeholder="a type's key, e.g. tenders" aria-label="Type key" oninput="agentOwn(this)">
-                <textarea rows="2" name="t_{{ f.name }}" aria-label="How to read things of that type" oninput="agentOwn(this)">{{ text }}</textarea>
-              </div>
-              {% endfor %}
-              <p class="hint">A type's key, as its space's types show it, and how to read things of that type. A row left blank is left out; save for two more rows.</p>
-            </div>
-            {% elif f.widget == "model" %}
-            <input id="{{ fid }}" class="sm mono w-lg" name="v_{{ f.name }}" list="agent-models" value="{{ f.value if f.own else '' }}" placeholder="{{ f.value or '' }}" aria-label="{{ f.title }}" oninput="agentOwn(this)">
-            {% else %}
-            <input id="{{ fid }}" class="sm w-sm" name="v_{{ f.name }}" inputmode="numeric" value="{{ f.value if f.own and f.value is not none else '' }}" placeholder="{{ f.value if f.value is not none else '' }}" aria-label="{{ f.title }}" oninput="agentOwn(this)">
-            {% if f.min is not none and f.max is not none %}<p class="hint">From {{ f.min }} to {{ f.max }}.</p>{% endif %}
-            {% endif %}
-          </fieldset>
-          {% endfor %}
-          {% if not fields %}<p class="small muted">This step has no settings.</p>{% endif %}
-          {% set written = fields | selectattr("widget", "in", assistable) | list %}
-          {% if written %}
-          <details>
-            <summary class="config-label">Ask the assistant</summary>
-            <div class="stack-xs">
-              <p class="hint">It writes this step's {{ written | map(attribute="title") | join(" and ") | lower }} from what you ask, as a suggestion: put it in the form, then save the draft. It calls an AI model (AI Management's), which is billed.</p>
-              <textarea name="assist_instruction" rows="3" maxlength="2000" aria-label="What the assistant should write" placeholder="For example: read a tender's deadline as the day offers close"></textarea>
-              <div class="row">
-                {# A button, not a form (it is inside one), with its own target. #}
-                <button class="btn btn-sm" type="button" hx-post="/kb/agents/reader/assist/{{ node.id | urlencode }}" hx-include="closest form" hx-target="#assist-result" hx-swap="innerHTML" hx-indicator="next .htmx-indicator">Ask</button>
-                <span class="htmx-indicator small muted">Writing…</span>
-              </div>
-              <div id="assist-result" class="stack-xs"></div>
-            </div>
-          </details>
-          {% endif %}
-          {# Its own target: it would inherit the form's, and the issues would replace the editor. #}
-          <div id="step-check" hx-post="/kb/agents/reader/check/{{ node.id | urlencode }}" hx-trigger="change delay:600ms from:closest form" hx-include="closest form" hx-target="this" hx-swap="innerHTML">
-            {% include "agents/_issues.html" %}
-          </div>
-          {% if fields or node_type.toggleable %}
-          <div class="row"><button class="btn btn-primary" type="submit">Save the draft</button></div>
-          {% endif %}
-        </form>
-      </div>
-    </section>
-    {% endif %}
+    <button class="btn-link" type="button" data-agent-dismiss>Dismiss</button>
   </div>
-  <datalist id="agent-models">
-    {% for m in models %}<option value="{{ m.id }}">{% endfor %}
-  </datalist>
+  {% endif %}
 
-  {% elif tab == "versions" %}
-  <section class="section-card">
-    <div class="sc-header">
-      <h2>Versions</h2>
-      <span class="small muted">A version is never changed once made.</span>
+  <div class="agent-body">
+    <aside class="agent-palette" aria-label="Steps">
+      <h2 class="agent-palette-head">Steps</h2>
+      <div class="agent-palette-body">
+        {% for g in groups %}
+        <section data-category="{{ g.category }}">
+          <h3 class="agent-caption">{{ categories.get(g.category, g.category) }}</h3>
+          <ul class="agent-palette-list">
+            {% for n in g.nodes %}
+            <li>
+              <button class="agent-palette-item" type="button" data-agent-select="{{ n.id }}" data-agent-node="{{ n.id }}" data-enabled="{{ 'true' if n.enabled else 'false' }}"
+                      {% if selected and selected.id == n.id %}aria-current="true"{% endif %}>
+                <span class="truncate">{{ n.nt.label }}</span>
+                <span class="agent-on">{{ icon("check", 12) }}</span>
+                <span class="agent-off">off</span>
+              </button>
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endfor %}
+      </div>
+      <p class="agent-palette-foot">The reader's steps are fixed: switch one on or off on its card.</p>
+    </aside>
+
+    <div class="agent-canvas" data-agent-canvas aria-label="The reading agent's steps">
+      <div class="agent-stage" data-agent-stage data-width="{{ canvas.width }}" data-height="{{ canvas.height }}" style="width: {{ canvas.width }}px; height: {{ canvas.height }}px">
+        <svg class="agent-edges" width="{{ canvas.width }}" height="{{ canvas.height }}" viewBox="0 0 {{ canvas.width }} {{ canvas.height }}" aria-hidden="true">
+          {% for e in canvas.edges %}<path d="{{ e.d }}"{% if e.loop %} class="loop"{% endif %}/>{% endfor %}
+        </svg>
+        {% for n in nodes %}
+        {% set at = canvas.at[n.id] %}
+        {% set beside = at[0] > 0 %}
+        <div class="agent-node{{ ' beside' if beside }}" data-agent-node="{{ n.id }}" data-category="{{ n.category }}" data-enabled="{{ 'true' if n.enabled else 'false' }}"
+             style="left: {{ at[0] }}px; top: {{ at[1] }}px" {% if selected and selected.id == n.id %}aria-current="true"{% endif %}>
+          <button class="agent-node-main" type="button" data-agent-select="{{ n.id }}">
+            <span class="agent-node-label">{{ n.nt.label }}</span>
+            {% if n.chip %}<span class="agent-node-chip">{{ n.chip }}</span>{% endif %}
+            <span class="agent-node-cat">{{ categories.get(n.category, n.category) }}</span>
+          </button>
+          <span class="agent-node-side">
+            {% if n.nt.toggleable %}
+            <button class="agent-switch" type="button" data-agent-toggle="{{ n.id }}" aria-pressed="{{ 'true' if n.enabled else 'false' }}" aria-label="{{ n.nt.label }} runs"></button>
+            {% endif %}
+            {{ node_count(n.id, n.errors, n.warnings) }}
+          </span>
+          <span class="agent-handle top"></span>
+          <span class="agent-handle {{ 'left' if beside else 'bottom' }}"></span>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="agent-controls" role="group" aria-label="The canvas's view">
+        <button type="button" data-agent-zoom="in" title="Zoom in" aria-label="Zoom in">{{ icon("plus", 14) }}</button>
+        <button type="button" data-agent-zoom="out" title="Zoom out" aria-label="Zoom out">{{ icon("minus", 14) }}</button>
+        <button type="button" data-agent-zoom="fit" title="Fit the view" aria-label="Fit the view">{{ icon("scan", 14) }}</button>
+      </div>
     </div>
-    <div class="sc-body">
-      {% if not versions %}
-      <div class="empty">No versions.</div>
-      {% else %}
-      <div class="table-shell">
-      <table class="compact stack-table">
-        <thead>
-          <tr><th>Version</th><th>Note</th><th>Made</th><th class="table-col-actions"></th></tr>
-        </thead>
-        <tbody>
-          {% for v in versions %}
-          {% set is_published = published and v.id == published.id %}
-          <tr>
-            <td data-label="Version" class="nowrap">
-              <strong>v{{ v.number }}</strong>
-              {% if is_published %}<span class="badge good">published</span>{% endif %}
-              {% if dev and v.id == dev.id %}<span class="badge info">dev</span>{% endif %}
-              {% if v.kind == "dev_snapshot" %}<span class="fmt-badge">dev snapshot</span>{% endif %}
-            </td>
-            <td data-label="Note">{{ v.note or "" }}</td>
-            <td data-label="Made" class="muted xs nowrap">{{ (v.created_at or "")[:16].replace("T", " ") }}{% if v.created_by %} <code class="small">{{ v.created_by }}</code>{% endif %}</td>
-            <td data-label="" class="table-col-actions">
-              <div class="row nowrap">
-                <form hx-post="/kb/agents/reader/load" hx-target="#agent-editor" hx-swap="outerHTML"
-                      hx-confirm="Replace the draft with a copy of v{{ v.number }}?">
-                  <input type="hidden" name="version_id" value="{{ v.id }}">
-                  <input type="hidden" name="revision" value="{{ revision }}">
-                  <button class="btn btn-xs" type="submit">Load into the draft</button>
-                </form>
-                {% if v.kind == "release" and not is_published %}
-                <form hx-post="/kb/agents/reader/rollback" hx-target="#agent-editor" hx-swap="outerHTML"
-                      hx-confirm="Roll back to v{{ v.number }}? Readings from now on run it.">
-                  <input type="hidden" name="version_id" value="{{ v.id }}">
-                  <button class="btn btn-xs btn-danger" type="submit">Roll back to it</button>
-                </form>
+
+    <section class="agent-panel" aria-label="Settings">
+      <nav class="tabs line agent-tabs" aria-label="The side panel">
+        {% for key, label in tabs.items() %}
+        <a class="tab" href="/kb/agents/reader?tab={{ key }}{% if selected %}&amp;step={{ selected.id | urlencode }}{% endif %}" data-agent-tab="{{ key }}" aria-selected="{{ 'true' if key == tab else 'false' }}">{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <div class="agent-panel-body">
+        <form id="agent-draft" class="agent-draft" hx-post="/kb/agents/reader/save" hx-target="#agent-editor" hx-swap="outerHTML" autocomplete="off">
+          <input type="hidden" id="agent-revision" name="revision" value="{{ revision }}">
+          <input type="hidden" name="view.step" value="{{ selected.id if selected else '' }}" data-agent-view="step">
+          <input type="hidden" name="view.tab" value="{{ tab }}" data-agent-view="tab">
+          {# The form as it is now, checked unsaved: each issue put in its place (_check.html). #}
+          <div hidden hx-post="/kb/agents/reader/check" hx-trigger="agent-check from:#agent-draft delay:600ms" hx-swap="none"></div>
+
+          <div class="agent-pane" data-agent-pane="step" data-agent-step="" {% if tab != "step" or selected %}hidden{% endif %}>
+            <p class="agent-faint">Choose a step on the canvas or in the list to see its settings.</p>
+          </div>
+
+          {% for n in nodes %}
+          {% set nt = n.nt %}
+          {% set written = n.fields | selectattr("text") | list %}
+          <div class="agent-pane" data-agent-pane="step" data-agent-step="{{ n.id }}" data-category="{{ n.category }}"
+               {% if not (tab == "step" and selected and selected.id == n.id) %}hidden{% endif %}>
+            <input type="hidden" name="{{ n.id }}.present" value="1">
+            <div class="agent-step-head">
+              <p class="agent-caption">{{ categories.get(n.category, n.category) }}</p>
+              <h2 class="agent-step-title">{{ nt.label }}</h2>
+              <p class="agent-step-about">{{ nt.description }}</p>
+              {% if nt.toggleable %}
+              <label class="check agent-enabled"><input type="checkbox" name="{{ n.id }}.enabled" data-agent-enabled="{{ n.id }}" {% if n.enabled %}checked{% endif %}><span>Enabled</span></label>
+              {% else %}
+              <p class="agent-faint">Always on (required)</p>
+              {% endif %}
+              {% if nt.where == "kb-api" %}<p class="agent-faint">Runs in kb-api</p>{% endif %}
+            </div>
+            {{ step_issues(n.id, n.issues) }}
+
+            {% if written %}
+            <div class="agent-assist" data-agent-assist="{{ n.id }}">
+              <div class="agent-assist-head">
+                {{ icon("sparkles", 14) }}
+                <span>AI assistant</span>
+                <a class="agent-icon-btn" href="/kb/pipeline/ai-management" title="Its model is AI Management's">{{ icon("settings-2", 13) }}</a>
+              </div>
+              <label class="visually-hidden" for="agent-aim-{{ n.id }}">What the assistant writes</label>
+              <select id="agent-aim-{{ n.id }}" class="sm" name="{{ n.id }}.assist_field" data-agent-transient>
+                <option value="">All text fields of this step</option>
+                {% for f in written %}<option value="{{ f.name }}">{{ f.title }}</option>{% endfor %}
+              </select>
+              <label class="visually-hidden" for="agent-ask-{{ n.id }}">What the assistant should write</label>
+              <textarea id="agent-ask-{{ n.id }}" name="{{ n.id }}.assist_instruction" rows="3" maxlength="2000" data-agent-transient
+                        placeholder="Say what this step should do, e.g. “Read a tender's deadline as the day offers close.”"></textarea>
+              <div class="agent-assist-foot">
+                <span class="agent-faint">Suggestions are only applied when you click Apply, then kept when you save. It calls an AI model, which is billed.</span>
+                <button class="btn btn-xs btn-primary" type="button" hx-post="/kb/agents/reader/assist/{{ n.id | urlencode }}" hx-target="#agent-assist-{{ n.id }}" hx-swap="innerHTML"
+                        hx-indicator="#agent-assist-busy-{{ n.id }}">{{ icon("sparkles", 12) }}Generate</button>
+              </div>
+              <p id="agent-assist-busy-{{ n.id }}" class="htmx-indicator agent-faint">Writing…</p>
+              <div id="agent-assist-{{ n.id }}" class="agent-assist-result"></div>
+            </div>
+            {% endif %}
+
+            {% for f in n.fields %}
+            {% set fid = "agent-" ~ n.id ~ "-" ~ f.name %}
+            {% set name = n.id ~ ".v_" ~ f.name %}
+            <div class="agent-field" data-agent-field="{{ f.name }}" data-widget="{{ f.widget }}" data-own="{{ 'true' if f.own else 'false' }}">
+              <div class="agent-field-head">
+                <span class="agent-field-title" id="{{ fid }}-title">{{ f.title }}</span>
+                {% if f.text %}<button class="agent-icon-btn" type="button" data-agent-aim="{{ n.id }}" data-field="{{ f.name }}" title="Have the AI assistant write this">{{ icon("sparkles", 12) }}</button>{% endif %}
+                <span class="agent-pill inherited">inherited</span>
+                <span class="agent-pill own">set here</span>
+                <button class="agent-link" type="button" data-agent-override title="Set it here, starting from the inherited value">{{ icon("pen-line", 11) }}Override</button>
+                <button class="agent-link quiet" type="button" data-agent-inherit title="Inherit it again">{{ icon("rotate-ccw", 11) }}Inherit</button>
+                <input type="checkbox" name="{{ n.id }}.o_{{ f.name }}" data-agent-own hidden {% if f.own %}checked{% endif %}>
+              </div>
+              <div class="agent-inherited">
+                {% if f.widget == "prompt" %}
+                <button class="agent-reveal" type="button" data-agent-reveal aria-expanded="false">
+                  <span class="when-closed">Show inherited instructions</span><span class="when-open">Hide inherited instructions</span>
+                </button>
+                <pre class="agent-inherited-text" hidden>{{ f.inherited_text }}</pre>
+                {% else %}
+                <div class="agent-inherited-value">{{ f.inherited }}</div>
                 {% endif %}
               </div>
-            </td>
-          </tr>
+              <div class="agent-own">
+                {% if f.widget == "bool" %}
+                <label class="check"><input type="checkbox" name="{{ name }}" {% if f.value %}checked{% endif %}><span>On</span></label>
+                {% elif f.widget == "prompt" %}
+                <textarea id="{{ fid }}" class="mono" rows="14" name="{{ name }}" aria-labelledby="{{ fid }}-title">{{ f.value or "" }}</textarea>
+                {% elif f.widget == "type_map" %}
+                <div class="agent-map" data-agent-map>
+                  {% for key, text in f.rows + [("", "")] %}
+                  <div class="agent-map-row">
+                    <input class="sm mono" name="{{ n.id }}.k_{{ f.name }}" value="{{ key }}" list="agent-type-keys" placeholder="a type's key, e.g. tenders" aria-label="Type key">
+                    <textarea rows="2" name="{{ n.id }}.t_{{ f.name }}" aria-label="How to read things of that type">{{ text }}</textarea>
+                  </div>
+                  {% endfor %}
+                </div>
+                <button class="agent-link" type="button" data-agent-add-row>{{ icon("plus", 11) }}Add a type</button>
+                {% elif f.widget == "model" %}
+                <select id="{{ fid }}" class="sm mono" name="{{ name }}" aria-labelledby="{{ fid }}-title">
+                  {% if not f.value %}<option value="">Choose a model</option>{% endif %}
+                  {% if f.value and f.value not in models %}<option value="{{ f.value }}" selected>{{ f.value }}</option>{% endif %}
+                  {% for m in models %}<option value="{{ m }}" {% if m == f.value %}selected{% endif %}>{{ m }}</option>{% endfor %}
+                </select>
+                {% else %}
+                <input id="{{ fid }}" class="sm" name="{{ name }}" inputmode="numeric" value="{{ f.value if f.value is not none else '' }}" aria-labelledby="{{ fid }}-title">
+                {% if f.min is not none and f.max is not none %}<p class="agent-faint">From {{ f.min }} to {{ f.max }}.</p>{% endif %}
+                {% endif %}
+              </div>
+              {{ field_issue(n.id, f.name, f.issue) }}
+            </div>
+            {% endfor %}
+            {% if not n.fields %}<p class="agent-faint">This step has no settings.</p>{% endif %}
+          </div>
           {% endfor %}
-        </tbody>
-      </table>
-      </div>
-      {% endif %}
-    </div>
-  </section>
 
-  <section class="section-card">
-    <div class="sc-header"><h2>Deployments</h2></div>
-    <div class="sc-body">
-      {% if not deployments %}
-      <div class="empty">Nothing was deployed yet.</div>
-      {% else %}
-      <div class="table-shell">
-      <table class="compact stack-table">
-        <thead>
-          <tr><th class="table-col-job-time">When</th><th>What</th><th>Version</th><th>Who</th><th>Note</th></tr>
-        </thead>
-        <tbody>
-          {% for d in deployments %}
-          <tr>
-            <td data-label="When" class="muted xs nowrap">{{ (d.at or "")[:19].replace("T", " ") }}</td>
-            <td data-label="What">{{ actions.get(d.action, d.action) }}</td>
-            <td data-label="Version">{% if d.number %}v{{ d.number }}{% endif %}</td>
-            <td data-label="Who" class="xs"><code class="small break">{{ d.by or "" }}</code></td>
-            <td data-label="Note">{{ d.note or "" }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+          <div class="agent-pane" data-agent-pane="agent" {% if tab != "agent" %}hidden{% endif %}>
+            <input type="hidden" name="meta.present" value="1">
+            <h2 class="agent-pane-title">Agent settings</h2>
+            <div class="field">
+              <label for="agent-meta-name">Display name</label>
+              <input id="agent-meta-name" class="sm" name="meta.name" maxlength="100" value="{{ meta.name or '' }}">
+            </div>
+            <div class="field">
+              <label for="agent-meta-description">Description</label>
+              <textarea id="agent-meta-description" name="meta.description" rows="4" maxlength="1000">{{ meta.description or "" }}</textarea>
+            </div>
+            <p class="agent-faint">The name and description are kept with the draft and go out with it when you publish.</p>
+            <div class="agent-rule"><span>Publishing</span></div>
+            {% if changes is none %}
+            <p class="agent-faint">The draft has errors: what publishing it would change shows once they are fixed.</p>
+            {% elif changes %}
+            <p class="agent-sub-title">Publishing the draft would change:</p>
+            <ul class="agent-changes">
+              {% for c in changes %}<li>{{ c }}</li>{% endfor %}
+            </ul>
+            {% else %}
+            <p class="agent-faint">The draft reads as the published version does.</p>
+            {% endif %}
+            <p class="agent-faint">Draft revision {{ revision }}{% if reader.updated_at %}, saved {{ reader.updated_at[:16].replace("T", " ") }}{% if reader.updated_by %} by <code>{{ reader.updated_by }}</code>{% endif %}{% endif %}.</p>
+          </div>
+        </form>
+
+        <div class="agent-pane" data-agent-pane="versions" {% if tab != "versions" %}hidden{% endif %}>
+          {% if versions_loaded %}
+          {% include "agents/_versions.html" %}
+          {% else %}
+          <div hx-get="/kb/agents/reader/versions" hx-trigger="intersect once" hx-swap="outerHTML"><p class="agent-faint">Loading the versions…</p></div>
+          {% endif %}
+        </div>
+
+        <div class="agent-pane" data-agent-pane="test" {% if tab != "test" %}hidden{% endif %}>
+          {% if test.lazy %}
+          <div hx-get="/kb/agents/reader/test" hx-trigger="intersect once" hx-swap="outerHTML"><p class="agent-faint">Loading…</p></div>
+          {% else %}
+          {% include "agents/_test.html" %}
+          {% endif %}
+        </div>
       </div>
-      {% endif %}
+    </section>
+  </div>
+
+  <datalist id="agent-type-keys">
+    {% for t in type_keys %}<option value="{{ t.key }}">{{ t.name }}</option>{% endfor %}
+  </datalist>
+
+  <dialog id="agent-publish" aria-labelledby="agent-publish-title">
+    <div class="dialog-head"><h2 id="agent-publish-title">Publish the draft</h2></div>
+    <div class="dialog-body">
+      <p class="small muted">Readings from now on run it; the version it replaces stays in the list, to roll back to. Changes not saved yet are saved first.</p>
+      <div class="field">
+        <label for="agent-publish-note">Release note</label>
+        <input id="agent-publish-note" class="sm" name="note" maxlength="500" placeholder="What changed, for the list of versions">
+      </div>
     </div>
-  </section>
-  {% else %}
-  <section class="section-card">
-    <div class="sc-header">
-      <h2>Test reading</h2>
-      {% if dev %}<span class="badge info">dev v{{ dev.number }}</span>{% endif %}
+    <div class="dialog-foot">
+      <button class="btn btn-sm btn-quiet" type="button" data-agent-close>Cancel</button>
+      <button class="btn btn-sm btn-primary" type="button" data-agent-close
+              hx-post="/kb/agents/reader/publish" hx-include="#agent-draft, #agent-publish-note" hx-target="#agent-editor" hx-swap="outerHTML">{{ icon("rocket", 13) }}Publish</button>
     </div>
-    <div class="sc-body stack">
-      <p class="config-hint">A test reading reads a document as the dev version would, round after round, and saves nothing: it says what would have become of each entry. It runs as you, in a space you may save in. It calls the AI model, which is billed.</p>
-      {% if not test.available %}
-      {{ notice("info", "Test readings need the spaces (kb-api), which this installation does not have.") }}
-      {% else %}
-      {% if not dev %}{{ notice("warn", "There is no dev version to test yet: deploy the draft to dev first.") }}{% endif %}
-      {% if test.error %}{{ notice("bad", test.error | e) }}{% endif %}
-      <form class="grid-form" action="/kb/agents/reader" method="get">
-        <input type="hidden" name="tab" value="test">
-        <div class="field">
-          <label for="test-space">Space</label>
-          <select id="test-space" class="sm" name="space">
-            <option value="">Choose a space</option>
-            {% for x in test.spaces %}<option value="{{ x.id }}" {% if x.id == test.space %}selected{% endif %}>{{ x.name }}</option>{% endfor %}
-          </select>
-        </div>
-        {% if test.space %}
-        <div class="field">
-          <label for="test-document">Document</label>
-          <select id="test-document" class="sm" name="document">
-            <option value="">Choose a document</option>
-            {% for d in test.documents %}<option value="{{ d.id }}" {% if d.id == test.document %}selected{% endif %}>{{ (d.path ~ "/") if d.path }}{{ d.name }}</option>{% endfor %}
-          </select>
-        </div>
-        {% endif %}
-        <div class="row"><button class="btn btn-sm" type="submit">Show</button></div>
-      </form>
-      {% if test.space and not test.documents %}<p class="small muted">No document there can be tested: none was read yet{% if test.spaces | selectattr("id", "equalto", test.space) | selectattr("kind", "equalto", "private") | list %}, or each was added in Basic mode, which sends a private file to no AI provider{% endif %}.</p>{% endif %}
-      {% if test.document %}
-      <form hx-post="/kb/agents/reader/test" hx-target="#agent-editor" hx-swap="outerHTML"
-            hx-confirm="Read this document with the dev version{% if dev %} (v{{ dev.number }}){% endif %}? It calls the AI model, which is billed; nothing is saved.">
-        <input type="hidden" name="space" value="{{ test.space }}">
-        <input type="hidden" name="document" value="{{ test.document }}">
-        <button class="btn btn-primary" type="submit" {% if not dev %}disabled{% endif %}>Run a test reading</button>
-      </form>
-      {% include "agents/_test_result.html" %}
-      {% endif %}
-      {% endif %}
-    </div>
-  </section>
-  {% endif %}
+  </dialog>
 {% endif %}
 </div>

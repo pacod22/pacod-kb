@@ -1,25 +1,32 @@
-{# What the assistant suggests for a step: each text with a button that puts it in the step's
-   form (agentUse, reader.html). Nothing here is saved. #}
-{% if error %}{{ notice("bad", error | e) }}{% endif %}
+{# What the assistant suggests for a step: each text with Apply, which puts it in the step's
+   settings in the page (agent-editor.js), set here; Apply all puts them all. Nothing here is
+   saved: Save keeps what was applied. #}
+{% if error %}<p class="agent-assist-error">{{ error }}</p>{% endif %}
 {% if suggestion %}
-{% if suggestion.notes %}<p class="small">{{ suggestion.notes }}</p>{% endif %}
+{% if suggestion.notes %}<p class="agent-assist-notes">{{ suggestion.notes }}</p>{% endif %}
 {% for name, value in suggestion.fields.items() %}
-<div class="stack-xs" data-suggestion data-field="{{ name }}" data-widget="{{ widgets.get(name, '') }}">
-  <p class="small strong">{{ titles.get(name, name) }}</p>
+<div class="agent-suggestion" data-suggestion data-node="{{ node_id }}" data-field="{{ name }}" data-widget="{{ widgets.get(name, '') }}">
+  <div class="agent-suggestion-head">
+    <span>{{ titles.get(name, name) }}</span>
+    <button class="btn btn-xs" type="button" data-agent-apply>Apply</button>
+    <span class="agent-applied" hidden>{{ icon("check", 11) }}Applied</span>
+  </div>
   {% if value is mapping %}
-  <ul class="small list-plain stack-xs">
+  <ul class="agent-suggestion-text">
     {% for key, text in value.items() %}<li><code>{{ key }}</code>: {{ text }}</li>{% endfor %}
   </ul>
   {% else %}
-  <pre class="pre-wrap small">{{ value }}</pre>
+  <pre class="agent-suggestion-text">{{ value }}</pre>
   {% endif %}
   <script type="application/json">{{ value | tojson }}</script>
-  <div class="row"><button class="btn btn-xs" type="button" onclick="agentUse(this)">Put it in the form</button></div>
 </div>
 {% endfor %}
+{% if suggestion.fields | length > 1 %}
+<button class="btn btn-xs btn-quiet" type="button" data-agent-apply-all>{{ icon("check", 12) }}Apply all</button>
+{% endif %}
 {% for i in suggestion.issues %}
-{{ notice("warn", (titles.get(i.field, i.field) ~ ": " ~ i.message ~ " (not suggested)") | e) }}
+<p class="agent-assist-error">{{ titles.get(i.field, i.field) }}: {{ i.message }} (not suggested)</p>
 {% endfor %}
-{% if not suggestion.fields and not suggestion.issues %}<p class="small muted">The assistant suggested no change.</p>{% endif %}
-<p class="small muted">{{ suggestion.model }} · <a href="/kb/activity/runs/{{ suggestion.run_id | urlencode }}">this call in Activity</a></p>
+{% if not suggestion.fields and not suggestion.issues %}<p class="agent-assist-notes">The assistant suggested no change.</p>{% endif %}
+<p class="agent-faint">{{ suggestion.model }} · <a href="/kb/activity/runs/{{ suggestion.run_id | urlencode }}">this call in Activity</a></p>
 {% endif %}

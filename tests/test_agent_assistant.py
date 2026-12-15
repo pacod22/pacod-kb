@@ -20,11 +20,17 @@ TENDERS = {"key": "tenders", "text": "The deadline is the day offers close."}
 
 
 def _assist(
-    kb: Kb, node_id: str = "draft", types: list[Any] | None = None, **graph: dict[str, Any]
+    kb: Kb,
+    node_id: str = "draft",
+    types: list[Any] | None = None,
+    field: str | None = None,
+    **graph: dict[str, Any],
 ) -> httpx.Response:
     body = {"graph": _graph(**graph), "node_id": node_id, "instruction": "Mind the tenders."}
     if types is not None:
         body["types"] = types
+    if field is not None:
+        body["field"] = field
     headers = {**kb.key, "X-KB-Actor": ADMIN}
     return kb.client.post("/agents/reader/assist", json=body, headers=headers)
 
@@ -115,6 +121,18 @@ def test_the_assistant_is_told_the_types_by_key(kb: Kb) -> None:
     assert lines in gw.calls[0]["user"]
     assert "is not its key" in gw.calls[0]["system"]
     assert _assist(kb, types=[{"key": "x"}] * 201).status_code == 422
+
+
+def test_the_assistant_aimed_at_one_text_writes_that_one_alone(kb: Kb) -> None:
+    gw = _model({"fields": {"type_instructions": [TENDERS]}, "notes": "One."})
+    told = _assist(kb, field="type_instructions")
+    assert told.status_code == 200, told.text
+    assert told.json()["fields"] == {"type_instructions": {"tenders": TENDERS["text"]}}
+    schema = gw.calls[0]["response_format"]["json_schema"]["schema"]
+    assert set(schema["properties"]["fields"]["properties"]) == {"type_instructions"}
+    assert '- "prompt"' not in gw.calls[0]["user"]
+    r = _assist(kb, field="model")  # a setting, not a text
+    assert (r.status_code, r.json()["detail"]["code"]) == (422, "no_such_text")
 
 
 def test_a_suggestion_that_is_not_valid_is_asked_for_once_more(kb: Kb) -> None:

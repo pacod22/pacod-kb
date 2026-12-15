@@ -1,13 +1,20 @@
 """The Agent editor: the reading agent's steps, their settings and its versions, for kb's
-administrators (the pipeline's /agents routes, pipeline/agents/).
+administrators (the pipeline's /agents routes, pipeline/agents/). It is laid out and behaves as
+pacod-ap's agent editor does: a header with Save, Deploy to dev and Publish; the steps as a
+palette and as cards on a canvas; a side panel with the chosen step's settings, the agent's own,
+its versions and a test reading.
 
-Every change is made over the draft's revision the page showed: each form sends it, and a
-change to a draft that was changed meanwhile (in another tab, or by another admin) is refused
-and said so, never merged. After each change the whole editor is drawn again, with the
-revision the draft has now.
+Every step is edited in one form (``#agent-draft``), kept in the page until it is saved: its
+fields are named by step (``<node>.o_<field>`` "set here", ``<node>.v_<field>`` the value), and
+only the steps whose ``<node>.present`` arrived are taken from it, so a form without them changes
+nothing. Deploy to dev and Publish save the form first when it differs from the stored draft.
+Every change is made over the draft's revision the page showed: a change to a draft that was
+changed meanwhile (in another tab, or by another admin) is refused and said so, never merged.
+After each change the whole editor is drawn again, with the revision the draft has now.
 
 A step's setting is either set in the draft or inherited (AI Management's, the environment's,
-the code's, or kb-api's own): its "Set here" box says which, and a blank value is inherited.
+the code's, or kb-api's own); the form's check (``/reader/check``) validates it unsaved as it is
+typed.
 
 The Test tab has kb-api read a document with the dev version, saving nothing (a test reading,
 kb_api/extracting.py), as the signed-in admin: in a space they may save in, as a reading would.
@@ -17,7 +24,7 @@ from __future__ import annotations
 
 import copy
 import logging
-from typing import Annotated, Any
+from typing import Annotated, Any, TypedDict
 
 import httpx
 from fastapi import APIRouter, Depends, Form, Query, Request
@@ -34,9 +41,24 @@ router = APIRouter(prefix="/kb/agents")
 
 AdminDep = Annotated[Principal, Depends(require_role("admin"))]
 
-TABS = {"steps": "Steps", "versions": "Versions", "test": "Test"}
+TABS = {"step": "Step", "agent": "Agent", "versions": "Versions", "test": "Test"}
 _OPEN = ("waiting", "asking")
 _ASSISTED = ("prompt", "type_map")  # the settings' widgets the assistant writes
+# Each kind of step by the name the editor shows it by (registry.NodeType.category).
+CATEGORIES = {
+    "input": "Input",
+    "route": "Routing",
+    "context": "Context",
+    "generate": "Generation",
+    "check": "Checks",
+    "loop": "Rounds",
+    "output": "Output",
+}
+
+# The canvas, as pacod-ap's autoLayout draws it: a column of steps, a row apart; a step that
+# sends the reading back (Rounds) beside the one it follows, with an edge back up.
+ROW, CARD_W, CARD_H, SIDE_X = 120, 200, 60, 300
+_BESIDE = {"loop.repair": ("check.trial_save", "generate.draft")}  # step: (beside, back to)
 
 # Where a blank setting's value comes from, by the target's group.
 _FROM = {
@@ -123,29 +145,43 @@ def _kind(prop: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 def _shown(value: Any) -> str:
     if isinstance(value, bool):
-        return "yes" if value else "no"
+        return "on" if value else "off"
     if value is None or value == {}:
         return "none"
     return str(value)
 
 
+def _widget(prop: dict[str, Any]) -> str:
+    kind, _limits = _kind(prop)
+    return str(prop.get("x-widget") or {"boolean": "bool", "integer": "number"}.get(kind, "text"))
+
+
 def _fields(
-    node_type: dict[str, Any], node: dict[str, Any], base: dict[str, Any]
+    node_type: dict[str, Any],
+    node: dict[str, Any],
+    base: dict[str, Any],
+    prompts: dict[str, Any],
+    issues: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """A step's settings as its form shows them."""
+    """A step's settings as its panel shows them: set here or inherited, and the value an
+    Override starts from (the inherited one)."""
     out: list[dict[str, Any]] = []
     config = node.get("config") or {}
     for name, prop in (node_type["config_schema"].get("properties") or {}).items():
-        kind, limits = _kind(prop)
+        _kind_name, limits = _kind(prop)
         target = str(prop.get("x-target", ""))
-        widget = prop.get("x-widget") or {"boolean": "bool", "integer": "number"}.get(kind, "text")
+        widget = _widget(prop)
         inherited = base.get(target)
-        if target in _INHERITED and inherited is None:
-            told = _INHERITED[target]
-        elif widget == "prompt":
+        text = ""
+        if widget == "prompt":
+            prompt = prompts.get(target.split(".", 1)[1]) if target.startswith("prompt.") else None
+            text = str((prompt or {}).get("value") or (prompt or {}).get("default") or "")
+            inherited = text or inherited
             told = f"the text in {_FROM['prompt']}"
+        elif target in _INHERITED and inherited is None:
+            told = _INHERITED[target]
         else:
-            told = f"{_shown(inherited)} ({_FROM.get(target.split('.')[0], 'the default')})"
+            told = f"{_shown(inherited)} · {_FROM.get(target.split('.')[0], 'the default')}"
         own = name in config
         value = config.get(name) if own else inherited
         out.append(
@@ -156,10 +192,20 @@ def _fields(
                 "target": target,
                 "own": own,
                 "value": value,
-                "rows": sorted((value or {}).items()) if widget == "type_map" else [],
                 "inherited": told,
+                "inherited_text": text,
+                "rows": sorted((value or {}).items()) if widget == "type_map" else [],
                 "min": limits.get("minimum"),
                 "max": limits.get("maximum"),
+                "text": widget in _ASSISTED,
+                "issue": next(
+                    (
+                        i["message"]
+                        for i in issues
+                        if i.get("node_id") == node["id"] and i.get("field") == name
+                    ),
+                    None,
+                ),
             }
         )
     return out
@@ -180,7 +226,9 @@ def _changes(diff: list[dict[str, Any]], labels: dict[str, str]) -> list[str]:
     """What publishing the draft would change, in words."""
     out: list[str] = []
     for d in diff:
-        if "step" in d:
+        if "meta" in d:
+            out.append(f"The agent's {d['meta']}: changed")
+        elif "step" in d:
             name = labels.get(d["step"], d["step"])
             out.append(f"{name}: {'turned on' if d['on'] else 'turned off'}")
         elif d.get("text"):
@@ -191,6 +239,49 @@ def _changes(diff: list[dict[str, Any]], labels: dict[str, str]) -> list[str]:
     return out
 
 
+def _canvas(nodes: list[dict[str, Any]]) -> dict[str, Any]:
+    """Where each step's card stands, and the edges between them, as SVG paths."""
+    main = [n for n in nodes if n["type"] not in _BESIDE]
+    at: dict[str, tuple[int, int]] = {n["id"]: (0, i * ROW) for i, n in enumerate(main)}
+    by_type = {n["type"]: n["id"] for n in nodes}
+    edges: list[dict[str, Any]] = []
+    mid = CARD_W // 2
+    for a, b in zip(main, main[1:], strict=False):
+        (ax, ay), (bx, by) = at[a["id"]], at[b["id"]]
+        edges.append({"d": f"M {ax + mid} {ay + CARD_H} L {bx + mid} {by}", "loop": False})
+    for n in nodes:
+        if n["type"] not in _BESIDE:
+            continue
+        beside, back = (by_type.get(t) for t in _BESIDE[n["type"]])
+        if beside is None or back is None:
+            at[n["id"]] = (SIDE_X, 0)
+            continue
+        bx, by = at[beside]
+        _x, ty = at[back]
+        at[n["id"]] = (SIDE_X, by)
+        middle = by + CARD_H // 2
+        edges.append({"d": f"M {bx + CARD_W} {middle} L {SIDE_X} {middle}", "loop": True})
+        centre, row = SIDE_X + mid, ty + CARD_H // 2
+        edges.append(
+            {
+                "d": f"M {centre} {by} L {centre} {row + 8} Q {centre} {row} {centre - 8} {row} "
+                f"L {CARD_W} {row}",
+                "loop": True,
+            }
+        )
+    width = max((x for x, _y in at.values()), default=0) + CARD_W
+    height = max((y for _x, y in at.values()), default=0) + CARD_H
+    return {"at": at, "edges": edges, "width": width, "height": height}
+
+
+def _chip(fields: list[dict[str, Any]]) -> str | None:
+    """What a step's card says under its name: the model it reads with."""
+    for f in fields:
+        if f["widget"] == "model" and f["value"]:
+            return str(f["value"])
+    return None
+
+
 async def _context(
     client: httpx.AsyncClient,
     *,
@@ -199,6 +290,7 @@ async def _context(
     message: tuple[str, str] | None = None,
     refused: list[dict[str, Any]] | None = None,
     test: dict[str, Any] | None = None,
+    type_keys: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     registry = await _get(client, "/agents/registry")
     reader = await _get(client, "/agents/reader")
@@ -207,57 +299,118 @@ async def _context(
     base = (await _get(client, "/agents/reader/effective", source="base")) or {}
     draft = await _get(client, "/agents/reader/effective", source="draft")
     types = {nt["type"]: nt for nt in registry["node_types"]}
-    nodes = [n for n in reader["draft"]["nodes"] if n["type"] in types]
     issues = list(reader.get("issues") or [])
-    node = next((n for n in nodes if n["id"] == step), nodes[0] if nodes else None)
+    prompts = registry.get("prompts") or {}
+    nodes: list[dict[str, Any]] = []
+    for n in reader["draft"]["nodes"]:
+        nt = types.get(n["type"])
+        if nt is None:
+            continue
+        fields = _fields(nt, n, base.get("values") or {}, prompts, issues)
+        mine = [i for i in issues if i.get("node_id") == n["id"]]
+        nodes.append(
+            {
+                **n,
+                "nt": nt,
+                "category": nt.get("category") or n["type"].split(".", 1)[0],
+                "fields": fields,
+                "chip": _chip(fields),
+                "issues": [i for i in mine if not i.get("field")],
+                "errors": sum(1 for i in mine if i.get("severity") == "error"),
+                "warnings": sum(1 for i in mine if i.get("severity") != "error"),
+            }
+        )
+    # A step that reads with the Finding entries step's model says so on its card.
+    finding = next((n["chip"] for n in nodes if n["type"] == "generate.draft"), None)
+    for n in nodes:
+        if n["chip"] is None and any(f["widget"] == "model" for f in n["fields"]):
+            n["chip"] = finding
+    selected = next((n for n in nodes if n["id"] == step), None)
+    tab = "step" if tab == "steps" else tab
+    if tab not in TABS or (tab == "step" and selected is None):
+        tab = "step" if selected is not None else "agent"
+    groups: list[dict[str, Any]] = []
+    for n in nodes:
+        if not groups or groups[-1]["category"] != n["category"]:
+            groups.append({"category": n["category"], "nodes": []})
+        groups[-1]["nodes"].append(n)
     context: dict[str, Any] = {
         "unavailable": False,
         "message": message,
         "refused": refused or [],
-        "tab": tab if tab in TABS else "steps",
+        "tab": tab,
         "tabs": TABS,
         "reader": reader,
+        "meta": reader["draft"].get("meta") or {},
         "revision": reader["revision"],
         "nodes": nodes,
-        "types": types,
-        "node": node,
-        "node_type": types[node["type"]] if node else None,
-        "fields": _fields(types[node["type"]], node, base.get("values") or {}) if node else [],
-        "assistable": _ASSISTED,
+        "groups": groups,
+        "categories": CATEGORIES,
+        "selected": selected,
+        "canvas": _canvas(nodes),
+        "card": {"w": CARD_W, "h": CARD_H},
         "issues": issues,
-        "node_issues": [i for i in issues if node and i.get("node_id") == node["id"]],
         "errors": sum(1 for i in issues if i.get("severity") == "error"),
-        "models": registry.get("models") or [],
+        "warnings": sum(1 for i in issues if i.get("severity") != "error"),
+        "models": [m["id"] for m in registry.get("models") or []],
+        "type_keys": type_keys or [],
         "changes": None if draft is None else _changes(draft["diff_vs_prod"], _labels(registry)),
+        "versions_loaded": False,
     }
-    if context["tab"] == "versions":
-        context["versions"] = ((await _get(client, "/agents/reader/versions")) or {}).get(
-            "versions", []
-        )
-        context["deployments"] = ((await _get(client, "/agents/reader/deployments")) or {}).get(
-            "deployments", []
-        )
-        context["actions"] = _ACTIONS
-    context["test"] = test or {"available": False}
+    if tab == "versions":
+        context.update(await _versions(client))
+    context["test"] = test or {"available": False, "lazy": True}
     return context
+
+
+async def _versions(client: httpx.AsyncClient) -> dict[str, Any]:
+    return {
+        "versions": ((await _get(client, "/agents/reader/versions")) or {}).get("versions", []),
+        "deployments": ((await _get(client, "/agents/reader/deployments")) or {}).get(
+            "deployments", []
+        ),
+        "actions": _ACTIONS,
+        "versions_loaded": True,
+    }
 
 
 async def _render(
     request: Request,
     client: httpx.AsyncClient,
+    me: Principal,
     *,
     step: str = "",
-    tab: str = "steps",
+    tab: str = "",
     message: tuple[str, str] | None = None,
     refused: list[dict[str, Any]] | None = None,
     test: dict[str, Any] | None = None,
 ) -> HTMLResponse:
     context = await _context(
-        client, step=step, tab=tab, message=message, refused=refused, test=test
+        client,
+        step=step,
+        tab=tab,
+        message=message,
+        refused=refused,
+        test=test,
+        type_keys=await _types(request, me),
     )
     if request.headers.get("HX-Request") == "true":
         return templates.TemplateResponse(request, "agents/_editor.html", context)
     return templates.TemplateResponse(request, "agents/reader.html", context)
+
+
+class View(TypedDict):
+    """The step and tab the page had open, to draw it again with them."""
+
+    step: str
+    tab: str
+
+
+def _view(form: FormData) -> View:
+    return {
+        "step": str(form.get("view.step", ""))[:40],
+        "tab": str(form.get("view.tab", ""))[:20],
+    }
 
 
 @router.get("")
@@ -271,13 +424,24 @@ async def reader_page(
     me: AdminDep,
     client: PipelineClientDep,
     step: str = Query("", max_length=40),
-    tab: str = Query("steps", max_length=20),
+    tab: str = Query("", max_length=20),
     space: str = Query("", max_length=64),
     document: str = Query("", max_length=64),
 ) -> HTMLResponse:
-    """The reading agent: its draft step by step, its versions, or a test reading."""
+    """The reading agent: its steps on a canvas, the chosen one's settings, its versions, or a
+    test reading."""
     test = await _testing(request, me, space, document) if tab == "test" else None
-    return await _render(request, client, step=step, tab=tab, test=test)
+    return await _render(request, client, me, step=step, tab=tab, test=test)
+
+
+@router.get("/reader/versions", response_class=HTMLResponse)
+async def versions_pane(request: Request, _me: AdminDep, client: PipelineClientDep) -> HTMLResponse:
+    """The Versions tab, asked for when it is first opened."""
+    reader = await _get(client, "/agents/reader")
+    if reader is None:
+        raise _unavailable()
+    context = {**(await _versions(client)), "reader": reader, "revision": reader["revision"]}
+    return templates.TemplateResponse(request, "agents/_versions.html", context)
 
 
 # ---- test readings ---------------------------------------------------------------------------
@@ -329,6 +493,24 @@ async def _testing(
     return out
 
 
+@router.get("/reader/test", response_class=HTMLResponse)
+async def test_pane(
+    request: Request,
+    me: AdminDep,
+    client: PipelineClientDep,
+    space: str = Query("", max_length=64),
+    document: str = Query("", max_length=64),
+) -> HTMLResponse:
+    """The Test tab: asked for when it is first opened, and again as a space or a document is
+    chosen."""
+    reader = await _get(client, "/agents/reader")
+    context = {
+        "test": await _testing(request, me, space, document),
+        "reader": reader or {"dev": None},
+    }
+    return templates.TemplateResponse(request, "agents/_test.html", context)
+
+
 @router.post("/reader/test", response_class=HTMLResponse)
 async def start_test(
     request: Request,
@@ -337,7 +519,9 @@ async def start_test(
     space: str = Form(..., max_length=64),
     document: str = Form(..., max_length=64),
 ) -> HTMLResponse:
-    """Have kb-api read the document with the dev version, saving nothing. It is billed."""
+    """Have kb-api read the document with the dev version, saving nothing. It is billed. The
+    Test tab is drawn again (the editor's unsaved changes stay in the page), or, asked without
+    htmx, the whole page."""
     levels = _levels(request, me)
     message: tuple[str, str]
     if levels is None:
@@ -349,7 +533,11 @@ async def start_test(
         except KbApiError as exc:
             message = ("bad", exc.message)
     test = await _testing(request, me, space, document)
-    return await _render(request, client, tab="test", message=message, test=test)
+    if request.headers.get("HX-Request") != "true":
+        return await _render(request, client, me, tab="test", message=message, test=test)
+    reader = await _get(client, "/agents/reader")
+    context = {"test": test, "reader": reader or {"dev": None}, "message": message}
+    return templates.TemplateResponse(request, "agents/_test.html", context)
 
 
 @router.get("/reader/test/result", response_class=HTMLResponse)
@@ -371,89 +559,143 @@ async def test_result(
     return templates.TemplateResponse(request, "agents/_test_result.html", {"test": test})
 
 
-# ---- a step's settings -----------------------------------------------------------------------
+# ---- the draft, as the form has it -----------------------------------------------------------
 
 
-def _config(node_type: dict[str, Any], form: FormData) -> dict[str, Any]:
-    """The settings the form sets here; the others (and blank ones) are left to inherit."""
+def _plain(text: Any) -> str:
+    """A text with the line ends a browser sends (CRLF) made plain."""
+    return str(text).replace("\r\n", "\n")
+
+
+def _config(node_type: dict[str, Any], form: FormData, prefix: str) -> dict[str, Any]:
+    """The settings the form sets here; the others (and blank ones) are left to inherit. A
+    whole number is sent as one and a text with plain line ends, so that an unchanged form
+    equals the stored draft."""
     config: dict[str, Any] = {}
     for name, prop in (node_type["config_schema"].get("properties") or {}).items():
-        if form.get(f"o_{name}") is None:
+        if form.get(f"{prefix}o_{name}") is None:
             continue
         kind, _limits = _kind(prop)
         if prop.get("x-widget") == "type_map":
-            keys = [str(k).strip() for k in form.getlist(f"k_{name}")]
-            texts = [str(t).strip() for t in form.getlist(f"t_{name}")]
+            keys = [str(k).strip() for k in form.getlist(f"{prefix}k_{name}")]
+            texts = [_plain(t).strip() for t in form.getlist(f"{prefix}t_{name}")]
             config[name] = {k: t for k, t in zip(keys, texts, strict=False) if k and t}
         elif kind == "boolean":
-            config[name] = form.get(f"v_{name}") is not None
+            config[name] = form.get(f"{prefix}v_{name}") is not None
         else:
-            raw = str(form.get(f"v_{name}", ""))
-            if raw.strip():
-                config[name] = raw if prop.get("x-widget") == "prompt" else raw.strip()
+            raw = _plain(form.get(f"{prefix}v_{name}", ""))
+            if not raw.strip():
+                continue
+            number = _int(raw.strip()) if kind == "integer" else None
+            if prop.get("x-widget") == "prompt":
+                config[name] = raw
+            elif number is not None:
+                config[name] = number
+            else:
+                config[name] = raw.strip()  # not a number: kept, for its issue to say so
     return config
 
 
-async def _edited(client: httpx.AsyncClient, node_id: str, form: FormData) -> dict[str, Any] | None:
-    """The draft with the form's step as the form has it; None when there is no such step."""
+def _graph_from_form(
+    draft: dict[str, Any], types: dict[str, dict[str, Any]], form: FormData
+) -> dict[str, Any]:
+    """The draft with each step the form carries (``<node>.present``) as the form has it, and
+    the agent's name and description when it carries them; any other step as it is stored."""
+    graph: dict[str, Any] = copy.deepcopy(draft)
+    for node in graph["nodes"]:
+        prefix = f"{node['id']}."
+        node_type = types.get(node["type"])
+        if node_type is None or form.get(f"{prefix}present") is None:
+            continue
+        node["config"] = _config(node_type, form, prefix)
+        if node_type["toggleable"]:
+            node["enabled"] = form.get(f"{prefix}enabled") is not None
+    if form.get("meta.present") is not None:
+        graph["meta"] = {
+            "name": str(form.get("meta.name", "")).strip()[:100],
+            "description": _plain(form.get("meta.description", "")).strip()[:1000],
+        }
+    return graph
+
+
+async def _draft_and_form(
+    client: httpx.AsyncClient, form: FormData
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]]]:
+    """The stored draft, the draft as the form has it, and the steps' types."""
     registry = await _get(client, "/agents/registry")
     reader = await _get(client, "/agents/reader")
     if registry is None or reader is None:
         raise _unavailable()
     types = {nt["type"]: nt for nt in registry["node_types"]}
-    graph: dict[str, Any] = copy.deepcopy(reader["draft"])
-    node = next((n for n in graph["nodes"] if n["id"] == node_id), None)
-    if node is None or node["type"] not in types:
-        return None
-    node_type = types[node["type"]]
-    node["config"] = _config(node_type, form)
-    if node_type["toggleable"]:
-        node["enabled"] = form.get("enabled") is not None
-    return graph
+    return reader["draft"], _graph_from_form(reader["draft"], types, form), types
 
 
-@router.post("/reader/steps/{node_id}", response_class=HTMLResponse)
-async def save_step(
-    request: Request, _me: AdminDep, client: PipelineClientDep, node_id: str
-) -> HTMLResponse:
-    """Save the draft with this step as the form has it, over the revision the page showed."""
+async def _saved_first(
+    client: httpx.AsyncClient, form: FormData
+) -> tuple[int | None, bool, tuple[str, list[dict[str, Any]]] | None]:
+    """Save the form when it differs from the stored draft, as pacod-ap's Deploy and Publish
+    do: the revision to act on, whether it was saved, and the refusal if it was not."""
+    stored, graph, _types_of = await _draft_and_form(client, form)
+    revision = _int(form.get("revision")) or 0
+    if graph == stored:
+        return revision, False, None
+    r = await _send(client, "PUT", "/agents/reader/draft", {"graph": graph, "revision": revision})
+    if r.status_code != 200:
+        return None, False, _problem(r)
+    return int(r.json()["revision"]), True, None
+
+
+@router.post("/reader/save", response_class=HTMLResponse)
+async def save(request: Request, me: AdminDep, client: PipelineClientDep) -> HTMLResponse:
+    """Save the draft as the form has it, over the revision the page showed."""
     form = await request.form()
-    graph = await _edited(client, node_id, form)
-    if graph is None:
-        raise KbApiError(404, "not_found", "The draft has no such step.")
+    _stored, graph, _types_of = await _draft_and_form(client, form)
     body = {"graph": graph, "revision": _int(form.get("revision")) or 0}
     r = await _send(client, "PUT", "/agents/reader/draft", body)
     if r.status_code == 200:
         errors = sum(1 for i in r.json().get("issues", []) if i.get("severity") == "error")
-        said = "Saved." if not errors else "Saved, with errors to fix before it can go out."
-        return await _render(request, client, step=node_id, message=("good", said))
+        said = "Draft saved." if not errors else "Saved, with errors to fix before it can go out."
+        return await _render(request, client, me, message=("good", said), **_view(form))
     text, issues = _problem(r)
-    return await _render(request, client, step=node_id, message=("bad", text), refused=issues)
+    return await _render(request, client, me, message=("bad", text), refused=issues, **_view(form))
 
 
-@router.post("/reader/check/{node_id}", response_class=HTMLResponse)
-async def check_step(
-    request: Request, _me: AdminDep, client: PipelineClientDep, node_id: str
-) -> HTMLResponse:
-    """What would be wrong with the step as the form has it now, unsaved."""
+@router.post("/reader/check", response_class=HTMLResponse)
+async def check(request: Request, _me: AdminDep, client: PipelineClientDep) -> HTMLResponse:
+    """What would be wrong with the draft as the form has it now, unsaved: the header's count,
+    each card's, each step's and each setting's, each put in its place (out of band)."""
     form = await request.form()
     issues: list[dict[str, Any]] = []
+    nodes: list[dict[str, Any]] = []
+    fields: dict[str, list[str]] = {}
     try:
-        graph = await _edited(client, node_id, form)
-        if graph is not None:
-            r = await _send(client, "POST", "/agents/reader/validate", {"graph": graph})
-            if r.status_code == 200:
-                issues = [i for i in r.json().get("issues", []) if i.get("node_id") == node_id]
+        _stored, graph, types = await _draft_and_form(client, form)
+        nodes = [n for n in graph["nodes"] if n["type"] in types]
+        fields = {
+            n["id"]: list(types[n["type"]]["config_schema"].get("properties") or {}) for n in nodes
+        }
+        r = await _send(client, "POST", "/agents/reader/validate", {"graph": graph})
+        if r.status_code == 200:
+            issues = list(r.json().get("issues", []))
     except KbApiError:
         pass  # the pipeline away: saving will say so
-    return templates.TemplateResponse(
-        request, "agents/_issues.html", {"node_issues": issues, "checked": True}
-    )
+    context = {
+        "nodes": nodes,
+        "fields": fields,
+        "issues": issues,
+        "errors": sum(1 for i in issues if i.get("severity") == "error"),
+        "warnings": sum(1 for i in issues if i.get("severity") != "error"),
+    }
+    return templates.TemplateResponse(request, "agents/_check.html", context)
+
+
+# ---- the assistant ---------------------------------------------------------------------------
 
 
 async def _types(request: Request, me: Principal) -> list[dict[str, str]]:
-    """The installation's types, for the assistant to write instructions under their keys:
-    none when kb-api cannot say (the assistant is then told no keys)."""
+    """The installation's types, for the assistant to write instructions under their keys and
+    for the type map's key suggestions: none when kb-api cannot say (the assistant is then told
+    no keys)."""
     levels = _levels(request, me)
     if levels is None:
         return []
@@ -477,27 +719,31 @@ async def _types(request: Request, me: Principal) -> list[dict[str, str]]:
 async def assist(
     request: Request, me: AdminDep, client: PipelineClientDep, node_id: str
 ) -> HTMLResponse:
-    """The assistant's texts for the step as the form has it: a suggestion, put in the form by
-    the page (agentUse), saved only with the form. It calls a model, which is billed."""
+    """The assistant's texts for the step as the form has it: a suggestion, which Apply puts
+    in the form; saved only with the form. It calls a model, which is billed."""
     form = await request.form()
-    instruction = str(form.get("assist_instruction", "")).strip()
+    said = form.get(f"{node_id}.assist_instruction") or form.get("assist_instruction") or ""
+    instruction = str(said).strip()
+    field = str(form.get(f"{node_id}.assist_field") or "").strip() or None
     context: dict[str, Any] = {"suggestion": None, "error": None, "titles": {}, "widgets": {}}
+    context["node_id"] = node_id
     try:
-        registry = await _get(client, "/agents/registry")
-        graph = await _edited(client, node_id, form)
-        node = None if graph is None else next(n for n in graph["nodes"] if n["id"] == node_id)
-        if registry is not None and node is not None:
-            node_type = next(t for t in registry["node_types"] if t["type"] == node["type"])
-            for name, prop in (node_type["config_schema"].get("properties") or {}).items():
+        _stored, graph, types = await _draft_and_form(client, form)
+        node = next((n for n in graph["nodes"] if n["id"] == node_id), None)
+        if node is not None and node["type"] in types:
+            props = types[node["type"]]["config_schema"].get("properties") or {}
+            for name, prop in props.items():
                 context["titles"][name] = prop.get("title") or name
                 context["widgets"][name] = prop.get("x-widget") or ""
-        if graph is None:
+        if node is None:
             context["error"] = "The draft has no such step."
         elif not instruction:
             context["error"] = "Say what the assistant should write."
         else:
             body: dict[str, Any] = {"graph": graph, "node_id": node_id}
             body.update(instruction=instruction[:2000], types=await _types(request, me))
+            if field is not None:
+                body["field"] = field
             r = await _send(client, "POST", "/agents/reader/assist", body)
             if r.status_code == 200:
                 context["suggestion"] = r.json()
@@ -514,58 +760,73 @@ async def assist(
 async def _done(
     request: Request,
     client: PipelineClientDep,
+    me: Principal,
     r: httpx.Response,
     said: str,
-    *,
-    tab: str = "steps",
+    view: View,
 ) -> HTMLResponse:
     if r.status_code == 200:
-        return await _render(request, client, tab=tab, message=("good", said))
+        return await _render(request, client, me, message=("good", said), **view)
     text, issues = _problem(r)
-    return await _render(request, client, tab=tab, message=("bad", text), refused=issues)
+    return await _render(request, client, me, message=("bad", text), refused=issues, **view)
+
+
+async def _refused(
+    request: Request,
+    client: PipelineClientDep,
+    me: Principal,
+    refused: tuple[str, list[dict[str, Any]]],
+    form: FormData,
+) -> HTMLResponse:
+    text, issues = refused
+    return await _render(request, client, me, message=("bad", text), refused=issues, **_view(form))
 
 
 @router.post("/reader/publish", response_class=HTMLResponse)
-async def publish(
-    request: Request,
-    _me: AdminDep,
-    client: PipelineClientDep,
-    revision: int = Form(...),
-    note: str = Form("", max_length=500),
-) -> HTMLResponse:
-    """Publish the draft the page showed: readings from now on run it."""
-    body = {"revision": revision, "note": note}
-    r = await _send(client, "POST", "/agents/reader/publish", body)
+async def publish(request: Request, me: AdminDep, client: PipelineClientDep) -> HTMLResponse:
+    """Publish the draft as the form has it (saved first when it differs): readings from now on
+    run it."""
+    form = await request.form()
+    revision, saved, refused = await _saved_first(client, form)
+    if refused is not None:
+        return await _refused(request, client, me, refused, form)
+    note = str(form.get("note", ""))[:500]
+    r = await _send(client, "POST", "/agents/reader/publish", {"revision": revision, "note": note})
     number = r.json().get("published", {}).get("number") if r.status_code == 200 else None
-    said = f"Published as v{number}: readings from now on run it."
-    return await _done(request, client, r, said)
+    done = "Saved and published" if saved else "Published"
+    said = f"{done} as v{number}: readings from now on run it."
+    return await _done(request, client, me, r, said, _view(form))
 
 
 @router.post("/reader/deploy-dev", response_class=HTMLResponse)
-async def deploy_dev(
-    request: Request, _me: AdminDep, client: PipelineClientDep, revision: int = Form(...)
-) -> HTMLResponse:
-    """Make the draft the page showed the dev version, which test readings run."""
+async def deploy_dev(request: Request, me: AdminDep, client: PipelineClientDep) -> HTMLResponse:
+    """Make the draft as the form has it (saved first when it differs) the dev version, which
+    test readings run."""
+    form = await request.form()
+    revision, saved, refused = await _saved_first(client, form)
+    if refused is not None:
+        return await _refused(request, client, me, refused, form)
     r = await _send(client, "POST", "/agents/reader/deploy-dev", {"revision": revision})
     number = r.json().get("dev", {}).get("number") if r.status_code == 200 else None
-    return await _done(request, client, r, f"Deployed to dev as v{number}.")
+    said = f"{'Saved and deployed' if saved else 'Deployed'} to dev as v{number}."
+    return await _done(request, client, me, r, said, _view(form))
 
 
 @router.post("/reader/rollback", response_class=HTMLResponse)
 async def rollback(
-    request: Request, _me: AdminDep, client: PipelineClientDep, version_id: int = Form(...)
+    request: Request, me: AdminDep, client: PipelineClientDep, version_id: int = Form(...)
 ) -> HTMLResponse:
     """Readings from now on run an earlier release."""
     r = await _send(client, "POST", "/agents/reader/rollback", {"version_id": version_id})
     number = r.json().get("published", {}).get("number") if r.status_code == 200 else None
     said = f"Rolled back: readings from now on run v{number}."
-    return await _done(request, client, r, said, tab="versions")
+    return await _done(request, client, me, r, said, {"step": "", "tab": "versions"})
 
 
 @router.post("/reader/load", response_class=HTMLResponse)
 async def load_version(
     request: Request,
-    _me: AdminDep,
+    me: AdminDep,
     client: PipelineClientDep,
     version_id: int = Form(...),
     revision: int = Form(...),
@@ -573,13 +834,15 @@ async def load_version(
     """The draft becomes a copy of a version."""
     body = {"version_id": version_id, "revision": revision}
     r = await _send(client, "POST", "/agents/reader/draft/reset", body)
-    return await _done(request, client, r, "The draft is now a copy of that version.")
+    said = "The draft is now a copy of that version."
+    return await _done(request, client, me, r, said, {"step": "", "tab": "versions"})
 
 
 @router.post("/reader/adopt", response_class=HTMLResponse)
 async def readopt(
-    request: Request, _me: AdminDep, client: PipelineClientDep, revision: int = Form(...)
+    request: Request, me: AdminDep, client: PipelineClientDep, revision: int = Form(...)
 ) -> HTMLResponse:
     """The draft sets nothing of its own again: every setting is inherited."""
     r = await _send(client, "POST", "/agents/reader/adopt", {"revision": revision})
-    return await _done(request, client, r, "The draft sets nothing of its own any more.")
+    said = "The draft sets nothing of its own any more."
+    return await _done(request, client, me, r, said, {"step": "", "tab": "agent"})

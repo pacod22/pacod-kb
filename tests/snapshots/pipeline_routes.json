@@ -5,6 +5,19 @@
     "Assist": {
      "additionalProperties": false,
      "properties": {
+      "field": {
+       "anyOf": [
+        {
+         "maxLength": 64,
+         "minLength": 1,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Field"
+      },
       "graph": {
        "additionalProperties": true,
        "title": "Graph",
@@ -2231,7 +2244,7 @@
    },
    "/agents/registry": {
     "get": {
-     "description": "The steps with their settings' schemas, the prompts they set, and the gateway's models.",
+     "description": "The steps with their settings' schemas, the prompts they set (``value``: AI Management's\ntext now, which a step that sets none inherits), and the gateway's models.",
      "operationId": "get_registry_agents_registry_get",
      "responses": {
       "200": {

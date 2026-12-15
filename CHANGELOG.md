@@ -120,12 +120,18 @@ All notable changes to this project are recorded here. The format follows
   something of a type left out widens the next round to every type. The report says which types
   were read for, and why. Its prompt is AI Management's `extract_route_system`. A version may
   also give each type instructions of its own (`type_instructions` of the draft step).
-- **Agent editor** (kb-ui, admins; sidebar after AI Management): the reader's steps, each with
-  its settings set here or inherited (and what it would inherit), a step turned on or off, a
-  check as the settings are typed, what publishing would change, Publish with a note, Deploy to
-  dev, the versions with Load into the draft and Roll back, and the deployments. Every change is
-  made over the draft's revision the page showed: one made from a page left open while the draft
-  changed is refused and said so. AI Management's note on a setting the reader sets links to it.
+- **Agent editor** (kb-ui, admins; sidebar after AI Management), laid out and behaving as
+  pacod-ap's agent editor: a header with the state, prod and dev versions, the issues, Save,
+  Deploy to dev and Publish (with a note); the steps as a palette by kind and as cards on a
+  canvas (pan, zoom, fit), each with its on/off switch and issue count; a side panel with the
+  chosen step's settings (each inherited, its value shown, or set here: Override starts from the
+  inherited value, instructions included, Inherit goes back), the agent's name and description
+  and what publishing would change, the versions (Roll back, Load into draft) with the
+  deployment log, and the Test tab. Every step is edited in the page, checked as it is typed,
+  and kept by Save ("● unsaved changes" until then, and a warning before leaving); Deploy to dev
+  and Publish save first. Every change is made over the draft's revision the page showed: one
+  made from a page left open while the draft changed is refused and said so. AI Management's
+  note on a setting the reader sets links to it.
   Pipeline API: `GET /agents/registry`, `GET /agents/reader`, `PUT /agents/reader/draft`,
   `POST /agents/reader/validate`, `GET /agents/reader/effective?source=`, `POST
   /agents/reader/{deploy-dev,publish,rollback,draft/reset,adopt}`, `GET
@@ -138,10 +144,10 @@ All notable changes to this project are recorded here. The format follows
   not tested. kb-api: `POST /v1/documents/{id}/extract` takes `{"test": true}` (kb admins), and
   `GET /v1/documents/{id}` adds `test_reading` for them. Pipeline: `ExtractRequest.test` runs the
   dev version (409 when there is none).
-- **The Agent editor's assistant** ("Ask the assistant" under a step with instructions): a kb
+- **The Agent editor's assistant** (the AI assistant box of a step with instructions): a kb
   admin says what they want, and it writes that step's instructions, and for Finding entries
-  the instructions by type. "Put it in the form" fills the field; nothing is saved until the
-  draft is. A suggestion that is not a valid setting is sent back once with what is wrong. Its
+  the instructions by type, or only the one text chosen (its ✦, or the box's list). Apply puts
+  a suggestion in its setting, Apply all every one; nothing is saved until the draft is. A suggestion that is not a valid setting is sent back once with what is wrong. Its
   calls are a run in Activity (kind `editor_assist`), purpose `agent_editor_assist` in AI
   Management, where its model is chosen: "Agent editor's assistant", by default "The reading's
   model" (the one readings run with, the published version's if it sets one), unless
