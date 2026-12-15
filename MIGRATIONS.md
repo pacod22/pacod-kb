@@ -13,15 +13,42 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 ---
 
+## Upgrade notes: December 2026 — the reader as an agent
+
+Rebuild and restart kb-pipeline, kb-api and kb-ui together (`make upgrade`, or the stack's
+redeploy): the pipeline's `POST /extract` is gone, and kb-api reads with `POST /reading/turn`.
+Then nothing is required; what happens at start:
+
+- **kb-api** migrates its database: `extractions` gets `working`, `turns` and `cached_tokens`; the
+  tables `reading_turns` (a reading's conversation) and `reading_suggestions` (what waits for a
+  person) are new. Readings waiting or under way begin again, as the agent. The columns `round`,
+  `proposal`, `problems` and `routed` of `extractions` stay, unused: nothing is dropped. Reports
+  of earlier readings still show as they were.
+- **The pipeline** adopts the agent as the reader: a new published version ("Adopted: the reader
+  as an agent, in place of the fixed reader"), and the draft becomes the agent's. A draft of the
+  fixed reader that was never published is not kept: note its settings first if you want them
+  again. The fixed reader's versions stay listed in the Agent editor, marked retired; they can no
+  longer be published, deployed, rolled back to or loaded into the draft, and a reading that
+  names one runs the published version.
+- **AI Management's prompts** `extract_system`, `extract_review_system` and `extract_route_system`
+  give way to `reader_agent_system` and `reader_second_opinion_system`. A text set for the old
+  ones is not carried over; write it anew for the new ones if needed (Prompts, or the Agent
+  editor).
+- **`KB_EXTRACT_ROUNDS`** is gone: remove it from `.env` (it is ignored). A reading's budget is
+  the reader's version's: 60 turns and 1.00 USD by default, set in the Agent editor.
+- **The gateway** must offer tool calls for the reading's model (`LLM_EXTRACT_MODEL`, or the
+  version's). Until it does, readings fail and say why.
+
+---
+
 ## Upgrade notes: December 2026 — Advanced mode
 
 Nothing is required. kb-api migrates its database at start: documents get `mode` (`basic` for
 those there) and `path` (empty), the unique index on a space's documents takes the path in, and
 the tables `extractions` and `entry_sources` are new. Rebuild the pipeline image (`make upgrade`)
 for the new readers of files. Optional settings: `LLM_EXTRACT_MODEL` and
-`LLM_EXTRACT_MAX_TOKENS` (the pipeline; blank: Claude Sonnet 5.5, 32000), `KB_EXTRACT_ROUNDS`
-(kb-api; 3). The gateway must offer that model to kb's key; until it does, Advanced mode's
-readings fail and say why.
+`LLM_EXTRACT_MAX_TOKENS` (the pipeline; blank: Claude Sonnet 5.5, 32000). The gateway must offer
+that model to kb's key; until it does, Advanced mode's readings fail and say why.
 
 ---
 

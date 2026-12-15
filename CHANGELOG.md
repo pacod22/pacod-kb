@@ -9,7 +9,7 @@ All notable changes to this project are recorded here. The format follows
 ### Added
 
 - **Activity** (kb-ui, admins): a log of every AI call, search and AI agent's tool call, as runs
-  (an ingest, a reading for entries across its rounds, a search, a tool call) and their steps,
+  (an ingest, a reading for entries across its turns, a search, a tool call) and their steps,
   with what each was sent and answered, its model, tokens, cost and time. Kept
   `KB_TRACE_RETENTION_DAYS` (90) days, changeable on the page. Erasing a document, an entry, a
   space or a project blanks what any run kept of it. Pipeline API: `GET /traces`,
@@ -18,7 +18,7 @@ All notable changes to this project are recorded here. The format follows
   AI Management's calls link to their run. Readings for entries now write usage rows, so their
   cost shows in Usage & costs. A run is "error" only when one of its steps failed (`error`,
   `failed`); a check that found something to fix (`problems`) or a tool that refused does not
-  fail it, so a reading that took more than one round and was saved is "ok".
+  fail it, so a reading whose checks found something to fix, and was saved, is "ok".
 - Another AI gateway can be set in AI Management: its address, key, agent id and idle timeout,
   each the deployment's (`PACOD_GW_*`) until set, with Reset. Every call follows the change at
   once. A key or agent id goes only to the address it was given for; a saved key is encrypted
@@ -96,15 +96,28 @@ All notable changes to this project are recorded here. The format follows
   there is encrypted and sent only to the address it was saved for. pacod-broker's Python client
   is vendored (`scripts/vendor-pacod-broker.sh`).
 - **Advanced mode** of adding documents to a space (docs/entries.md, Reading documents for
-  entries): an AI model reads each file, its name and its folders for entries of the space's
-  types, checks them against the file, corrects them in rounds (`KB_EXTRACT_ROUNDS`, 3) and saves
-  them; entries there already only get their empty fields filled. The document's page reports
-  what became of each, and entries name the documents they were found in. A document there
-  already can be read so from its page. kb-api: `mode` and `path` on `POST
-  /v1/spaces/{id}/documents`, `POST /v1/documents/{id}/extract`; the pipeline: `POST /extract`
-  (levels key), the model `LLM_EXTRACT_MODEL` (default `anthropic/claude-sonnet-5-5`) and
-  `LLM_EXTRACT_MAX_TOKENS`, two prompts in AI Management. In a private space, Advanced mode is
-  what sends a file to the AI provider; Basic mode still sends nothing.
+  entries): the reader, an AI agent, reads each file, its name and its folders for entries of the
+  space's types, the people it names and how they relate to the rest, and saves them. It works
+  with tools, turn after turn, deciding itself what to do: it reads the document in parts, looks
+  up entries (by words and by meaning, in the document's space and the spaces above it that
+  whoever had it read may read), stages entries and relations each with the document's words,
+  checks them with the code that saves, asks for a second opinion, and finishes; nothing is saved
+  before. Each decision carries how sure it is: from 0.8 on it is saved, from 0.4 a person
+  decides, below it is reported. An entry there already gets its empty fields filled, tags added
+  (at most 30) and links added; a value other than its own, anything about an entry of a space
+  above, and an unsure match wait for a person under **Waiting for you** on the document's page
+  (Accept, Decline), and an entry's page says when something about it waits. An entry of a space
+  above is linked to, never copied. A reading has a budget (60 turns, 1.00 USD) and stops at it
+  saving what passed. The document's page reports what became of each entry and relation, how
+  the reader went about it, its turns, tool calls, tokens (cached ones too) and cost; entries
+  name the documents they were found in. A document there already can be read so from its page.
+  kb-api: `mode` and `path` on `POST /v1/spaces/{id}/documents`, `POST
+  /v1/documents/{id}/extract`, `GET /v1/documents/{id}/suggestions`, `POST
+  /v1/suggestions/{id}/{accept,decline}`; the pipeline: `POST /reading/turn` (levels key), the
+  model `LLM_EXTRACT_MODEL` (default `anthropic/claude-sonnet-5-5`) and `LLM_EXTRACT_MAX_TOKENS`,
+  two prompts in AI Management (`reader_agent_system`, `reader_second_opinion_system`); the
+  gateway: tool calls (`Gateway.converse`). In a private space, Advanced mode is what sends a
+  file, and what the reader looks up, to the AI provider; Basic mode still sends nothing.
 - Several entries erased at once: a type's list (table or cards) has a box for each entry and
   one for the whole page, then **Erase the chosen**. kb-api: `POST
   /v1/spaces/{id}/entries/erase`.
@@ -113,21 +126,16 @@ All notable changes to this project are recorded here. The format follows
 - More files are read, in both modes: pptx, xlsx, csv, eml, msg, epub, rtf, tex, adoc and images
   (OCR) through docling, odt, rst and org through pandoc. Any other file is read as text when it
   is text, otherwise kept with a short description instead of its bytes read as text.
-- **Picking the types first** (the reader's step `route.types`, off until a version turns it
-  on): one call picks the types a document holds from its beginning, its file name and its path,
-  and the entries are looked for of those alone; failing or picking none reads for every type.
-  Once a reading (kb-api keeps it, `ExtractRequest.routed`); a second opinion that finds
-  something of a type left out widens the next round to every type. The report says which types
-  were read for, and why. Its prompt is AI Management's `extract_route_system`. A version may
-  also give each type instructions of its own (`type_instructions` of the draft step).
 - **Agent editor** (kb-ui, admins; sidebar after AI Management), laid out and behaving as
   pacod-ap's agent editor: a header with the state, prod and dev versions, the issues, Save,
-  Deploy to dev and Publish (with a note); the steps as a palette by kind and as cards on a
-  canvas (pan, zoom, fit), each with its on/off switch and issue count; a side panel with the
-  chosen step's settings (each inherited, its value shown, or set here: Override starts from the
+  Deploy to dev and Publish (with a note); the reader's capabilities as a palette by kind and as
+  cards on a canvas around the agent (pan, zoom, fit), each tool with its on/off switch, each
+  card with its issue count; a side panel with the chosen one's settings (the model, reasoning
+  effort, instructions and instructions by type; the second opinion and when it is required;
+  the thresholds; the budget), each inherited, its value shown, or set here: Override starts from the
   inherited value, instructions included, Inherit goes back), the agent's name and description
   and what publishing would change, the versions (Roll back, Load into draft) with the
-  deployment log, and the Test tab. Every step is edited in the page, checked as it is typed,
+  deployment log, and the Test tab. Everything is edited in the page, checked as it is typed,
   and kept by Save ("● unsaved changes" until then, and a warning before leaving); Deploy to dev
   and Publish save first. Every change is made over the draft's revision the page showed: one
   made from a page left open while the draft changed is refused and said so. AI Management's
@@ -137,16 +145,17 @@ All notable changes to this project are recorded here. The format follows
   /agents/reader/{deploy-dev,publish,rollback,draft/reset,adopt}`, `GET
   /agents/reader/{versions,versions/{id},deployments}`.
 - **Test readings** (the Agent editor's Test tab): a kb admin reads a document of a space they may
-  save in with the reader's dev version, round after round, and nothing is saved: the report
-  says what would have become of each entry, with its cost, and Activity has its run (kind
+  save in with the reader's dev version, turn after turn, and nothing is saved and nothing put to
+  anyone: the report says what would have become of each entry and relation and how many
+  decisions would wait for a person, with its cost, and Activity has its run (kind
   `reading_test`). It has a row of its own (kb-api migration 10, `extractions.test`): the
   document's own reading, and its mode, stay as they are. A private file added in Basic mode is
   not tested. kb-api: `POST /v1/documents/{id}/extract` takes `{"test": true}` (kb admins), and
-  `GET /v1/documents/{id}` adds `test_reading` for them. Pipeline: `ExtractRequest.test` runs the
-  dev version (409 when there is none).
-- **The Agent editor's assistant** (the AI assistant box of a step with instructions): a kb
-  admin says what they want, and it writes that step's instructions, and for Finding entries
-  the instructions by type, or only the one text chosen (its ✦, or the box's list). Apply puts
+  `GET /v1/documents/{id}` adds `test_reading` for them. Pipeline: `test` on `/reading/turn`
+  runs the dev version (409 when there is none).
+- **The Agent editor's assistant** (the AI assistant box of a capability with instructions): a
+  kb admin says what they want, and it writes its instructions, and for the agent the
+  instructions by type, or only the one text chosen (its ✦, or the box's list). Apply puts
   a suggestion in its setting, Apply all every one; nothing is saved until the draft is. A suggestion that is not a valid setting is sent back once with what is wrong. Its
   calls are a run in Activity (kind `editor_assist`), purpose `agent_editor_assist` in AI
   Management, where its model is chosen: "Agent editor's assistant", by default "The reading's
@@ -159,13 +168,16 @@ All notable changes to this project are recorded here. The format follows
 ### Changed
 
 - **Advanced reading is an agent, the reader**, kept as versions in the pipeline's ledger
-  (`agent_definitions`, `agent_versions`, `agent_deployments`): its steps and their settings, a
-  draft, versions that are only ever added, a published one and a dev one. It is adopted at the
-  first start as version 1, which sets nothing of its own: readings run as before. A reading runs
-  the version its first round was given to its last (`POST /extract` takes `agent_version` and
-  answers `agent`; kb-api keeps it on the reading, a migration of its own). While the published
-  version sets the reading's model, token limit or prompts, AI Management shows its values and
-  refuses to change them (409 `managed_by_agent_editor`).
+  (`agent_definitions`, `agent_versions`, `agent_deployments`): what it may use (its tools, each
+  of which can be switched off) and the rules it works under (decisions, budget), with their
+  settings, as a draft, versions that are only ever added, a published one and a dev one. It is
+  adopted at the first start as a version that sets nothing of its own. A reading runs the
+  version its first turn was given to its last (`/reading/turn` takes `agent_version` and
+  answers `agent`, which kb-api keeps on the reading). While the published version sets the
+  reading's model, token limit or prompts, AI Management shows its values and refuses to change
+  them (409 `managed_by_agent_editor`). An installation that ran the fixed reader of a build
+  before this one has the agent adopted in its place; the fixed reader's versions stay listed,
+  retired (MIGRATIONS.md).
 - **AI agents' tool calls are kept**, with what the agent asked and what it was given, in kb's
   log for kb's administrators (docs/agents.md). kb-api's own log still names only the tool, the
   agent and the outcome. The tools' definitions do not change.

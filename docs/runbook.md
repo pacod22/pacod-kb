@@ -256,14 +256,19 @@ undetectable language is accepted as `unknown` with a warning).
 
 **Advanced mode** (levels only: a space's Documents page, or `mode=advanced` on kb-api's
 `POST /v1/spaces/{id}/documents`) reads a file for entries after it has been ingested
-([entries.md](entries.md#reading-documents-for-entries)). kb-api's worker runs the rounds: each is
-a job `extract` of the pipeline (`POST /extract`, levels key only), which runs on a thread of its
-own so that ingests do not wait behind it. A round lost to a restart, or whose answer cannot be read,
-is asked again, three times at most; the document's page then says why it failed. An answer cut
-off at `LLM_EXTRACT_MAX_TOKENS` is not asked again. Every call's cost counts, failed ones too. `KB_EXTRACT_ROUNDS` (kb-api, 1-10,
-default 3) caps the rounds, unless the reading agent's version sets them. Its cost is in AI
-Management, purpose `entry_extraction`. A test reading (the Agent editor's Test tab) runs the
-same jobs with the agent's dev version and saves nothing; without a dev version it fails at once.
+([entries.md](entries.md#reading-documents-for-entries)). The reader is an agent: kb-api's worker
+runs its loop, its tools on entries, its decisions and its budget, and has each turn of the model
+done by the pipeline as a short job `reading_turn` (`POST /reading/turn`, levels key only), on a
+thread of its own so that ingests do not wait behind it; readings take turns there. A turn lost
+to a restart, or whose answer cannot be read, is asked again, three times at most; then what
+was staged is saved, and with nothing staged the document's page says why it failed. A turn cut
+off at `LLM_EXTRACT_MAX_TOKENS` is not asked again. Every call's cost counts, failed ones too. A
+reading's budget (60 turns and 1.00 USD unless the reader's version sets others) ends it, saving
+what passed the checks. Its cost is in AI Management, purpose `entry_extraction`; the turns'
+prompts begin alike, so a provider that caches prompts can serve much of each from its cache
+(the report shows how many tokens came from it). What waits for a person's decision is on the document's page. A test reading (the Agent
+editor's Test tab) runs the same turns with the agent's dev version and saves nothing; without a
+dev version it fails at once.
 
 ### 3.2 Runtime switches
 
