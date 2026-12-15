@@ -154,7 +154,34 @@ def request_for(
         else [],
         # The reading's rounds are one run of the pipeline's log, named after it.
         "run_id": x.id,
+        # Its first round was given a version of the reading agent: the others run it too.
+        "agent_version": x.agent_version_id,
     }
+
+
+def pinned(x: Extraction, agent: dict[str, Any]) -> None:
+    """The version of the reading agent the pipeline gave the reading's first round: its
+    later rounds, and every try of a round, run it too."""
+    if x.agent_version_id is not None or not agent:
+        return
+    version = agent.get("version_id")
+    x.agent_version_id = version if isinstance(version, int) else None
+    keep = ("max_rounds", "attempts", "stop_when_unchanged")
+    x.settings = json.dumps({k: agent[k] for k in keep if agent.get(k) is not None})
+
+
+def settings_of(x: Extraction) -> dict[str, Any]:
+    try:
+        out = json.loads(x.settings or "{}")
+    except ValueError:
+        return {}
+    return out if isinstance(out, dict) else {}
+
+
+def attempts_of(x: Extraction) -> int:
+    """How often a round may come to nothing before the reading fails."""
+    given = settings_of(x).get("attempts")
+    return given if isinstance(given, int) and given >= 1 else ATTEMPTS
 
 
 def logged(x: Extraction, space: Space, doc: Document) -> tuple[Run, list[dict[str, Any]]]:
@@ -509,14 +536,20 @@ def take(
     *,
     rounds: int = ROUNDS,
 ) -> None:
-    """A round's answer: another round, or the entries saved."""
+    """A round's answer: another round, or the entries saved. *rounds*: at most, unless the
+    reading agent's version says otherwise; as it may say whether a round that leaves the same
+    problems is the last."""
+    given = settings_of(x)
+    if isinstance(given.get("max_rounds"), int) and given["max_rounds"] >= 1:
+        rounds = given["max_rounds"]
+    stop_when_unchanged = given.get("stop_when_unchanged") is not False
     count(x, result)
     proposal = result.get("proposal") or {}
     found = found_in(proposal)
     labels = _labels(s, space)
     tried = apply(s, access, space, doc, x, found, trial=True)
     wrong = problems(tried, result, labels)
-    unchanged = x.round > 1 and wrong == json.loads(x.problems or "[]")
+    unchanged = stop_when_unchanged and x.round > 1 and wrong == json.loads(x.problems or "[]")
     x.proposal = json.dumps(proposal, ensure_ascii=False)
     x.job_id, x.attempts = "", 0
     if wrong and x.round < rounds and not unchanged:

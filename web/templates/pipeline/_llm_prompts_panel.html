@@ -14,16 +14,21 @@
     <div class="opts-group">
       <div class="opts-header spread">
         <span>{{ p.label }}</span>
-        <span class="badge {{ 'info' if p.overridden else 'neutral' }}">{{ 'custom' if p.overridden else 'default' }}</span>
+        {% if p.managed %}<span class="badge info">reading agent</span>
+        {% else %}<span class="badge {{ 'info' if p.overridden else 'neutral' }}">{{ 'custom' if p.overridden else 'default' }}</span>{% endif %}
       </div>
       <div class="opts-body">
         <p class="config-hint">{{ p.description }}</p>
         <form class="stack-sm" data-hx-post="/kb/pipeline/settings/llm-prompts/{{ p.id }}" data-hx-target="#llm-prompts-panel" data-hx-swap="outerHTML">
           <label for="prompt-{{ p.id }}">Template</label>
-          <textarea id="prompt-{{ p.id }}" class="mono" rows="6" name="value">{{ p.value }}</textarea>
+          <textarea id="prompt-{{ p.id }}" class="mono" rows="6" name="value" {% if p.managed %}readonly{% endif %}>{{ p.value }}</textarea>
+          {% if p.managed %}
+          <p class="hint">Set by the reading agent's published version: change it in the Agent editor.</p>
+          {% else %}
           <div class="row end">
             <button class="btn btn-sm btn-primary" type="submit">Save</button>
           </div>
+          {% endif %}
         </form>
       </div>
     </div>

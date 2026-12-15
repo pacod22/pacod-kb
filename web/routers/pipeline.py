@@ -281,9 +281,10 @@ async def update_llm_config(
     error: str | None = None
     try:
         resp = await client.patch("/llm-config", json=payload)
-        if resp.status_code == 422:
+        if resp.status_code in (409, 422):
             detail = resp.json().get("detail")
-            # The pipeline's own refusal (unknown_model) names the model; pydantic's is a list.
+            # The pipeline's own refusal (unknown_model; managed_by_agent_editor, a setting
+            # the reading agent's version sets) says what; pydantic's is a list.
             error = (
                 str(detail.get("message") or detail.get("code"))
                 if isinstance(detail, dict)
@@ -460,7 +461,11 @@ async def update_llm_prompt(
     error: str | None = None
     try:
         resp = await client.patch(f"/llm-prompts/{_seg(prompt_id)}", json={"value": value})
-        resp.raise_for_status()
+        detail = resp.json().get("detail") if resp.status_code == 409 else None
+        if isinstance(detail, dict):  # the reading agent's version sets it
+            error = str(detail.get("message") or detail.get("code"))
+        else:
+            resp.raise_for_status()
     except Exception as exc:
         error = str(exc)
 

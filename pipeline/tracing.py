@@ -72,6 +72,7 @@ class Run:
     actor: str | None = None
     agent: str | None = None
     title: str | None = None
+    agent_version: int | None = None  # a reading's: the reading agent's version it ran
     refs: list[Ref] = field(default_factory=list)  # every step's
     factory: Any = None
     written: bool = False
@@ -132,6 +133,7 @@ def run_scope(
     actor: str | None = None,
     agent: str | None = None,
     title: str | None = None,
+    agent_version: int | None = None,
     refs: Iterable[Ref] = (),
     session_factory: Any = None,
 ) -> Iterator[Run]:
@@ -146,6 +148,7 @@ def run_scope(
         actor=actor,
         agent=agent,
         title=(title or "")[:300] or None,
+        agent_version=agent_version,
         refs=list(dict.fromkeys([*refs, *refs_of(doc_ids=[doc_id])])),
         factory=session_factory,
     )
@@ -206,6 +209,7 @@ def _ensure_run(s: Any, run: Run, at: str) -> Any:
             doc_id=run.doc_id,
             actor=run.actor,
             agent=run.agent,
+            agent_version=run.agent_version,
             steps=0,
             input_tokens=0,
             output_tokens=0,
@@ -217,7 +221,7 @@ def _ensure_run(s: Any, run: Run, at: str) -> Any:
     else:
         row.status = "running"
         row.level = bool(row.level) or run.level
-        for name in ("title", "project", "doc_id", "actor", "agent"):
+        for name in ("title", "project", "doc_id", "actor", "agent", "agent_version"):
             if getattr(row, name) is None and getattr(run, name) is not None:
                 setattr(row, name, getattr(run, name))
     if not run.written:
@@ -463,6 +467,7 @@ def run_summary(row: Any, *, names: bool = True) -> dict[str, Any]:
         "doc_id": row.doc_id if names else None,
         "actor": row.actor,
         "agent": row.agent,
+        "agent_version": row.agent_version,
         "steps": int(row.steps or 0),
         "input_tokens": int(row.input_tokens or 0),
         "output_tokens": int(row.output_tokens or 0),

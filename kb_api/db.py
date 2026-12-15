@@ -104,6 +104,10 @@ class Extraction(Base):
     started_at: Mapped[str]
     started_by: Mapped[str]  # who had it read: the entries are theirs
     finished_at: Mapped[str | None]
+    # The reading agent's version its rounds run (the pipeline's, given with the first round)
+    # and, JSON, what of it kb-api applies: max_rounds, attempts, stop_when_unchanged.
+    agent_version_id: Mapped[int | None] = mapped_column(default=None)
+    settings: Mapped[str] = mapped_column(default="{}")
 
 
 class EntrySource(Base):
@@ -572,6 +576,12 @@ MIGRATIONS: list[list[str]] = [
         )
         """,
         "CREATE INDEX entry_sources_document ON entry_sources (document_id)",
+    ],
+    # The version of the reading agent a reading runs (pipeline/agents), given with its first
+    # round, and what of it kb-api applies itself: the rounds, the tries of a round.
+    [
+        "ALTER TABLE extractions ADD COLUMN agent_version_id integer",
+        "ALTER TABLE extractions ADD COLUMN settings text NOT NULL DEFAULT '{}'",
     ],
 ]
 

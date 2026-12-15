@@ -1,6 +1,10 @@
 """Advanced reading: kb-api has a round of finding the entries in a document done
 (pipeline/extraction.py). The job only reads and asks the model, so it runs beside the job
-worker that changes things; kb-api follows it at /jobs/{id} as any other."""
+worker that changes things; kb-api follows it at /jobs/{id} as any other.
+
+The round runs a version of the reading agent (pipeline/agents): the one kb-api names, else
+the published one. Which it is, and what of it kb-api applies itself (the rounds, the tries of
+a round), is the answer's ``agent``, which kb-api keeps for the reading's later rounds."""
 
 from __future__ import annotations
 
@@ -10,6 +14,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from pipeline import levels
+from pipeline.agents.effective import Reading, resolve
+from pipeline.agents.store import load_compiled
 from pipeline.api import (
     AuthDep,
     _create_job,
@@ -38,6 +44,7 @@ def _run_extract(
     gateway: Gateway,
     ledger: Any | None,
     actor: str | None,
+    reading: Reading,
 ) -> None:
     from pipeline import tracing
     from pipeline.runtime_config import get_runtime_config
@@ -53,6 +60,7 @@ def _run_extract(
             doc_id=req.doc_id,
             actor=actor,
             title=req.file_name,
+            agent_version=reading.version_id,
         ):
             result = run_round(
                 req,
@@ -63,12 +71,13 @@ def _run_extract(
                 runtime=get_runtime_config(ledger),
                 trace=run_id,
                 actor=actor,
+                reading=reading,
             )
     except Exception as exc:
         logger.warning("Advanced reading of %s failed: %s", req.doc_id[:8], exc)
         # What the calls made before it went wrong used, to be counted all the same.
         spent = (
-            {"usage": exc.usage, "model": exc.model, "final": exc.final}
+            {"usage": exc.usage, "model": exc.model, "final": exc.final, "agent": reading.agent()}
             if isinstance(exc, RoundFailedError)
             else None
         )
@@ -77,14 +86,34 @@ def _run_extract(
     _finish_job(job_id, result=result)
 
 
+def _reading(ledger: Any | None, version_id: int | None) -> Reading:
+    """The settings of a round by version *version_id* (None: the published one)."""
+    from pipeline.runtime_config import get_runtime_config
+
+    try:
+        compiled = load_compiled(ledger, version_id)
+    except LookupError:
+        raise HTTPException(
+            status_code=404, detail=f"no version {version_id} of the reading agent"
+        ) from None
+    return resolve(compiled, session_factory=ledger, runtime=get_runtime_config(ledger))
+
+
 @router.post("/extract", status_code=202)
-def extract(req: ExtractRequest, request: Request, _auth: AuthDep) -> dict[str, str]:
+def extract(req: ExtractRequest, request: Request, _auth: AuthDep) -> dict[str, Any]:
     """Start a round of advanced reading of a document; kb-api's alone."""
     if not levels.by_levels_key():
         raise HTTPException(status_code=403, detail="only kb-api has documents read for entries")
     if _document_in(request.app, req.doc_id, req.project) is None:
         raise HTTPException(status_code=404, detail="no such document in that project")
-    params: dict[str, Any] = {"project": req.project, "doc_id": req.doc_id, "round": req.round}
+    ledger = _ledger_factory_from_app(request)
+    reading = _reading(ledger, req.agent_version)
+    params: dict[str, Any] = {
+        "project": req.project,
+        "doc_id": req.doc_id,
+        "round": req.round,
+        "agent_version": reading.version_id,
+    }
     job_id = _create_job("extract", params)
     _enqueue_side(
         _run_extract,
@@ -93,7 +122,8 @@ def extract(req: ExtractRequest, request: Request, _auth: AuthDep) -> dict[str, 
         request.app.state.config,
         request.app.state.document_store,
         _gateway_from_app(request),
-        _ledger_factory_from_app(request),
+        ledger,
         params.get("actor"),
+        reading,
     )
-    return {"job_id": job_id}
+    return {"job_id": job_id, "agent": reading.agent()}

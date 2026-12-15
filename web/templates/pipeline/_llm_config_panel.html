@@ -2,6 +2,7 @@
 {% set defaults = llm_state.get('env_default', {}) %}
 {% set models = llm_state.get('available_models', []) %}
 {% set template_models = llm_state.get('templates', {}) %}
+{% set managed = llm_state.get('managed', []) %}
 <section id="llm-config-panel" class="section-card"
          hx-get="/kb/pipeline/settings/llm-config" hx-trigger="gateway-changed from:body" hx-swap="outerHTML">
   <div class="sc-header"><h2>Models</h2></div>
@@ -15,7 +16,7 @@
     {% set broker_models = llm_state.get('broker_models', []) %}
     {% macro model_select(field) %}
       {% set current = cfg.get(field, '') or defaults.get(field, '') %}
-      <select id="{{ field }}" class="sm mono" name="{{ field }}">
+      <select id="{{ field }}" class="sm mono" name="{{ field }}" {% if field in managed %}disabled{% endif %}>
         <optgroup label="Templates">
           {% for m in models if m in template_models %}<option value="{{ m }}" {% if m == current %}selected{% endif %}>{{ m }} — uses {{ template_models[m] }}</option>{% endfor %}
         </optgroup>
@@ -50,11 +51,14 @@
           <label for="extract_model">Advanced reading (finding entries in documents)</label>
           {{ model_select('extract_model') }}
           <p class="hint break">Default <code>{{ defaults.get('extract_model', '—') }}</code> (<code>LLM_EXTRACT_MODEL</code>); used for files added in Advanced mode</p>
+          {% if 'extract_model' in managed %}<p class="hint">Set by the reading agent's published version: change it in the Agent editor.</p>{% endif %}
         </div>
         <div class="field">
           <label for="extract_max_tokens">Advanced reading max output tokens</label>
           <input id="extract_max_tokens" class="sm" name="extract_max_tokens" inputmode="numeric"
-                 value="{{ cfg.get('extract_max_tokens', defaults.get('extract_max_tokens', 32000)) }}">
+                 value="{{ cfg.get('extract_max_tokens', defaults.get('extract_max_tokens', 32000)) }}"
+                 {% if 'extract_max_tokens' in managed %}disabled{% endif %}>
+          {% if 'extract_max_tokens' in managed %}<p class="hint">Set by the reading agent's published version: change it in the Agent editor.</p>{% endif %}
         </div>
       </div>
       <div class="grid-2">

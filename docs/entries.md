@@ -240,6 +240,13 @@ The model is `LLM_EXTRACT_MODEL` (Claude Sonnet 5.5 unless set), changed in AI M
 each call is listed with its cost. In a private space, choosing Advanced is what sends the file to
 the AI provider ([levels.md](levels.md#private-spaces)).
 
+The reading is an agent, **the reader**, kept as versions: its steps (the document, the known
+entries, finding the entries, the second opinion, the quotes, the trial save, the rounds, the
+saving) and their settings. Each reading runs the version published when it began, to its last
+round. A setting a version leaves blank is AI Management's, or the environment's; one it sets
+itself is shown in AI Management and cannot be changed there. The first version sets nothing of
+its own, so the reader reads as described here until a version says otherwise.
+
 Each reading is one run in kb's log (**Activity**, for kb's administrators): its calls with what
 the model was sent and answered, the check of its words, the trial save and what was decided,
 round after round. The document's page links to it for them.

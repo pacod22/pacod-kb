@@ -140,7 +140,7 @@ services:
       - CONTENT_SECURITY_LLM_ENABLED=${CONTENT_SECURITY_LLM_ENABLED:-false}
       - CONTENT_SECURITY_LLM_MODEL=${CONTENT_SECURITY_LLM_MODEL:-}
       - CONTENT_SECURITY_LLM_TIMEOUT_SECS=${CONTENT_SECURITY_LLM_TIMEOUT_SECS:-15}
-      # The log of AI, search and tool requests (Activity): days kept; AI Management may change it.
+      # The log of AI, search and tool requests (Activity): days kept; the Activity page may change it.
       - KB_TRACE_RETENTION_DAYS=${KB_TRACE_RETENTION_DAYS:-90}
       # pacod-broker, read only (the Broker page); blank URL = no broker. An admin may override
       # these on the Broker page. The token never goes to kb-ui.
