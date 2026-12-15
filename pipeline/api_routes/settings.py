@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import pipeline.api as core
 from pipeline import gateway_config, tracing
+from pipeline.agents import lock
 from pipeline.api import (
     AuthDep,
     _collection_owner,
@@ -199,8 +200,17 @@ def _broker_listing(request: Request, rows: list[GatewayModel]) -> dict[str, Any
 def _llm_state(
     factory: Any, rows: list[GatewayModel], broker_listing: dict[str, Any] | None = None
 ) -> dict[str, Any]:
+    """The settings as readings and conversions run with them: a setting the reading agent's
+    published version sets itself shows its value, and is named in ``managed``."""
     templates = {r.id: r.model for r in rows if r.kind == "template" and r.model}
-    return get_runtime_config_state(factory, [r.id for r in rows], templates, broker_listing)
+    state = get_runtime_config_state(factory, [r.id for r in rows], templates, broker_listing)
+    mine = lock.of_group(lock.owned(factory), "runtime")
+    state["effective"] = lock.with_owned(state.get("effective") or {}, mine)
+    state["managed"] = sorted(mine)
+    for name in (v for k, v in mine.items() if k in MODEL_FIELDS):
+        if name not in state["available_models"]:
+            state["available_models"].append(name)
+    return state
 
 
 @router.get("/llm-config")
@@ -217,6 +227,12 @@ def patch_llm_config(
 ) -> dict[str, Any]:
     factory = _ledger_factory_from_app(request)
     updates = req.model_dump(exclude_unset=True)
+    # What the reading agent's published version sets is changed in the agent editor alone.
+    mine = lock.of_group(lock.owned(factory), "runtime")
+    refused = lock.conflicts(updates, mine)
+    if refused:
+        raise HTTPException(status_code=409, detail=lock.message(refused))
+    updates = lock.without_owned(updates, mine)
     rows = _gateway_model_rows(_gateway_from_app(request))
     if rows:
         # Only a changed name is checked: the form sends both names on every save, and the
@@ -238,9 +254,21 @@ def patch_llm_config(
     return _llm_state(factory, rows, _broker_listing(request, rows))
 
 
+def _prompt_state(factory: Any) -> dict[str, Any]:
+    """The prompts as calls use them: one the reading agent's published version sets itself
+    shows its text, ``managed``."""
+    state = list_prompt_state(factory)
+    mine = lock.of_group(lock.owned(factory), "prompt")
+    for prompt in state["prompts"]:
+        prompt["managed"] = prompt["id"] in mine
+        if prompt["managed"]:
+            prompt["value"] = mine[prompt["id"]]
+    return state
+
+
 @router.get("/llm-prompts")
 def get_llm_prompts(request: Request, _auth: AuthDep) -> dict[str, Any]:
-    return list_prompt_state(_ledger_factory_from_app(request))
+    return _prompt_state(_ledger_factory_from_app(request))
 
 
 @router.patch("/llm-prompts/{prompt_id}")
@@ -250,13 +278,15 @@ def patch_llm_prompt(
     req: PromptPatchRequest,
     _auth: AuthDep,
 ) -> dict[str, Any]:
+    factory = _ledger_factory_from_app(request)
+    mine = lock.of_group(lock.owned(factory), "prompt")
+    if prompt_id in mine:
+        if req.value != mine[prompt_id]:
+            raise HTTPException(status_code=409, detail=lock.message([prompt_id]))
+        return _prompt_state(factory)  # the text shown, sent back: no change
     try:
-        return set_prompt_text(
-            _ledger_factory_from_app(request),
-            prompt_id,
-            req.value,
-            updated_by=request_actor() or "api",
-        )
+        set_prompt_text(factory, prompt_id, req.value, updated_by=request_actor() or "api")
+        return _prompt_state(factory)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"unknown prompt: {prompt_id}") from None
     except Exception as exc:
@@ -272,7 +302,10 @@ def patch_llm_prompt(
 def gateway_status(request: Request, _auth: AuthDep) -> dict[str, Any]:
     """Whether AI is set up, where the gateway is, and the models in use (no key)."""
     gateway = _gateway_from_app(request)
-    effective = get_runtime_config(_ledger_factory_from_app(request))
+    factory = _ledger_factory_from_app(request)
+    effective = lock.with_owned(
+        get_runtime_config(factory), lock.of_group(lock.owned(factory), "runtime")
+    )
     converter, security = str(effective["converter_model"]), str(effective["security_model"])
     extract = str(effective["extract_model"])
 

@@ -6,7 +6,9 @@ is never silently dropped:
 * database mode — the document database itself (the store's session factory);
 * filesystem mode — ``{index_dir}/ledger.db``, a small SQLite file (WAL) holding only
   the ``app_settings``, ``usage_events`` and ``ai_interactions`` tables, and the log of runs
-  (``trace_runs``, ``trace_steps``, ``trace_refs``: pipeline/tracing.py).
+  (``trace_runs``, ``trace_steps``, ``trace_refs``: pipeline/tracing.py), and the reading
+  agent's draft and versions (``agent_definitions``, ``agent_versions``,
+  ``agent_deployments``: pipeline/agents).
 
 Columns added to these tables after a database was created are back-filled by
 :func:`ensure_ledger_columns` (``create_all`` never ALTERs an existing table).
@@ -30,6 +32,9 @@ LEDGER_TABLES = (
     "trace_runs",
     "trace_steps",
     "trace_refs",
+    "agent_definitions",
+    "agent_versions",
+    "agent_deployments",
 )
 
 # (table, column, DDL type) added after the first release of each table.
@@ -42,6 +47,7 @@ _LATE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("ai_interactions", "request_id", "VARCHAR(64)"),
     ("ai_interactions", "model_served", "VARCHAR(255)"),
     ("ai_interactions", "project", "VARCHAR(64)"),
+    ("trace_runs", "agent_version", "INTEGER"),
 )
 
 _lock = threading.Lock()

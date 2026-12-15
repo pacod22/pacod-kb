@@ -114,6 +114,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Advanced reading is an agent, the reader**, kept as versions in the pipeline's ledger
+  (`agent_definitions`, `agent_versions`, `agent_deployments`): its steps and their settings, a
+  draft, versions that are only ever added, a published one and a dev one. It is adopted at the
+  first start as version 1, which sets nothing of its own: readings run as before. A reading runs
+  the version its first round was given to its last (`POST /extract` takes `agent_version` and
+  answers `agent`; kb-api keeps it on the reading, a migration of its own). While the published
+  version sets the reading's model, token limit or prompts, AI Management shows its values and
+  refuses to change them (409 `managed_by_agent_editor`).
 - **AI agents' tool calls are kept**, with what the agent asked and what it was given, in kb's
   log for kb's administrators (docs/agents.md). kb-api's own log still names only the tool, the
   agent and the outcome. The tools' definitions do not change.

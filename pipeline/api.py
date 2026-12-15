@@ -873,6 +873,13 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     _ledger_factory = ledger_session_factory(config, document_store)
     app.state.ledger_factory = _ledger_factory
     configure_prompt_session_factory(_ledger_factory)
+    from pipeline.agents.store import ensure_reader
+
+    try:
+        # Advanced reading as an agent: at the first start, version 1 sets nothing of its own.
+        ensure_reader(_ledger_factory)
+    except Exception:
+        logger.warning("The reading agent could not be set up", exc_info=True)
     from pipeline.projects import make_project_registry
 
     project_registry = make_project_registry(config, _job_session_factory)

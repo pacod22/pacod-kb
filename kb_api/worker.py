@@ -374,7 +374,7 @@ class Worker:
         if body is None:
             return
         try:
-            job_id = await self._pipeline.extract(body, actor=x.started_by)
+            job_id, agent = await self._pipeline.extract(body, actor=x.started_by)
         except PipelineRefused as exc:
             if exc.status not in (404, 422):
                 raise
@@ -386,6 +386,7 @@ class Worker:
             current = s.get(Extraction, x.id)
             if current is not None and current.status == "waiting":
                 current.status, current.job_id = "asking", job_id
+                extracting.pinned(current, agent)
 
         await self._db.run(_asked)
 
@@ -414,7 +415,7 @@ class Worker:
                 extracting.count(current, spent)  # a round that went wrong may have cost
                 current.attempts += 1
                 # final: the pipeline knows that asking again would go wrong the same way.
-                if spent.get("final") or current.attempts >= extracting.ATTEMPTS:
+                if spent.get("final") or current.attempts >= extracting.attempts_of(current):
                     extracting.failed(current, error)
                     return (*extracting.logged(current, space, doc), True)
                 current.status, current.job_id = "waiting", ""  # the round once more

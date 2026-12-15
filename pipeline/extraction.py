@@ -14,6 +14,10 @@ to included.
 Only entries the document names go to the model: one the knowledge base has is sent when its
 title, its email address or the longest word of its title is in the document, its file name or
 its path. Whoever chose to have a file read sent that file, not the rest of the space.
+
+What a round does is set by a version of the reading agent (pipeline/agents): its models,
+prompts and limits, and whether the second opinion and the quotes are checked. A version that
+sets nothing reads as this module's defaults, AI Management's settings and prompts say.
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ from pipeline.gateway import (
 )
 
 if TYPE_CHECKING:
+    from pipeline.agents.effective import Reading
     from pipeline.config import Config
     from pipeline.document_store import DocumentStore
     from pipeline.gateway import Gateway
@@ -48,6 +53,8 @@ logger = logging.getLogger(__name__)
 PURPOSE = "entry_extraction"  # the gateway's task and the interaction log's purpose
 MAX_DOC_CHARS = 200_000  # of the document's Markdown, as the converter takes it
 _SCANT_CHARS = 200  # with less text than this, a PDF goes to the model as it is too
+KNOWN_MAX = 5000  # entries kb-api tells of, the latest changed first
+MIN_WORD_LEN = 4  # the shortest longest word of a title that names its entry
 _KEY = r"^[a-z][a-z0-9_]{0,39}$"
 Source = Literal["document", "file_name", "path"]
 IssueKind = Literal["wrong", "missing", "unsupported", "missing_entry", "extra_entry", "wrong_type"]
@@ -98,12 +105,15 @@ class ExtractRequest(BaseModel):
     path: str = Field(default="", max_length=500)
     round: int = Field(default=1, ge=1, le=10)
     types: list[TypeSpec] = Field(min_length=1, max_length=100)
-    known: list[KnownEntry] = Field(default_factory=list, max_length=5000)
+    known: list[KnownEntry] = Field(default_factory=list, max_length=KNOWN_MAX)
     previous: dict[str, Any] | None = None
     problems: list[str] = Field(default_factory=list, max_length=500)
     # The reading's id (kb-api's extraction): its rounds are one run of the log, and the
     # gateway's trace (pipeline/tracing.py). None: the job's.
     run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,64}$")
+    # The version of the reading agent its rounds run (pipeline/agents): kb-api sends the one
+    # its first round was given. None: the published version.
+    agent_version: int | None = Field(default=None, ge=1)
 
 
 # ---- what the model answers ---------------------------------------------------------------
@@ -152,13 +162,15 @@ def _object(properties: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def proposal_format(req: ExtractRequest) -> dict[str, Any]:
+def proposal_format(
+    req: ExtractRequest, sources: tuple[str, ...] = get_args(Source)
+) -> dict[str, Any]:
     keys = sorted({f.key for t in req.types for f in t.fields})
     cell = _object(
         {
             "field": {"type": "string", "enum": keys} if keys else {"type": "string"},
             "text": {"type": "string"},
-            "source": {"type": "string", "enum": ["document", "file_name", "path"]},
+            "source": {"type": "string", "enum": list(sources)},
             "quote": {"type": "string"},
         }
     )
@@ -233,9 +245,11 @@ def _norm(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
-def relevant(known: list[KnownEntry], *texts: str) -> list[KnownEntry]:
+def relevant(
+    known: list[KnownEntry], *texts: str, min_word_len: int = MIN_WORD_LEN
+) -> list[KnownEntry]:
     """The known entries the texts name: by title, email address or the longest word of the
-    title (a surname, mostly)."""
+    title (a surname, mostly), if it has *min_word_len* letters or more."""
     hay = _norm(" ".join(texts))
     words = set(re.findall(r"\w+", hay))
     out = []
@@ -245,7 +259,7 @@ def relevant(known: list[KnownEntry], *texts: str) -> list[KnownEntry]:
         if (
             (title and title in hay)
             or (entry.email and _norm(entry.email) in hay)
-            or (len(longest) >= 4 and longest in words)
+            or (len(longest) >= min_word_len and longest in words)
         ):
             out.append(entry)
     return out
@@ -259,13 +273,23 @@ def _known_text(known: list[KnownEntry]) -> str:
     )
 
 
-def _context(req: ExtractRequest, known: list[KnownEntry], document: str) -> str:
+def _context(
+    req: ExtractRequest,
+    known: list[KnownEntry],
+    document: str,
+    *,
+    file_name: bool = True,
+    path: bool = True,
+) -> str:
+    """What the model is told; the file name and the folder path unless the version reads
+    neither."""
     from pipeline.content_security import wrap_untrusted
 
+    head = f"File name: {req.file_name}\n" if file_name else ""
+    head += f"Folder path: {req.path or '(none)'}\n" if path else ""
+    head += "\n" if head else ""
     return (
-        f"File name: {req.file_name}\n"
-        f"Folder path: {req.path or '(none)'}\n\n"
-        f"Types of entries:\n{types_text(req.types)}\n\n"
+        f"{head}Types of entries:\n{types_text(req.types)}\n\n"
         f"Entries the knowledge base has:\n{_known_text(known)}\n\n"
         f"The document:\n{wrap_untrusted(document, preamble='')}"
     )
@@ -320,18 +344,26 @@ class _Calls:
     doc_id: str | None = None
 
     def ask(
-        self, system: str, user: str | list[dict[str, Any]], answer: dict[str, Any], log: str
+        self,
+        system: str,
+        user: str | list[dict[str, Any]],
+        answer: dict[str, Any],
+        log: str,
+        *,
+        model: str | None = None,
+        max_tokens: int | None = None,
     ) -> Completion:
-        """Ask the model; *log* is what the interaction log keeps of *user* (the text, with
-        a file part named rather than copied)."""
+        """Ask *model* (the draft's when None); *log* is what the interaction log keeps of
+        *user* (the text, with a file part named rather than copied)."""
         from pipeline.parsers.llm import _log_interaction
 
+        model, max_tokens = model or self.model, max_tokens or self.max_tokens
         try:
             done = self.gateway.complete(
-                model=self.model,
+                model=model,
                 system=system,
                 user=user,
-                max_tokens=self.max_tokens,
+                max_tokens=max_tokens,
                 attribution=self.attribution,
                 stream=True,
                 total_timeout=self.timeout,
@@ -341,25 +373,25 @@ class _Calls:
             # An answer that came but cannot be used (cut off, declined) was paid for.
             spent = exc.completion if isinstance(exc, GatewayOutputError) else None
             _log_interaction(
-                self.session_factory, self.model, self.attribution, status="error",
+                self.session_factory, model, self.attribution, status="error",
                 system_prompt=system, request_user=log, temperature=None,
-                max_tokens=self.max_tokens, error=exc, completion=spent, purpose=PURPOSE,
+                max_tokens=max_tokens, error=exc, completion=spent, purpose=PURPOSE,
                 doc_id=self.doc_id,
             )  # fmt: skip
             if spent is not None:
                 self.completions.append(spent)
-                self._count(spent)
+                self._count(spent, model)
             raise
         _log_interaction(
-            self.session_factory, self.model, self.attribution, status="ok",
+            self.session_factory, model, self.attribution, status="ok",
             system_prompt=system, request_user=log, temperature=None,
-            max_tokens=self.max_tokens, completion=done, purpose=PURPOSE, doc_id=self.doc_id,
+            max_tokens=max_tokens, completion=done, purpose=PURPOSE, doc_id=self.doc_id,
         )  # fmt: skip
         self.completions.append(done)
-        self._count(done)
+        self._count(done, model)
         return done
 
-    def _count(self, done: Completion) -> None:
+    def _count(self, done: Completion, model: str) -> None:
         """The call in the usage ledger, which AI Management's figures and chart read."""
         from pipeline.llm_management import record_usage_event
 
@@ -368,7 +400,7 @@ class _Calls:
             user_id=self.attribution.user_id,
             session_id=None,
             turn_id=self.attribution.trace,
-            model=done.model_served or self.model,
+            model=done.model_served or model,
             purpose=PURPOSE,
             input_tokens=done.usage.input_tokens,
             output_tokens=done.usage.output_tokens,
@@ -446,15 +478,21 @@ def run_round(
     runtime: dict[str, Any] | None,
     trace: str,
     actor: str | None,
+    reading: Reading | None = None,
 ) -> dict[str, Any]:
-    """One round: the proposal, the second opinion and the quotes not found."""
+    """One round: the proposal, the second opinion and the quotes not found. *reading*: the
+    version of the reading agent's settings (None: one that sets nothing of its own)."""
     from pipeline import tracing
-    from pipeline.prompt_config import get_prompt_text
-    from pipeline.runtime_config import extract_settings
+    from pipeline.agents.effective import resolve
 
+    if reading is None:
+        reading = resolve(None, session_factory=session_factory, runtime=runtime)
+    file_name = req.file_name if reading.use_file_name else ""
+    path = req.path if reading.use_path else ""
     body = _with_title(store, req.doc_id, req.file_name, store.load_body(req.doc_id))
-    document = body[:MAX_DOC_CHARS]
-    known = relevant(req.known, document, req.file_name, req.path)
+    document = body[: reading.max_chars]
+    known = relevant(req.known, document, file_name, path, min_word_len=reading.known_min_word_len)
+    known = known[: reading.known_max_sent]
     run = tracing.current()
     if run is not None:
         # Its texts hold the document and the entries sent: erasing either blanks them.
@@ -462,33 +500,38 @@ def run_round(
             ("document", req.doc_id),
             *(tracing.external_ref(req.project, k.id) for k in known),
         ]
-    settings = extract_settings(runtime)
     calls = _Calls(
         gateway=gateway,
-        model=settings.model,
-        max_tokens=settings.max_tokens,
+        model=reading.model,
+        max_tokens=reading.max_tokens,
         timeout=config.llm_converter_timeout_secs,
         attribution=Attribution(task=PURPOSE, user_id=actor, trace=trace, end_user=req.project),
         session_factory=session_factory,
         completions=[],
         doc_id=req.doc_id,
     )
-    context = _context(req, known, document)
+    sources = {"document": body}
+    if reading.use_file_name:
+        sources["file_name"] = req.file_name
+    if reading.use_path:
+        sources["path"] = req.path
+    answer = proposal_format(req, tuple(sources))
+    context = _context(req, known, document, file_name=reading.use_file_name, path=reading.use_path)
     draft = _draft_text(req, context)
     user: str | list[dict[str, Any]] = draft
     log = draft
-    if len(document.strip()) < _SCANT_CHARS and req.file_name.lower().endswith(".pdf"):
+    scant = len(document.strip()) < reading.pdf_text_threshold
+    if scant and req.file_name.lower().endswith(".pdf"):
         user = _with_pdf(store, req.doc_id, draft)
         if user is not draft:
             log = f"[the PDF file {req.file_name}, sent as it is]\n\n{draft}"
-    system = get_prompt_text(session_factory, "extract_system")
     try:
         try:
-            answered = calls.ask(system, user, proposal_format(req), log)
+            answered = calls.ask(reading.prompt, user, answer, log)
         except GatewayError as exc:
             if user is draft or exc.code != "unsupported_feature":
                 raise
-            answered = calls.ask(system, draft, proposal_format(req), draft)
+            answered = calls.ask(reading.prompt, draft, answer, draft)
         proposal = _proposal(answered)
     except Exception as exc:
         if not calls.completions:
@@ -497,54 +540,63 @@ def run_round(
         if isinstance(exc, GatewayOutputError) and exc.code == "length":
             # The same file gets the same answer, cut off at the same place: no use asking again.
             final = True
+            where = (
+                "in the reading agent's Finding entries step"
+                if "runtime.extract_max_tokens" in reading.own
+                else "for advanced reading in AI Management"
+            )
             message = (
-                f"The model's answer was cut off at its limit of {settings.max_tokens} tokens:"
-                " the file holds more than one answer can take. An admin can raise the limit"
-                " for advanced reading in AI Management, or the file can be split."
+                f"The model's answer was cut off at its limit of {reading.max_tokens} tokens:"
+                f" the file holds more than one answer can take. An admin can raise the limit"
+                f" {where}, or the file can be split."
             )
         raise RoundFailedError(
-            message, usage=calls.usage(), model=calls.served(settings.model), final=final
+            message, usage=calls.usage(), model=calls.served(reading.model), final=final
         ) from exc
 
     review, review_error = Review(), ""
-    if proposal.entries:
+    if proposal.entries and reading.review:
         check = (
             f"{context}\n\nThe entries taken from it:\n"
             f"{json.dumps(proposal.model_dump(), ensure_ascii=False)}"
         )
         try:
             judged = calls.ask(
-                get_prompt_text(session_factory, "extract_review_system"),
+                reading.review_prompt,
                 check,
                 review_format(),
                 check,
+                model=reading.review_model,
+                max_tokens=reading.review_max_tokens,
             )
             review = Review.model_validate(parse_answer(judged.text))
         except (GatewayError, ValueError, ValidationError) as exc:
             # A second opinion that fails leaves the proposal to kb-api's own checks.
             logger.warning("The review of %s failed: %s", req.doc_id[:8], exc)
             review_error = str(exc)[:300]
-    else:
+    elif not proposal.entries:
         review = Review(verdict="complete")
 
-    sources = {"document": body, "file_name": req.file_name, "path": req.path}
-    with tracing.step(
-        "check",
-        "quotes",
-        request={"round": req.round, "values": sum(len(e.cells) for e in proposal.entries)},
-    ) as note:
-        unquoted = quote_problems(proposal, sources)
-        note.response = {"not_found": unquoted}
-        note.status = "ok" if not unquoted else "problems"
+    unquoted: list[dict[str, str]] = []
+    if reading.quotes:
+        with tracing.step(
+            "check",
+            "quotes",
+            request={"round": req.round, "values": sum(len(e.cells) for e in proposal.entries)},
+        ) as note:
+            unquoted = quote_problems(proposal, sources)
+            note.response = {"not_found": unquoted}
+            note.status = "ok" if not unquoted else "problems"
     return {
         "proposal": proposal.model_dump(),
         "review": review.model_dump(),
         "review_error": review_error,
         "quote_problems": unquoted,
-        "model": calls.served(settings.model),
+        "model": calls.served(reading.model),
         "usage": calls.usage(),
-        "truncated": len(body) > MAX_DOC_CHARS,
+        "truncated": len(body) > reading.max_chars,
         "known_sent": len(known),
+        "agent": reading.agent(),
     }
 
 

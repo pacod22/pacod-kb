@@ -176,6 +176,18 @@
     "ExtractRequest": {
      "additionalProperties": false,
      "properties": {
+      "agent_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent Version"
+      },
       "doc_id": {
        "pattern": "^[0-9a-f]{64}$",
        "title": "Doc Id",
@@ -2688,9 +2700,7 @@
        "content": {
         "application/json": {
          "schema": {
-          "additionalProperties": {
-           "type": "string"
-          },
+          "additionalProperties": true,
           "title": "Response Extract Extract Post",
           "type": "object"
          }
@@ -3268,7 +3278,7 @@
    },
    "/people/{sub}/erase": {
     "post": {
-     "description": "Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI\ninteractions, who changed a setting, job parameters and the log's runs (whose texts are\nblanked). Idempotent; the UI calls it when\npacod-id deletes an account, then confirms the deletion to pacod-id.",
+     "description": "Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI\ninteractions, who changed a setting or the reading agent, job parameters and the log's runs\n(whose texts are blanked). Idempotent; the UI calls it when\npacod-id deletes an account, then confirms the deletion to pacod-id.",
      "operationId": "erase_person_people__sub__erase_post",
      "parameters": [
       {

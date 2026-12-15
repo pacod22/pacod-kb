@@ -200,6 +200,8 @@ class TraceRun(Base):
     currency: Mapped[str | None] = mapped_column(String(8), nullable=True)
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # A reading's: the version of the reading agent it ran (pipeline/agents).
+    agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class TraceStep(Base):
@@ -243,3 +245,55 @@ class TraceRef(Base):
 
 Index("ix_trace_refs_kind_ref", TraceRef.kind, TraceRef.ref)
 Index("ix_trace_steps_run_seq", TraceStep.run_id, TraceStep.seq)
+
+
+class AgentDefinition(Base):
+    """An agent's draft, edited in the agent editor (pipeline/agents): one row per agent, of
+    which kb has one, the reader (advanced reading). ``revision`` grows with every save, so
+    that a save based on an older draft is refused rather than silently lost."""
+
+    __tablename__ = "agent_definitions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    template: Mapped[str] = mapped_column(String(32))
+    draft: Mapped[str] = mapped_column(Text)  # the graph's JSON
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    published_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dev_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[str] = mapped_column(String(40))
+    updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class AgentVersion(Base):
+    """A frozen graph: ``release`` (published, one to roll back to) or ``dev_snapshot``.
+    Only ever added, never changed: what a reading ran stays what it was."""
+
+    __tablename__ = "agent_versions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    agent_id: Mapped[str] = mapped_column(String(32), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(16))
+    graph: Mapped[str] = mapped_column(Text)
+    revision: Mapped[int | None] = mapped_column(Integer, nullable=True)  # of the draft
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40))
+    created_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class AgentDeployment(Base):
+    """The log of the pointers' moves: adopt, deploy_dev, publish, rollback."""
+
+    __tablename__ = "agent_deployments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    agent_id: Mapped[str] = mapped_column(String(32), index=True)
+    action: Mapped[str] = mapped_column(String(16))
+    variant: Mapped[str] = mapped_column(String(8))  # prod | dev
+    version_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    at: Mapped[str] = mapped_column(String(40))
+    by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+Index("ix_agent_versions_agent_number", AgentVersion.agent_id, AgentVersion.number, unique=True)
