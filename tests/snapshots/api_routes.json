@@ -4557,7 +4557,7 @@
    },
    "/v1/types": {
     "get": {
-     "description": "The installation's types, for pacod-id's administrators: whether the screen decides each,\nbut not how many entries any has (they see nothing in the spaces).",
+     "description": "The installation's types, for pacod-id's administrators: whether the screen decides each,\nbut not how many entries any has (they see nothing in the spaces). kb's administrators read\nthem too: the Agent editor tells its assistant their keys.",
      "operationId": "list_installation_types_v1_types_get",
      "parameters": [
       {

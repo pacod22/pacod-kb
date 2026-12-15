@@ -145,8 +145,10 @@ All notable changes to this project are recorded here. The format follows
   calls are a run in Activity (kind `editor_assist`), purpose `agent_editor_assist` in AI
   Management, where its model is chosen: "Agent editor's assistant", by default "The reading's
   model" (the one readings run with, the published version's if it sets one), unless
-  `LLM_ASSIST_MODEL` names one. Pipeline: `POST /agents/reader/assist`, and `assist_model` in
-  `/llm-config` (blank: none of its own).
+  `LLM_ASSIST_MODEL` names one. It is told the installation's types by key, so instructions by
+  type go under the keys readings use, not a guess from a type's name. Pipeline:
+  `POST /agents/reader/assist` (`types`: kb-ui's, from kb-api), and `assist_model` in
+  `/llm-config` (blank: none of its own). kb-api: `GET /v1/types` is kb admins' too.
 
 ### Changed
 

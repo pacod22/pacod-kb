@@ -49,10 +49,19 @@ class Publish(Freeze):
     note: str | None = Field(default=None, max_length=500)
 
 
+class TypeNote(_Body):
+    """One of the installation's types, as kb-api has it: its key, its name and what it is."""
+
+    key: str = Field(min_length=1, max_length=64)
+    name: str = Field(default="", max_length=200)
+    about: str = Field(default="", max_length=1000)
+
+
 class Assist(_Body):
     graph: dict[str, Any]  # the draft as the editor's form has it
     node_id: str = Field(min_length=1, max_length=40)
     instruction: str = Field(min_length=1, max_length=2000)
+    types: list[TypeNote] = Field(default_factory=list, max_length=200)  # kb-ui's, from kb-api
 
 
 class VersionChoice(_Body):
@@ -199,6 +208,7 @@ def post_assist(given: Assist, request: Request, _auth: AuthDep) -> dict[str, An
             graph=given.graph,
             node_id=given.node_id,
             instruction=given.instruction,
+            types=[t.model_dump() for t in given.types],
             gateway=_gateway_from_app(request),
             session_factory=factory,
             runtime=runtime,

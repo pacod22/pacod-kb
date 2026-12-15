@@ -258,7 +258,9 @@ what they want, and it suggests the step's instructions (for finding the entries
 by type too). A suggestion goes into the form only when the administrator puts it there, and is
 kept only when the draft is saved. The assistant calls an AI model, which is billed: AI
 Management's "Agent editor's assistant": by default the model readings run with, whatever
-changes it, until another is chosen there. Each request is a run in Activity.
+changes it, until another is chosen there. It is told the installation's types by their keys,
+which instructions by type go under: a type's key is not always its name. Each request is a run
+in Activity.
 
 Before publishing, an administrator can try the draft: **Deploy to dev**, then on the editor's
 Test tab read a document with that dev version. A test reading runs as a reading does, in a
