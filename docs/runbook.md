@@ -261,7 +261,9 @@ a job `extract` of the pipeline (`POST /extract`, levels key only), which runs o
 own so that ingests do not wait behind it. A round lost to a restart, or whose answer cannot be read,
 is asked again, three times at most; the document's page then says why it failed. An answer cut
 off at `LLM_EXTRACT_MAX_TOKENS` is not asked again. Every call's cost counts, failed ones too. `KB_EXTRACT_ROUNDS` (kb-api, 1-10,
-default 3) caps the rounds. Its cost is in AI Management, purpose `entry_extraction`.
+default 3) caps the rounds, unless the reading agent's version sets them. Its cost is in AI
+Management, purpose `entry_extraction`. A test reading (the Agent editor's Test tab) runs the
+same jobs with the agent's dev version and saves nothing; without a dev version it fails at once.
 
 ### 3.2 Runtime switches
 
@@ -279,7 +281,9 @@ curl -X POST -H "X-API-Key: $PIPELINE_API_SECRET" -H 'Content-Type: application/
 
 Models, output limits and prompts are changed in **AI Management** (admins); they are kept in
 the ledger and apply on the next call. Among them is Advanced mode's model (`LLM_EXTRACT_MODEL`,
-default `anthropic/claude-sonnet-5-5`; `LLM_EXTRACT_MAX_TOKENS`, 32000) and its two prompts.
+default `anthropic/claude-sonnet-5-5`; `LLM_EXTRACT_MAX_TOKENS`, 32000) and its two prompts, and
+the Agent editor's assistant's model (`LLM_ASSIST_MODEL`; blank = the model readings run with,
+which AI Management's "The reading's model" brings back).
 
 ### 3.3 People
 

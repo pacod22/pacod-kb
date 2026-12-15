@@ -8,6 +8,9 @@ revision the draft has now.
 
 A step's setting is either set in the draft or inherited (AI Management's, the environment's,
 the code's, or kb-api's own): its "Set here" box says which, and a blank value is inherited.
+
+The Test tab has kb-api read a document with the dev version, saving nothing (a test reading,
+kb_api/extracting.py), as the signed-in admin: in a space they may save in, as a reading would.
 """
 
 from __future__ import annotations
@@ -22,14 +25,16 @@ from starlette.datastructures import FormData
 
 from web.auth import Principal, require_role
 from web.dependencies import PipelineClientDep
-from web.kb_api import KbApiError
+from web.kb_api import KbApiError, Levels
 from web.templates_config import templates
 
 router = APIRouter(prefix="/kb/agents")
 
 AdminDep = Annotated[Principal, Depends(require_role("admin"))]
 
-TABS = {"steps": "Steps", "versions": "Versions"}
+TABS = {"steps": "Steps", "versions": "Versions", "test": "Test"}
+_OPEN = ("waiting", "asking")
+_ASSISTED = ("prompt", "type_map")  # the settings' widgets the assistant writes
 
 # Where a blank setting's value comes from, by the target's group.
 _FROM = {
@@ -191,6 +196,7 @@ async def _context(
     tab: str,
     message: tuple[str, str] | None = None,
     refused: list[dict[str, Any]] | None = None,
+    test: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     registry = await _get(client, "/agents/registry")
     reader = await _get(client, "/agents/reader")
@@ -215,6 +221,7 @@ async def _context(
         "node": node,
         "node_type": types[node["type"]] if node else None,
         "fields": _fields(types[node["type"]], node, base.get("values") or {}) if node else [],
+        "assistable": _ASSISTED,
         "issues": issues,
         "node_issues": [i for i in issues if node and i.get("node_id") == node["id"]],
         "errors": sum(1 for i in issues if i.get("severity") == "error"),
@@ -229,6 +236,7 @@ async def _context(
             "deployments", []
         )
         context["actions"] = _ACTIONS
+    context["test"] = test or {"available": False}
     return context
 
 
@@ -240,8 +248,11 @@ async def _render(
     tab: str = "steps",
     message: tuple[str, str] | None = None,
     refused: list[dict[str, Any]] | None = None,
+    test: dict[str, Any] | None = None,
 ) -> HTMLResponse:
-    context = await _context(client, step=step, tab=tab, message=message, refused=refused)
+    context = await _context(
+        client, step=step, tab=tab, message=message, refused=refused, test=test
+    )
     if request.headers.get("HX-Request") == "true":
         return templates.TemplateResponse(request, "agents/_editor.html", context)
     return templates.TemplateResponse(request, "agents/reader.html", context)
@@ -255,13 +266,107 @@ async def home(_me: AdminDep) -> RedirectResponse:
 @router.get("/reader", response_class=HTMLResponse)
 async def reader_page(
     request: Request,
-    _me: AdminDep,
+    me: AdminDep,
     client: PipelineClientDep,
     step: str = Query("", max_length=40),
     tab: str = Query("steps", max_length=20),
+    space: str = Query("", max_length=64),
+    document: str = Query("", max_length=64),
 ) -> HTMLResponse:
-    """The reading agent: its draft step by step, or its versions."""
-    return await _render(request, client, step=step, tab=tab)
+    """The reading agent: its draft step by step, its versions, or a test reading."""
+    test = await _testing(request, me, space, document) if tab == "test" else None
+    return await _render(request, client, step=step, tab=tab, test=test)
+
+
+# ---- test readings ---------------------------------------------------------------------------
+
+
+def _levels(request: Request, me: Principal) -> Levels | None:
+    http: httpx.AsyncClient | None = request.app.state.kb_api
+    return None if http is None else Levels(me, request, http)
+
+
+def _testable(space: dict[str, Any], doc: dict[str, Any]) -> bool:
+    """A document read for its text, not an entry's file; a private one only when its owner
+    let it go to AI (Advanced mode)."""
+    plain = doc.get("status") == "ok" and not doc.get("entry")
+    return plain and (space["kind"] != "private" or doc.get("mode") == "advanced")
+
+
+async def _testing(
+    request: Request, me: Principal, space_id: str, document_id: str
+) -> dict[str, Any]:
+    """What the Test tab shows: the spaces the admin may save in, the chosen one's documents,
+    and the chosen document's last test reading."""
+    levels = _levels(request, me)
+    if levels is None:
+        return {"available": False}
+    out: dict[str, Any] = {"available": True, "spaces": [], "documents": [], "error": None}
+    out.update(space=space_id, document=document_id, reading=None)
+    try:
+        for organisation in (await levels.tree()).get("organisations", []):
+            private = [organisation["private"]] if organisation.get("private") else []
+            for one in (organisation, *organisation.get("workspaces", []), *private):
+                if one.get("may", {}).get("write"):
+                    named = organisation["name"]
+                    name = named if one is organisation else f"{named} / {one['name']}"
+                    if one["kind"] == "private":
+                        name = f"{named} / your private space"
+                    out["spaces"].append({"id": one["id"], "kind": one["kind"], "name": name})
+        chosen = next((x for x in out["spaces"] if x["id"] == space_id), None)
+        if chosen is not None:
+            listed = await levels.get("spaces", space_id, "documents")
+            docs = [d for d in listed.get("documents", []) if _testable(chosen, d)]
+            out["documents"] = sorted(docs, key=lambda d: (d.get("path") or "", d["name"]))
+        if document_id and any(d["id"] == document_id for d in out["documents"]):
+            out["reading"] = (await levels.get("documents", document_id)).get("test_reading")
+        else:
+            out["document"] = ""
+    except KbApiError as exc:
+        out["error"] = exc.message
+    return out
+
+
+@router.post("/reader/test", response_class=HTMLResponse)
+async def start_test(
+    request: Request,
+    me: AdminDep,
+    client: PipelineClientDep,
+    space: str = Form(..., max_length=64),
+    document: str = Form(..., max_length=64),
+) -> HTMLResponse:
+    """Have kb-api read the document with the dev version, saving nothing. It is billed."""
+    levels = _levels(request, me)
+    message: tuple[str, str]
+    if levels is None:
+        message = ("bad", "Test readings need kb-api, which this installation does not have.")
+    else:
+        try:
+            await levels.call("POST", "documents", document, "extract", json={"test": True})
+            message = ("good", "The test reading has begun: its result shows here.")
+        except KbApiError as exc:
+            message = ("bad", exc.message)
+    test = await _testing(request, me, space, document)
+    return await _render(request, client, tab="test", message=message, test=test)
+
+
+@router.get("/reader/test/result", response_class=HTMLResponse)
+async def test_result(
+    request: Request,
+    me: AdminDep,
+    space: str = Query(..., max_length=64),
+    document: str = Query(..., max_length=64),
+) -> HTMLResponse:
+    """The document's test reading, asked for again while it is under way."""
+    levels = _levels(request, me)
+    test: dict[str, Any] = {"available": levels is not None, "space": space, "document": document}
+    test.update(reading=None, error=None)
+    if levels is not None:
+        try:
+            test["reading"] = (await levels.get("documents", document)).get("test_reading")
+        except KbApiError as exc:
+            test["error"] = exc.message
+    return templates.TemplateResponse(request, "agents/_test_result.html", {"test": test})
 
 
 # ---- a step's settings -----------------------------------------------------------------------
@@ -342,6 +447,40 @@ async def check_step(
     return templates.TemplateResponse(
         request, "agents/_issues.html", {"node_issues": issues, "checked": True}
     )
+
+
+@router.post("/reader/assist/{node_id}", response_class=HTMLResponse)
+async def assist(
+    request: Request, _me: AdminDep, client: PipelineClientDep, node_id: str
+) -> HTMLResponse:
+    """The assistant's texts for the step as the form has it: a suggestion, put in the form by
+    the page (agentUse), saved only with the form. It calls a model, which is billed."""
+    form = await request.form()
+    instruction = str(form.get("assist_instruction", "")).strip()
+    context: dict[str, Any] = {"suggestion": None, "error": None, "titles": {}, "widgets": {}}
+    try:
+        registry = await _get(client, "/agents/registry")
+        graph = await _edited(client, node_id, form)
+        node = None if graph is None else next(n for n in graph["nodes"] if n["id"] == node_id)
+        if registry is not None and node is not None:
+            node_type = next(t for t in registry["node_types"] if t["type"] == node["type"])
+            for name, prop in (node_type["config_schema"].get("properties") or {}).items():
+                context["titles"][name] = prop.get("title") or name
+                context["widgets"][name] = prop.get("x-widget") or ""
+        if graph is None:
+            context["error"] = "The draft has no such step."
+        elif not instruction:
+            context["error"] = "Say what the assistant should write."
+        else:
+            body = {"graph": graph, "node_id": node_id, "instruction": instruction[:2000]}
+            r = await _send(client, "POST", "/agents/reader/assist", body)
+            if r.status_code == 200:
+                context["suggestion"] = r.json()
+            else:
+                context["error"] = _problem(r)[0]
+    except KbApiError as exc:
+        context["error"] = exc.message
+    return templates.TemplateResponse(request, "agents/_assist.html", context)
 
 
 # ---- going out -------------------------------------------------------------------------------

@@ -14,9 +14,10 @@
     {% if saved %}{{ notice("good", "Saved.") }}{% endif %}
     {% if error %}{{ notice("bad", error | e) }}{% endif %}
     {% set broker_models = llm_state.get('broker_models', []) %}
-    {% macro model_select(field) %}
+    {% macro model_select(field, blank=None) %}
       {% set current = cfg.get(field, '') or defaults.get(field, '') %}
       <select id="{{ field }}" class="sm mono" name="{{ field }}" {% if field in managed %}disabled{% endif %}>
+        {% if blank %}<option value="" {% if not current %}selected{% endif %}>{{ blank }}</option>{% endif %}
         <optgroup label="Templates">
           {% for m in models if m in template_models %}<option value="{{ m }}" {% if m == current %}selected{% endif %}>{{ m }} — uses {{ template_models[m] }}</option>{% endfor %}
         </optgroup>
@@ -59,6 +60,14 @@
                  value="{{ cfg.get('extract_max_tokens', defaults.get('extract_max_tokens', 32000)) }}"
                  {% if 'extract_max_tokens' in managed %}disabled{% endif %}>
           {% if 'extract_max_tokens' in managed %}<p class="hint">Set by the reading agent's published version: change it in the <a href="/kb/agents/reader">Agent editor</a>.</p>{% endif %}
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="assist_model">Agent editor's assistant</label>
+          {# Blank: the reading's model (unless LLM_ASSIST_MODEL names one, which blank falls back to). #}
+          {{ model_select('assist_model', none if defaults.get('assist_model') else "The reading's model (" ~ (cfg.get('extract_model') or defaults.get('extract_model', '—')) ~ ")") }}
+          <p class="hint break">Writes a step's texts in the <a href="/kb/agents/reader">Agent editor</a> when asked. Default: {% if defaults.get('assist_model') %}<code>{{ defaults.assist_model }}</code> (<code>LLM_ASSIST_MODEL</code>){% else %}the reading's model{% endif %}</p>
         </div>
       </div>
       <div class="grid-2">

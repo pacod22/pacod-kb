@@ -258,10 +258,12 @@ async def update_llm_config(
 ) -> HTMLResponse:
     form = await request.form()
     payload: dict[str, Any] = {}
-    for key in ("converter_model", "security_model", "extract_model"):
+    for key in ("converter_model", "security_model", "extract_model", "assist_model"):
         value = str(form.get(key, "")).strip()
         if value:
             payload[key] = value
+    if "assist_model" in form and "assist_model" not in payload:
+        payload["assist_model"] = ""  # "The reading's model": none of its own
     numbers: tuple[tuple[str, type[int] | type[float]], ...] = (
         ("converter_max_tokens", int),
         ("converter_temperature", float),

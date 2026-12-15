@@ -365,7 +365,7 @@ class Worker:
                 extracting.failed(current, why if doc and space else GONE)
                 return None
             access = self._access(current.started_by)
-            if not access.may("write", space):
+            if not _may_read_for_entries(access, space, current):
                 extracting.failed(current, NO_LONGER)
                 return None
             return extracting.request_for(s, access, space, doc, current)
@@ -376,9 +376,14 @@ class Worker:
         try:
             job_id, agent = await self._pipeline.extract(body, actor=x.started_by)
         except PipelineRefused as exc:
-            if exc.status not in (404, 422):
+            # 409: a test reading, and no dev version of the reading agent to test.
+            if exc.status not in (404, 409, 422):
                 raise
-            refused = f"The document store refused to read it: {exc.detail or exc.status}"
+            refused = (
+                exc.detail  # says what is missing
+                if exc.status == 409
+                else f"The document store refused to read it: {exc.detail or exc.status}"
+            )
             await self._db.run(lambda s: _fail_open(s, x.id, refused))
             return
 
@@ -421,7 +426,7 @@ class Worker:
                 current.status, current.job_id = "waiting", ""  # the round once more
                 return None
             access = self._access(current.started_by)
-            if not access.may("write", space):
+            if not _may_read_for_entries(access, space, current):
                 extracting.failed(current, NO_LONGER)
                 return None
             assert job is not None
@@ -633,6 +638,11 @@ def _unreadable(doc: Document, space: Space) -> str:
     if space.status != "active":
         return CLOSED
     return ""
+
+
+def _may_read_for_entries(access: Access, space: Space, x: Extraction) -> bool:
+    """Whoever had it read may still save in the space; a test's, test the reading agent."""
+    return access.may("write", space) and (not x.test or access.kb_admin)
 
 
 def _fail_open(s: Session, extraction_id: str, error: str) -> None:

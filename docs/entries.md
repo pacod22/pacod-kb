@@ -253,6 +253,19 @@ version, which readings from then on run; the versions stay, and the published o
 back to an earlier one. A change made from a page left open while someone else changed the draft
 is refused rather than undoing theirs.
 
+A step with instructions can be written with the editor's **assistant**: the administrator says
+what they want, and it suggests the step's instructions (for finding the entries, instructions
+by type too). A suggestion goes into the form only when the administrator puts it there, and is
+kept only when the draft is saved. The assistant calls an AI model, which is billed: AI
+Management's "Agent editor's assistant": by default the model readings run with, whatever
+changes it, until another is chosen there. Each request is a run in Activity.
+
+Before publishing, an administrator can try the draft: **Deploy to dev**, then on the editor's
+Test tab read a document with that dev version. A test reading runs as a reading does, in a
+space the administrator may save in, but saves nothing: its report says what would have become
+of each entry, and what it cost. The document's own reading stays as it was. A file of a private
+space added in Basic mode is not tested, as it goes to no AI provider.
+
 A version may have the reader **pick the types first**: one call reads the document's beginning,
 its file name and its path, and picks the types it holds, saying why. The entries are then looked
 for of those types alone, which keeps a long list of types from crowding the model. When picking

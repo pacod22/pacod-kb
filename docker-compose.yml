@@ -137,6 +137,9 @@ services:
       # (anthropic/claude-sonnet-5-5). AI Management may change both.
       - LLM_EXTRACT_MODEL=${LLM_EXTRACT_MODEL:-}
       - LLM_EXTRACT_MAX_TOKENS=${LLM_EXTRACT_MAX_TOKENS:-}
+      # The Agent editor's assistant, which writes a step's texts when asked; blank = the model
+      # readings run with. AI Management may change it.
+      - LLM_ASSIST_MODEL=${LLM_ASSIST_MODEL:-}
       - CONTENT_SECURITY_LLM_ENABLED=${CONTENT_SECURITY_LLM_ENABLED:-false}
       - CONTENT_SECURITY_LLM_MODEL=${CONTENT_SECURITY_LLM_MODEL:-}
       - CONTENT_SECURITY_LLM_TIMEOUT_SECS=${CONTENT_SECURITY_LLM_TIMEOUT_SECS:-15}

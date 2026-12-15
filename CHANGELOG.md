@@ -128,6 +128,23 @@ All notable changes to this project are recorded here. The format follows
   `POST /agents/reader/validate`, `GET /agents/reader/effective?source=`, `POST
   /agents/reader/{deploy-dev,publish,rollback,draft/reset,adopt}`, `GET
   /agents/reader/{versions,versions/{id},deployments}`.
+- **Test readings** (the Agent editor's Test tab): a kb admin reads a document of a space they may
+  save in with the reader's dev version, round after round, and nothing is saved: the report
+  says what would have become of each entry, with its cost, and Activity has its run (kind
+  `reading_test`). It has a row of its own (kb-api migration 10, `extractions.test`): the
+  document's own reading, and its mode, stay as they are. A private file added in Basic mode is
+  not tested. kb-api: `POST /v1/documents/{id}/extract` takes `{"test": true}` (kb admins), and
+  `GET /v1/documents/{id}` adds `test_reading` for them. Pipeline: `ExtractRequest.test` runs the
+  dev version (409 when there is none).
+- **The Agent editor's assistant** ("Ask the assistant" under a step with instructions): a kb
+  admin says what they want, and it writes that step's instructions, and for Finding entries
+  the instructions by type. "Put it in the form" fills the field; nothing is saved until the
+  draft is. A suggestion that is not a valid setting is sent back once with what is wrong. Its
+  calls are a run in Activity (kind `editor_assist`), purpose `agent_editor_assist` in AI
+  Management, where its model is chosen: "Agent editor's assistant", by default "The reading's
+  model" (the one readings run with, the published version's if it sets one), unless
+  `LLM_ASSIST_MODEL` names one. Pipeline: `POST /agents/reader/assist`, and `assist_model` in
+  `/llm-config` (blank: none of its own).
 
 ### Changed
 

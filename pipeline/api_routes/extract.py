@@ -54,7 +54,7 @@ def _run_extract(
     try:
         with tracing.run_scope(
             run_id,
-            "entry_reading",
+            "reading_test" if req.test else "entry_reading",
             level=True,
             project=req.project,
             doc_id=req.doc_id,
@@ -86,16 +86,23 @@ def _run_extract(
     _finish_job(job_id, result=result)
 
 
-def _reading(ledger: Any | None, version_id: int | None) -> Reading:
-    """The settings of a round by version *version_id* (None: the published one)."""
+def _reading(ledger: Any | None, version_id: int | None, *, test: bool = False) -> Reading:
+    """The settings of a round by version *version_id* (None: the published one; for a
+    *test*, the dev one, which must be there)."""
     from pipeline.runtime_config import get_runtime_config
 
     try:
-        compiled = load_compiled(ledger, version_id)
+        compiled = load_compiled(ledger, version_id, variant="dev" if test else "prod")
     except LookupError:
         raise HTTPException(
             status_code=404, detail=f"no version {version_id} of the reading agent"
         ) from None
+    if compiled is None and test:
+        raise HTTPException(
+            status_code=409,
+            detail="There is no dev version of the reading agent to test: deploy the draft "
+            "to dev in the Agent editor first.",
+        )
     return resolve(compiled, session_factory=ledger, runtime=get_runtime_config(ledger))
 
 
@@ -107,7 +114,7 @@ def extract(req: ExtractRequest, request: Request, _auth: AuthDep) -> dict[str, 
     if _document_in(request.app, req.doc_id, req.project) is None:
         raise HTTPException(status_code=404, detail="no such document in that project")
     ledger = _ledger_factory_from_app(request)
-    reading = _reading(ledger, req.agent_version)
+    reading = _reading(ledger, req.agent_version, test=req.test)
     params: dict[str, Any] = {
         "project": req.project,
         "doc_id": req.doc_id,

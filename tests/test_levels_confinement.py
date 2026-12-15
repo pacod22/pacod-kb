@@ -134,6 +134,7 @@ NEUTRAL = {
     "GET /agents/reader",
     "PUT /agents/reader/draft",
     "POST /agents/reader/validate",
+    "POST /agents/reader/assist",
     "GET /agents/reader/effective",
     "POST /agents/reader/deploy-dev",
     "POST /agents/reader/publish",

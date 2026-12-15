@@ -7,6 +7,7 @@ on the next call without a restart:
   ``converter_temperature_enabled`` — document conversion;
 * ``security_model`` — the content-security second opinion;
 * ``extract_model`` / ``extract_max_tokens`` — advanced reading (pipeline/extraction.py).
+* ``assist_model`` — the Agent editor's assistant (pipeline/agents/assistant.py).
 
 Model names are the gateway's (``provider/model`` or a template ``@name``). The keys earlier
 releases actually read (``llm.primary_max_tokens``, ``llm.primary_temperature``,
@@ -53,10 +54,16 @@ _FIELDS: dict[str, _FieldSpec] = {
     "security_model": _FieldSpec("llm.security_model", "str"),
     "extract_model": _FieldSpec("llm.extract_model", "str"),
     "extract_max_tokens": _FieldSpec("llm.extract_max_tokens", "int"),
+    "assist_model": _FieldSpec("llm.assist_model", "str"),
 }
 
 # The settings that name a model.
-MODEL_FIELDS: tuple[str, ...] = ("converter_model", "security_model", "extract_model")
+MODEL_FIELDS: tuple[str, ...] = (
+    "converter_model",
+    "security_model",
+    "extract_model",
+    "assist_model",
+)
 
 # A gateway model name: a pool, or provider/model.
 MODEL_NAME_RE = re.compile(r"^(@[a-z0-9_-]{1,64}|[a-z0-9-]{1,64}/[A-Za-z0-9._:-]{1,190})$")
@@ -116,6 +123,8 @@ def env_runtime_config() -> dict[str, Any]:
         "extract_max_tokens": (
             int(extract_max_tokens) if extract_max_tokens else DEFAULT_EXTRACT_MAX_TOKENS
         ),
+        # The Agent editor's assistant: blank = the reading's model (api_routes/agents.post_assist).
+        "assist_model": qualify_model(os.environ.get("LLM_ASSIST_MODEL", "")),
     }
 
 
@@ -229,6 +238,11 @@ def set_runtime_config(
             row = s.execute(
                 select(AppSetting).where(AppSetting.key == spec.key)
             ).scalar_one_or_none()
+            if value == "" and spec.kind == "str":
+                # Blank: back to the default (the assistant's model: the reading's).
+                if row is not None:
+                    s.delete(row)
+                continue
             serialized = _serialize_value(spec.kind, value)
             if row is None:
                 s.add(

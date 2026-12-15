@@ -40,7 +40,7 @@ def factory(tmp_path: Any) -> Any:
 def test_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in ("LLM_CONVERTER_MODEL", "LLM_CONVERTER_TEMPERATURE", "LLM_CONVERTER_MAX_TOKENS",
                 "CONTENT_SECURITY_LLM_MODEL", "LLM_CONVERTER_PROVIDER", "LLM_EXTRACT_MODEL",
-                "LLM_EXTRACT_MAX_TOKENS"):
+                "LLM_EXTRACT_MAX_TOKENS", "LLM_ASSIST_MODEL"):
         monkeypatch.delenv(var, raising=False)
     assert env_runtime_config() == {
         "converter_model": "anthropic/claude-opus-5-5",
@@ -50,7 +50,27 @@ def test_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         "security_model": "anthropic/claude-haiku-4-5",
         "extract_model": "anthropic/claude-sonnet-5-5",
         "extract_max_tokens": 32000,
+        "assist_model": "",  # blank: the reading's model (POST /agents/reader/assist)
     }
+    monkeypatch.setenv("LLM_ASSIST_MODEL", "anthropic/claude-haiku-5-5")
+    assert env_runtime_config()["assist_model"] == "anthropic/claude-haiku-5-5"
+
+
+def test_a_blank_model_for_the_assistant_clears_its_own(
+    factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipeline.db_models import AppSetting
+    from pipeline.document_store import _session_scope
+
+    monkeypatch.delenv("LLM_ASSIST_MODEL", raising=False)
+    assert get_runtime_config(factory)["assist_model"] == ""
+    set_runtime_config(factory, {"assist_model": "@writer", "extract_model": "azure/gpt-5.4"})
+    assert get_runtime_config(factory)["assist_model"] == "@writer"
+    set_runtime_config(factory, {"assist_model": ""})
+    assert get_runtime_config(factory)["assist_model"] == ""
+    with _session_scope(factory) as s:
+        assert s.get(AppSetting, "llm.assist_model") is None
+        assert s.get(AppSetting, "llm.extract_model") is not None
 
 
 def test_extract_settings(monkeypatch: pytest.MonkeyPatch) -> None:

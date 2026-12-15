@@ -235,6 +235,17 @@
      "title": "Erasing",
      "type": "object"
     },
+    "Extract": {
+     "properties": {
+      "test": {
+       "default": false,
+       "title": "Test",
+       "type": "boolean"
+      }
+     },
+     "title": "Extract",
+     "type": "object"
+    },
     "HTTPValidationError": {
      "properties": {
       "detail": {
@@ -1256,6 +1267,23 @@
        }
       }
      ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/Extract"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Given"
+        }
+       }
+      }
+     },
      "responses": {
       "202": {
        "content": {

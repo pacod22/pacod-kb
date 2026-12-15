@@ -443,9 +443,12 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
         loose = doc.entry_id is None and doc.status != "erasing"
         shares = may_write and loose
         read = extracting.latest(s, [doc.id]).get(doc.id)
+        # A kb admin's test of the reading agent's dev version (the Agent editor).
+        tested = extracting.test_of(s, doc.id) if ask.access.kb_admin else None
         return {
             **shown.document(doc, shown.names(s, [doc])),
             "extraction": shown.extraction(s, ask, read),
+            "test_reading": shown.extraction(s, ask, tested),
             "may_write": may_write,
             # Where it can be proposed, and how that stands.
             "sharing": sharing.state(s, ask.access, doc) if shares else [],
@@ -468,23 +471,45 @@ async def download_document(document_id: str, kind: str, ask: Asks) -> Streaming
     return await downloads.download(ask.kb.pipeline, *await _found(ask, document_id), kind)
 
 
+class Extract(BaseModel):
+    # A kb admin's test of the reading agent's dev version: it saves nothing, and leaves the
+    # document's own reading, and its mode, as they are.
+    test: bool = False
+
+
 @router.post("/documents/{document_id}/extract", status_code=202)
-async def extract_document(document_id: str, ask: Asks) -> dict[str, Any]:
+async def extract_document(
+    document_id: str, ask: Asks, given: Extract | None = None
+) -> dict[str, Any]:
     """Read a document for entries (again): in Advanced mode from now on."""
+    test = given is not None and given.test
 
     def _begin(s: Session) -> dict[str, Any]:
         doc, space = documents.find(s, ask.access, document_id)
-        if not ask.access.may("write", space):
+        # A test's trial saves need what a reading's saves do.
+        if not ask.access.may("write", space) or (test and not ask.access.kb_admin):
             raise not_allowed()
         if doc.entry_id is not None:
             raise Refused(422, "of_an_entry", "The files of an entry are not read for entries.")
         if doc.status != "ok":
             documents.must_be_settled(doc)
             raise Refused(409, "not_read", "Only a document that was read can be read for entries.")
-        doc.mode = "advanced"
-        read = extracting.begin(s, doc, ask.access.sub)
+        if not test:
+            doc.mode = "advanced"
+            read = extracting.begin(s, doc, ask.access.sub)
+            s.flush()
+            return {**shown.document(doc, shown.names(s, [doc]), read)}
+        if space.kind == "private" and doc.mode != "advanced":
+            # Its owner chose that it go to no AI provider.
+            raise Refused(
+                422,
+                "private_basic",
+                "A file of a private space added in Basic mode goes to no AI provider.",
+            )
+        tested = extracting.begin(s, doc, ask.access.sub, test=True)
         s.flush()
-        return {**shown.document(doc, shown.names(s, [doc]), read)}
+        told = shown.document(doc, shown.names(s, [doc]))
+        return {**told, "test_reading": shown.extraction(s, ask, tested)}
 
     told = await ask.kb.db.run(_begin)
     ask.kb.worker.wake()
