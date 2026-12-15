@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import re
+import uuid
+from contextlib import AbstractContextManager
 from datetime import date
 from typing import Any
 
@@ -14,7 +17,7 @@ from fastapi import (
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 import pipeline.api as core
-from pipeline import levels
+from pipeline import levels, tracing
 from pipeline.api import (
     AuthDep,
     _ledger_factory_from_app,
@@ -134,6 +137,61 @@ def _query_scopes(request: Request, targets: list[QueryTarget]) -> list[SearchSc
     return scopes
 
 
+# kb-api names the run a search belongs to (an AI agent's call of a tool, a person's search).
+_RUN_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+
+
+def _search_run(request: Request, req: QueryRequest) -> AbstractContextManager[tracing.Run]:
+    """The run this search is a step of: the caller's, when it names one; else its own."""
+    given = request.headers.get("x-kb-run", "")
+    kind = request.headers.get("x-kb-run-kind", "")
+    run_id = given if _RUN_RE.fullmatch(given) else f"srch_{uuid.uuid4().hex[:20]}"
+    return tracing.run_scope(
+        run_id,
+        kind if kind in tracing.KINDS else "search",
+        level=levels.by_levels_key(),
+        actor=core.request_actor(),
+        title=req.query[:120],
+        session_factory=_ledger_factory_from_app(request),
+    )
+
+
+def _asked(req: QueryRequest) -> dict[str, Any]:
+    return {
+        "query": req.query,
+        "top_k": req.top_k,
+        "targets": None
+        if req.targets is None
+        else [
+            {"project": t.project, "documents": None if t.doc_ids is None else len(t.doc_ids)}
+            for t in req.targets
+        ],
+        "collection": req.collection,
+        "rerank": req.rerank,
+        "min_score": req.min_score,
+        "as_of": req.as_of,
+        "include_historical": req.include_historical,
+    }
+
+
+def _found(results: list[Any], trace: SearchTrace) -> dict[str, Any]:
+    return {
+        "results": [
+            {
+                "chunk_id": r.chunk_id,
+                "source_id": r.source_id,
+                "project": r.project,
+                "heading_path": r.heading_path,
+                "score": r.score,
+                "text": r.text[:2000],
+            }
+            for r in results
+        ],
+        "reranked": trace.reranked,
+        "timings_ms": trace.timings_ms,
+    }
+
+
 @router.post("/query")
 def query(req: QueryRequest, request: Request, _auth: AuthDep) -> dict[str, Any]:
     config: Config = request.app.state.config
@@ -153,29 +211,37 @@ def query(req: QueryRequest, request: Request, _auth: AuthDep) -> dict[str, Any]
     trace = SearchTrace()
     fts_db = make_fts_db(config)
     try:
-        results = _retrieval_search(
-            req.query,
-            embedder,
-            vector_store,
-            fts_db,
-            top_k=req.top_k,
-            include_historical=req.include_historical,
-            project=project,
-            as_of=req.as_of,
-            # Pushdown reads later valid_until dates from the keyword store, which
-            # holds no rows for an unowned collection.
-            as_of_pushdown=project != _NO_PROJECT,
-            options=SearchOptions(
-                keyword_mode=config.keyword_query_mode,
-                keyword_weight=config.rrf_keyword_weight,
-                candidate_k=config.retrieval_candidate_k,
-                rerank_top_n=config.rerank_top_n,
-                min_score=req.min_score,
-            ),
-            reranker=reranker,
-            trace=trace,
-            scopes=scopes,
-        )
+        with (
+            _search_run(request, req),
+            tracing.step("rag", "search", request=_asked(req)) as note,
+        ):
+            results = _retrieval_search(
+                req.query,
+                embedder,
+                vector_store,
+                fts_db,
+                top_k=req.top_k,
+                include_historical=req.include_historical,
+                project=project,
+                as_of=req.as_of,
+                # Pushdown reads later valid_until dates from the keyword store, which
+                # holds no rows for an unowned collection.
+                as_of_pushdown=project != _NO_PROJECT,
+                options=SearchOptions(
+                    keyword_mode=config.keyword_query_mode,
+                    keyword_weight=config.rrf_keyword_weight,
+                    candidate_k=config.retrieval_candidate_k,
+                    rerank_top_n=config.rerank_top_n,
+                    min_score=req.min_score,
+                ),
+                reranker=reranker,
+                trace=trace,
+                scopes=scopes,
+            )
+            note.response = _found(results, trace)
+            note.refs = tracing.refs_of(
+                doc_ids=[r.source_id for r in results], projects=[r.project for r in results]
+            )
     finally:
         fts_db.close()
 

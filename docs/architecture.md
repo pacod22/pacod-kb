@@ -127,6 +127,18 @@ provider keys, routes by model name (`provider/model`, or a template `@name`), t
 - **Retries**: once, only for a 429 after its `Retry-After`; never for 402 or 504.
 - **Accounting**: kb records each call's tokens with the gateway's cost, currency and request id
   (`usage_events`, `ai_interactions`), in both storage backends (the ledger).
+- **The log** (`pipeline/tracing.py`): a run (`trace_runs`) is one piece of work, such as an
+  ingest job, a reading for entries (its id is the reading's, across its rounds), a search or an
+  AI agent's tool call; its steps (`trace_steps`: `llm`, `rag`, `tool`, `check`, `decision`) say
+  what each was given and answered. An `llm` step points to its `ai_interactions` row, which
+  keeps the texts. `run_scope` sets the run in a ContextVar, opened inside each job's thread;
+  `record_step` writes the run with its first step, best effort. kb-api joins its runs with the
+  headers `X-KB-Run`/`X-KB-Run-Kind` and posts its own steps (`POST /traces/steps`). Each step's
+  `trace_refs` name the documents and projects it holds something of: the erasures blank those
+  steps and their calls' texts. A sweep every six hours deletes runs older than
+  `KB_TRACE_RETENTION_DAYS` (90, or the admin's `trace.retention_days`) and blanks levels' call
+  texts of that age. kb-ui's Activity reads it, through kb-api's `/v1/activity` where there are
+  levels.
 - **Not configured** (URL or key blank): AI is off, nothing else breaks.
 
 ## Broker (pacod-broker)

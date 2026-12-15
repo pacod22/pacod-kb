@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import secrets
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict, dataclass, field
 from typing import Any, BinaryIO
 
 import httpx
@@ -20,6 +22,8 @@ _SHARED_FOR_SECS = 60.0
 _IDS_MAX = 10_000
 # How long a web page may take.
 _PAGE_SECS = 60.0
+# How long recording a step may take: the answer it logs is waiting.
+_RECORD_SECS = 3.0
 
 
 class PipelineRefused(Exception):  # noqa: N818 - an answer
@@ -43,9 +47,17 @@ class Pipeline:
         await self.http.aclose()
 
     async def _call(
-        self, method: str, path: str, *, actor: str | None = None, **kwargs: Any
+        self,
+        method: str,
+        path: str,
+        *,
+        actor: str | None = None,
+        run: Run | None = None,
+        **kwargs: Any,
     ) -> Any:
         headers = {"X-KB-Actor": actor} if actor else {}
+        if run is not None:  # the run of the log a search is a step of
+            headers.update({"X-KB-Run": run.id, "X-KB-Run-Kind": run.kind})
         try:
             r = await self.http.request(method, path, headers=headers, **kwargs)
         except httpx.HTTPError as exc:
@@ -205,6 +217,7 @@ class Pipeline:
         only: dict[str, list[str]] | None = None,
         for_ai: bool = False,
         within_secs: float | None = None,
+        run: Run | None = None,
     ) -> list[dict[str, Any]]:
         """The passages that mean something like *query*.
 
@@ -220,7 +233,7 @@ class Pipeline:
                 targets.append({"project": project, "doc_ids": ids[start : start + _IDS_MAX]})
         body = {"query": query, "top_k": top_k, "wrap_untrusted": for_ai, "targets": targets}
         limit = {} if within_secs is None else {"timeout": within_secs}
-        answer = await self._call("POST", "/query", json=body, actor=actor, **limit)
+        answer = await self._call("POST", "/query", json=body, actor=actor, run=run, **limit)
         results: list[dict[str, Any]] = answer["results"]
         return results
 
@@ -250,6 +263,60 @@ class Pipeline:
 
     async def erase_person(self, sub: str) -> None:
         await self._call("POST", f"/people/{sub}/erase")
+
+    # ---- the log of AI, search and tool requests (pipeline/tracing.py) ----------------------
+
+    async def record(self, run: Run, steps: list[dict[str, Any]], *, finish: bool = False) -> None:
+        """Add kb-api's steps to *run*. Best effort: the log never holds up what it logs."""
+        body = {"run": run.given(), "steps": steps, "finish": finish}
+        try:
+            await self._call("POST", "/traces/steps", json=body, timeout=_RECORD_SECS)
+        except (PipelineRefused, Refused) as exc:
+            logger.info("A step of run %s was not logged: %s", run.id, exc)
+
+    async def erase_traces(self, project: str, external_ids: list[str]) -> None:
+        """Blank what the log holds of entries or files the pipeline has no document of."""
+        body = {"project": project, "external_ids": external_ids}
+        await self._call("POST", "/traces/erase", json=body)
+
+    async def traces(self, params: dict[str, Any]) -> dict[str, Any]:
+        answer: dict[str, Any] = await self._call("GET", "/traces", params=params)
+        return answer
+
+    async def trace(self, run_id: str, step_id: int | None = None) -> dict[str, Any] | None:
+        path = f"/traces/{run_id}" + ("" if step_id is None else f"/steps/{step_id}")
+        try:
+            answer: dict[str, Any] = await self._call("GET", path)
+        except PipelineRefused as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return answer
+
+
+@dataclass
+class Run:
+    """A run of the pipeline's log that kb-api begins: an AI agent's call of a tool, a person's
+    search, a reading for entries (its id is the extraction's)."""
+
+    id: str
+    kind: str
+    title: str = ""
+    project: str | None = None
+    doc_id: str | None = None
+    actor: str | None = None
+    agent: str | None = None
+    refs: list[dict[str, str]] = field(default_factory=list)
+    duration_ms: int = 0
+
+    @classmethod
+    def new(cls, prefix: str, kind: str, **kw: Any) -> Run:
+        return cls(id=f"{prefix}_{secrets.token_hex(10)}", kind=kind, **kw)
+
+    def given(self) -> dict[str, Any]:
+        out = {k: v for k, v in asdict(self).items() if v not in (None, "", [], 0)}
+        out["title"] = self.title[:300]
+        return out
 
 
 def _detail(r: httpx.Response) -> str:

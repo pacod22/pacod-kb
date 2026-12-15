@@ -102,7 +102,45 @@ def _enqueue(fn: Callable[..., None], *args: Any, **kwargs: Any) -> None:
     """Queue a job runner (FIFO); its job record stays "pending" until it starts.
 
     It runs in a context of its own: a job is nobody's request, whoever asked for it."""
-    _job_executor().submit(functools.partial(Context().run, fn), *args, **kwargs)
+    _job_executor().submit(functools.partial(Context().run, _as_run(fn)), *args, **kwargs)
+
+
+# A job's AI, search and tool requests are logged as the steps of a run (pipeline/tracing.py)
+# named after it: written with its first step, so a job that asks nothing leaves nothing.
+_RUN_KINDS = {"ingest_file": "ingest", "ingest_url": "ingest", "ingest_urls": "ingest",
+              "ingest_text": "ingest", "extract": "entry_reading"}  # fmt: skip
+
+
+def _as_run(fn: Callable[..., None]) -> Callable[..., None]:
+    @functools.wraps(fn)
+    def runner(*args: Any, **kwargs: Any) -> None:
+        job = _get_job(args[0]) if args and isinstance(args[0], str) else None
+        if job is None:
+            fn(*args, **kwargs)
+            return
+        from pipeline import tracing
+
+        params = job.get("params") or {}
+        title = next(
+            (str(params[k]) for k in ("filename", "url", "title", "file_name") if params.get(k)),
+            str(job.get("type") or ""),
+        )
+        with tracing.run_scope(
+            str(job["job_id"]),
+            _RUN_KINDS.get(str(job.get("type")), "job"),
+            level=bool(params.get("level")),
+            project=params.get("project") or None,
+            doc_id=params.get("doc_id") or None,
+            actor=params.get("actor") or None,
+            title=title,
+        ):
+            fn(*args, **kwargs)
+            # A new file's job learns its document at its end: so that erasing it reaches the run.
+            result = (_get_job(args[0]) or {}).get("result")
+            if isinstance(result, dict) and isinstance(result.get("doc_id"), str):
+                tracing.note_document(result["doc_id"])
+
+    return runner
 
 
 _side_pool: ThreadPoolExecutor | None = None
@@ -119,7 +157,7 @@ def _side_executor() -> Executor:
 
 
 def _enqueue_side(fn: Callable[..., None], *args: Any, **kwargs: Any) -> None:
-    _side_executor().submit(functools.partial(Context().run, fn), *args, **kwargs)
+    _side_executor().submit(functools.partial(Context().run, _as_run(fn)), *args, **kwargs)
 
 
 def _shutdown_jobs() -> None:
@@ -769,6 +807,25 @@ def _switch_active_project(slug: str, app: FastAPI) -> None:
 # ---------------------------------------------------------------------------
 
 
+_SWEEP_EVERY_SECS = 6 * 3600
+
+
+def _sweep_traces(config: Config, stop: threading.Event) -> None:
+    """Delete the log's runs older than the retention, a few times a day."""
+    from pipeline import tracing
+
+    while not stop.wait(60.0 if _ledger_factory is None else 0.0):
+        try:
+            days = tracing.retention_days(_ledger_factory, config.trace_retention_days)
+            gone = tracing.sweep(_ledger_factory, days)
+            if gone["runs"] or gone["interactions"]:
+                logger.info("Old runs deleted from the log", extra=gone)
+        except Exception as exc:
+            logger.warning("The log of runs was not swept: %s", exc)
+        if stop.wait(_SWEEP_EVERY_SECS):
+            return
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     global _job_session_factory, _ledger_factory
@@ -838,6 +895,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The gateway is resolved on every call (get_gateway): the deployment's, or the one an
     # admin set in AI Management, read from the ledger with this secret.
     gateway_config.configure(_ledger_factory, _PIPELINE_API_SECRET)
+    _sweep_stop = threading.Event()
+    threading.Thread(
+        target=_sweep_traces, args=(config, _sweep_stop), name="trace-sweep", daemon=True
+    ).start()
     if not get_gateway(config).configured():
         logger.info(
             "AI gateway not set up (PACOD_GW_URL / PACOD_GW_API_KEY, or AI Management): "
@@ -913,6 +974,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
     _dropzone_stop.set()
+    _sweep_stop.set()
     _shutdown_jobs()
     configure_prompt_session_factory(None)
     gateway_config.configure(None, "")
@@ -1079,6 +1141,7 @@ from pipeline.api_routes import (  # noqa: E402
     projects,
     query,
     settings,
+    traces,
     usage,
     web,
 )
@@ -1093,6 +1156,7 @@ app.include_router(jobs.router)
 app.include_router(settings.router)
 app.include_router(usage.router)
 app.include_router(ai_interactions.router)
+app.include_router(traces.router)
 app.include_router(project_tasks.router)
 app.include_router(people.router)
 app.include_router(broker.router)

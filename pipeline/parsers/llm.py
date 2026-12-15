@@ -187,6 +187,7 @@ def _log_interaction(
     error: Exception | None = None,
     meta: dict[str, Any] | None = None,
     purpose: str = "document_conversion",
+    doc_id: str | None = None,
 ) -> None:
     """Best-effort detailed interaction log for an LLM call about a document."""
     if session_factory is None:
@@ -204,6 +205,7 @@ def _log_interaction(
         status=status,
         user_id=attribution.user_id,
         turn_id=attribution.trace,
+        doc_id=doc_id,
         project=attribution.end_user,
         request_system=system_prompt,
         request_user=request_user,

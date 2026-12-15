@@ -24,6 +24,7 @@
       <li>the AI provider the agent uses gets it;</li>
       <li>it stays in your conversation with the agent, which the administrators of that application may be able to read;</li>
       <li>it stays in the records of the AI gateway, where that keeps what agents read.</li>
+      <li>it stays in this knowledge base's own log of what agents asked and were given, for a while (90 days unless its administrators chose otherwise), where its administrators can read it.</li>
     </ul>
     <p>You can switch it off at any time. That does not take back what agents have read before.</p>
     <form method="post" action="/kb/spaces/{{ place.id }}/agents">

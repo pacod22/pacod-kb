@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
+import uuid
 from typing import Any, Literal
 
 from fastapi import (
@@ -14,7 +15,7 @@ from fastapi import (
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import pipeline.api as core
-from pipeline import gateway_config
+from pipeline import gateway_config, tracing
 from pipeline.api import (
     AuthDep,
     _collection_owner,
@@ -26,7 +27,7 @@ from pipeline.api import (
     _switch_active_project,
     request_actor,
 )
-from pipeline.gateway import Gateway, GatewayError, GatewayModel
+from pipeline.gateway import Completion, Gateway, GatewayError, GatewayModel
 from pipeline.levels import is_level
 from pipeline.prompt_config import (
     list_prompt_state,
@@ -313,6 +314,34 @@ def gateway_status(request: Request, _auth: AuthDep) -> dict[str, Any]:
     }
 
 
+def _log_ping(
+    factory: Any, model: str, done: Completion | None, error: GatewayError | None
+) -> None:
+    from pipeline.llm_management import log_ai_interaction
+
+    log_ai_interaction(
+        session_factory=factory,
+        provider=model,
+        model=(done.model_served if done else None) or model,
+        purpose="gateway_ping",
+        status="ok" if error is None else "error",
+        user_id=request_actor(),
+        request_system='Answer with a JSON object whose "reply" is the word pong.',
+        request_user="ping",
+        response_text=done.text if done else None,
+        max_tokens=64,
+        finish_reason=done.finish_reason if done else (error.code if error else None),
+        input_tokens=done.usage.input_tokens if done else 0,
+        output_tokens=done.usage.output_tokens if done else 0,
+        cost_usd=done.usage.cost if done else None,
+        currency=done.usage.currency if done else None,
+        request_id=(done.request_id if done else None) or (error.request_id if error else None),
+        model_served=done.model_served if done else None,
+        duration_ms=done.duration_ms if done else 0,
+        error=str(error) if error is not None else None,
+    )
+
+
 @router.post("/ai/gateway/ping")
 def gateway_ping(request: Request, req: GatewayPingRequest, _auth: AuthDep) -> dict[str, Any]:
     """Test the connection: the model list, or one tiny completion (recorded as usage)."""
@@ -330,7 +359,19 @@ def gateway_ping(request: Request, req: GatewayPingRequest, _auth: AuthDep) -> d
             }
         factory = _ledger_factory_from_app(request)
         model = req.model or str(get_runtime_config(factory)["converter_model"])
-        done = gateway.ping(model)
+        with tracing.run_scope(
+            f"ping_{uuid.uuid4().hex[:20]}",
+            "gateway_test",
+            actor=request_actor(),
+            title=model,
+            session_factory=factory,
+        ):
+            try:
+                done = gateway.ping(model)
+            except GatewayError as exc:
+                _log_ping(factory, model, None, exc)
+                raise
+            _log_ping(factory, model, done, None)
     except GatewayError as exc:
         return {
             "ok": False,

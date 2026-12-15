@@ -101,6 +101,9 @@ class ExtractRequest(BaseModel):
     known: list[KnownEntry] = Field(default_factory=list, max_length=5000)
     previous: dict[str, Any] | None = None
     problems: list[str] = Field(default_factory=list, max_length=500)
+    # The reading's id (kb-api's extraction): its rounds are one run of the log, and the
+    # gateway's trace (pipeline/tracing.py). None: the job's.
+    run_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
 # ---- what the model answers ---------------------------------------------------------------
@@ -314,10 +317,13 @@ class _Calls:
     attribution: Attribution
     session_factory: Any | None
     completions: list[Completion]
+    doc_id: str | None = None
 
     def ask(
         self, system: str, user: str | list[dict[str, Any]], answer: dict[str, Any], log: str
     ) -> Completion:
+        """Ask the model; *log* is what the interaction log keeps of *user* (the text, with
+        a file part named rather than copied)."""
         from pipeline.parsers.llm import _log_interaction
 
         try:
@@ -338,17 +344,39 @@ class _Calls:
                 self.session_factory, self.model, self.attribution, status="error",
                 system_prompt=system, request_user=log, temperature=None,
                 max_tokens=self.max_tokens, error=exc, completion=spent, purpose=PURPOSE,
+                doc_id=self.doc_id,
             )  # fmt: skip
             if spent is not None:
                 self.completions.append(spent)
+                self._count(spent)
             raise
         _log_interaction(
             self.session_factory, self.model, self.attribution, status="ok",
             system_prompt=system, request_user=log, temperature=None,
-            max_tokens=self.max_tokens, completion=done, purpose=PURPOSE,
+            max_tokens=self.max_tokens, completion=done, purpose=PURPOSE, doc_id=self.doc_id,
         )  # fmt: skip
         self.completions.append(done)
+        self._count(done)
         return done
+
+    def _count(self, done: Completion) -> None:
+        """The call in the usage ledger, which AI Management's figures and chart read."""
+        from pipeline.llm_management import record_usage_event
+
+        record_usage_event(
+            session_factory=self.session_factory,
+            user_id=self.attribution.user_id,
+            session_id=None,
+            turn_id=self.attribution.trace,
+            model=done.model_served or self.model,
+            purpose=PURPOSE,
+            input_tokens=done.usage.input_tokens,
+            output_tokens=done.usage.output_tokens,
+            cached_tokens=done.usage.cached_tokens,
+            cost_usd=done.usage.cost,
+            currency=done.usage.currency,
+            request_id=done.request_id,
+        )
 
     def served(self, asked: str) -> str:
         """The model that answered, as the gateway names it."""
@@ -420,12 +448,20 @@ def run_round(
     actor: str | None,
 ) -> dict[str, Any]:
     """One round: the proposal, the second opinion and the quotes not found."""
+    from pipeline import tracing
     from pipeline.prompt_config import get_prompt_text
     from pipeline.runtime_config import extract_settings
 
     body = _with_title(store, req.doc_id, req.file_name, store.load_body(req.doc_id))
     document = body[:MAX_DOC_CHARS]
     known = relevant(req.known, document, req.file_name, req.path)
+    run = tracing.current()
+    if run is not None:
+        # Its texts hold the document and the entries sent: erasing either blanks them.
+        run.refs += [
+            ("document", req.doc_id),
+            *(tracing.external_ref(req.project, k.id) for k in known),
+        ]
     settings = extract_settings(runtime)
     calls = _Calls(
         gateway=gateway,
@@ -435,13 +471,16 @@ def run_round(
         attribution=Attribution(task=PURPOSE, user_id=actor, trace=trace, end_user=req.project),
         session_factory=session_factory,
         completions=[],
+        doc_id=req.doc_id,
     )
     context = _context(req, known, document)
     draft = _draft_text(req, context)
-    log = f"[round {req.round}: {req.file_name}, {len(document)} characters]"
     user: str | list[dict[str, Any]] = draft
+    log = draft
     if len(document.strip()) < _SCANT_CHARS and req.file_name.lower().endswith(".pdf"):
         user = _with_pdf(store, req.doc_id, draft)
+        if user is not draft:
+            log = f"[the PDF file {req.file_name}, sent as it is]\n\n{draft}"
     system = get_prompt_text(session_factory, "extract_system")
     try:
         try:
@@ -449,7 +488,7 @@ def run_round(
         except GatewayError as exc:
             if user is draft or exc.code != "unsupported_feature":
                 raise
-            answered = calls.ask(system, draft, proposal_format(req), log)
+            answered = calls.ask(system, draft, proposal_format(req), draft)
         proposal = _proposal(answered)
     except Exception as exc:
         if not calls.completions:
@@ -478,7 +517,7 @@ def run_round(
                 get_prompt_text(session_factory, "extract_review_system"),
                 check,
                 review_format(),
-                f"[review of round {req.round}: {req.file_name}]",
+                check,
             )
             review = Review.model_validate(parse_answer(judged.text))
         except (GatewayError, ValueError, ValidationError) as exc:
@@ -489,11 +528,19 @@ def run_round(
         review = Review(verdict="complete")
 
     sources = {"document": body, "file_name": req.file_name, "path": req.path}
+    with tracing.step(
+        "check",
+        "quotes",
+        request={"round": req.round, "values": sum(len(e.cells) for e in proposal.entries)},
+    ) as note:
+        unquoted = quote_problems(proposal, sources)
+        note.response = {"not_found": unquoted}
+        note.status = "ok" if not unquoted else "problems"
     return {
         "proposal": proposal.model_dump(),
         "review": review.model_dump(),
         "review_error": review_error,
-        "quote_problems": quote_problems(proposal, sources),
+        "quote_problems": unquoted,
         "model": calls.served(settings.model),
         "usage": calls.usage(),
         "truncated": len(body) > MAX_DOC_CHARS,

@@ -240,6 +240,10 @@ The model is `LLM_EXTRACT_MODEL` (Claude Sonnet 5.5 unless set), changed in AI M
 each call is listed with its cost. In a private space, choosing Advanced is what sends the file to
 the AI provider ([levels.md](levels.md#private-spaces)).
 
+Each reading is one run in kb's log (**Activity**, for kb's administrators): its calls with what
+the model was sent and answered, the check of its words, the trial save and what was decided,
+round after round. The document's page links to it for them.
+
 **Which files are read**: PDF, Word (docx), PowerPoint (pptx), Excel (xlsx), CSV, e-mails (eml,
 msg), EPUB, RTF, LaTeX, AsciiDoc, OpenDocument text (odt), reStructuredText, Org, HTML, JSON,
 Markdown and text, and images, by OCR. Any other file is read as text if it is text; otherwise

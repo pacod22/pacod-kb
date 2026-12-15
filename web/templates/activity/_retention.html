@@ -1,0 +1,25 @@
+<section id="activity-retention" class="section-card">
+  <div class="sc-header">
+    <h2>Kept for</h2>
+    {% if retention %}<span class="badge neutral">{{ retention.retention_days }} days</span>{% endif %}
+  </div>
+  <div class="sc-body">
+    {% if error %}{{ notice("bad", error | e) }}{% elif saved %}{{ notice("good", "Saved: older runs go at the next sweep, within six hours.") }}{% endif %}
+    {% if retention %}
+    <p class="small muted">
+      Runs are kept {{ retention.retention_days }} days{% if retention.source == 'deployment' %}, the deployment's number (KB_TRACE_RETENTION_DAYS){% else %}, set here (the deployment's is {{ retention.deployment_days }}){% endif %}.
+      They hold the texts AI and agents read and answered, of private spaces too, and only kb's administrators see them. Erasing a document, an entry or a space blanks what any run kept of it.
+    </p>
+    <form class="row" hx-post="/kb/activity/retention" hx-target="#activity-retention" hx-swap="outerHTML">
+      <label for="activity-days">Days</label>
+      <input id="activity-days" class="w-xs" type="number" name="days" min="1" max="3650" value="{{ retention.retention_days }}" required>
+      <button class="btn btn-sm" type="submit">Save</button>
+      {% if retention.source == 'console' %}
+      <button class="btn btn-sm btn-quiet" type="submit" name="deployment" value="1" formnovalidate>Use the deployment's {{ retention.deployment_days }}</button>
+      {% endif %}
+    </form>
+    {% else %}
+    <p class="small muted">How long runs are kept cannot be read now.</p>
+    {% endif %}
+  </div>
+</section>

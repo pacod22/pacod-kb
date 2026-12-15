@@ -38,6 +38,11 @@
     {% if interaction.user_id %}<dt>User</dt><dd>{{ interaction.user_id }}</dd>{% endif %}
   </dl>
 
+  <p class="small"><a href="/kb/activity/of-call/{{ interaction.id }}">{{ icon("activity", 14) }} The run it was made in, in Activity</a></p>
+  {% if interaction.level %}
+  {{ notice("info", "A call made for a space: what it was sent and answered is shown in Activity, with the run it was made in.") }}
+  {% endif %}
+
   {% if interaction.error %}
   <section class="stack-xs">
     <h3 class="caption text-danger">Error</h3>

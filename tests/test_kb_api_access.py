@@ -67,8 +67,8 @@ PEOPLE = {
 }
 
 # route: (the action it takes, the status of success); "open" needs a sign-in only,
-# "id_admin" pacod-id's administrators; None: no person at all. "own": it decides in a way of
-# its own, and has a test of its own below.
+# "id_admin" pacod-id's administrators, "kb_admin" kb's; None: no person at all. "own": it
+# decides in a way of its own, and has a test of its own below.
 RULES: dict[str, tuple[str | None, int]] = {
     "GET /health": (None, 200),
     "GET /v1/spaces": ("open", 200),
@@ -136,6 +136,10 @@ RULES: dict[str, tuple[str | None, int]] = {
     "POST /mcp": ("own", 200),
     "GET /v1/notices": ("own", 200),
     "DELETE /v1/notices": ("own", 200),
+    # The log of what AI and agents asked and were answered: kb's administrators'.
+    "GET /v1/activity": ("kb_admin", 200),
+    "GET /v1/activity/{run_id}": ("kb_admin", 404),
+    "GET /v1/activity/{run_id}/steps/{step_id}": ("kb_admin", 404),
 }
 _DOCS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 
@@ -208,7 +212,7 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
     path = path.format(
         space_id=world.space[level], document_id=world.document[level], kind="original",
         type_id=world.type[level], entry_id=world.entry[level],
-        publication_id=world.publication[level],
+        publication_id=world.publication[level], run_id="run_none", step_id=1,
     )  # fmt: skip
     if route.endswith("/documents") and method == "POST":
         return person.add(world.space[level], "New.", name=f"{person.sub}.md")
@@ -251,6 +255,8 @@ def _expected(route: str, name: str, level: str) -> int:
         return success
     if action == "id_admin":
         return success if id_admin else 403
+    if action == "kb_admin":
+        return success if name in ("kb_admin", "everything") else 403
     if level == "organisation" and id_admin and action == "curate":
         return success  # an organisation's name is every product's
     if level == "organisation" and id_admin and action == "remove":
@@ -283,7 +289,7 @@ def world(levels: Levels, monkeypatch: pytest.MonkeyPatch) -> World:
 @pytest.mark.parametrize("route", _ORDER)
 def test_route(world: World, route: str) -> None:
     method = route.split(" ", 1)[0]
-    once = RULES[route][0] == "id_admin"
+    once = RULES[route][0] in ("id_admin", "kb_admin")
     for level in ("organisation",) if once else tuple(MAY):
         # Those who are refused first: a removal would hide that they are.
         for name in sorted(PEOPLE, key=lambda n: _expected(route, n, level) < 300):

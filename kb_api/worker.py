@@ -44,7 +44,7 @@ from kb_api.entries import fingerprint, text_for_index
 from kb_api.errors import Refused
 from kb_api.fields import definition
 from kb_api.identity import Identity
-from kb_api.pipeline_client import Pipeline, PipelineRefused
+from kb_api.pipeline_client import Pipeline, PipelineRefused, Run
 from kb_api.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -400,14 +400,15 @@ class Worker:
         elif job["status"] == "error":
             error = str(job.get("error") or "It could not be read for entries.")
 
-        def _judge(s: Session) -> None:
+        def _judge(s: Session) -> tuple[Run, list[dict[str, Any]], bool] | None:
+            """What the round came to, as steps of the reading's run of the log."""
             current = s.get(Extraction, x.id)
             if current is None or current.status != "asking" or current.job_id != x.job_id:
-                return
+                return None
             doc, space = s.get(Document, current.document_id), s.get(Space, current.space_id)
             if doc is None or space is None or (why := _unreadable(doc, space)):
                 extracting.failed(current, why if doc and space else GONE)
-                return
+                return None
             if error:
                 spent = (job or {}).get("result") or {}
                 extracting.count(current, spent)  # a round that went wrong may have cost
@@ -415,20 +416,24 @@ class Worker:
                 # final: the pipeline knows that asking again would go wrong the same way.
                 if spent.get("final") or current.attempts >= extracting.ATTEMPTS:
                     extracting.failed(current, error)
-                else:  # the round once more
-                    current.status, current.job_id = "waiting", ""
-                return
+                    return (*extracting.logged(current, space, doc), True)
+                current.status, current.job_id = "waiting", ""  # the round once more
+                return None
             access = self._access(current.started_by)
             if not access.may("write", space):
                 extracting.failed(current, NO_LONGER)
-                return
+                return None
             assert job is not None
             result = job.get("result") or {}
             extracting.take(s, access, space, doc, current, result, rounds=self._rounds)
+            return (*extracting.logged(current, space, doc), current.status != "waiting")
 
-        await self._db.run(_judge)
+        told = await self._db.run(_judge)
         if job is not None:
             await self._pipeline.forget_job(x.job_id)
+        if told is not None:
+            run, steps, finished = told
+            await self._pipeline.record(run, steps, finish=finished)
 
     # ---- entries ---------------------------------------------------------------------------
 
@@ -525,12 +530,19 @@ class Worker:
 
     async def _erase_text(self, entry: Entry, project: str) -> str | None:
         doc_id = entry.doc_id or await self._pipeline.find(project, entry.id)
-        return await self._pipeline.erase_document(project, doc_id) if doc_id else None
+        if doc_id:
+            return await self._pipeline.erase_document(project, doc_id)
+        # Never indexed: what the log holds of it (a tool's answer) is erased by its id.
+        await self._pipeline.erase_traces(project, [entry.id])
+        return None
 
     async def _erase_document(self, doc: Document, project: str) -> str | None:
         # Blank when kb-api was stopped before it heard that the pipeline took it.
         doc_id = doc.doc_id or await self._pipeline.find(project, doc.id)
-        return await self._pipeline.erase_document(project, doc_id) if doc_id else None
+        if doc_id:
+            return await self._pipeline.erase_document(project, doc_id)
+        await self._pipeline.erase_traces(project, [doc.id])
+        return None
 
     async def _erased(self, key: str, begin: Callable[[], Awaitable[str | None]]) -> bool:
         """Follow an erasure, starting it first; True once it is done."""
