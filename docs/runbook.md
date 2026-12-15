@@ -261,7 +261,9 @@ a job `extract` of the pipeline (`POST /extract`, levels key only), which runs o
 own so that ingests do not wait behind it. A round lost to a restart, or whose answer cannot be read,
 is asked again, three times at most; the document's page then says why it failed. An answer cut
 off at `LLM_EXTRACT_MAX_TOKENS` is not asked again. Every call's cost counts, failed ones too. `KB_EXTRACT_ROUNDS` (kb-api, 1-10,
-default 3) caps the rounds. Its cost is in AI Management, purpose `entry_extraction`.
+default 3) caps the rounds, unless the reading agent's version sets them. Its cost is in AI
+Management, purpose `entry_extraction`. A test reading (the Agent editor's Test tab) runs the
+same jobs with the agent's dev version and saves nothing; without a dev version it fails at once.
 
 ### 3.2 Runtime switches
 

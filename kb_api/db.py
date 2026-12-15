@@ -111,6 +111,10 @@ class Extraction(Base):
     # JSON, once its first round picked the types to read for: ``types`` (key, why), ``by``
     # (model; all: picking failed), ``widened`` (a later round read for every type).
     routed: Mapped[str] = mapped_column(default="")
+    # A test of the reading agent's dev version by a kb admin (the Agent editor): its last save
+    # is a trial too, so nothing is written, and it is a row of its own beside the document's
+    # reading, which it neither replaces nor shows as.
+    test: Mapped[bool] = mapped_column(default=False)
 
 
 class EntrySource(Base):
@@ -588,6 +592,8 @@ MIGRATIONS: list[list[str]] = [
     ],
     # The types the reading's first round picked (the reading agent's route.types).
     ["ALTER TABLE extractions ADD COLUMN routed text NOT NULL DEFAULT ''"],
+    # Test readings of the reading agent's dev version (the Agent editor).
+    ["ALTER TABLE extractions ADD COLUMN test boolean NOT NULL DEFAULT false"],
 ]
 
 

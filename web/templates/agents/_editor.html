@@ -8,7 +8,7 @@
   {% if refused %}
   <ul class="list-plain stack-xs">
     {% for i in refused %}
-    <li>{{ notice("bad" if i.severity == "error" else "warn", ((((i.field ~ ": ") if i.field else "") ~ i.message) | e)) }}</li>
+    <li>{{ notice("bad" if i.severity == "error" else "warn", i.message | e) }}</li>
     {% endfor %}
   </ul>
   {% endif %}
@@ -155,7 +155,7 @@
     {% for m in models %}<option value="{{ m.id }}">{% endfor %}
   </datalist>
 
-  {% else %}
+  {% elif tab == "versions" %}
   <section class="section-card">
     <div class="sc-header">
       <h2>Versions</h2>
@@ -232,6 +232,52 @@
         </tbody>
       </table>
       </div>
+      {% endif %}
+    </div>
+  </section>
+  {% else %}
+  <section class="section-card">
+    <div class="sc-header">
+      <h2>Test reading</h2>
+      {% if dev %}<span class="badge info">dev v{{ dev.number }}</span>{% endif %}
+    </div>
+    <div class="sc-body stack">
+      <p class="config-hint">A test reading reads a document as the dev version would, round after round, and saves nothing: it says what would have become of each entry. It runs as you, in a space you may save in. It calls the AI model, which is billed.</p>
+      {% if not test.available %}
+      {{ notice("info", "Test readings need the spaces (kb-api), which this installation does not have.") }}
+      {% else %}
+      {% if not dev %}{{ notice("warn", "There is no dev version to test yet: deploy the draft to dev first.") }}{% endif %}
+      {% if test.error %}{{ notice("bad", test.error | e) }}{% endif %}
+      <form class="grid-form" action="/kb/agents/reader" method="get">
+        <input type="hidden" name="tab" value="test">
+        <div class="field">
+          <label for="test-space">Space</label>
+          <select id="test-space" class="sm" name="space">
+            <option value="">Choose a space</option>
+            {% for x in test.spaces %}<option value="{{ x.id }}" {% if x.id == test.space %}selected{% endif %}>{{ x.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% if test.space %}
+        <div class="field">
+          <label for="test-document">Document</label>
+          <select id="test-document" class="sm" name="document">
+            <option value="">Choose a document</option>
+            {% for d in test.documents %}<option value="{{ d.id }}" {% if d.id == test.document %}selected{% endif %}>{{ (d.path ~ "/") if d.path }}{{ d.name }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="row"><button class="btn btn-sm" type="submit">Show</button></div>
+      </form>
+      {% if test.space and not test.documents %}<p class="small muted">No document there can be tested: none was read yet{% if test.spaces | selectattr("id", "equalto", test.space) | selectattr("kind", "equalto", "private") | list %}, or each was added in Basic mode, which sends a private file to no AI provider{% endif %}.</p>{% endif %}
+      {% if test.document %}
+      <form hx-post="/kb/agents/reader/test" hx-target="#agent-editor" hx-swap="outerHTML"
+            hx-confirm="Read this document with the dev version{% if dev %} (v{{ dev.number }}){% endif %}? It calls the AI model, which is billed; nothing is saved.">
+        <input type="hidden" name="space" value="{{ test.space }}">
+        <input type="hidden" name="document" value="{{ test.document }}">
+        <button class="btn btn-primary" type="submit" {% if not dev %}disabled{% endif %}>Run a test reading</button>
+      </form>
+      {% include "agents/_test_result.html" %}
+      {% endif %}
       {% endif %}
     </div>
   </section>

@@ -57,10 +57,11 @@ ERROR_MAX = 300
 # ---- beginning -----------------------------------------------------------------------------
 
 
-def begin(s: Session, doc: Document, by: str) -> Extraction:
+def begin(s: Session, doc: Document, by: str, *, test: bool = False) -> Extraction:
     """A new reading of *doc*, in place of the one before: a document has its last reading
-    alone (what its entries came from stays with them, kb_api.db.EntrySource)."""
-    s.execute(delete(Extraction).where(Extraction.document_id == doc.id))
+    alone (what its entries came from stays with them, kb_api.db.EntrySource). *test*: a test
+    of the reading agent's dev version, in place of the last test alone."""
+    s.execute(delete(Extraction).where(Extraction.document_id == doc.id, Extraction.test.is_(test)))
     x = Extraction(
         id=new_id("ext"),
         document_id=doc.id,
@@ -69,15 +70,26 @@ def begin(s: Session, doc: Document, by: str) -> Extraction:
         started_at=now(),
         started_by=by,
         finished_at=None,
+        test=test,
     )
     s.add(x)
     return x
 
 
 def latest(s: Session, document_ids: list[str]) -> dict[str, Extraction]:
-    """The reading of each document that had one."""
-    query = select(Extraction).where(Extraction.document_id.in_(document_ids))
+    """The reading of each document that had one (not a test)."""
+    query = select(Extraction).where(
+        Extraction.document_id.in_(document_ids), Extraction.test.is_(False)
+    )
     return {x.document_id: x for x in s.scalars(query)}
+
+
+def test_of(s: Session, document_id: str) -> Extraction | None:
+    """The document's last test reading, if it had one."""
+    query = select(Extraction).where(
+        Extraction.document_id == document_id, Extraction.test.is_(True)
+    )
+    return s.scalars(query).first()
 
 
 def unfinished(s: Session) -> list[Extraction]:
@@ -163,6 +175,8 @@ def request_for(
         "agent_version": x.agent_version_id,
         # And picked the types to read for, if the version has that step on.
         "routed": routed,
+        # A test runs the dev version, and is its own kind of run in the log.
+        "test": x.test,
     }
 
 
@@ -217,7 +231,7 @@ def logged(x: Extraction, space: Space, doc: Document) -> tuple[Run, list[dict[s
     save's verdict, and the decision taken (another round, saved, or failed)."""
     run = Run(
         id=x.id,
-        kind="entry_reading",
+        kind="reading_test" if x.test else "entry_reading",
         title=doc.name[:300],
         project=space.project,
         doc_id=doc.doc_id or None,
@@ -239,7 +253,8 @@ def logged(x: Extraction, space: Space, doc: Document) -> tuple[Run, list[dict[s
         steps.append({"kind": "decision", "name": "another round", "response": {"round": x.round}})
     elif x.status == "done":
         report = json.loads(x.report or "{}")
-        steps.append({"kind": "decision", "name": "saved", "response": report})
+        name = "would have saved" if x.test else "saved"
+        steps.append({"kind": "decision", "name": name, "response": report})
     return run, steps
 
 
@@ -585,7 +600,8 @@ def take(
         x.round += 1
         x.problems, x.status = json.dumps(wrong, ensure_ascii=False), "waiting"
         return
-    made = apply(s, access, space, doc, x, found, trial=False)
+    # A test reading saves nothing: its report says what would have become of each entry.
+    made = apply(s, access, space, doc, x, found, trial=x.test)
     x.problems = json.dumps(wrong, ensure_ascii=False)
     x.report = json.dumps(_report(made, proposal, result, labels, x), ensure_ascii=False)
     x.status, x.finished_at = "done", now()
@@ -629,6 +645,7 @@ def _report(
         "routed": _routed_report(x, labels),
         "truncated": bool(result.get("truncated")),
         "review_error": str(result.get("review_error") or ""),
+        "test": x.test,  # nothing was saved: what would have been
     }
 
 
@@ -671,6 +688,7 @@ def shown(x: Extraction | None, *, full: bool = False) -> dict[str, Any] | None:
         "error": x.error,
         "started_at": x.started_at,
         "finished_at": x.finished_at,
+        "test": x.test,
     }
     if full:
         out.update(

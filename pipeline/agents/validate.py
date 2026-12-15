@@ -97,10 +97,12 @@ def _check_fields(
         for err in exc.errors():
             name = str(err["loc"][0]) if err["loc"] else None
             prompt = bool(name and targets.get(name, "").startswith("prompt."))
+            known = nt.config_model.model_fields.get(name or "")
+            title = (known.title if known else None) or name or "settings"
             out.append(
                 GraphIssue(
                     "invalid_prompt" if prompt else "invalid_config",
-                    f"{nt.label}: {name or 'settings'}: {err['msg']}",
+                    f"{nt.label}: {title}: {err['msg']}",
                     node.id,
                     name,
                 )

@@ -128,6 +128,14 @@ All notable changes to this project are recorded here. The format follows
   `POST /agents/reader/validate`, `GET /agents/reader/effective?source=`, `POST
   /agents/reader/{deploy-dev,publish,rollback,draft/reset,adopt}`, `GET
   /agents/reader/{versions,versions/{id},deployments}`.
+- **Test readings** (the Agent editor's Test tab): a kb admin reads a document of a space they may
+  save in with the reader's dev version, round after round, and nothing is saved: the report
+  says what would have become of each entry, with its cost, and Activity has its run (kind
+  `reading_test`). It has a row of its own (kb-api migration 10, `extractions.test`): the
+  document's own reading, and its mode, stay as they are. A private file added in Basic mode is
+  not tested. kb-api: `POST /v1/documents/{id}/extract` takes `{"test": true}` (kb admins), and
+  `GET /v1/documents/{id}` adds `test_reading` for them. Pipeline: `ExtractRequest.test` runs the
+  dev version (409 when there is none).
 
 ### Changed
 

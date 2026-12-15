@@ -654,6 +654,26 @@
      "title": "Body_seen_kb_spaces_entries__entry_id__seen_post",
      "type": "object"
     },
+    "Body_start_test_kb_agents_reader_test_post": {
+     "properties": {
+      "document": {
+       "maxLength": 64,
+       "title": "Document",
+       "type": "string"
+      },
+      "space": {
+       "maxLength": 64,
+       "title": "Space",
+       "type": "string"
+      }
+     },
+     "required": [
+      "space",
+      "document"
+     ],
+     "title": "Body_start_test_kb_agents_reader_test_post",
+     "type": "object"
+    },
     "Body_switch_collection_kb_pipeline_settings_collection_post": {
      "properties": {
       "collection": {
@@ -1137,7 +1157,7 @@
    },
    "/kb/agents/reader": {
     "get": {
-     "description": "The reading agent: its draft step by step, or its versions.",
+     "description": "The reading agent: its draft step by step, its versions, or a test reading.",
      "operationId": "reader_page_kb_agents_reader_get",
      "parameters": [
       {
@@ -1159,6 +1179,28 @@
         "default": "steps",
         "maxLength": 20,
         "title": "Tab",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "space",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 64,
+        "title": "Space",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "document",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 64,
+        "title": "Document",
         "type": "string"
        }
       }
@@ -1461,6 +1503,96 @@
       }
      },
      "summary": "Save Step"
+    }
+   },
+   "/kb/agents/reader/test": {
+    "post": {
+     "description": "Have kb-api read the document with the dev version, saving nothing. It is billed.",
+     "operationId": "start_test_kb_agents_reader_test_post",
+     "requestBody": {
+      "content": {
+       "application/x-www-form-urlencoded": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_start_test_kb_agents_reader_test_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Start Test"
+    }
+   },
+   "/kb/agents/reader/test/result": {
+    "get": {
+     "description": "The document's test reading, asked for again while it is under way.",
+     "operationId": "test_result_kb_agents_reader_test_result_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "space",
+       "required": true,
+       "schema": {
+        "maxLength": 64,
+        "title": "Space",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "document",
+       "required": true,
+       "schema": {
+        "maxLength": 64,
+        "title": "Document",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Test Result"
     }
    },
    "/kb/auth/callback": {
@@ -8509,6 +8641,20 @@
     "GET"
    ],
    "reader_page"
+  ],
+  [
+   "/kb/agents/reader/test",
+   [
+    "POST"
+   ],
+   "start_test"
+  ],
+  [
+   "/kb/agents/reader/test/result",
+   [
+    "GET"
+   ],
+   "test_result"
   ],
   [
    "/kb/agents/reader/steps/{node_id}",

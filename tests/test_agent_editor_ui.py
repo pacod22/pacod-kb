@@ -122,7 +122,8 @@ def test_a_step_is_checked_as_it_is_typed_and_errors_keep_it_in(
     login_as(client, fake, "admin")
     form = {"revision": "1", "o_max_rounds": "on", "v_max_rounds": "99"}
     checked = client.post("/kb/agents/reader/check/loop", data=form, headers=HX)
-    assert "max_rounds: " in checked.text and "notice bad" in checked.text
+    assert "Rounds: Rounds, at most: Input should be" in checked.text
+    assert "notice bad" in checked.text
     assert store.reader(api._ledger_factory)["revision"] == 1  # a check saves nothing
     fine = client.post("/kb/agents/reader/check/loop", data={"revision": "1"}, headers=HX)
     assert "Nothing wrong with the settings as they are now." in fine.text
@@ -132,7 +133,7 @@ def test_a_step_is_checked_as_it_is_typed_and_errors_keep_it_in(
     assert '<span class="badge bad">1 error</span>' in saved.text
     assert "The draft has errors" in saved.text
     refused = client.post("/kb/agents/reader/publish", data={"revision": "2"}, headers=HX)
-    assert "notice bad" in refused.text and "max_rounds: " in refused.text
+    assert "notice bad" in refused.text and "Rounds, at most: " in refused.text
     assert store.reader(api._ledger_factory)["published"]["number"] == 1
 
 
@@ -142,6 +143,8 @@ def test_the_editor_is_for_admins_alone(ui: tuple[TestClient, FakeId], role: str
     login_as(client, fake, role)
     assert 'href="/kb/agents/reader"' not in client.get("/kb/pipeline/").text
     assert client.get("/kb/agents/reader", follow_redirects=False).status_code == 403
+    result = "/kb/agents/reader/test/result?space=spc_x&document=doc_x"
+    assert client.get(result, follow_redirects=False).status_code == 403
     for path, data in (
         ("/kb/agents/reader/steps/draft", {"revision": "1"}),
         ("/kb/agents/reader/check/draft", {"revision": "1"}),
@@ -150,6 +153,7 @@ def test_the_editor_is_for_admins_alone(ui: tuple[TestClient, FakeId], role: str
         ("/kb/agents/reader/rollback", {"version_id": "1"}),
         ("/kb/agents/reader/load", {"version_id": "1", "revision": "1"}),
         ("/kb/agents/reader/adopt", {"revision": "1"}),
+        ("/kb/agents/reader/test", {"space": "spc_x", "document": "doc_x"}),
     ):
         r = client.post(path, data=data, follow_redirects=False)
         assert r.status_code == 403, (path, r.status_code)

@@ -121,6 +121,9 @@ class ExtractRequest(BaseModel):
     # them, once the second opinion found something of a type left out). None: this round
     # picks them, if the version has that step on; else every type is read for.
     routed: list[Annotated[str, Field(pattern=_KEY)]] | None = Field(default=None, max_length=100)
+    # A kb admin's test of the reading agent (the Agent editor): with no agent_version given,
+    # the dev version runs, not the published one; its run in the log is a reading_test.
+    test: bool = False
 
 
 # ---- what the model answers ---------------------------------------------------------------

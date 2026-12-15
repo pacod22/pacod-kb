@@ -321,6 +321,11 @@
        ],
        "title": "Run Id"
       },
+      "test": {
+       "default": false,
+       "title": "Test",
+       "type": "boolean"
+      },
       "types": {
        "items": {
         "$ref": "#/components/schemas/TypeSpec"
