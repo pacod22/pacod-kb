@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 
 from pipeline.agents.compile import CompiledReading, compile_graph
 from pipeline.agents.graph import AgentGraph, GraphNode, parse_graph
-from pipeline.agents.registry import READER, SLOTS, TEMPLATE, adopted_graph
+from pipeline.agents.registry import NODE_TYPES, READER, SLOTS, TEMPLATE, adopted_graph
 from pipeline.agents.validate import GraphIssue, has_errors, validate_graph
 
 logger = logging.getLogger(__name__)
@@ -62,10 +62,35 @@ def _dumps(graph: dict[str, Any]) -> str:
     return json.dumps(graph, ensure_ascii=False, sort_keys=True)
 
 
+def _lines(value: Any) -> Any:
+    """Text with one kind of line end, as a browser's form may send another."""
+    if isinstance(value, str):
+        return value.replace("\r\n", "\n")
+    if isinstance(value, dict):
+        return {k: _lines(v) for k, v in value.items()}
+    return value
+
+
+def _typed(node: GraphNode) -> GraphNode:
+    """A step's settings as their types say (a form sends ``"9000"`` for 9000), the blank ones
+    left out; settings that are not valid stay as they came, for their issues to name."""
+    nt = NODE_TYPES.get(node.type)
+    config = {k: _lines(v) for k, v in node.config.items()}
+    if nt is not None:
+        try:
+            config = nt.config_model.model_validate(config).model_dump(
+                mode="json", exclude_none=True
+            )
+        except ValueError:
+            pass
+    return node.model_copy(update={"config": config})
+
+
 def _normalized(graph: AgentGraph) -> dict[str, Any]:
     """The graph as it is stored: every step the template has, one it lacked there and off
-    (which is what lacking it means), in the template's order (unknown ones last)."""
-    nodes = list(graph.nodes)
+    (which is what lacking it means), in the template's order (unknown ones last), each step's
+    settings typed."""
+    nodes = [_typed(n) for n in graph.nodes]
     have = {n.type for n in nodes}
     nodes += [
         GraphNode(id=s.id, type=s.type, enabled=False)
@@ -305,13 +330,19 @@ def _frozen(
     actor: str | None,
     note: str | None,
     known_models: Collection[str] | None,
+    revision: int | None,
 ) -> int:
-    """The draft frozen as a new version, pointed at: its id."""
+    """The draft frozen as a new version, pointed at: its id. *revision*: the draft's that the
+    admin saw; a draft changed since is not frozen unseen."""
     from pipeline.db_models import AgentDeployment, AgentVersion
 
     try:
         with _scope(factory) as s:
             d = _definition(s)
+            if revision is not None and int(d.revision) != revision:
+                raise AgentEditorError(
+                    "stale_revision", "The draft was changed meanwhile: load it again first.", 409
+                )
             graph = json.loads(d.draft)
             issues = validate_graph(graph, known_models=known_models)
             if has_errors(issues):
@@ -357,10 +388,21 @@ def _frozen(
 
 
 def deploy_dev(
-    factory: Any, *, actor: str | None, known_models: Collection[str] | None = None
+    factory: Any,
+    *,
+    actor: str | None,
+    known_models: Collection[str] | None = None,
+    revision: int | None = None,
 ) -> dict[str, Any]:
     """Freeze the draft as a dev snapshot, which test readings run."""
-    _frozen(factory, "dev_snapshot", actor=actor, note=None, known_models=known_models)
+    _frozen(
+        factory,
+        "dev_snapshot",
+        actor=actor,
+        note=None,
+        known_models=known_models,
+        revision=revision,
+    )
     return reader(factory, known_models=known_models)
 
 
@@ -370,9 +412,12 @@ def publish(
     note: str | None,
     actor: str | None,
     known_models: Collection[str] | None = None,
+    revision: int | None = None,
 ) -> dict[str, Any]:
     """Freeze the draft as a release, which every reading from now on runs."""
-    _frozen(factory, "release", actor=actor, note=note, known_models=known_models)
+    _frozen(
+        factory, "release", actor=actor, note=note, known_models=known_models, revision=revision
+    )
     return reader(factory, known_models=known_models)
 
 
@@ -401,14 +446,17 @@ def rollback(factory: Any, version_id: int, *, actor: str | None) -> dict[str, A
     return reader(factory)
 
 
-def reset_draft(factory: Any, version_id: int, *, actor: str | None) -> dict[str, Any]:
-    """The draft becomes a copy of a version."""
+def reset_draft(
+    factory: Any, version_id: int, *, actor: str | None, revision: int | None = None
+) -> dict[str, Any]:
+    """The draft becomes a copy of a version (over *revision* alone, when one is given)."""
     graph = version(factory, version_id)["graph"]
-    _replace_draft(factory, graph, actor=actor, revision=None)
+    _replace_draft(factory, graph, actor=actor, revision=revision)
     return reader(factory)
 
 
-def readopt(factory: Any, *, actor: str | None) -> dict[str, Any]:
-    """The draft becomes the adopted one again: every step on, every setting inherited."""
-    _replace_draft(factory, adopted_graph(), actor=actor, revision=None)
+def readopt(factory: Any, *, actor: str | None, revision: int | None = None) -> dict[str, Any]:
+    """The draft becomes the adopted one again: every setting inherited, every step as it was
+    (on, but for picking the types)."""
+    _replace_draft(factory, adopted_graph(), actor=actor, revision=revision)
     return reader(factory)

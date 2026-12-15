@@ -143,3 +143,14 @@ def resolve(
         stop_when_unchanged=bool(value("reading.stop_when_unchanged")),
         own=frozenset(compiled.values),
     )
+
+
+def effective_values(
+    compiled: CompiledReading | None, *, session_factory: Any, runtime: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Every setting by its target, as a reading by *compiled* (None: a version that sets
+    nothing) runs with it: the version's own, else the inherited one. None where the draft's
+    model or limit is taken, or kb-api decides."""
+    compiled = compiled or CompiledReading()
+    base = base_sources(session_factory, runtime)
+    return {t: compiled.values[t] if t in compiled.values else f() for t, f in base.items()}

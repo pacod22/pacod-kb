@@ -72,6 +72,17 @@ def check_graph(
             issues.append(
                 GraphIssue("missing_required_node", f"The step {label} is missing.", slot.id)
             )
+    on = {n.type for n in graph.nodes if n.enabled}
+    if "route.types" in on and "check.review" not in on:
+        issues.append(
+            GraphIssue(
+                "route_without_review",
+                "Types are picked, but without the second opinion nothing finds a type left out "
+                "by mistake: the reading keeps to the types picked.",
+                "route",
+                severity="warning",
+            )
+        )
     return issues
 
 

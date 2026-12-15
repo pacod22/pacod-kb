@@ -247,6 +247,12 @@ round. A setting a version leaves blank is AI Management's, or the environment's
 itself is shown in AI Management and cannot be changed there. The first version sets nothing of
 its own, so the reader reads as described here until a version says otherwise.
 
+kb's administrators change the reader in the **Agent editor**: each step with its settings, set
+there or inherited, in a draft that is checked as it is typed. Publishing the draft makes it a new
+version, which readings from then on run; the versions stay, and the published one can be rolled
+back to an earlier one. A change made from a page left open while someone else changed the draft
+is refused rather than undoing theirs.
+
 A version may have the reader **pick the types first**: one call reads the document's beginning,
 its file name and its path, and picks the types it holds, saying why. The entries are then looked
 for of those types alone, which keeps a long list of types from crowding the model. When picking

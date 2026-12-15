@@ -1136,6 +1136,7 @@ def _ledger_factory_from_app(request: Request) -> Any | None:
 # ---------------------------------------------------------------------------
 
 from pipeline.api_routes import (  # noqa: E402
+    agents,
     ai_interactions,
     broker,
     documents,
@@ -1161,6 +1162,7 @@ app.include_router(documents.router)
 app.include_router(projects.router)
 app.include_router(jobs.router)
 app.include_router(settings.router)
+app.include_router(agents.router)
 app.include_router(usage.router)
 app.include_router(ai_interactions.router)
 app.include_router(traces.router)

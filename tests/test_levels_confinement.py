@@ -129,6 +129,20 @@ NEUTRAL = {
     "PUT /broker/config",
     "DELETE /broker/config",
     "POST /broker/config/test",
+    # The reading agent's editor: one agent of the installation, no project in it.
+    "GET /agents/registry",
+    "GET /agents/reader",
+    "PUT /agents/reader/draft",
+    "POST /agents/reader/validate",
+    "GET /agents/reader/effective",
+    "POST /agents/reader/deploy-dev",
+    "POST /agents/reader/publish",
+    "POST /agents/reader/rollback",
+    "POST /agents/reader/draft/reset",
+    "POST /agents/reader/adopt",
+    "GET /agents/reader/versions",
+    "GET /agents/reader/versions/{version_id}",
+    "GET /agents/reader/deployments",
 }
 
 
@@ -205,6 +219,7 @@ def _path(name: str, level: dict[str, Any]) -> tuple[str, str]:
         "step_id": "1",
         "sub": "usr_somebody",
         "prompt_id": "converter_system",
+        "version_id": "1",
     }
     return method, re.sub(r"\{(\w+)\}", lambda m: values[m[1]], path)
 

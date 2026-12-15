@@ -2268,6 +2268,18 @@ ins {
 
 .span-all { grid-column: 1 / -1; }
 
+/* The Agent editor: its steps beside the chosen step's settings. */
+.editor-split {
+  display: grid;
+  grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 48rem) {
+  .editor-split { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Widths for a control that should not fill its row. */
 .w-auto { width: auto !important; }
 .w-xs { width: 6rem !important; }

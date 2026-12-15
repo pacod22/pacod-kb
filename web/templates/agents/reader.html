@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Agent editor{% endblock %}
+{% block content %}
+<header class="page-header">
+  <div>
+    <h1 class="page-title">Agent editor</h1>
+    <p class="page-subtitle">The reading agent: how a document added in Advanced mode is read for the entries it holds. Readings run its published version; a change is made in the draft, then published as a new version.</p>
+  </div>
+</header>
+
+{% include "agents/_editor.html" %}
+
+<script>
+// Typing in a setting sets it here: its "Set here" box is ticked.
+function agentOwn(el) {
+  var box = el.closest('fieldset').querySelector('input[name^="o_"]');
+  if (box) box.checked = true;
+}
+</script>
+{% endblock %}

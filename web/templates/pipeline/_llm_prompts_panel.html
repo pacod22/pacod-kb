@@ -23,7 +23,7 @@
           <label for="prompt-{{ p.id }}">Template</label>
           <textarea id="prompt-{{ p.id }}" class="mono" rows="6" name="value" {% if p.managed %}readonly{% endif %}>{{ p.value }}</textarea>
           {% if p.managed %}
-          <p class="hint">Set by the reading agent's published version: change it in the Agent editor.</p>
+          <p class="hint">Set by the reading agent's published version: change it in the <a href="/kb/agents/reader">Agent editor</a>.</p>
           {% else %}
           <div class="row end">
             <button class="btn btn-sm btn-primary" type="submit">Save</button>

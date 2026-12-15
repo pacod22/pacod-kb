@@ -118,6 +118,16 @@ All notable changes to this project are recorded here. The format follows
   something of a type left out widens the next round to every type. The report says which types
   were read for, and why. Its prompt is AI Management's `extract_route_system`. A version may
   also give each type instructions of its own (`type_instructions` of the draft step).
+- **Agent editor** (kb-ui, admins; sidebar after AI Management): the reader's steps, each with
+  its settings set here or inherited (and what it would inherit), a step turned on or off, a
+  check as the settings are typed, what publishing would change, Publish with a note, Deploy to
+  dev, the versions with Load into the draft and Roll back, and the deployments. Every change is
+  made over the draft's revision the page showed: one made from a page left open while the draft
+  changed is refused and said so. AI Management's note on a setting the reader sets links to it.
+  Pipeline API: `GET /agents/registry`, `GET /agents/reader`, `PUT /agents/reader/draft`,
+  `POST /agents/reader/validate`, `GET /agents/reader/effective?source=`, `POST
+  /agents/reader/{deploy-dev,publish,rollback,draft/reset,adopt}`, `GET
+  /agents/reader/{versions,versions/{id},deployments}`.
 
 ### Changed
 

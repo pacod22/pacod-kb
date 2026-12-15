@@ -51,14 +51,14 @@
           <label for="extract_model">Advanced reading (finding entries in documents)</label>
           {{ model_select('extract_model') }}
           <p class="hint break">Default <code>{{ defaults.get('extract_model', '—') }}</code> (<code>LLM_EXTRACT_MODEL</code>); used for files added in Advanced mode</p>
-          {% if 'extract_model' in managed %}<p class="hint">Set by the reading agent's published version: change it in the Agent editor.</p>{% endif %}
+          {% if 'extract_model' in managed %}<p class="hint">Set by the reading agent's published version: change it in the <a href="/kb/agents/reader">Agent editor</a>.</p>{% endif %}
         </div>
         <div class="field">
           <label for="extract_max_tokens">Advanced reading max output tokens</label>
           <input id="extract_max_tokens" class="sm" name="extract_max_tokens" inputmode="numeric"
                  value="{{ cfg.get('extract_max_tokens', defaults.get('extract_max_tokens', 32000)) }}"
                  {% if 'extract_max_tokens' in managed %}disabled{% endif %}>
-          {% if 'extract_max_tokens' in managed %}<p class="hint">Set by the reading agent's published version: change it in the Agent editor.</p>{% endif %}
+          {% if 'extract_max_tokens' in managed %}<p class="hint">Set by the reading agent's published version: change it in the <a href="/kb/agents/reader">Agent editor</a>.</p>{% endif %}
         </div>
       </div>
       <div class="grid-2">

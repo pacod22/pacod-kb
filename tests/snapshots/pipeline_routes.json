@@ -173,6 +173,53 @@
      "title": "CreateProjectRequest",
      "type": "object"
     },
+    "DraftFrom": {
+     "additionalProperties": false,
+     "properties": {
+      "revision": {
+       "anyOf": [
+        {
+         "minimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Revision"
+      },
+      "version_id": {
+       "title": "Version Id",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "version_id"
+     ],
+     "title": "DraftFrom",
+     "type": "object"
+    },
+    "DraftSave": {
+     "additionalProperties": false,
+     "properties": {
+      "graph": {
+       "additionalProperties": true,
+       "title": "Graph",
+       "type": "object"
+      },
+      "revision": {
+       "minimum": 0.0,
+       "title": "Revision",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "graph",
+      "revision"
+     ],
+     "title": "DraftSave",
+     "type": "object"
+    },
     "ExtractRequest": {
      "additionalProperties": false,
      "properties": {
@@ -378,6 +425,25 @@
       "external_ids"
      ],
      "title": "Forget",
+     "type": "object"
+    },
+    "Freeze": {
+     "additionalProperties": false,
+     "properties": {
+      "revision": {
+       "anyOf": [
+        {
+         "minimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Revision"
+      }
+     },
+     "title": "Freeze",
      "type": "object"
     },
     "GatewayConfigUpdate": {
@@ -695,6 +761,21 @@
       "run"
      ],
      "title": "GivenSteps",
+     "type": "object"
+    },
+    "GraphCheck": {
+     "additionalProperties": false,
+     "properties": {
+      "graph": {
+       "additionalProperties": true,
+       "title": "Graph",
+       "type": "object"
+      }
+     },
+     "required": [
+      "graph"
+     ],
+     "title": "GraphCheck",
      "type": "object"
     },
     "HTTPValidationError": {
@@ -1083,6 +1164,37 @@
      "title": "PromptPatchRequest",
      "type": "object"
     },
+    "Publish": {
+     "additionalProperties": false,
+     "properties": {
+      "note": {
+       "anyOf": [
+        {
+         "maxLength": 500,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Note"
+      },
+      "revision": {
+       "anyOf": [
+        {
+         "minimum": 0.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Revision"
+      }
+     },
+     "title": "Publish",
+     "type": "object"
+    },
     "QueryRequest": {
      "properties": {
       "as_of": {
@@ -1401,6 +1513,20 @@
      "title": "ValidationError",
      "type": "object"
     },
+    "VersionChoice": {
+     "additionalProperties": false,
+     "properties": {
+      "version_id": {
+       "title": "Version Id",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "version_id"
+     ],
+     "title": "VersionChoice",
+     "type": "object"
+    },
     "WebCheckRequest": {
      "properties": {
       "url": {
@@ -1431,6 +1557,586 @@
   },
   "openapi": "3.1.0",
   "paths": {
+   "/agents/reader": {
+    "get": {
+     "description": "The draft, its revision and issues, and the published and dev versions.",
+     "operationId": "get_reader_agents_reader_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Reader Agents Reader Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Reader"
+    }
+   },
+   "/agents/reader/adopt": {
+    "post": {
+     "description": "The draft becomes the adopted one again: every setting inherited.",
+     "operationId": "post_adopt_agents_reader_adopt_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/Freeze"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Given"
+        }
+       }
+      }
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Post Adopt Agents Reader Adopt Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Post Adopt"
+    }
+   },
+   "/agents/reader/deploy-dev": {
+    "post": {
+     "description": "Freeze the draft as the dev version, which test readings run.",
+     "operationId": "post_deploy_dev_agents_reader_deploy_dev_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Freeze"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Post Deploy Dev Agents Reader Deploy Dev Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Post Deploy Dev"
+    }
+   },
+   "/agents/reader/deployments": {
+    "get": {
+     "operationId": "get_deployments_agents_reader_deployments_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "limit",
+       "required": false,
+       "schema": {
+        "default": 100,
+        "maximum": 500,
+        "minimum": 1,
+        "title": "Limit",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Deployments Agents Reader Deployments Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Deployments"
+    }
+   },
+   "/agents/reader/draft": {
+    "put": {
+     "description": "Save the draft over the revision it was based on (409 when it is not the latest), even\nwith errors: they are answered with it.",
+     "operationId": "put_draft_agents_reader_draft_put",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftSave"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Put Draft Agents Reader Draft Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Put Draft"
+    }
+   },
+   "/agents/reader/draft/reset": {
+    "post": {
+     "description": "The draft becomes a copy of a version.",
+     "operationId": "post_reset_draft_agents_reader_draft_reset_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftFrom"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Post Reset Draft Agents Reader Draft Reset Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Post Reset Draft"
+    }
+   },
+   "/agents/reader/effective": {
+    "get": {
+     "description": "Every setting as a reading by *source* runs with it (``base``: as a version that sets\nnothing does, i.e. what a blank setting inherits), and how that differs from the published\nversion.",
+     "operationId": "get_effective_agents_reader_effective_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "source",
+       "required": false,
+       "schema": {
+        "default": "prod",
+        "maxLength": 40,
+        "title": "Source",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Effective Agents Reader Effective Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Effective"
+    }
+   },
+   "/agents/reader/publish": {
+    "post": {
+     "description": "Freeze the draft as a release, which every reading from now on runs.",
+     "operationId": "post_publish_agents_reader_publish_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Publish"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Post Publish Agents Reader Publish Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Post Publish"
+    }
+   },
+   "/agents/reader/rollback": {
+    "post": {
+     "description": "Point the published version back at an earlier release.",
+     "operationId": "post_rollback_agents_reader_rollback_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VersionChoice"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Post Rollback Agents Reader Rollback Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Post Rollback"
+    }
+   },
+   "/agents/reader/validate": {
+    "post": {
+     "description": "The issues of a graph, saved or not.",
+     "operationId": "post_validate_agents_reader_validate_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GraphCheck"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Post Validate Agents Reader Validate Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Post Validate"
+    }
+   },
+   "/agents/reader/versions": {
+    "get": {
+     "operationId": "get_versions_agents_reader_versions_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Versions Agents Reader Versions Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Versions"
+    }
+   },
+   "/agents/reader/versions/{version_id}": {
+    "get": {
+     "operationId": "get_version_agents_reader_versions__version_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "version_id",
+       "required": true,
+       "schema": {
+        "title": "Version Id",
+        "type": "integer"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Version Agents Reader Versions  Version Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Version"
+    }
+   },
+   "/agents/registry": {
+    "get": {
+     "description": "The steps with their settings' schemas, the prompts they set, and the gateway's models.",
+     "operationId": "get_registry_agents_registry_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Registry Agents Registry Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Registry"
+    }
+   },
    "/ai-interactions": {
     "get": {
      "operationId": "list_ai_interactions_ai_interactions_get",
@@ -4917,6 +5623,97 @@
     "DELETE"
    ],
    "reset_gateway_config"
+  ],
+  [
+   "/agents/registry",
+   [
+    "GET"
+   ],
+   "get_registry"
+  ],
+  [
+   "/agents/reader",
+   [
+    "GET"
+   ],
+   "get_reader"
+  ],
+  [
+   "/agents/reader/draft",
+   [
+    "PUT"
+   ],
+   "put_draft"
+  ],
+  [
+   "/agents/reader/validate",
+   [
+    "POST"
+   ],
+   "post_validate"
+  ],
+  [
+   "/agents/reader/effective",
+   [
+    "GET"
+   ],
+   "get_effective"
+  ],
+  [
+   "/agents/reader/deploy-dev",
+   [
+    "POST"
+   ],
+   "post_deploy_dev"
+  ],
+  [
+   "/agents/reader/publish",
+   [
+    "POST"
+   ],
+   "post_publish"
+  ],
+  [
+   "/agents/reader/rollback",
+   [
+    "POST"
+   ],
+   "post_rollback"
+  ],
+  [
+   "/agents/reader/draft/reset",
+   [
+    "POST"
+   ],
+   "post_reset_draft"
+  ],
+  [
+   "/agents/reader/adopt",
+   [
+    "POST"
+   ],
+   "post_adopt"
+  ],
+  [
+   "/agents/reader/versions",
+   [
+    "GET"
+   ],
+   "get_versions"
+  ],
+  [
+   "/agents/reader/versions/{version_id}",
+   [
+    "GET"
+   ],
+   "get_version"
+  ],
+  [
+   "/agents/reader/deployments",
+   [
+    "GET"
+   ],
+   "get_deployments"
   ],
   [
    "/usage-events/turn/{turn_id}",
