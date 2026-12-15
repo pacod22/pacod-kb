@@ -111,6 +111,13 @@ All notable changes to this project are recorded here. The format follows
 - More files are read, in both modes: pptx, xlsx, csv, eml, msg, epub, rtf, tex, adoc and images
   (OCR) through docling, odt, rst and org through pandoc. Any other file is read as text when it
   is text, otherwise kept with a short description instead of its bytes read as text.
+- **Picking the types first** (the reader's step `route.types`, off until a version turns it
+  on): one call picks the types a document holds from its beginning, its file name and its path,
+  and the entries are looked for of those alone; failing or picking none reads for every type.
+  Once a reading (kb-api keeps it, `ExtractRequest.routed`); a second opinion that finds
+  something of a type left out widens the next round to every type. The report says which types
+  were read for, and why. Its prompt is AI Management's `extract_route_system`. A version may
+  also give each type instructions of its own (`type_instructions` of the draft step).
 
 ### Changed
 

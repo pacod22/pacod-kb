@@ -21,7 +21,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from pipeline.agents.compile import CompiledReading, compile_graph
-from pipeline.agents.graph import AgentGraph, parse_graph
+from pipeline.agents.graph import AgentGraph, GraphNode, parse_graph
 from pipeline.agents.registry import READER, SLOTS, TEMPLATE, adopted_graph
 from pipeline.agents.validate import GraphIssue, has_errors, validate_graph
 
@@ -63,9 +63,26 @@ def _dumps(graph: dict[str, Any]) -> str:
 
 
 def _normalized(graph: AgentGraph) -> dict[str, Any]:
-    """The graph as it is stored: its steps in the template's order (unknown ones last)."""
-    nodes = sorted(graph.nodes, key=lambda n: _ORDER.get(n.type, len(_ORDER)))
+    """The graph as it is stored: every step the template has, one it lacked there and off
+    (which is what lacking it means), in the template's order (unknown ones last)."""
+    nodes = list(graph.nodes)
+    have = {n.type for n in nodes}
+    nodes += [
+        GraphNode(id=s.id, type=s.type, enabled=False)
+        for s in SLOTS
+        if not s.required and s.type not in have and s.id not in {n.id for n in nodes}
+    ]
+    nodes.sort(key=lambda n: _ORDER.get(n.type, len(_ORDER)))
     return graph.model_copy(update={"nodes": nodes}).model_dump(mode="json")
+
+
+def _shown(raw: str) -> dict[str, Any]:
+    """A stored graph as the editor shows it: with the steps added since it was saved."""
+    graph = json.loads(raw)
+    try:
+        return _normalized(parse_graph(graph))
+    except ValueError:
+        return graph  # type: ignore[no-any-return]
 
 
 # ---- adopting ------------------------------------------------------------------------------
@@ -144,7 +161,7 @@ def reader(factory: Any, *, known_models: Collection[str] | None = None) -> dict
 
     with _scope(factory) as s:
         d = _definition(s)
-        draft = json.loads(d.draft)
+        draft = _shown(d.draft)
         out = {
             "id": d.id,
             "template": d.template,
@@ -178,7 +195,7 @@ def version(factory: Any, version_id: int) -> dict[str, Any]:
         if v is None or v.agent_id != READER:
             raise AgentEditorError("version_not_found", "There is no such version.", 404)
         out = _summary(v) or {}
-        out["graph"] = json.loads(v.graph)
+        out["graph"] = _shown(v.graph)
         return out
 
 

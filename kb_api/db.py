@@ -108,6 +108,9 @@ class Extraction(Base):
     # and, JSON, what of it kb-api applies: max_rounds, attempts, stop_when_unchanged.
     agent_version_id: Mapped[int | None] = mapped_column(default=None)
     settings: Mapped[str] = mapped_column(default="{}")
+    # JSON, once its first round picked the types to read for: ``types`` (key, why), ``by``
+    # (model; all: picking failed), ``widened`` (a later round read for every type).
+    routed: Mapped[str] = mapped_column(default="")
 
 
 class EntrySource(Base):
@@ -583,6 +586,8 @@ MIGRATIONS: list[list[str]] = [
         "ALTER TABLE extractions ADD COLUMN agent_version_id integer",
         "ALTER TABLE extractions ADD COLUMN settings text NOT NULL DEFAULT '{}'",
     ],
+    # The types the reading's first round picked (the reading agent's route.types).
+    ["ALTER TABLE extractions ADD COLUMN routed text NOT NULL DEFAULT ''"],
 ]
 
 

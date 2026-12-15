@@ -29,6 +29,12 @@ class Reading:
     model: str
     max_tokens: int
     prompt: str
+    type_instructions: dict[str, str]  # by type key
+    route: bool  # the types are picked first
+    route_model: str
+    route_max_tokens: int
+    route_prompt: str
+    route_head_chars: int
     review: bool
     review_model: str
     review_max_tokens: int
@@ -71,6 +77,11 @@ def base_sources(
         "reading.use_path": lambda: True,
         "reading.known_max_sent": lambda: extraction.KNOWN_MAX,
         "reading.known_min_word_len": lambda: extraction.MIN_WORD_LEN,
+        "reading.route_model": lambda: None,  # the draft's
+        "reading.route_max_tokens": lambda: extraction.ROUTE_MAX_TOKENS,
+        "prompt.extract_route_system": prompt("extract_route_system"),
+        "reading.route_head_chars": lambda: extraction.ROUTE_HEAD_CHARS,
+        "reading.type_instructions": dict,
         "runtime.extract_model": setting("model"),
         "runtime.extract_max_tokens": setting("max_tokens"),
         "prompt.extract_system": prompt("extract_system"),
@@ -112,6 +123,16 @@ def resolve(
         model=model,
         max_tokens=max_tokens,
         prompt=str(value("prompt.extract_system")),
+        type_instructions={
+            str(k): str(v).strip()
+            for k, v in dict(value("reading.type_instructions") or {}).items()
+            if str(v).strip()
+        },
+        route="route.types" in compiled.on,
+        route_model=str(value("reading.route_model") or model),
+        route_max_tokens=int(value("reading.route_max_tokens")),
+        route_prompt=str(value("prompt.extract_route_system")),
+        route_head_chars=int(value("reading.route_head_chars")),
         review="check.review" in compiled.on,
         review_model=str(value("reading.review_model") or model),
         review_max_tokens=int(value("reading.review_max_tokens") or max_tokens),

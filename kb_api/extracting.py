@@ -140,6 +140,11 @@ def request_for(
         email = _email(definition(row.definition), json.loads(entry.data))
         known.append({"id": entry.id, "type": row.key, "title": entry.title, "email": email})
     later = x.round > 1 and bool(x.proposal)
+    picked = routed_of(x)
+    routed = None
+    if picked is not None:
+        every = picked.get("widened") or picked.get("by") != "model"
+        routed = [t["key"] for t in types] if every else [t["key"] for t in picked["types"]]
     return {
         "project": space.project,
         "doc_id": doc.doc_id,
@@ -156,7 +161,30 @@ def request_for(
         "run_id": x.id,
         # Its first round was given a version of the reading agent: the others run it too.
         "agent_version": x.agent_version_id,
+        # And picked the types to read for, if the version has that step on.
+        "routed": routed,
     }
+
+
+def routed_of(x: Extraction) -> dict[str, Any] | None:
+    """What the reading's first round picked, when it did."""
+    try:
+        out = json.loads(x.routed) if x.routed else None
+    except ValueError:
+        return None
+    ok = isinstance(out, dict) and isinstance(out.get("types"), list)
+    return out if ok else None
+
+
+def _picked(x: Extraction, result: dict[str, Any]) -> None:
+    """Keep what the first round picked; once the second opinion found something of a type
+    left out, the next rounds read for every type."""
+    routed = result.get("routed")
+    if not x.routed and isinstance(routed, dict) and isinstance(routed.get("types"), list):
+        x.routed = json.dumps(routed, ensure_ascii=False)
+    picked = routed_of(x)
+    if result.get("widen") and picked is not None and not picked.get("widened"):
+        x.routed = json.dumps({**picked, "widened": True}, ensure_ascii=False)
 
 
 def pinned(x: Extraction, agent: dict[str, Any]) -> None:
@@ -544,6 +572,7 @@ def take(
         rounds = given["max_rounds"]
     stop_when_unchanged = given.get("stop_when_unchanged") is not False
     count(x, result)
+    _picked(x, result)
     proposal = result.get("proposal") or {}
     found = found_in(proposal)
     labels = _labels(s, space)
@@ -597,8 +626,31 @@ def _report(
             if i.get("kind") == "missing_entry"
         ],
         "rounds": x.round,
+        "routed": _routed_report(x, labels),
         "truncated": bool(result.get("truncated")),
         "review_error": str(result.get("review_error") or ""),
+    }
+
+
+def _routed_report(
+    x: Extraction, labels: dict[str, tuple[str, dict[str, str]]]
+) -> dict[str, Any] | None:
+    """Which types were read for, and why, as the report says it."""
+    picked = routed_of(x)
+    if picked is None:
+        return None
+    return {
+        "types": [
+            {
+                "key": str(t.get("key") or ""),
+                "name": labels.get(str(t.get("key") or ""), (str(t.get("key") or ""), {}))[0],
+                "why": str(t.get("why") or ""),
+            }
+            for t in picked["types"]
+            if isinstance(t, dict)
+        ],
+        "by": str(picked.get("by") or "model"),
+        "widened": bool(picked.get("widened")),
     }
 
 

@@ -247,6 +247,14 @@ round. A setting a version leaves blank is AI Management's, or the environment's
 itself is shown in AI Management and cannot be changed there. The first version sets nothing of
 its own, so the reader reads as described here until a version says otherwise.
 
+A version may have the reader **pick the types first**: one call reads the document's beginning,
+its file name and its path, and picks the types it holds, saying why. The entries are then looked
+for of those types alone, which keeps a long list of types from crowding the model. When picking
+fails or picks none, every type is read for. It happens once a reading; when the second opinion
+finds something of a type that was left out, the next round reads for every type. The report says
+which types were read for, and why. A version may also give each type instructions of its own,
+told to the model with that type, whatever space has it.
+
 Each reading is one run in kb's log (**Activity**, for kb's administrators): its calls with what
 the model was sent and answered, the check of its words, the trial save and what was decided,
 round after round. The document's page links to it for them.

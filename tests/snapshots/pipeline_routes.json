@@ -246,6 +246,22 @@
        "title": "Round",
        "type": "integer"
       },
+      "routed": {
+       "anyOf": [
+        {
+         "items": {
+          "pattern": "^[a-z][a-z0-9_]{0,39}$",
+          "type": "string"
+         },
+         "maxItems": 100,
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Routed"
+      },
       "run_id": {
        "anyOf": [
         {

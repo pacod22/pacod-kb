@@ -27,8 +27,9 @@ import json
 import logging
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, get_args
+from typing import TYPE_CHECKING, Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -55,6 +56,8 @@ MAX_DOC_CHARS = 200_000  # of the document's Markdown, as the converter takes it
 _SCANT_CHARS = 200  # with less text than this, a PDF goes to the model as it is too
 KNOWN_MAX = 5000  # entries kb-api tells of, the latest changed first
 MIN_WORD_LEN = 4  # the shortest longest word of a title that names its entry
+ROUTE_MAX_TOKENS = 2000  # of the answer that picks the types
+ROUTE_HEAD_CHARS = 6000  # of the document's beginning, that the types are picked from
 _KEY = r"^[a-z][a-z0-9_]{0,39}$"
 Source = Literal["document", "file_name", "path"]
 IssueKind = Literal["wrong", "missing", "unsupported", "missing_entry", "extra_entry", "wrong_type"]
@@ -114,6 +117,10 @@ class ExtractRequest(BaseModel):
     # The version of the reading agent its rounds run (pipeline/agents): kb-api sends the one
     # its first round was given. None: the published version.
     agent_version: int | None = Field(default=None, ge=1)
+    # The keys of the types read for, as the reading's first round picked them (or all of
+    # them, once the second opinion found something of a type left out). None: this round
+    # picks them, if the version has that step on; else every type is read for.
+    routed: list[Annotated[str, Field(pattern=_KEY)]] | None = Field(default=None, max_length=100)
 
 
 # ---- what the model answers ---------------------------------------------------------------
@@ -147,6 +154,15 @@ class Issue(BaseModel):
 class Review(BaseModel):
     verdict: Literal["complete", "needs_changes", "unknown"] = "unknown"
     issues: list[Issue] = Field(default_factory=list)
+
+
+class Picked(BaseModel):
+    key: str
+    why: str = ""
+
+
+class Picking(BaseModel):
+    types: list[Picked] = Field(default_factory=list)
 
 
 def _strict(name: str, schema: dict[str, Any]) -> dict[str, Any]:
@@ -185,6 +201,11 @@ def proposal_format(
         "entries",
         _object({"summary": {"type": "string"}, "entries": {"type": "array", "items": entry}}),
     )
+
+
+def route_format(keys: list[str]) -> dict[str, Any]:
+    picked = _object({"key": {"type": "string", "enum": keys}, "why": {"type": "string"}})
+    return _strict("types", _object({"types": {"type": "array", "items": picked}}))
 
 
 def review_format() -> dict[str, Any]:
@@ -226,7 +247,8 @@ def _field_line(f: FieldSpec) -> str:
     return line
 
 
-def types_text(types: list[TypeSpec]) -> str:
+def types_text(types: list[TypeSpec], instructions: Mapping[str, str] | None = None) -> str:
+    """The types with their fields; with each the reading agent's *instructions* for it."""
     out = []
     for t in types:
         head = f"- {t.key}: {t.name}" + (f" ({t.plural})" if t.plural else "")
@@ -234,7 +256,22 @@ def types_text(types: list[TypeSpec]) -> str:
         if t.about:
             head += f". {t.about}"
         out.append(head)
+        if instructions and instructions.get(t.key):
+            out.append(f"  How to read it: {instructions[t.key]}")
         out.extend(_field_line(f) for f in t.fields)
+    return "\n".join(out)
+
+
+def catalogue(types: list[TypeSpec]) -> str:
+    """The types in a line each, their fields named: for picking them."""
+    out = []
+    for t in types:
+        line = f"- {t.key}: {t.name}" + (f" ({t.plural})" if t.plural else "")
+        if t.about:
+            line += f". {t.about}"
+        if t.fields:
+            line += ". Fields: " + ", ".join(f.label for f in t.fields)
+        out.append(line)
     return "\n".join(out)
 
 
@@ -280,19 +317,24 @@ def _context(
     *,
     file_name: bool = True,
     path: bool = True,
+    instructions: Mapping[str, str] | None = None,
 ) -> str:
     """What the model is told; the file name and the folder path unless the version reads
     neither."""
     from pipeline.content_security import wrap_untrusted
 
-    head = f"File name: {req.file_name}\n" if file_name else ""
-    head += f"Folder path: {req.path or '(none)'}\n" if path else ""
-    head += "\n" if head else ""
     return (
-        f"{head}Types of entries:\n{types_text(req.types)}\n\n"
+        f"{_head(req, file_name=file_name, path=path)}"
+        f"Types of entries:\n{types_text(req.types, instructions)}\n\n"
         f"Entries the knowledge base has:\n{_known_text(known)}\n\n"
         f"The document:\n{wrap_untrusted(document, preamble='')}"
     )
+
+
+def _head(req: ExtractRequest, *, file_name: bool, path: bool) -> str:
+    head = f"File name: {req.file_name}\n" if file_name else ""
+    head += f"Folder path: {req.path or '(none)'}\n" if path else ""
+    return head + "\n" if head else ""
 
 
 def _draft_text(req: ExtractRequest, context: str) -> str:
@@ -468,6 +510,66 @@ def _with_title(store: DocumentStore, doc_id: str, file_name: str, body: str) ->
     return f"# {title}\n\n{body}"
 
 
+def _route(calls: _Calls, reading: Reading, req: ExtractRequest, document: str) -> dict[str, Any]:
+    """The types the document holds, as the model picks them from its beginning: ``types``
+    (``key``, ``why``) and ``by``: ``model``, or ``all`` when the call failed or picked none,
+    and every type is read for."""
+    from pipeline import tracing
+    from pipeline.content_security import wrap_untrusted
+
+    keys = [t.key for t in req.types]
+    user = (
+        f"{_head(req, file_name=reading.use_file_name, path=reading.use_path)}"
+        f"Types of entries:\n{catalogue(req.types)}\n\n"
+        f"The beginning of the document:\n"
+        f"{wrap_untrusted(document[: reading.route_head_chars], preamble='')}\n\n"
+        "Which of these types does the document hold?"
+    )
+    with tracing.step("decision", "types", request={"offered": keys}) as note:
+        picked: list[dict[str, str]] = []
+        failed = ""
+        try:
+            answered = calls.ask(
+                reading.route_prompt,
+                user,
+                route_format(keys),
+                user,
+                model=reading.route_model,
+                max_tokens=reading.route_max_tokens,
+            )
+            for one in Picking.model_validate(parse_answer(answered.text)).types:
+                if one.key in keys and one.key not in {p["key"] for p in picked}:
+                    picked.append({"key": one.key, "why": one.why.strip()[:300]})
+        except (GatewayError, ValueError, ValidationError) as exc:
+            # Picking that fails reads for every type, as without the step.
+            logger.warning("Picking the types of %s failed: %s", req.doc_id[:8], exc)
+            failed = str(exc)[:300]
+        if picked:
+            out: dict[str, Any] = {"types": picked, "by": "model"}
+        else:
+            out = {
+                "types": [{"key": k, "why": ""} for k in keys],
+                "by": "all",
+                "why": failed or "No type was picked.",
+            }
+        note.response = out
+        note.status = "ok" if picked else "error" if failed else "problems"
+    return out
+
+
+def widens(review: Review, left_out: list[TypeSpec]) -> bool:
+    """Whether the second opinion found something of a type that was not read for: an entry
+    missing, or of the wrong type, that names one of *left_out* by its key or its name."""
+    names = {_norm(n) for t in left_out for n in (t.key, t.name, t.plural) if n.strip()}
+    for issue in review.issues:
+        if issue.kind not in ("missing_entry", "wrong_type"):
+            continue
+        said = _norm(f"{issue.entry} {issue.detail}")
+        if any(re.search(rf"\b{re.escape(n)}", said) for n in names):
+            return True
+    return False
+
+
 def run_round(
     req: ExtractRequest,
     *,
@@ -510,13 +612,31 @@ def run_round(
         completions=[],
         doc_id=req.doc_id,
     )
+    # The types read for: those the first round picked, or every one.
+    routed: dict[str, Any] | None = None
+    types = req.types
+    if req.routed is not None:
+        types = [t for t in req.types if t.key in set(req.routed)] or req.types
+    elif reading.route and len(req.types) > 1:
+        routed = _route(calls, reading, req, document)
+        chosen = {t["key"] for t in routed["types"]}
+        types = [t for t in req.types if t.key in chosen]
+    left_out = [t for t in req.types if t not in types]
+    read_for = req.model_copy(update={"types": types})
     sources = {"document": body}
     if reading.use_file_name:
         sources["file_name"] = req.file_name
     if reading.use_path:
         sources["path"] = req.path
-    answer = proposal_format(req, tuple(sources))
-    context = _context(req, known, document, file_name=reading.use_file_name, path=reading.use_path)
+    answer = proposal_format(read_for, tuple(sources))
+    context = _context(
+        read_for,
+        known,
+        document,
+        file_name=reading.use_file_name,
+        path=reading.use_path,
+        instructions=reading.type_instructions,
+    )
     draft = _draft_text(req, context)
     user: str | list[dict[str, Any]] = draft
     log = draft
@@ -555,11 +675,19 @@ def run_round(
         ) from exc
 
     review, review_error = Review(), ""
-    if proposal.entries and reading.review:
+    # With types left out, finding nothing may mean the wrong ones were picked: checked too.
+    if reading.review and (proposal.entries or left_out):
         check = (
             f"{context}\n\nThe entries taken from it:\n"
             f"{json.dumps(proposal.model_dump(), ensure_ascii=False)}"
         )
+        if left_out:
+            check += (
+                f"\n\nTypes the knowledge base has that were not read for this time:\n"
+                f"{catalogue(left_out)}\n"
+                "If the document holds something of one of these, report it as a missing_entry "
+                "issue that names its type."
+            )
         try:
             judged = calls.ask(
                 reading.review_prompt,
@@ -576,6 +704,7 @@ def run_round(
             review_error = str(exc)[:300]
     elif not proposal.entries:
         review = Review(verdict="complete")
+    widen = bool(left_out) and widens(review, left_out)
 
     unquoted: list[dict[str, str]] = []
     if reading.quotes:
@@ -597,6 +726,11 @@ def run_round(
         "truncated": len(body) > reading.max_chars,
         "known_sent": len(known),
         "agent": reading.agent(),
+        "read_for": [t.key for t in types],
+        # The first round's picking, which kb-api keeps for the others; and whether the next
+        # round is to read for every type.
+        "routed": routed,
+        "widen": widen,
     }
 
 
