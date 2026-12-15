@@ -19,9 +19,9 @@ from __future__ import annotations
 
 import builtins
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 TARGET_GROUPS = ("runtime", "prompt", "reading", "kb_api")
 TEMPLATE = "entry_reading_v1"
@@ -69,6 +69,33 @@ class DocumentConfig(_Config):
     use_path: bool | None = _f("reading.use_path", title="Read the folder path")
 
 
+class RouteConfig(_Config):
+    model: str | None = _f(
+        "reading.route_model", "model", title="Model (blank: the draft's)", max_length=255
+    )
+    max_tokens: int | None = _f(
+        "reading.route_max_tokens", title="Max output tokens", ge=200, le=32_000
+    )
+    prompt: str | None = _f(
+        "prompt.extract_route_system", title="Instructions", min_length=1, max_length=20_000
+    )
+    head_chars: int | None = _f(
+        "reading.route_head_chars",
+        title="Characters of the document's beginning it reads",
+        ge=500,
+        le=200_000,
+    )
+
+    @field_validator("model")
+    @classmethod
+    def _model(cls, value: str | None) -> str | None:
+        return _model_name(value)
+
+
+TypeKey = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
+Instruction = Annotated[str, StringConstraints(max_length=2000)]
+
+
 class KnownConfig(_Config):
     max_sent: int | None = _f(
         "reading.known_max_sent", title="Entries the model is told of, at most", ge=0, le=5000
@@ -90,6 +117,10 @@ class DraftConfig(_Config):
     )
     prompt: str | None = _f(
         "prompt.extract_system", title="Instructions", min_length=1, max_length=20_000
+    )
+    # By a type's key, whatever space has it: told with the type, whether types are picked.
+    type_instructions: dict[TypeKey, Instruction] | None = _f(
+        "reading.type_instructions", "type_map", title="Instructions by type", max_length=100
     )
 
     @field_validator("model")
@@ -159,6 +190,16 @@ NODE_TYPES: dict[str, NodeType] = {
             DocumentConfig,
         ),
         NodeType(
+            "route.types",
+            "Picking the types",
+            "A first call picks the types the document holds, from its beginning, its file "
+            "name and its path: the entries are then looked for of those alone. If it fails or "
+            "picks none, every type is read for. Once per reading; a round whose second opinion "
+            "finds things of a type left out reads them all.",
+            RouteConfig,
+            toggleable=True,
+        ),
+        NodeType(
             "context.known_entries",
             "Known entries",
             "The entries the knowledge base has that the document names, by title, email "
@@ -213,11 +254,13 @@ class Slot:
     id: str  # the node's id in a graph
     type: str
     required: bool  # it must be in the graph (a toggleable one may be off)
+    default_on: bool = True  # in the adopted graph, and in a version that does not have it
 
 
 # The steps in order.
 SLOTS: tuple[Slot, ...] = (
     Slot("input", "input.document", True),
+    Slot("route", "route.types", False, default_on=False),
     Slot("known", "context.known_entries", True),
     Slot("draft", "generate.draft", True),
     Slot("review", "check.review", False),
@@ -229,8 +272,8 @@ SLOTS: tuple[Slot, ...] = (
 
 
 def adopted_graph() -> dict[str, Any]:
-    """The reader as it read before it was an agent: every step there and on, every setting
-    blank, so that AI Management's and the environment's apply as they did."""
+    """The reader as it read before it was an agent: every step there, and on but for picking
+    the types; every setting blank, so that AI Management's and the environment's apply."""
     return {
         "schema_version": 1,
         "template": TEMPLATE,
@@ -238,7 +281,9 @@ def adopted_graph() -> dict[str, Any]:
             "name": "Reader",
             "description": "Reads a document added in Advanced mode for the entries it holds.",
         },
-        "nodes": [{"id": s.id, "type": s.type, "enabled": True, "config": {}} for s in SLOTS],
+        "nodes": [
+            {"id": s.id, "type": s.type, "enabled": s.default_on, "config": {}} for s in SLOTS
+        ],
     }
 
 
@@ -257,5 +302,8 @@ def registry_payload() -> dict[str, Any]:
             }
             for nt in NODE_TYPES.values()
         ],
-        "slots": [{"id": s.id, "type": s.type, "required": s.required} for s in SLOTS],
+        "slots": [
+            {"id": s.id, "type": s.type, "required": s.required, "default_on": s.default_on}
+            for s in SLOTS
+        ],
     }

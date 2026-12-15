@@ -73,6 +73,11 @@ def _graph(**steps: dict[str, Any]) -> dict[str, Any]:
     return graph
 
 
+def _node(graph: dict[str, Any], node_id: str) -> dict[str, Any]:
+    found: dict[str, Any] = next(n for n in graph["nodes"] if n["id"] == node_id)
+    return found
+
+
 def _publish(ledger: Any, note: str = "", **steps: dict[str, Any]) -> dict[str, Any]:
     revision = store.reader(ledger)["revision"]
     store.save_draft(ledger, _graph(**steps), revision, actor="usr_admin")
@@ -121,7 +126,7 @@ def test_the_reader_is_adopted_once_and_reads_as_before(ledger: Any) -> None:
 
     compiled = store.load_compiled(ledger)
     assert compiled is not None and dict(compiled.values) == {}
-    assert compiled.on == {s.type for s in SLOTS}
+    assert compiled.on == {s.type for s in SLOTS} - {"route.types"}  # picking types: off
     # Every setting inherited: AI Management's, the environment's, the code's.
     set_prompt_text(ledger, "extract_system", "Read it my way.")
     reading = resolve(compiled, session_factory=ledger, runtime=RUNTIME)
@@ -131,6 +136,7 @@ def test_the_reader_is_adopted_once_and_reads_as_before(ledger: Any) -> None:
     assert reading.prompt == "Read it my way."
     assert reading.review_prompt == get_prompt_text(ledger, "extract_review_system")
     assert reading.review and reading.quotes and reading.use_file_name and reading.use_path
+    assert not reading.route and reading.type_instructions == {}
     assert (reading.max_chars, reading.known_max_sent) == (MAX_DOC_CHARS, KNOWN_MAX)
     assert (reading.pdf_text_threshold, reading.known_min_word_len) == (200, 4)
     assert (reading.max_rounds, reading.attempts, reading.stop_when_unchanged) == (None, None, True)
@@ -196,9 +202,8 @@ def test_only_a_draft_without_errors_goes_out_and_versions_stay_as_they_were(led
     ]  # fmt: skip
     assert [v["number"] for v in store.versions(ledger)] == [3, 2, 1]
 
-    assert store.reset_draft(ledger, v2["id"], actor="usr_a")["draft"]["nodes"][2]["config"] == {
-        "model": "b/model-b"
-    }
+    reset = store.reset_draft(ledger, v2["id"], actor="usr_a")["draft"]
+    assert _node(reset, "draft")["config"] == {"model": "b/model-b"}
     assert store.readopt(ledger, actor="usr_a")["draft"] == adopted_graph()
     with pytest.raises(LookupError):
         store.load_compiled(ledger, 99)
@@ -487,3 +492,136 @@ def test_the_version_says_how_many_rounds_there_are(
     (x,) = levels.rows(Extraction)
     assert x.round == 1 and x.status == "done"
     assert json.loads(x.settings) == {"max_rounds": 1, "stop_when_unchanged": True}
+
+
+# ---- picking the types (route.types) ---------------------------------------------------------
+
+TENDER_ONLY: dict[str, Any] = {**PROPOSAL, "entries": PROPOSAL["entries"][:1]}
+PICKED_TENDERS = {"types": [{"key": "tenders", "why": "A call for tenders."}]}
+
+
+def _enum(call: dict[str, Any]) -> list[str]:
+    schema = call["response_format"]["json_schema"]["schema"]
+    found: list[str] = schema["properties"]["entries"]["items"]["properties"]["type"]["enum"]
+    return found
+
+
+def test_picking_the_types_first_reads_for_those_alone() -> None:
+    gw = FakeGateway(_completion(PICKED_TENDERS), _completion(TENDER_ONLY), _completion(REVIEW))
+    reading = _reading(
+        route={"enabled": True, "max_tokens": 500},
+        draft={"type_instructions": {"tenders": "The deadline is the day offers are due."}},
+    )
+    out = _round(gw, reading)
+    route, draft, review = gw.calls
+    picking = route["response_format"]["json_schema"]["schema"]["properties"]["types"]
+    assert picking["items"]["properties"]["key"]["enum"] == ["tenders", "people"]
+    assert (route["model"], route["max_tokens"]) == (SONNET, 500)
+    assert route["system"].startswith("You decide which types of entries a document holds")
+    assert "Fields: Deadline, Status, Value, Contacts" in route["user"]
+    assert "The beginning of the document:" in route["user"]
+
+    assert _enum(draft) == ["tenders"]
+    assert "- tenders: Tender" in draft["user"] and "- people: Person" not in draft["user"]
+    assert "  How to read it: The deadline is the day offers are due." in draft["user"]
+    told = review["user"].split("not read for this time:")[1]
+    assert "- people: Person" in told and "- tenders" not in told
+    assert out["routed"] == {**PICKED_TENDERS, "by": "model"}
+    assert (out["read_for"], out["widen"]) == (["tenders"], False)
+
+
+def test_what_the_second_opinion_finds_of_a_type_left_out_widens_the_reading() -> None:
+    found_more = {
+        "verdict": "needs_changes",
+        "issues": [{"entry": "Jane Doe", "field": "", "kind": "missing_entry",
+                    "detail": "The contact Jane Doe should be a Person."}],
+    }  # fmt: skip
+    gw = FakeGateway(_completion(PICKED_TENDERS), _completion(TENDER_ONLY), _completion(found_more))
+    assert _round(gw, _reading(route={"enabled": True}))["widen"] is True
+
+    # Something missing of a type read for, or wrong in a value, does not widen it.
+    from pipeline.extraction import Review, TypeSpec, widens
+
+    people = [TypeSpec.model_validate(t) for t in _request().model_dump()["types"][1:]]
+    for issue in (
+        {"entry": "Website relaunch", "kind": "missing_entry", "detail": "A second tender."},
+        {"entry": "Jane Doe", "kind": "wrong", "detail": "This person's email is wrong."},
+    ):
+        assert widens(Review.model_validate({"issues": [issue]}), people) is False
+
+
+def test_picking_that_comes_to_nothing_reads_for_every_type() -> None:
+    from pipeline.gateway import GatewayError
+
+    for picked, why in (
+        (GatewayError("The AI provider is busy", status=503), "The AI provider is busy"),
+        (_completion({"types": []}), "No type was picked."),
+    ):
+        gw = FakeGateway(picked, _completion(PROPOSAL), _completion(REVIEW))
+        out = _round(gw, _reading(route={"enabled": True}))
+        assert _enum(gw.calls[1]) == ["tenders", "people"]
+        assert out["routed"]["by"] == "all" and why in out["routed"]["why"]
+        assert "not read for this time" not in gw.calls[2]["user"]
+
+
+def test_a_later_round_reads_for_the_types_it_is_given() -> None:
+    gw = FakeGateway(_completion(TENDER_ONLY), _completion(REVIEW))
+    out = run_round(
+        _request(routed=["people"]),
+        store=FakeStore(),  # type: ignore[arg-type]
+        config=_Config(),  # type: ignore[arg-type]
+        gateway=gw,  # type: ignore[arg-type]
+        session_factory=None,
+        runtime=RUNTIME,
+        trace="ext_1",
+        actor="usr_1",
+        reading=_reading(route={"enabled": True}),
+    )
+    assert len(gw.calls) == 2 and _enum(gw.calls[0]) == ["people"]
+    assert out["routed"] is None and out["read_for"] == ["people"]
+
+
+def test_a_reading_picks_its_types_once_and_reports_them(
+    screens: Any, levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    _publish(api._ledger_factory, route={"enabled": True})
+    lacking = _proposal(_tender(_cell("value", "120000 EUR")))
+    mended = _proposal(_tender(_cell("deadline", "2026-03-31"), _cell("value", "120000 EUR")))
+    gw = _model(PICKED_TENDERS, lacking, COMPLETE, mended, COMPLETE)
+    doc = _read(curator, sales, levels)
+
+    assert len(gw.calls) == 5  # picking once, then two rounds of two calls
+    assert "Which of these types" not in gw.calls[3]["user"]
+    assert _enum(gw.calls[1]) == _enum(gw.calls[3]) == ["tenders"]
+    (x,) = levels.rows(Extraction)
+    assert json.loads(x.routed) == {**PICKED_TENDERS, "by": "model"}
+    report = readings._report(curator, doc)
+    assert report["routed"] == {
+        "types": [{"key": "tenders", "name": "Tender", "why": "A call for tenders."}],
+        "by": "model",
+        "widened": False,
+    }
+    screens.sign_in(curator)
+    shown = screens.page(f"/documents/{doc}")
+    assert "<strong>Read for</strong>:" in shown
+    assert "<li><strong>Tender</strong>: A call for tenders.</li>" in shown
+
+
+def test_a_type_left_out_that_the_check_finds_is_read_for_next(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    _publish(api._ledger_factory, route={"enabled": True})
+    tender = _proposal(_tender(_cell("deadline", "2026-03-31"), _cell("value", "120000 EUR")))
+    found_more = {
+        "verdict": "needs_changes",
+        "issues": [{"entry": "Jane Doe", "field": "", "kind": "missing_entry",
+                    "detail": "Jane Doe is a person named as the contact."}],
+    }  # fmt: skip
+    gw = _model(PICKED_TENDERS, tender, found_more, GOOD, COMPLETE)
+    doc = _read(curator, sales, levels)
+
+    assert len(gw.calls) == 5
+    assert sorted(_enum(gw.calls[3])) == ["people", "tenders"]
+    assert "not read for this time" not in gw.calls[4]["user"]
+    routed = readings._report(curator, doc)["routed"]
+    assert routed["widened"] is True and [t["key"] for t in routed["types"]] == ["tenders"]

@@ -25,7 +25,7 @@ class CompiledReading:
     version_id: int | None = None
     number: int | None = None
     values: Mapping[str, Any] = field(default_factory=dict)
-    on: frozenset[str] = frozenset(s.type for s in SLOTS)
+    on: frozenset[str] = frozenset(s.type for s in SLOTS if s.default_on)
 
 
 def compile_graph(

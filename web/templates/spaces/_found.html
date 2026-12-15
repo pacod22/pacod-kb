@@ -13,6 +13,15 @@
     {% endif %}
     {% if r %}
     {% if r.summary %}<p>{{ r.summary }}</p>{% endif %}
+    {% if r.routed %}
+    {% if r.routed.by == "model" %}
+    <div><p class="small"><strong>Read for</strong>{% if r.routed.widened %}, at first{% endif %}:</p>
+      <ul class="small list-plain stack-xs">{% for t in r.routed.types %}<li><strong>{{ t.name }}</strong>{% if t.why %}: {{ t.why }}{% endif %}</li>{% endfor %}</ul>
+      {% if r.routed.widened %}<p class="small muted">The check found something of another type, so the next round read for every type.</p>{% endif %}</div>
+    {% else %}
+    <p class="small muted">The types it holds could not be picked first, so it was read for every type.</p>
+    {% endif %}
+    {% endif %}
     {% if r.entries %}
     <div class="table-shell">
       <table class="compact stack-table">
