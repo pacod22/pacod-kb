@@ -560,3 +560,104 @@ def test_the_process_wide_client_is_one_per_agent(config: Any) -> None:
     assert get_gateway(named) is not get_gateway(base)
     assert get_gateway(named)._identity()["x-gw-agent-id"] == "pacod-kb"
     assert "x-gw-agent-id" not in get_gateway(base)._identity()
+
+
+# ---------------------------------------------------------------------------
+# A conversation with tools (the reading agent's turns)
+# ---------------------------------------------------------------------------
+
+
+def _converse(gw: Gateway, **kw: Any) -> Any:
+    args: dict[str, Any] = {
+        "model": "azure/gpt-test",
+        "messages": [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}],
+        "tools": [{"type": "function", "function": {"name": "check", "parameters": {}}}],
+        "max_tokens": 100,
+        "attribution": Attribution(task="entry_extraction", trace="ext_1"),
+    }
+    args.update(kw)
+    return gw.converse(**args)
+
+
+def test_a_streamed_turn_puts_its_tool_calls_together_by_index() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(req.content))
+        first = {"index": 0, "id": "call_a", "type": "function",
+                 "function": {"name": "find_entries", "arguments": ""}}
+        second = {"index": 1, "id": "call_b", "type": "function",
+                  "function": {"name": "check", "arguments": "{}"}}
+        body = _sse(
+            _delta(reasoning_content="Who is "),
+            _delta(reasoning_content="Jane?"),
+            _delta(tool_calls=[first]),
+            _delta(tool_calls=[{"index": 0, "function": {"arguments": '{"query":'}}]),
+            _delta(tool_calls=[second]),
+            _delta(tool_calls=[{"index": 0, "function": {"arguments": ' "Jane"}'}}]),
+            _delta(provider_specific_fields={"thinking_blocks": [
+                {"type": "thinking", "thinking": "Who is Jane?", "signature": "sig=="}]}),
+            _delta(finish="tool_calls"),
+            {"choices": [], "usage": {"prompt_tokens": 70, "completion_tokens": 9,
+                                      "prompt_tokens_details": {"cached_tokens": 64}}},
+            "[DONE]",
+        )
+        return httpx.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+    gw, _ = _gateway(handler)
+    done = _converse(gw, reasoning_effort="low")
+    assert seen[0]["tools"][0]["function"]["name"] == "check"
+    assert seen[0]["reasoning_effort"] == "low"
+    assert seen[0]["messages"][1] == {"role": "user", "content": "hi"}
+    assert [(c.id, c.name, json.loads(c.arguments)) for c in done.tool_calls] == [
+        ("call_a", "find_entries", {"query": "Jane"}),
+        ("call_b", "check", {}),
+    ]
+    assert done.text == "" and done.finish_reason == "tool_calls"
+    assert done.usage.cached_tokens == 64
+    # The message to send back: as it came, the thinking blocks with it.
+    assert done.message == {
+        "role": "assistant",
+        "content": None,
+        "reasoning_content": "Who is Jane?",
+        "tool_calls": [
+            {"id": "call_a", "type": "function",
+             "function": {"name": "find_entries", "arguments": '{"query": "Jane"}'}},
+            {"id": "call_b", "type": "function", "function": {"name": "check", "arguments": "{}"}},
+        ],
+        "provider_specific_fields": {
+            "thinking_blocks": [{"type": "thinking", "thinking": "Who is Jane?",
+                                 "signature": "sig=="}],
+        },
+    }
+
+
+def test_a_plain_turn_keeps_the_message_as_it_came() -> None:
+    message = {
+        "role": "assistant",
+        "content": "I look her up.",
+        "tool_calls": [{"id": "c1", "type": "function",
+                        "function": {"name": "get_entry", "arguments": '{"id": "ent_1"}'}}],
+        "thinking_blocks": [{"type": "redacted_thinking", "data": "enc"}],
+    }
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = _ok()
+        body["choices"] = [{"index": 0, "message": message, "finish_reason": "tool_calls"}]
+        return httpx.Response(200, json=body)
+
+    gw, _ = _gateway(handler)
+    done = _converse(gw, stream=False)
+    assert done.message == message
+    assert done.text == "I look her up."
+    assert [c.name for c in done.tool_calls] == ["get_entry"]
+
+
+def test_a_turn_with_neither_text_nor_tools_is_empty() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=_sse(_delta(finish="stop"), "[DONE]"))
+
+    gw, _ = _gateway(handler)
+    with pytest.raises(GatewayOutputError) as caught:
+        _converse(gw)
+    assert caught.value.code == "empty"

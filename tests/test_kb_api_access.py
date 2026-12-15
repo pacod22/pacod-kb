@@ -86,6 +86,9 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/documents/{document_id}/{kind}": ("read", 200),
     "DELETE /v1/documents/{document_id}": ("write", 202),
     "POST /v1/documents/{document_id}/extract": ("write", 202),
+    "GET /v1/documents/{document_id}/suggestions": ("read", 200),
+    # Whoever may change the space the document is in: test_who_sees_and_decides_what_waits.
+    "POST /v1/suggestions/{suggestion_id}/{decision}": ("own", 200),
     "GET /v1/spaces/{space_id}/types": ("read", 200),
     "POST /v1/spaces/{space_id}/types": ("define", 201),
     "GET /v1/types": ("admins", 200),

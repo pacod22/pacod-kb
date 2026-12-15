@@ -185,80 +185,152 @@ would be left out, and does nothing until told to.
 A space's **Documents** page adds files, or a folder with everything in it, in one of two modes:
 
 - **Basic**: each file is converted to Markdown and kept for searches. Nothing else happens.
-- **Advanced**: the same, and then an AI model reads the file for entries of the space's types,
-  checks them and saves them. A document that is there already can be read so later, from its
-  page (**Read for entries**, then **Read it again for entries**), by whoever may change it. An
-  entry's own files are not read for entries.
+- **Advanced**: the same, and then **the reader**, an AI agent, reads the file for entries of the
+  space's types: the people it names, the projects, tenders and whatever else the types are
+  for, with everything it says of them, and how they are related. A document that is there
+  already can be read so later, from its page (**Read for entries**, then **Read it again for
+  entries**), by whoever may change it. An entry's own files are not read for entries.
 
 A file's folders, as the browser gives them for a picked folder, are kept with it: two files of
-the same name in different folders are two documents. The model is told the file's name and its
+the same name in different folders are two documents. The reader is told the file's name and its
 folders too, and may take what they say ("Clients/ACME/Tender 2026-03.pdf").
 
-What the model is given:
+### How the reader works
 
-- the document's Markdown, its first 200,000 characters (the page says when there was more); for a
-  PDF with almost no text, the PDF itself
+The reader is not a fixed sequence of steps. It is given a goal (record everything the document
+says as entries of the space's types, completing what the knowledge base has, with every relation
+it states), a set of tools, and rules it works under, and it decides itself, turn after turn,
+what to do next: what the document is and how to read it, whom and what to look up, whether a
+person it names is one the knowledge base has, which relation goes in which field, when to ask
+for a second opinion, and when it is done. A short e-mail takes a few turns; long meeting notes
+take a plan, a lookup for each person, a check and a second opinion.
+
+What it is given at the start:
+
+- the file's name and folders;
 - the space's types, without those no longer offered, with the fields that this kind of space
-  shows, files left out
-- the entries the person can read that the document names, by title or email address, so that it
-  links to them instead of making them again
+  shows, files left out, and for each type which link fields of other types lead to it;
+- the document's Markdown, its first 30,000 characters; it reads on in parts as it needs. For a
+  PDF with almost no text, the PDF itself.
 
-It answers entry by entry, each field as text, the way a spreadsheet's cell would be written, with
-the words of the document it took it from. Then three checks:
+Its tools:
 
-1. A second call to the model compares the entries with the document: values that are wrong,
-   missing or not in it, entries that are missing or should not be there.
-2. Each value's words must be in the document, the file's name or its folders.
-3. The entries are saved for a trial and the trial is undone. What the real saving would refuse or
-   leave out (a date that cannot be read, a choice that is not offered, a link to nothing, a
-   required field that is missing) is known exactly, because it is the same code that saves.
+- **read_document** and **find_in_document**: a part of the document, or the passages that hold
+  some words;
+- **find_entries** and **get_entry**: entries by their words and by meaning, and an entry's
+  values, its links and what links to it;
+- **put_entry**, **link** and **drop**: stage an entry with its values, each with the words of the
+  document it took it from, stage a relation, or take one back. Each answers at once what saving
+  would do (make it, complete one there, find it the same, see a value that differs);
+- **check**: what saving would refuse or leave out (a date that cannot be read, a choice that is
+  not offered, a link to nothing, a required field that is missing), known exactly because it is
+  the same code that saves, and the values whose words are not in the document;
+- **second_opinion**: another call to a model compares what is staged with the document: values
+  that are wrong, missing or not in it, entries or relations that are missing;
+- **finish**: it is done.
 
-What the checks find goes back to the model for another round, at most `KB_EXTRACT_ROUNDS` (3)
-in all. The rounds also end when one fixes nothing. Then what holds is saved:
+**Where it looks.** It finds and reads only entries the person who had the document read may
+read, in the document's space and the spaces above it: from a private space, its organisation
+and the workspaces the person reads; from a workspace, its organisation; from an organisation,
+the organisation alone. It never sees someone else's private space, nor a workspace beside the
+document's. Of an entry it sees only the fields shown to agents: it may write an email address
+the document gives, but is never shown one a field for colleagues holds. Matching by email
+address is kb's, not the model's.
 
-- **New entries** are made in the name of whoever added the file, as if they had typed them.
-- **What is there already**, by the rule of [Importing](#importing): same type, same title, same
-  space, same email address if both have one. Only its empty fields are filled in, and links are
-  added to those it has. Nothing a person wrote is replaced.
-- **Fields are read as Import reads them** ([Importing](#importing)): dates in many forms, sums
-  with their currency, choices, yes and no, links as the titles of other entries, made in the
-  same reading or there already.
+**Nothing is saved until it finishes.** What it stages is kept apart, then saved in one go.
+**finish** is refused once while something staged cannot be saved, and once while a second opinion
+the reader's version asks for is missing (by default, when a decision is unsure); after that it
+saves what passes.
 
-The document's page then says what became of each entry (made, filled in, there already, not
-saved, and why), which fields were left out and which values could not be found in the document,
-what the check says it holds besides, and the rounds, the model, the tokens and the cost. An
-entry's page names the documents it was found in. Reading a document again keeps the entries; its
-report replaces the last one. Erasing it keeps them too.
+### What is saved, and what a person decides
 
-A round that fails, because the model's answer cannot be read or the AI provider cannot be
-reached, is asked again, three times at most. An answer cut off at the model's output limit
-(`LLM_EXTRACT_MAX_TOKENS`) ends the reading at once, since asked again it would be cut off at the
-same place: the page says so. Raise the limit in AI Management, or split the file. A failed
-reading's page shows what its calls cost too.
+Every decision of the reader carries how sure it is, from 0 to 1, and why: an entry and its type,
+whether it is one the knowledge base has, each relation. From 0.8 on it is saved; from 0.4 up to
+0.8 a person decides; below 0.4 it is only reported. The reader's version can move both
+thresholds.
+
+Which entry a staged one is:
+
+1. The one the reader names as the same, with its reasons, when it is sure enough; less sure, a
+   person decides.
+2. Else one of its type in the document's space with the same email address, then one with the
+   same title.
+3. Else one of its type in a space above with that address or title, if there is just one: it is
+   **linked to and left as it is**. Nothing is copied into the document's space. If several could
+   be it, the reader is told to name the one.
+4. Else a new entry, in the document's space, in the name of whoever added the file, as if they
+   had typed it.
+
+An entry the document's space has already gets what it lacks: its empty fields are filled in,
+**tags are added** to its own (at most 30; the rest are reported), and links are added. **A value
+other than its own is never written over**: a person decides. What is new about an entry of a
+space above is a person's decision too. **Fields are read as Import reads them**
+([Importing](#importing)): dates in many forms, sums with their currency, choices, yes and no.
+Values and relations are saved only with their words found in the document, the file's name or
+its folders.
+
+What a person decides waits on the document's page under **Waiting for you**: a value that
+differs from an entry's, an entry or a relation the reader was not sure enough of, a staged entry
+that may be one the knowledge base has. Each comes with the document's words, how sure the reader
+was and why. **Accept** saves it as a change by whoever accepts, with their rights at that moment;
+a value is not accepted over one changed meanwhile. **Decline** leaves it. For a possible match,
+the choice is "The same" (the known entry is completed) or "Not the same" (a new one is made). An
+entry's page says when something about it waits, and where. Only those who may read the entry
+see it; only those who may change the document's space decide. Erasing the document takes what
+waits with it.
+
+### The report, the budget and errors
+
+The document's page then says what the reader made of it and how it went about it: what became
+of each entry (made, completed, there already, linked to in a space above, waiting for a
+decision, not saved, and why), the relations, the values left out, what the second opinion found,
+and the turns, the tool calls, the model, the tokens (those from the prompt cache too) and the
+cost. An entry's page names the documents it was found in. Reading a document again keeps the
+entries; its report replaces the last one. Erasing it keeps them too.
+
+A reading has a **budget**: by default 60 turns and 1.00 USD. Near its end the reader is told to
+finish; at the end, what passed the checks is saved and the report says the reading stopped. It
+stops so too when the reader twice answers in words alone, without a tool, or when the
+conversation grows too long.
+
+A turn that fails, because the model's answer cannot be read or the AI provider cannot be
+reached, is asked again, three times at most. A turn cut off at the model's output limit
+(`LLM_EXTRACT_MAX_TOKENS`) is not asked again, since it would be cut off at the same place: the
+page says so. Raise the limit in AI Management, or in the reader's version. When a reading ends
+so, what was staged is saved all the same; with nothing staged it failed. A failed reading's page
+shows what its calls cost too.
 
 The model is `LLM_EXTRACT_MODEL` (Claude Sonnet 5.5 unless set), changed in AI Management, where
-each call is listed with its cost. In a private space, choosing Advanced is what sends the file to
-the AI provider ([levels.md](levels.md#private-spaces)).
+each call is listed with its cost. In a private space, choosing Advanced is what sends the file,
+and what the reader finds of the entries it may read, to the AI provider
+([levels.md](levels.md#private-spaces)).
 
-The reading is an agent, **the reader**, kept as versions: its steps (the document, the known
-entries, finding the entries, the second opinion, the quotes, the trial save, the rounds, the
-saving) and their settings. Each reading runs the version published when it began, to its last
-round. A setting a version leaves blank is AI Management's, or the environment's; one it sets
-itself is shown in AI Management and cannot be changed there. The first version sets nothing of
-its own, so the reader reads as described here until a version says otherwise.
+### The reader's versions and the Agent editor
 
-kb's administrators change the reader in the **Agent editor**, laid out as pacod-ap's: the steps
-as cards on a canvas, each with its switch, and beside them the chosen step's settings, each
-inherited (what it would be is shown) or set there with Override. Changes stay in the page,
-checked as they are typed, until **Save** keeps them in the draft; Deploy to dev and Publish
-save first. Publishing the draft makes it a new version, which readings from then on run; the
-versions stay, and the published one can be rolled back to an earlier one. A change made from a
-page left open while someone else changed the draft is refused rather than undoing theirs.
+The reader is kept as versions: what it may use and the rules it works under, with their
+settings. Each reading runs the version published when it began, to its last turn. A setting a
+version leaves blank is AI Management's, or the environment's, or the default named here; one it
+sets itself is shown in AI Management and cannot be changed there.
 
-A step with instructions can be written with the editor's **assistant**: the administrator says
-what they want, and it suggests the step's instructions (for finding the entries, instructions
-by type too), or only the one text chosen. A suggestion goes into the step's settings only when
-the administrator applies it, and is kept only when the draft is saved. The assistant calls an AI model, which is billed: AI
+kb's administrators change the reader in the **Agent editor**, laid out as pacod-ap's: the
+capabilities as cards on a canvas around the agent (the document it is given, the tools on its
+left, staging, decisions and the budget on its right, saving below), and beside them the chosen
+one's settings, each inherited (what it would be is shown) or set there with Override. A tool can
+be switched off on its card; the agent then works without it. The settings include the model, its
+instructions and reasoning effort, instructions by type (told with that type, whatever space has
+it), the second opinion's model and when it is required (never, when a decision is unsure, when
+much was staged, always), the two thresholds, and the budget. Changes stay in the page, checked as
+they are typed, until **Save** keeps them in the draft; Deploy to dev and Publish save first.
+Publishing the draft makes it a new version, which readings from then on run; the versions stay,
+and the published one can be rolled back to an earlier one. A change made from a page left open
+while someone else changed the draft is refused rather than undoing theirs. Versions of the fixed
+reader that came before the agent are listed, marked retired: they no longer run, and cannot be
+published or rolled back to.
+
+Instructions can be written with the editor's **assistant**: the administrator says what they
+want, and it suggests the instructions (for the agent, instructions by type too), or only the one
+text chosen. A suggestion goes into the settings only when the administrator applies it, and is
+kept only when the draft is saved. The assistant calls an AI model, which is billed: AI
 Management's "Agent editor's assistant": by default the model readings run with, whatever
 changes it, until another is chosen there. It is told the installation's types by their keys,
 which instructions by type go under: a type's key is not always its name. Each request is a run
@@ -266,26 +338,19 @@ in Activity.
 
 Before publishing, an administrator can try the draft: **Deploy to dev**, then on the editor's
 Test tab read a document with that dev version. A test reading runs as a reading does, in a
-space the administrator may save in, but saves nothing: its report says what would have become
-of each entry, and what it cost. The document's own reading stays as it was. A file of a private
-space added in Basic mode is not tested, as it goes to no AI provider.
+space the administrator may save in, but saves nothing and puts nothing to anyone: its report
+says what would have become of each entry and relation, how many decisions would wait for a
+person, and what it cost. The document's own reading stays as it was. A file of a private space
+added in Basic mode is not tested, as it goes to no AI provider.
 
-A version may have the reader **pick the types first**: one call reads the document's beginning,
-its file name and its path, and picks the types it holds, saying why. The entries are then looked
-for of those types alone, which keeps a long list of types from crowding the model. When picking
-fails or picks none, every type is read for. It happens once a reading; when the second opinion
-finds something of a type that was left out, the next round reads for every type. The report says
-which types were read for, and why. A version may also give each type instructions of its own,
-told to the model with that type, whatever space has it.
-
-Each reading is one run in kb's log (**Activity**, for kb's administrators): its calls with what
-the model was sent and answered, the check of its words, the trial save and what was decided,
-round after round. The document's page links to it for them.
+Each reading is one run in kb's log (**Activity**, for kb's administrators): each turn with what
+the model was sent and answered, each tool it called with the answer, and each decision at the
+end with how sure the reader was and why. The document's page links to it for them.
 
 **Which files are read**: PDF, Word (docx), PowerPoint (pptx), Excel (xlsx), CSV, e-mails (eml,
 msg), EPUB, RTF, LaTeX, AsciiDoc, OpenDocument text (odt), reStructuredText, Org, HTML, JSON,
 Markdown and text, and images, by OCR. Any other file is read as text if it is text; otherwise
-the document says only its name, type and size, and in Advanced mode the model still has its
+the document says only its name, type and size, and in Advanced mode the reader still has its
 name and folders. Old Word files (.doc) are refused: save them as .docx.
 
 ## Export and import of a space

@@ -16,7 +16,8 @@ from fastapi.testclient import TestClient
 from tests import test_kb_api_extracting as ext
 from tests.fake_id import FakeId
 from tests.levels_support import Levels, Person, Screens
-from tests.test_kb_api_extracting import COMPLETE, GOOD, _model, _read
+from tests.reading_support import call, turn
+from tests.test_kb_api_extracting import CONTACT, FINISH, JANE, TENDER, _model, _read
 from tests.web_support import login_as, web_client
 
 _RUN = {
@@ -188,7 +189,7 @@ acme, curator, sales, kinds = ext.acme, ext.curator, ext.sales, ext.kinds
 def test_kbs_admin_reads_a_spaces_reading(
     screens: Screens, levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    _model(GOOD, COMPLETE)
+    _model(turn(call("find_entries", query="Jane Doe")), turn(TENDER, JANE, CONTACT), turn(FINISH))
     doc = _read(curator, sales, levels)
     screens.sign_in(curator)  # no kb role: no Activity, and no way to the run
     assert screens.browser.get("/kb/activity").status_code == 403
@@ -201,7 +202,7 @@ def test_kbs_admin_reads_a_spaces_reading(
     assert page.status_code == 200, page.text
     (run,) = re.findall(r'href="/kb/activity/runs/(ext_\w+)">tender.md<', page.text)
     steps = screens.browser.get(f"/kb/activity/runs/{run}").text
-    for name in ("entry_extraction", "quotes", "trial save", "saved"):
+    for name in ("entry_extraction", "find_entries", "put_entry", "saved", "made: Jane Doe"):
         assert name in steps
     (first, *_) = re.findall(rf'hx-get="/kb/activity/runs/{run}/steps/(\d+)"', steps)
     step = screens.browser.get(f"/kb/activity/runs/{run}/steps/{first}").text

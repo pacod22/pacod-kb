@@ -1,5 +1,5 @@
-"""A graph turned into what a reading needs of it: the values its version sets, and the steps
-it has on. Pure: nothing is read from the ledger here."""
+"""A graph turned into what a reading needs of it: the values its version sets, and the
+capabilities it has on. Pure: nothing is read from the ledger here."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ class CompileError(ValueError):
 @dataclass(frozen=True)
 class CompiledReading:
     """A version of the reader: *values* holds what it sets itself, by target (a target it
-    leaves blank is not there, and inherits); *on* the steps it runs."""
+    leaves blank is not there, and inherits); *on* the capabilities it has."""
 
     version_id: int | None = None
     number: int | None = None
@@ -31,7 +31,7 @@ class CompiledReading:
 def compile_graph(
     graph: AgentGraph, *, version_id: int | None = None, number: int | None = None
 ) -> CompiledReading:
-    """*graph* as a reading runs it. A step that is off sets nothing."""
+    """*graph* as a reading runs it. A capability that is off sets nothing."""
     if graph.template != TEMPLATE:
         raise CompileError(f"unknown template {graph.template!r}")
     values: dict[str, Any] = {}

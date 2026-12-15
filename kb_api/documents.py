@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from kb_api.access import Access
-from kb_api.db import Document, Entry, Extraction, Proposal, Space, now, record
+from kb_api.db import Document, Entry, Extraction, Proposal, Space, Suggestion, now, record
 from kb_api.errors import Refused, not_allowed, not_found
 from kb_api.spaces import new_id, visible
 
@@ -230,5 +230,6 @@ def erase(s: Session, access: Access, document_id: str) -> Document:
     if doc.status != "erasing":
         doc.status, doc.job_id = "erasing", ""
         s.execute(delete(Proposal).where(Proposal.document_id == doc.id))
+        s.execute(delete(Suggestion).where(Suggestion.document_id == doc.id))
         record(s, access.sub, "document.erased", space.id, doc.id)
     return doc

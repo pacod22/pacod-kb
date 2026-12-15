@@ -1,5 +1,5 @@
-"""What is wrong with a graph, step by step. A draft is saved whatever its issues (it is work in
-progress); only a graph without errors is deployed or published."""
+"""What is wrong with a graph, capability by capability. A draft is saved whatever its issues
+(it is work in progress); only a graph without errors is deployed or published."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from pipeline.agents.graph import AgentGraph, GraphNode, parse_graph
-from pipeline.agents.registry import NODE_TYPES, SLOTS, TEMPLATE, NodeType
+from pipeline.agents.registry import NODE_TYPES, RETIRED_TEMPLATES, SLOTS, TEMPLATE, NodeType
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,14 @@ def validate_graph(raw: Any, *, known_models: Collection[str] | None = None) -> 
 def check_graph(
     graph: AgentGraph, *, known_models: Collection[str] | None = None
 ) -> list[GraphIssue]:
+    if graph.template in RETIRED_TEMPLATES:
+        return [
+            GraphIssue(
+                "retired_template",
+                "This is a version of the fixed reader, which the agent replaced: it no longer "
+                "runs.",
+            )
+        ]
     if graph.template != TEMPLATE:
         return [GraphIssue("unknown_template", f"There is no template {graph.template!r}.")]
     issues: list[GraphIssue] = []
@@ -52,34 +60,47 @@ def check_graph(
         nt = NODE_TYPES.get(node.type)
         if nt is None:
             issues.append(
-                GraphIssue("unknown_node_type", f"There is no step {node.type!r}.", node.id)
+                GraphIssue("unknown_node_type", f"There is no capability {node.type!r}.", node.id)
             )
             continue
         if node.id in ids or node.type in types:
             issues.append(
-                GraphIssue("duplicate_node", f"The step {nt.label} is there twice.", node.id)
+                GraphIssue("duplicate_node", f"{nt.label} is there twice.", node.id)
             )
         ids.add(node.id)
         types.add(node.type)
         if not nt.toggleable and not node.enabled:
             issues.append(
-                GraphIssue("not_toggleable", f"The step {nt.label} cannot be off.", node.id)
+                GraphIssue("not_toggleable", f"{nt.label} cannot be off.", node.id)
             )
         issues += _check_fields(node, nt, known_models)
     for slot in SLOTS:
         if slot.required and slot.type not in types:
             label = NODE_TYPES[slot.type].label
             issues.append(
-                GraphIssue("missing_required_node", f"The step {label} is missing.", slot.id)
+                GraphIssue("missing_required_node", f"{label} is missing.", slot.id)
             )
     on = {n.type for n in graph.nodes if n.enabled}
-    if "route.types" in on and "check.review" not in on:
+    decisions = graph.node("policy.decisions")
+    given = decisions.config if decisions is not None else {}
+    auto, suggest = given.get("auto"), given.get("suggest")
+    if isinstance(auto, int | float) and isinstance(suggest, int | float) and suggest > auto:
         issues.append(
             GraphIssue(
-                "route_without_review",
-                "Types are picked, but without the second opinion nothing finds a type left out "
-                "by mistake: the reading keeps to the types picked.",
-                "route",
+                "thresholds_crossed",
+                "Decisions: a person is to be asked from a higher confidence than what is "
+                "saved without asking.",
+                "decisions",
+                "suggest",
+            )
+        )
+    if "tool.find_entries" not in on:
+        issues.append(
+            GraphIssue(
+                "no_lookup",
+                "Without searching the knowledge base the agent cannot find who and what is "
+                "there already: it completes only what it happens to name exactly.",
+                "find",
                 severity="warning",
             )
         )

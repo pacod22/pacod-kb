@@ -1,57 +1,77 @@
-"""Advanced reading: a document is read for the entries it holds, which are then saved.
+"""Advanced reading: the reader, an agent, reads a document for the entries it holds.
 
 Someone adds a file in Advanced mode (or asks for a document to be read again). Once the
 pipeline has read it (``ok``), an :class:`~kb_api.db.Extraction` begins, and kb_api/worker.py
-takes it on in rounds:
+takes it on turn by turn:
 
-1. **Asking.** :func:`request_for` says what the pipeline needs (pipeline/extraction.py): the
-   types entries here can have, the entries already there (the pipeline sends the model only
-   those the document names), and from the second round on the last proposal with what was
-   wrong with it.
-2. **Judging.** :func:`take` tries the proposal exactly as it would be saved, and undoes that
-   (:func:`apply` in a savepoint): unknown types and fields, values that cannot be read, a
-   missing title or needed field, links that lead nowhere. With the quotes the pipeline could
-   not find and the second opinion's issues, that is what the next round is told to fix.
-3. **Saving.** With nothing wrong, after the last round, or when a round changed nothing, what
-   can be saved is: new entries are made; an entry that is there already (the same title; for
-   people, not another email address) only has its empty fields filled and links added, so
-   nothing a person entered is overwritten. Each is recorded as coming from the document
-   (:class:`~kb_api.db.EntrySource`). The report says what became of every entry, what was left
-   out and why, and which values the checks doubted.
+1. **A turn.** :func:`turn_body` is what the pipeline needs for the reader's next turn
+   (pipeline/reading.py): the types entries here can have, kb-api's tools, the conversation so
+   far, and the second opinion when the reader asked for one.
+2. **The tools.** :func:`take_turn` keeps what the model answered and runs the tools it called
+   (kb_api/reading_tools.py): looking up entries and reading the document, staging entries and
+   links, checking them. Their answers are the next turn's news.
+3. **The end.** When the reader calls ``finish`` (refused once while something staged cannot
+   be saved, or while a second opinion its version wants is missing), or when its budget is
+   spent, what it staged is saved with decisions (kb_api/reading_save.py). The report says what
+   became of every entry and link, and what waits for a person.
 
-The entries are made in the name of whoever had the document read, and only while they may
-still write in its space. Values are read as an imported CSV file's cells are
-(kb_api/importing.py).
+The reader decides what to do and in what order; what it may look at, what is saved and what
+it may spend is decided here. The entries are made in the name of whoever had the document
+read, and only while they may still write in its space. A test reading (the Agent editor)
+saves nothing and puts nothing to anyone: its report says what would have been.
 """
 
 from __future__ import annotations
 
 import json
-from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from kb_api import entries
+from kb_api import reading_save
 from kb_api.access import Access
-from kb_api.db import Document, Entry, EntrySource, EntryType, Extraction, Space, now
-from kb_api.errors import Refused
-from kb_api.fields import LINKS_MAX, Definition, definition, fold, tidy
-from kb_api.importing import Cells, Row, There, Titled, linkable
+from kb_api.db import (
+    Document,
+    Entry,
+    EntrySource,
+    EntryType,
+    Extraction,
+    ReadingTurn,
+    Space,
+    now,
+)
+from kb_api.fields import Definition, definition
 from kb_api.pipeline_client import Run
+from kb_api.reading_tools import (
+    FINISH,
+    KB_TOOLS,
+    SECOND_OPINION,
+    Tools,
+    Working,
+    answer_text,
+    definitions,
+)
 from kb_api.spaces import new_id
 from kb_api.types import available
 
 Mode = Literal["basic", "advanced"]
 OPEN = ("waiting", "asking")
-ROUNDS = 3  # at most, unless KB_EXTRACT_ROUNDS says otherwise
-ATTEMPTS = 3  # of one round, before the reading fails
-KNOWN_MAX = 5000  # entries the pipeline is told of, the latest changed first
-_PROBLEM_MAX = 1000
-_PROBLEMS_MAX = 500
+ATTEMPTS = 3  # of one turn, before the reading stops
 ERROR_MAX = 300
+# What a version of the reader that says nothing sets (pipeline/agents/effective.py).
+AUTO, SUGGEST = 0.8, 0.4
+MAX_TURNS, MAX_COST, REVIEW_MANY = 60, 1.0, 15
+# The conversation after its beginning, at most: past it, the model would forget its start.
+CHARS_MAX = 600_000
+NEAR = 0.8  # of the budget, after which the reader is told to finish
+QUERIES_MAX = 10  # searches by meaning in one turn
+NUDGE = (
+    "Go on with the tools: look up and stage what the document holds, check it, and call "
+    "finish when you are done."
+)
+_LINES_LOGGED = 60
 
 
 # ---- beginning -----------------------------------------------------------------------------
@@ -60,7 +80,7 @@ ERROR_MAX = 300
 def begin(s: Session, doc: Document, by: str, *, test: bool = False) -> Extraction:
     """A new reading of *doc*, in place of the one before: a document has its last reading
     alone (what its entries came from stays with them, kb_api.db.EntrySource). *test*: a test
-    of the reading agent's dev version, in place of the last test alone."""
+    of the reader's dev version, in place of the last test alone."""
     s.execute(delete(Extraction).where(Extraction.document_id == doc.id, Extraction.test.is_(test)))
     x = Extraction(
         id=new_id("ext"),
@@ -124,92 +144,57 @@ def _type_spec(row: EntryType, of: Definition, space: Space) -> dict[str, Any]:
     }
 
 
-def _email(of: Definition, values: dict[str, Any]) -> str:
-    key = next((f.key for f in of.fields if f.kind == "email"), "")
-    value = values.get(key) if key else None
-    return value if isinstance(value, str) else ""
-
-
-def request_for(
-    s: Session, access: Access, space: Space, doc: Document, x: Extraction
-) -> dict[str, Any]:
-    """The body of the pipeline's /extract for the extraction's next round."""
-    types = [
+def type_specs(s: Session, space: Space) -> list[dict[str, Any]]:
+    return [
         _type_spec(row, definition(row.definition), space)
         for row in available(s, space)
         if not row.retired
     ]
-    reader = entries.Reader(s, access)
-    query = (
-        select(Entry)
-        .where(Entry.space_id.in_(reader.spaces), Entry.status == "active")
-        .order_by(Entry.changed_at.desc())
-        .limit(KNOWN_MAX)
-    )
-    known = []
-    for entry in s.scalars(query):
-        row = reader.type(entry.type_id)
-        email = _email(definition(row.definition), json.loads(entry.data))
-        known.append({"id": entry.id, "type": row.key, "title": entry.title, "email": email})
-    later = x.round > 1 and bool(x.proposal)
-    picked = routed_of(x)
-    routed = None
-    if picked is not None:
-        every = picked.get("widened") or picked.get("by") != "model"
-        routed = [t["key"] for t in types] if every else [t["key"] for t in picked["types"]]
+
+
+def conversation(s: Session, x: Extraction) -> list[dict[str, Any]]:
+    query = select(ReadingTurn).where(ReadingTurn.extraction_id == x.id)
+    return [json.loads(t.message) for t in s.scalars(query.order_by(ReadingTurn.n))]
+
+
+def turn_body(s: Session, space: Space, doc: Document, x: Extraction) -> dict[str, Any]:
+    """The body of the pipeline's /reading/turn for the reading's next turn."""
+    w = Working.of(x)
+    if not w.types:
+        # The first turn: the types and tools stay as they are now for the whole reading.
+        w.types = type_specs(s, space)
+        w.tools = definitions(w.types)
+        x.working = w.dump()
+    review = None
+    if w.review is not None:
+        review = {"call_id": w.review["call_id"], "focus": w.review["focus"], "staged": w.staged()}
     return {
         "project": space.project,
         "doc_id": doc.doc_id,
         "file_name": doc.name[:200],
-        "path": doc.path,
-        "round": x.round,
-        "types": types,
-        "known": known,
-        "previous": json.loads(x.proposal) if later else None,
-        "problems": [p[:_PROBLEM_MAX] for p in json.loads(x.problems)][:_PROBLEMS_MAX]
-        if later
-        else [],
-        # The reading's rounds are one run of the pipeline's log, named after it.
+        "path": doc.path[:500],
+        "turn": x.turns + 1,
+        "types": w.types,
+        "tools": w.tools,
+        "messages": conversation(s, x),
+        "review": review,
+        # The reading's turns are one run of the pipeline's log, named after it.
         "run_id": x.id,
-        # Its first round was given a version of the reading agent: the others run it too.
+        # Its first turn was given a version of the reader: the others run it too.
         "agent_version": x.agent_version_id,
-        # And picked the types to read for, if the version has that step on.
-        "routed": routed,
         # A test runs the dev version, and is its own kind of run in the log.
         "test": x.test,
     }
 
 
-def routed_of(x: Extraction) -> dict[str, Any] | None:
-    """What the reading's first round picked, when it did."""
-    try:
-        out = json.loads(x.routed) if x.routed else None
-    except ValueError:
-        return None
-    ok = isinstance(out, dict) and isinstance(out.get("types"), list)
-    return out if ok else None
-
-
-def _picked(x: Extraction, result: dict[str, Any]) -> None:
-    """Keep what the first round picked; once the second opinion found something of a type
-    left out, the next rounds read for every type."""
-    routed = result.get("routed")
-    if not x.routed and isinstance(routed, dict) and isinstance(routed.get("types"), list):
-        x.routed = json.dumps(routed, ensure_ascii=False)
-    picked = routed_of(x)
-    if result.get("widen") and picked is not None and not picked.get("widened"):
-        x.routed = json.dumps({**picked, "widened": True}, ensure_ascii=False)
-
-
 def pinned(x: Extraction, agent: dict[str, Any]) -> None:
-    """The version of the reading agent the pipeline gave the reading's first round: its
-    later rounds, and every try of a round, run it too."""
+    """The version of the reader the pipeline gave the reading's first turn: every later turn
+    runs it too, and kb-api applies its tools, thresholds and budget."""
     if x.agent_version_id is not None or not agent:
         return
     version = agent.get("version_id")
     x.agent_version_id = version if isinstance(version, int) else None
-    keep = ("max_rounds", "attempts", "stop_when_unchanged")
-    x.settings = json.dumps({k: agent[k] for k in keep if agent.get(k) is not None})
+    x.settings = json.dumps({k: v for k, v in agent.items() if v is not None})
 
 
 def settings_of(x: Extraction) -> dict[str, Any]:
@@ -220,16 +205,26 @@ def settings_of(x: Extraction) -> dict[str, Any]:
     return out if isinstance(out, dict) else {}
 
 
+def _number(given: dict[str, Any], key: str, default: float) -> float:
+    value = given.get(key)
+    return float(value) if isinstance(value, (int, float)) and value >= 0 else default
+
+
 def attempts_of(x: Extraction) -> int:
-    """How often a round may come to nothing before the reading fails."""
+    """How often a turn may come to nothing before the reading stops."""
     given = settings_of(x).get("attempts")
     return given if isinstance(given, int) and given >= 1 else ATTEMPTS
 
 
-def logged(x: Extraction, space: Space, doc: Document) -> tuple[Run, list[dict[str, Any]]]:
-    """What became of a round, as steps of the reading's run in the pipeline's log: the trial
-    save's verdict, and the decision taken (another round, saved, or failed)."""
-    run = Run(
+def thresholds(given: dict[str, Any]) -> tuple[float, float]:
+    """auto and suggest (kb_api/reading_save.py)."""
+    auto = _number(given, "auto_confidence", AUTO)
+    return auto, min(auto, _number(given, "suggest_confidence", SUGGEST))
+
+
+def run_of(x: Extraction, space: Space, doc: Document) -> Run:
+    """The reading's run of the pipeline's log, which its turns are in too."""
+    return Run(
         id=x.id,
         kind="reading_test" if x.test else "entry_reading",
         title=doc.name[:300],
@@ -237,279 +232,352 @@ def logged(x: Extraction, space: Space, doc: Document) -> tuple[Run, list[dict[s
         doc_id=doc.doc_id or None,
         actor=x.started_by,
     )
-    if x.status == "failed":
-        failed = {"round": x.round, "attempts": x.attempts}
-        return run, [
-            {"kind": "decision", "name": "failed", "status": "error", "response": failed,
-             "error": x.error},
-        ]  # fmt: skip
-    problems = json.loads(x.problems or "[]")
-    judged = x.round if x.status == "done" else x.round - 1
-    steps: list[dict[str, Any]] = [
-        {"kind": "check", "name": "trial save", "status": "problems" if problems else "ok",
-         "response": {"round": judged, "problems": problems}},
-    ]  # fmt: skip
-    if x.status == "waiting":
-        steps.append({"kind": "decision", "name": "another round", "response": {"round": x.round}})
-    elif x.status == "done":
-        report = json.loads(x.report or "{}")
-        name = "would have saved" if x.test else "saved"
-        steps.append({"kind": "decision", "name": name, "response": report})
-    return run, steps
 
 
-# ---- what the pipeline proposes -------------------------------------------------------------
+def count(x: Extraction, result: dict[str, Any]) -> None:
+    """What a turn's calls used, added to the reading's."""
+    usage = result.get("usage") or {}
+    x.input_tokens += int(usage.get("input_tokens") or 0)
+    x.output_tokens += int(usage.get("output_tokens") or 0)
+    x.cached_tokens += int(usage.get("cached_tokens") or 0)
+    cost = usage.get("cost")
+    if isinstance(cost, (int, float)):
+        x.cost = str(round(float(x.cost or 0) + float(cost), 6))
+        x.currency = str(usage.get("currency") or x.currency or "")
+    x.model = str(result.get("model") or x.model)
+
+
+# ---- a turn's answer -----------------------------------------------------------------------
 
 
 @dataclass
-class Found:
-    """An entry the document holds, as the model wrote it."""
+class _Reading:
+    """A reading as one turn of it is taken: what its tools and its end work on."""
 
-    type: str
-    title: str
-    cells: list[tuple[str, str]]  # field key, text
+    s: Session
+    access: Access
+    space: Space
+    doc: Document
+    x: Extraction
+    w: Working
+    given: dict[str, Any]  # the version's settings (:func:`settings_of`)
+    body: str
+
+    def save(self, *, trial: bool, refs: set[str] | None = None) -> reading_save.Decided:
+        auto, suggest = thresholds(self.given)
+        return reading_save.save(
+            self.s,
+            self.access,
+            self.space,
+            self.doc,
+            self.x,
+            self.w,
+            self.body,
+            auto=auto,
+            suggest=suggest,
+            trial=trial,
+            refs=refs,
+        )
 
 
-def found_in(proposal: dict[str, Any]) -> list[Found]:
-    out = []
-    for item in proposal.get("entries") or []:
-        if not isinstance(item, dict):
-            continue
-        cells = [
-            (str(c.get("field") or ""), str(c.get("text") or ""))
-            for c in item.get("cells") or []
-            if isinstance(c, dict)
-        ]
-        out.append(Found(str(item.get("type") or ""), str(item.get("title") or ""), cells))
+def _keep(s: Session, x: Extraction, messages: list[dict[str, Any]]) -> int:
+    """Add *messages* to the conversation; how many characters they hold."""
+    last = s.scalar(select(func.max(ReadingTurn.n)).where(ReadingTurn.extraction_id == x.id))
+    n, size = (last or 0) + 1, 0
+    for message in messages:
+        text = json.dumps(message, ensure_ascii=False)
+        s.add(ReadingTurn(extraction_id=x.id, n=n, message=text))
+        n, size = n + 1, size + len(text)
+    return size
+
+
+def _arguments(text: Any) -> dict[str, Any] | None:
+    try:
+        out = json.loads(text or "{}")
+    except (TypeError, ValueError):
+        return None
+    return out if isinstance(out, dict) else None
+
+
+def take_turn(
+    s: Session,
+    access: Access,
+    space: Space,
+    doc: Document,
+    x: Extraction,
+    result: dict[str, Any],
+    *,
+    body: str,
+    meant: dict[str, list[str]],
+) -> list[dict[str, Any]]:
+    """What the model answered in a turn: its tools run, their answers kept for the next turn;
+    or, at the end, what it staged saved. The steps of the reading's run that say so."""
+    w, given = Working.of(x), settings_of(x)
+    count(x, result)
+    x.turns += 1
+    x.job_id, x.attempts = "", 0
+    if x.turns == 1:
+        w.as_pdf, w.doc_chars = bool(result.get("as_pdf")), int(result.get("doc_chars") or 0)
+    added = [m for m in result.get("added") or [] if isinstance(m, dict)]
+    if w.review is not None:  # the pipeline answered the second opinion asked for
+        w.reviews += 1
+        w.issues = list((result.get("review") or {}).get("issues") or [])[:100]
+        w.review = None
+    said = str(result.get("text") or "").strip()
+    if said and not w.plan:
+        w.plan = said[:2000]
+
+    here = _Reading(s, access, space, doc, x, w, given, body)
+    tools = Tools(s, access, space, w, given, body, meant)
+    types = {t["key"]: t for t in w.types}
+    allowed = set(given.get("tools") or KB_TOOLS)
+    answers: list[tuple[str, dict[str, Any]]] = []
+    steps: list[dict[str, Any]] = []
+    done = False
+    calls = [c for c in result.get("tool_calls") or [] if isinstance(c, dict)]
+    for call in calls:
+        w.calls += 1
+        name, call_id = str(call.get("name") or ""), str(call.get("id") or "")
+        args = _arguments(call.get("arguments"))
+        if args is None:
+            answer: dict[str, Any] = {"error": "Its arguments are not a JSON object."}
+        elif name not in allowed:
+            answer = {"error": f"There is no tool “{name}”."}
+        elif name == SECOND_OPINION:
+            if w.review is None:
+                w.review = {"call_id": call_id, "focus": str(args.get("focus") or "")[:2000]}
+                steps.append(
+                    {"kind": "tool", "name": name, "request": args, "response": {"asked": True}}
+                )
+                continue  # the pipeline answers it, at the start of the next turn
+            answer = {"error": "A second opinion was asked for in this turn already."}
+        elif name == FINISH:
+            answer, done = _finish(here, args)
+        else:
+            answer = _run(here, tools, name, args, types)
+        answers.append((call_id, answer))
+        steps.append(
+            {
+                "kind": "tool",
+                "name": name,
+                "request": args,
+                "response": answer,
+                "status": "error" if "error" in answer else "ok",
+            }
+        )
+        if done:
+            break
+
+    news: list[dict[str, Any]] = []
+    if not done and not calls:
+        if w.nudged:
+            w.stopped = "words"
+            done = True
+        else:
+            w.nudged = True
+            news.append({"role": "user", "content": NUDGE})
+    over = "" if done else _over(x, w, given)
+    if over:
+        w.stopped, done = over, True
+    elif not done and answers and _near(x, w, given):
+        left = int(_number(given, "max_turns", MAX_TURNS)) - x.turns
+        answers[-1][1]["budget"] = (
+            f"This reading's budget is nearly spent ({max(left, 0)} turns left): check what "
+            "you staged and call finish."
+        )
+    news = [
+        *(
+            {"role": "tool", "tool_call_id": call_id, "content": answer_text(answer)}
+            for call_id, answer in answers
+        ),
+        *news,
+    ]
+    w.chars += _keep(s, x, [*added, *news])
+    if done:
+        steps += _commit(here)
+    x.working = w.dump()
+    if not done:
+        x.status = "waiting"
+    return steps
+
+
+def _run(
+    here: _Reading, tools: Tools, name: str, args: dict[str, Any], types: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
+    if name == "find_entries":
+        return tools.find_entries(str(args.get("query") or ""), args.get("type") or None)
+    if name == "get_entry":
+        return tools.get_entry(str(args.get("id") or ""))
+    if name == "read_document":
+        start, length = args.get("start"), args.get("length")
+        return tools.read_document(
+            start if isinstance(start, int) else 0, length if isinstance(length, int) else None
+        )
+    if name == "find_in_document":
+        return tools.find_in_document(str(args.get("text") or ""))
+    if name == "put_entry":
+        out = tools.put_entry(args, types)
+        if "staged" in out:
+            decided = here.save(trial=True, refs={out["staged"]})
+            would = _would(decided.lines[0]) if decided.lines else {}
+            left_out = {**out.get("left_out", {}), **would.get("left_out", {})}
+            out.update(would, **({"left_out": left_out} if left_out else {}))
+        return out
+    if name == "link":
+        return tools.link(args, types)
+    if name == "drop":
+        return tools.drop(str(args.get("what") or ""))
+    if name == "check":
+        return _checked(here.save(trial=True))
+    return {"error": f"There is no tool “{name}”."}
+
+
+_WOULD = {
+    "made": "It would be made.",
+    "completed": "The entry already there would be given what it lacks.",
+    "same": "The entry already there holds all of it.",
+    "linked": "It is an entry of a space above: it would be linked to, and left as it is.",
+    "waiting": "A person would decide.",
+    "not_saved": "It could not be saved.",
+    "reported": "Too unsure to save: it would only be reported.",
+    "unknown": "There is no such type here.",
+}
+
+
+def _would(line: reading_save.Line) -> dict[str, Any]:
+    """What saving a staged entry would do, as the reader is told it."""
+    out: dict[str, Any] = {"would": line.what, "meaning": _WOULD.get(line.what, "")}
+    if line.entry:
+        out["entry"] = line.entry
+    if line.where:
+        out["in"] = line.where
+    if line.suggested:
+        out["to_a_person"] = line.suggested
+    if line.left_out:
+        out["left_out"] = line.left_out
+    if line.note:
+        out["note"] = line.note
     return out
 
 
-@dataclass
-class Made:
-    """What became of an entry the document holds."""
-
-    type: str  # the type's key
-    title: str
-    # add: made; fill: there already, empty fields filled or links added; same: there already,
-    # with nothing to add; wrong: could not be saved; unknown: no such type here.
-    what: str
-    entry: str = ""  # its id
-    left_out: dict[str, str] = field(default_factory=dict)  # field key ("title") -> why
-
-
-@dataclass
-class _Pending:
-    found: Found
-    row: EntryType
-    of: Definition
-    cells: dict[str, str]
-    links: set[str]
-    left_out: dict[str, str]
+def _checked(decided: reading_save.Decided) -> dict[str, Any]:
+    links: dict[str, int] = {}
+    for one in decided.links:
+        links[one.what] = links.get(one.what, 0) + 1
+    out: dict[str, Any] = {
+        "entries": [
+            {"ref": line.ref, "title": line.title, **_would(line)} for line in decided.lines
+        ],
+        "links": links,
+        "links_not_saved": [
+            {"id": one.id, "note": one.note} for one in decided.links if one.what == "not_saved"
+        ],
+        "to_a_person": len(decided.suggestions),
+    }
+    if decided.problems:
+        out["problems"] = decided.problems[:50]
+    return out
 
 
-def _joined(one_kind: str, before: str, more: str) -> str | None:
-    """Two cells for one field: links and tags add up; of anything else the first counts."""
-    if one_kind == "link":
-        return f"{before}; {more}"
-    if one_kind == "tags":
-        return f"{before}, {more}"
-    return None
+def _review_wanted(w: Working, given: dict[str, Any]) -> bool:
+    """Whether the version wants a second opinion before the reading ends."""
+    if SECOND_OPINION not in (given.get("tools") or []):
+        return False
+    when = given.get("review_required") or "never"
+    auto, _ = thresholds(given)
+    staged = len(w.entries) + len(w.links)
+    many = int(_number(given, "review_many", REVIEW_MANY))
+    return bool(
+        when == "always"
+        or (when == "many" and staged > many)
+        or (when == "unsure" and any(c < auto for c in w.confidences()))
+    )
 
 
-def _pending(found: Found, row: EntryType, space: Space) -> _Pending:
-    of = definition(row.definition)
-    here = {f.key: f for f in of.here(space.kind) if f.kind != "file"}
-    cells: dict[str, str] = {}
-    left_out: dict[str, str] = {}
-    for key, text in found.cells:
-        if not text.strip():
-            continue
-        one = here.get(key)
-        if one is None:
-            left_out[key] = f"A {of.name} has no field “{key}” here."
-        elif key not in cells:
-            cells[key] = text
-        elif (joined := _joined(one.kind, cells[key], text)) is not None:
-            cells[key] = joined
-        else:
-            left_out[key] = "It was given twice; the first was kept."
-    links = {k for k in cells if here[k].kind == "link"}
-    return _Pending(found, row, of, cells, links, left_out)
+def _finish(here: _Reading, args: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """The gate: refused once while something cannot be saved, and once while a second
+    opinion the version wants is missing."""
+    w = here.w
+    w.summary = str(args.get("summary") or "")[:2000]
+    decided = here.save(trial=True)
+    if decided.problems and "problems" not in w.refused:
+        w.refused.append("problems")
+        return {
+            "error": "Not finished: some of it cannot be saved as it is. Fix it and finish, "
+            "or finish again to save what can be.",
+            "problems": decided.problems[:50],
+        }, False
+    if _review_wanted(w, here.given) and w.reviews == 0 and "review" not in w.refused:
+        w.refused.append("review")
+        return {"error": "Not finished: ask for a second opinion first (second_opinion)."}, False
+    return {"finished": True}, True
 
 
-def apply(
+def _over(x: Extraction, w: Working, given: dict[str, Any]) -> str:
+    """What of the budget is spent: turns, cost, length; blank: none."""
+    if x.turns >= int(_number(given, "max_turns", MAX_TURNS)):
+        return "turns"
+    most = _number(given, "max_cost", MAX_COST)
+    if most and float(x.cost or 0) >= most:
+        return "cost"
+    return "length" if w.chars >= CHARS_MAX else ""
+
+
+def _near(x: Extraction, w: Working, given: dict[str, Any]) -> bool:
+    turns = int(_number(given, "max_turns", MAX_TURNS))
+    most = _number(given, "max_cost", MAX_COST)
+    return (
+        turns - x.turns <= 3
+        or bool(most and float(x.cost or 0) >= NEAR * most)
+        or w.chars >= NEAR * CHARS_MAX
+    )
+
+
+# ---- the end -------------------------------------------------------------------------------
+
+
+def _commit(here: _Reading) -> list[dict[str, Any]]:
+    """Save what was staged (a test's, on trial): the reading is done. The steps that say so."""
+    x = here.x
+    decided = here.save(trial=x.test)
+    x.report = json.dumps(report(here.s, here.space, x, here.w, decided), ensure_ascii=False)
+    x.status, x.finished_at, x.job_id = "done", now(), ""
+    x.working = here.w.dump()
+    return _decisions(x, decided)
+
+
+def stop(
     s: Session,
     access: Access,
     space: Space,
     doc: Document,
     x: Extraction,
-    proposal: list[Found],
+    error: str,
     *,
-    trial: bool,
-) -> list[Made]:
-    """Save what the document holds; on *trial*, only say what would become of it."""
-    point = s.begin_nested() if trial else None
-    try:
-        return _apply(s, access, space, doc, x, proposal, record=not trial)
-    finally:
-        if point is not None:
-            point.rollback()
+    body: str | None,
+) -> list[dict[str, Any]]:
+    """A turn went wrong for good: what was staged is saved all the same, as at the end of the
+    budget; with nothing staged, the reading failed."""
+    w = Working.of(x)
+    if body is None or not (w.entries or w.links):
+        failed(x, error)
+        spent = {"turns": x.turns, "attempts": x.attempts}
+        return [
+            {
+                "kind": "decision",
+                "name": "failed",
+                "status": "error",
+                "response": spent,
+                "error": x.error,
+            }
+        ]
+    w.stopped = "error"
+    x.error = error[:ERROR_MAX]
+    return _commit(_Reading(s, access, space, doc, x, w, settings_of(x), body))
 
 
-def _apply(
-    s: Session,
-    access: Access,
-    space: Space,
-    doc: Document,
-    x: Extraction,
-    proposal: list[Found],
-    *,
-    record: bool,
-) -> list[Made]:
-    usable = {row.key: row for row in available(s, space) if not row.retired}
-    made: list[Made | None] = []
-    pending: list[tuple[int, _Pending]] = []
-    for found in proposal:
-        row = usable.get(found.type)
-        if row is None:
-            why = {"type": f"There is no type “{found.type}” here."}
-            made.append(Made(found.type, found.title, "unknown", left_out=why))
-            continue
-        pending.append((len(made), _pending(found, row, space)))
-        made.append(None)
-
-    reader = entries.Reader(s, access)
-    titled: Titled = linkable(s, reader)  # what links can lead to, shared by all types
-    by_type: dict[str, list[_Pending]] = defaultdict(list)
-    for _, p in pending:
-        by_type[p.row.id].append(p)
-    cells: dict[str, Cells] = {}
-    there: dict[str, There] = {}
-    for type_id, group in by_type.items():
-        here = [f for f in group[0].of.here(space.kind) if f.kind != "file"]
-        rows = [Row(p.found.title, p.cells) for p in group]
-        cells[type_id] = Cells(s, access, space, here, rows, titled=titled)
-        there[type_id] = There(s, space, type_id, here)
-
-    # Those without links first: what the others lead to is then made already.
-    ordered = sorted(pending, key=lambda item: bool(item[1].links))
-    later: list[tuple[_Pending, Made, dict[str, str]]] = []
-    for index, p in ordered:
-        one = _save(s, access, space, p, cells[p.row.id], there[p.row.id], titled)
-        made[index] = one
-        unresolved = {k: p.cells[k] for k in p.links if k in one.left_out}
-        if unresolved and one.entry:
-            # Links to an entry made after this one: tried once more, below.
-            for key in unresolved:
-                one.left_out.pop(key)
-            later.append((p, one, unresolved))
-    for p, one, unresolved in later:
-        _link_later(s, access, p, one, unresolved, cells[p.row.id])
-    done = [m for m in made if m is not None]
-    if record:
-        _remember(s, doc, x, done)
-    return done
-
-
-def _save(
-    s: Session,
-    access: Access,
-    space: Space,
-    p: _Pending,
-    cells: Cells,
-    there: There,
-    titled: Titled,
-) -> Made:
-    title = tidy(p.found.title)
-    values, unread = cells.read(Row(title, p.cells))
-    left_out = {**p.left_out, **unread}
-    entry = there.find(title, values) if title else None
-    key = p.row.key
-    try:
-        with s.begin_nested():  # an entry that is refused leaves nothing behind
-            if entry is None:
-                filled = entries.Filled(title, values)
-                entry, what = entries.add(s, access, space.id, p.row.id, filled), "add"
-            else:
-                before = entry.version
-                more = _missing(s, entry, values, p.links)
-                if more:
-                    filled = entries.Filled(entry.title, more)
-                    entry = entries.change(s, access, entry.id, before, filled)
-                what = "fill" if entry.version != before else "same"
-    except Refused as exc:
-        if exc.status != 422:
-            raise
-        wrong = exc.fields or {"title": exc.message}
-        return Made(key, title, "wrong", left_out={**wrong, **left_out})
-    if what == "add":
-        there.put(entry.id, title, values)
-        titled[fold(entry.title)].append(entry)
-    return Made(key, entry.title, what, entry.id, left_out)
-
-
-def _missing(s: Session, entry: Entry, values: dict[str, Any], links: set[str]) -> dict[str, Any]:
-    """Of *values*, what the entry has not: empty fields, and links it does not have yet."""
-    kept, linked = json.loads(entry.data), entries.links_of(s, entry)
-    more: dict[str, Any] = {}
-    for key, value in values.items():
-        if key in links:
-            had = linked.get(key, [])
-            union = list(dict.fromkeys([*had, *value]))[:LINKS_MAX]
-            if union != had:
-                more[key] = union
-        elif key not in kept:
-            more[key] = value
-    return more
-
-
-def _link_later(
-    s: Session,
-    access: Access,
-    p: _Pending,
-    one: Made,
-    unresolved: dict[str, str],
-    cells: Cells,
-) -> None:
-    values, unread = cells.read(Row(one.title, unresolved))
-    one.left_out.update(unread)
-    entry = s.get(Entry, one.entry)
-    if not values or entry is None:
-        return
-    more = _missing(s, entry, values, p.links)
-    if not more:
-        return
-    before = entry.version
-    try:
-        with s.begin_nested():
-            entries.change(s, access, entry.id, before, entries.Filled(entry.title, more))
-    except Refused as exc:
-        if exc.status != 422:
-            raise
-        one.left_out.update(exc.fields or dict.fromkeys(more, exc.message))
-        return
-    if one.what == "same":
-        one.what = "fill"
-
-
-def _remember(s: Session, doc: Document, x: Extraction, made: list[Made]) -> None:
-    """Which entries came from the document."""
-    names = {"add": "added", "fill": "filled", "same": "same"}
-    at = now()
-    for one in made:
-        if one.what not in names or not one.entry:
-            continue
-        source = s.get(EntrySource, (one.entry, doc.id))
-        if source is None:
-            source = EntrySource(entry_id=one.entry, document_id=doc.id)
-            s.add(source)
-        # Once made from it, it stays so.
-        if source.what != "added":
-            source.what = names[one.what]
-        source.extraction_id, source.at = x.id, at
-
-
-# ---- judging a round -----------------------------------------------------------------------
+def failed(x: Extraction, error: str) -> None:
+    x.status, x.error, x.finished_at, x.job_id = "failed", error[:ERROR_MAX], now(), ""
 
 
 def _labels(s: Session, space: Space) -> dict[str, tuple[str, dict[str, str]]]:
@@ -521,158 +589,90 @@ def _labels(s: Session, space: Space) -> dict[str, tuple[str, dict[str, str]]]:
     return out
 
 
-def problems(
-    made: list[Made], result: dict[str, Any], labels: dict[str, tuple[str, dict[str, str]]]
-) -> list[str]:
-    """What the next round is to fix, in words."""
-    out = []
-    for one in made:
-        name, label = labels.get(one.type, (one.type, {}))
-        reasons = "; ".join(f"{label.get(k, k)}: {why}" for k, why in one.left_out.items())
-        if one.what == "unknown":
-            out.append(f"“{one.title}”: {one.left_out.get('type', '')}")
-        elif one.what == "wrong":
-            out.append(f"{name} “{one.title}” cannot be saved: {reasons}")
-        elif one.left_out:
-            out.append(f"{name} “{one.title}”, left out: {reasons}")
-    for q in result.get("quote_problems") or []:
-        out.append(f"“{q.get('entry', '')}”, {q.get('field', '')}: {q.get('detail', '')}")
-    for issue in (result.get("review") or {}).get("issues") or []:
-        where = f"“{issue.get('entry', '')}”" + (
-            f", {issue['field']}" if issue.get("field") else ""
-        )
-        out.append(f"{where}: {issue.get('kind', '')}: {issue.get('detail', '')}")
-    return [p[:_PROBLEM_MAX] for p in out][:_PROBLEMS_MAX]
-
-
-def _doubts(result: dict[str, Any]) -> dict[tuple[str, str], str]:
-    """(entry title, field key) -> what the checks of the last round doubted about it."""
-    out: dict[tuple[str, str], str] = {}
-    for q in result.get("quote_problems") or []:
-        out[(fold(str(q.get("entry", ""))), str(q.get("field", "")))] = str(q.get("detail", ""))
-    for issue in (result.get("review") or {}).get("issues") or []:
-        if issue.get("field") and issue.get("kind") in ("wrong", "unsupported"):
-            key = (fold(str(issue.get("entry", ""))), str(issue["field"]))
-            out.setdefault(key, str(issue.get("detail", "")))
-    return out
-
-
-def count(x: Extraction, result: dict[str, Any]) -> None:
-    """What a round's calls used, added to the reading's."""
-    usage = result.get("usage") or {}
-    x.input_tokens += int(usage.get("input_tokens") or 0)
-    x.output_tokens += int(usage.get("output_tokens") or 0)
-    cost = usage.get("cost")
-    if isinstance(cost, (int, float)):
-        x.cost = str(round(float(x.cost or 0) + float(cost), 6))
-        x.currency = str(usage.get("currency") or x.currency or "")
-    x.model = str(result.get("model") or x.model)
-
-
-def take(
-    s: Session,
-    access: Access,
-    space: Space,
-    doc: Document,
-    x: Extraction,
-    result: dict[str, Any],
-    *,
-    rounds: int = ROUNDS,
-) -> None:
-    """A round's answer: another round, or the entries saved. *rounds*: at most, unless the
-    reading agent's version says otherwise; as it may say whether a round that leaves the same
-    problems is the last."""
-    given = settings_of(x)
-    if isinstance(given.get("max_rounds"), int) and given["max_rounds"] >= 1:
-        rounds = given["max_rounds"]
-    stop_when_unchanged = given.get("stop_when_unchanged") is not False
-    count(x, result)
-    _picked(x, result)
-    proposal = result.get("proposal") or {}
-    found = found_in(proposal)
-    labels = _labels(s, space)
-    tried = apply(s, access, space, doc, x, found, trial=True)
-    wrong = problems(tried, result, labels)
-    unchanged = stop_when_unchanged and x.round > 1 and wrong == json.loads(x.problems or "[]")
-    x.proposal = json.dumps(proposal, ensure_ascii=False)
-    x.job_id, x.attempts = "", 0
-    if wrong and x.round < rounds and not unchanged:
-        x.round += 1
-        x.problems, x.status = json.dumps(wrong, ensure_ascii=False), "waiting"
-        return
-    # A test reading saves nothing: its report says what would have become of each entry.
-    made = apply(s, access, space, doc, x, found, trial=x.test)
-    x.problems = json.dumps(wrong, ensure_ascii=False)
-    x.report = json.dumps(_report(made, proposal, result, labels, x), ensure_ascii=False)
-    x.status, x.finished_at = "done", now()
-
-
-def _report(
-    made: list[Made],
-    proposal: dict[str, Any],
-    result: dict[str, Any],
-    labels: dict[str, tuple[str, dict[str, str]]],
-    x: Extraction,
+def report(
+    s: Session, space: Space, x: Extraction, w: Working, decided: reading_save.Decided
 ) -> dict[str, Any]:
-    doubts = _doubts(result)
+    labels = _labels(s, space)
+    every = {k: v for _, (_, fields) in labels.items() for k, v in fields.items()}
     lines = []
-    for one in made:
-        name, label = labels.get(one.type, (one.type, {}))
-        doubted = {
-            label.get(key, key): why
-            for (title, key), why in doubts.items()
-            if title == fold(one.title)
-        }
+    for line in decided.lines:
+        name, label = labels.get(line.type, (line.type, {}))
         lines.append(
             {
-                **asdict(one),
+                **asdict(line),
                 "type_name": name,
-                "left_out": {label.get(k, k): why for k, why in one.left_out.items()},
-                "doubts": doubted if one.what in ("add", "fill", "same") else {},
+                "left_out": {label.get(k, k): why for k, why in line.left_out.items()},
+                "suggested": {label.get(k, k): v for k, v in line.suggested.items()},
             }
         )
-    issues = (result.get("review") or {}).get("issues") or []
     return {
-        "summary": str(proposal.get("summary") or ""),
-        "types": sorted({one.type for one in made if one.what != "unknown"}),
+        "agent": True,  # the reader as an agent wrote it (not the fixed reader's rounds)
+        "summary": w.summary,
+        "plan": w.plan,
+        "types": sorted({line.type for line in decided.lines if line.what != "unknown"}),
         "entries": lines,
-        "missing": [
-            str(i.get("detail") or i.get("entry") or "")
-            for i in issues
-            if i.get("kind") == "missing_entry"
+        "links": [
+            {**asdict(one), "field_label": every.get(one.field, one.field)} for one in decided.links
         ],
-        "rounds": x.round,
-        "routed": _routed_report(x, labels),
-        "truncated": bool(result.get("truncated")),
-        "review_error": str(result.get("review_error") or ""),
+        "suggestions": len(decided.suggestions),
+        "problems": decided.problems[:50],
+        "issues": w.issues[:50],
+        "reviews": w.reviews,
+        "turns": x.turns,
+        "calls": w.calls,
+        "stopped": w.stopped,
+        "error": x.error,
         "test": x.test,  # nothing was saved: what would have been
     }
 
 
-def _routed_report(
-    x: Extraction, labels: dict[str, tuple[str, dict[str, str]]]
-) -> dict[str, Any] | None:
-    """Which types were read for, and why, as the report says it."""
-    picked = routed_of(x)
-    if picked is None:
-        return None
-    return {
-        "types": [
+def _decisions(x: Extraction, decided: reading_save.Decided) -> list[dict[str, Any]]:
+    """The decisions of the end, as steps of the reading's run."""
+    counted: dict[str, int] = {}
+    for line in decided.lines:
+        counted[line.what] = counted.get(line.what, 0) + 1
+    steps: list[dict[str, Any]] = [
+        {
+            "kind": "decision",
+            "name": "would have saved" if x.test else "saved",
+            "response": {
+                "entries": counted,
+                "links": len(decided.links),
+                "to_a_person": len(decided.suggestions),
+                "turns": x.turns,
+            },
+        },
+    ]
+    for line in decided.lines[:_LINES_LOGGED]:
+        steps.append(
             {
-                "key": str(t.get("key") or ""),
-                "name": labels.get(str(t.get("key") or ""), (str(t.get("key") or ""), {}))[0],
-                "why": str(t.get("why") or ""),
+                "kind": "decision",
+                "name": f"{line.what}: {line.title}"[:128],
+                "response": {
+                    "type": line.type,
+                    "entry": line.entry,
+                    "confidence": line.confidence,
+                    "why": line.why,
+                    "note": line.note,
+                    "left_out": line.left_out,
+                    "to_a_person": line.suggested,
+                },
             }
-            for t in picked["types"]
-            if isinstance(t, dict)
-        ],
-        "by": str(picked.get("by") or "model"),
-        "widened": bool(picked.get("widened")),
-    }
-
-
-def failed(x: Extraction, error: str) -> None:
-    x.status, x.error, x.finished_at, x.job_id = "failed", error[:ERROR_MAX], now(), ""
+        )
+    for one in decided.links[:_LINES_LOGGED]:
+        steps.append(
+            {
+                "kind": "decision",
+                "name": f"{one.what}: {one.source} › {one.field} → {one.target}"[:128],
+                "response": {
+                    "to": one.target,
+                    "confidence": one.confidence,
+                    "why": one.why,
+                    "note": one.note,
+                },
+            }
+        )
+    return steps
 
 
 # ---- what is shown -------------------------------------------------------------------------
@@ -685,6 +685,7 @@ def shown(x: Extraction | None, *, full: bool = False) -> dict[str, Any] | None:
         "id": x.id,
         "status": x.status,
         "round": x.round,
+        "turns": x.turns,
         "error": x.error,
         "started_at": x.started_at,
         "finished_at": x.finished_at,
@@ -695,6 +696,7 @@ def shown(x: Extraction | None, *, full: bool = False) -> dict[str, Any] | None:
             model=x.model,
             input_tokens=x.input_tokens,
             output_tokens=x.output_tokens,
+            cached_tokens=x.cached_tokens,
             cost=x.cost,
             currency=x.currency,
             report=json.loads(x.report) if x.report else None,

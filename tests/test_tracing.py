@@ -10,7 +10,8 @@ from pipeline import api, tracing
 from pipeline.doc_ids import external_doc_id
 from pipeline.llm_management import log_ai_interaction
 from tests.pipeline_support import Kb
-from tests.test_extraction import PROPOSAL, REVIEW, TYPES, FakeGateway, _completion
+from tests.reading_support import FakeGateway, answer, call, turn
+from tests.test_reading_turn import TOOLS, TYPES
 
 SECRET = "nightingale"
 
@@ -179,30 +180,42 @@ def test_a_search_kb_api_names_a_run_for_joins_it(kb: Kb) -> None:
 
 
 def test_a_reading_is_one_run_under_its_own_id(kb: Kb) -> None:
+    """A turn of the reader, with the second opinion it asked for in the turn before."""
     with kb.as_kb_api():
         doc_id = str(kb.result(kb.text("ent_1", "Jane Doe <jane@acme.example>"))["doc_id"])
-    api.app.state.gateway = FakeGateway(_completion(PROPOSAL), _completion(REVIEW))
+    review = {"verdict": "complete", "issues": []}
+    api.app.state.gateway = FakeGateway(answer(review), turn(call("finish", summary="Jane.")))
+    opinion = {"name": "second_opinion", "arguments": "{}"}
+    asked = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [{"id": "c1", "type": "function", "function": opinion}],
+    }
     body = {
         "project": "alpha",
         "doc_id": doc_id,
         "file_name": "t.md",
         "types": TYPES,
+        "tools": TOOLS,
+        "turn": 2,
+        "messages": [asked],
+        "review": {"call_id": "c1", "focus": "", "staged": {"entries": [], "links": []}},
         "run_id": "ext_abc",
-        "known": [{"id": "ent_9", "type": "people", "title": "Jane Doe"}],
     }
     with kb.as_kb_api():
-        r = kb.post("/extract", body)
+        r = kb.post("/reading/turn", body)
         assert r.status_code == 202, r.text
         job = kb.get(f"/jobs/{r.json()['job_id']}").json()
     assert job["status"] == "done", job
     steps = _steps(kb, "ext_abc")
-    assert [(x["kind"], x["name"]) for x in steps] == [
+    assert sorted((x["kind"], x["name"]) for x in steps) == [
+        ("check", "second opinion"),
         ("llm", "entry_extraction"),
         ("llm", "entry_extraction"),
-        ("check", "quotes"),
     ]
-    draft = _step(kb, "ext_abc", steps[0]["id"])["interaction"]
-    assert "Jane Doe" in draft["request_user"]  # the real prompt, not a placeholder
+    check = next(x for x in steps if x["kind"] == "llm")
+    opinion = _step(kb, "ext_abc", check["id"])["interaction"]
+    assert "Jane Doe" in opinion["request_user"]  # the real prompt, not a placeholder
     with kb.as_kb_api():
         rows = kb.get("/ai-interactions", turn_id="ext_abc").json()["interactions"]
     assert {r["doc_id"] for r in rows} == {doc_id}

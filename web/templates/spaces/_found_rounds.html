@@ -1,0 +1,46 @@
+{# The report of the fixed reader, which read in rounds: readings made before the reader became an
+   agent. Included in _found.html, with ``r`` the report. #}
+{% if r.summary %}<p>{{ r.summary }}</p>{% endif %}
+{% if r.routed %}
+{% if r.routed.by == "model" %}
+<div><p class="small"><strong>Read for</strong>{% if r.routed.widened %}, at first{% endif %}:</p>
+  <ul class="small list-plain stack-xs">{% for t in r.routed.types %}<li><strong>{{ t.name }}</strong>{% if t.why %}: {{ t.why }}{% endif %}</li>{% endfor %}</ul>
+  {% if r.routed.widened %}<p class="small muted">The check found something of another type, so the next round read for every type.</p>{% endif %}</div>
+{% else %}
+<p class="small muted">The types it holds could not be picked first, so it was read for every type.</p>
+{% endif %}
+{% endif %}
+{% if r.entries %}
+<div class="table-shell">
+  <table class="compact stack-table">
+    <thead><tr><th>Entry</th><th>Type</th><th>What became of it</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for e in r.entries %}
+      <tr>
+        <td data-label="Entry" class="break">{% if e.entry %}<a href="/kb/spaces/entries/{{ e.entry.id }}">{{ e.entry.title }}</a>{% else %}{{ e.title or "(no title)" }}{% endif %}</td>
+        <td data-label="Type">{{ e.type_name }}</td>
+        <td data-label="What became of it">{{ {
+          "add": "made",
+          "fill": "there already; empty fields filled in",
+          "same": "there already; nothing to add",
+          "wrong": "not saved",
+          "unknown": "no such type here",
+        }.get(e.what, e.what) }}</td>
+        <td data-label="Notes" class="small">
+          {% for label, why in e.left_out.items() %}<div><strong>{{ label }}</strong> left out: {{ why }}</div>{% endfor %}
+          {% for label, why in e.doubts.items() %}<div><strong>{{ label }}</strong> not verified: {{ why }}</div>{% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">Nothing in it matched one of this space’s types.</p>
+{% endif %}
+{% if r.missing %}
+<div><p class="small"><strong>The check found more it holds, not saved:</strong></p>
+  <ul class="small list-plain stack-xs">{% for m in r.missing %}<li>{{ m }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if r.truncated %}<p class="small muted">The file is long: only its beginning was read.</p>{% endif %}
+{% if r.review_error %}<p class="small muted">The second look at the entries could not be had: {{ r.review_error }}</p>{% endif %}

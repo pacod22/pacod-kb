@@ -2591,17 +2591,9 @@ main.content:has(> .agent-editor) {
   stroke-width: 1;
 }
 
-.agent-edges path.loop {
-  stroke-dasharray: 5;
-  animation: agent-dash 0.5s linear infinite;
-}
-
-@keyframes agent-dash {
-  to { stroke-dashoffset: -10; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .agent-edges path.loop { animation: none; }
+/* A tool or a policy the agent uses as it sees fit: dashed. */
+.agent-edges path.uses {
+  stroke-dasharray: 4 3;
 }
 
 .agent-node {
@@ -2745,6 +2737,7 @@ main.content:has(> .agent-editor) {
 .agent-handle.top { top: -5px; left: calc(50% - 3px); }
 .agent-handle.bottom { bottom: -4px; left: calc(50% - 3px); }
 .agent-handle.left { top: calc(50% - 3px); left: -4px; }
+.agent-handle.right { top: calc(50% - 3px); right: -4px; }
 
 .agent-controls {
   position: absolute;

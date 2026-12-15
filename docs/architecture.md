@@ -128,7 +128,7 @@ provider keys, routes by model name (`provider/model`, or a template `@name`), t
 - **Accounting**: kb records each call's tokens with the gateway's cost, currency and request id
   (`usage_events`, `ai_interactions`), in both storage backends (the ledger).
 - **The log** (`pipeline/tracing.py`): a run (`trace_runs`) is one piece of work, such as an
-  ingest job, a reading for entries (its id is the reading's, across its rounds), a search or an
+  ingest job, a reading for entries (its id is the reading's, across its turns), a search or an
   AI agent's tool call; its steps (`trace_steps`: `llm`, `rag`, `tool`, `check`, `decision`) say
   what each was given and answered. An `llm` step points to its `ai_interactions` row, which
   keeps the texts. `run_scope` sets the run in a ContextVar, opened inside each job's thread;

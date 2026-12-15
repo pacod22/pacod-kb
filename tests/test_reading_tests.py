@@ -1,5 +1,6 @@
 """Test readings: a kb admin reads a document with the reading agent's dev version, and nothing
-is saved (kb_api/extracting.py, the pipeline's /extract with ``test``)."""
+is saved and nothing put to anyone (kb_api/extracting.py, the pipeline's /reading/turn with
+``test``)."""
 
 from __future__ import annotations
 
@@ -11,28 +12,38 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from kb_api.db import Document, Entry, EntrySource, Extraction
+from kb_api.db import Document, Entry, EntrySource, Extraction, Suggestion
 from pipeline import api
 from pipeline.agents import store
 from tests import test_kb_api_extracting as readings
 from tests.levels_support import Levels, Person, Screens, Through
 from tests.pipeline_support import KEY
-from tests.test_kb_api_extracting import COMPLETE, GOOD, TEXT, _cell, _doc, _model, _proposal, _read
-from tests.test_kb_api_extracting import _tender as tender
+from tests.reading_support import answer, turn
+from tests.test_kb_api_extracting import (
+    CONTACT,
+    FINISH,
+    JANE,
+    TENDER,
+    TEXT,
+    _cell,
+    _doc,
+    _model,
+    _put,
+    _read,
+)
 from tests.test_reading_agent import SONNET, _graph
 from tests.web_support import web_client
 
 acme, curator, sales, kinds = readings.acme, readings.curator, readings.sales, readings.kinds
 
-# Another tender than the one the document's own reading made, in the document's words.
-LACKING = _proposal(tender(_cell("value", "120000 EUR"), title="Garden"))
-GARDEN = _proposal(
-    tender(
-        _cell("deadline", "2026-03-31"),
-        _cell("value", "120000 EUR"),
-        _cell("contacts", "Jane Doe"),
-        title="Garden",
-    )
+# The tender the document's own reading made, its value read otherwise: a person would decide.
+OTHER_VALUE = _put(
+    "t1",
+    "tenders",
+    "Website relaunch",
+    _cell("deadline", "2026-03-31", "Submissions until 2026-03-31"),
+    _cell("value", "120000 USD", "Budget: 120000"),
+    quote="Call for tenders: website relaunch",
 )
 
 
@@ -40,7 +51,7 @@ def _dev(model: str) -> dict[str, Any]:
     """The draft, with *model*, deployed to dev."""
     ledger = api._ledger_factory
     revision = store.reader(ledger)["revision"]
-    store.save_draft(ledger, _graph(draft={"model": model}), revision, actor="usr_admin")
+    store.save_draft(ledger, _graph(agent={"model": model}), revision, actor="usr_admin")
     dev: dict[str, Any] = store.deploy_dev(ledger, actor="usr_admin")["dev"]
     return dev
 
@@ -59,14 +70,14 @@ def _run_kind(run_id: str) -> str:
 def test_a_test_reading_runs_the_dev_version_and_saves_nothing(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    _model(GOOD, COMPLETE)
+    _model(turn(TENDER), turn(FINISH))
     doc = _read(curator, sales, levels)
     real = _doc(curator, doc)["extraction"]
     assert real["status"] == "done" and real["test"] is False
     levels.give(curator.sub, "kb.admin")
 
     # Nothing deployed to dev yet: the test says so, and runs nothing.
-    gw = _model(GOOD, COMPLETE)
+    gw = _model(turn(FINISH))
     started = _test(curator, doc)
     assert started.status_code == 202, started.text
     assert started.json()["test_reading"]["status"] == "waiting"
@@ -77,37 +88,43 @@ def test_a_test_reading_runs_the_dev_version_and_saves_nothing(
 
     dev = _dev("b/model-b")
     before = (len(levels.rows(Entry)), len(levels.rows(EntrySource)))
-    gw = _model(LACKING, COMPLETE, GARDEN, COMPLETE)
-    taken = gw.complete
+    gw = _model(turn(OTHER_VALUE, JANE), turn(CONTACT), turn(FINISH))
+    taken = gw.converse
 
-    def complete(**kwargs: Any) -> Any:
+    def converse(**kwargs: Any) -> Any:
         # Another dev version while the test runs: the test keeps to the one it began with.
         if len(gw.calls) == 1:
             _dev("c/model-c")
         return taken(**kwargs)
 
-    gw.complete = complete  # type: ignore[method-assign]
+    gw.converse = converse  # type: ignore[method-assign]
     assert _test(curator, doc).status_code == 202
     levels.settle()
 
-    assert [c["model"] for c in gw.calls] == ["b/model-b"] * 4  # two rounds
+    assert [c["model"] for c in gw.turns()] == ["b/model-b"] * 3
     told = _doc(curator, doc)
     tested = told["test_reading"]
-    assert tested["status"] == "done" and tested["test"] is True and tested["round"] == 2
+    assert tested["status"] == "done" and tested["test"] is True and tested["turns"] == 3
     report = tested["report"]
     assert report["test"] is True
-    (garden,) = report["entries"]
-    assert (garden["title"], garden["what"], garden["entry"]) == ("Garden", "add", None)
-    # Nothing was saved, and the document's own reading is as it was.
+    assert [(e["title"], e["what"]) for e in report["entries"]] == [
+        ("Website relaunch", "waiting"),  # its value read otherwise: a person would decide
+        ("Jane Doe", "made"),
+    ]
+    assert report["entries"][0]["suggested"] == {"Value": "120000 USD"}
+    assert [x["what"] for x in report["links"]] == ["linked"]
+    assert report["suggestions"] == 1
+    # Nothing was saved, nothing was put to anyone, and the document's own reading is as it was.
     assert (len(levels.rows(Entry)), len(levels.rows(EntrySource))) == before
-    assert "Garden" not in {e.title for e in levels.rows(Entry)}
+    assert "Jane Doe" not in {e.title for e in levels.rows(Entry)}
+    assert levels.rows(Suggestion) == []
     assert told["extraction"]["id"] == real["id"] and told["extraction"] == real
     x = next(x for x in levels.rows(Extraction) if x.test)
     assert x.agent_version_id == dev["id"]
     assert _run_kind(x.id) == "reading_test" and _run_kind(real["id"]) == "entry_reading"
 
     # Reading it for real again leaves the test, and the test is not the document's reading.
-    _model(GOOD, COMPLETE)
+    _model(turn(FINISH))
     assert curator.call("POST", f"/v1/documents/{doc}/extract").status_code == 202
     levels.settle()
     told = _doc(curator, doc)
@@ -120,7 +137,7 @@ def test_a_test_reading_runs_the_dev_version_and_saves_nothing(
 def test_a_test_reading_is_a_kb_admins_who_may_save_there(
     levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    _model(GOOD, COMPLETE)
+    _model(turn(TENDER), turn(FINISH))
     doc = _read(curator, sales, levels)
     _dev(SONNET)
     # A curator who is no kb admin: not theirs to test, nor to see.
@@ -136,7 +153,7 @@ def test_a_test_reading_is_a_kb_admins_who_may_save_there(
     r = curator.add(sales, TEXT, "basic.md", mode="basic")
     levels.settle()
     basic = str(r.json()["id"])
-    _model(GARDEN, COMPLETE)
+    _model(turn(TENDER), turn(FINISH))
     assert _test(curator, basic).status_code == 202
     levels.settle()
     assert _doc(curator, basic)["test_reading"]["status"] == "done"
@@ -144,7 +161,7 @@ def test_a_test_reading_is_a_kb_admins_who_may_save_there(
         assert s.get_one(Document, basic).mode == "basic"
 
     # A test whose starter is no longer a kb admin stops at its next step.
-    _model(GARDEN, COMPLETE)
+    _model(turn(TENDER), turn(FINISH))
     assert _test(curator, basic).status_code == 202
     with levels.service.db.session() as s:
         query = select(Extraction).where(Extraction.document_id == basic, Extraction.test)
@@ -194,7 +211,7 @@ def editor(levels: Levels, monkeypatch: pytest.MonkeyPatch) -> Iterator[Screens]
 def test_an_admin_tests_the_dev_version_from_the_editor(
     editor: Screens, levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    _model(GOOD, COMPLETE)
+    _model(turn(TENDER), turn(FINISH))
     doc = _read(curator, sales, levels)
     levels.give(curator.sub, "kb.admin")
     editor.sign_in(curator)
@@ -211,7 +228,7 @@ def test_an_admin_tests_the_dev_version_from_the_editor(
     (run,) = re.findall(r'<button class="btn btn-sm btn-primary" type="submit" >.*?</button>', page)
     assert run.endswith("Run a test reading</button>")
 
-    gw = _model(GARDEN, COMPLETE)
+    gw = _model(turn(OTHER_VALUE, JANE, CONTACT), turn(FINISH))
     form = {"space": sales, "document": doc}
     started = browser.post("/kb/agents/reader/test", data=form, headers={"HX-Request": "true"})
     assert "The test reading has begun" in started.text
@@ -219,14 +236,18 @@ def test_an_admin_tests_the_dev_version_from_the_editor(
     (polling,) = re.findall(r'<div id="test-result"[^>]*>', started.text)
     assert 'hx-target="this"' in polling and "/kb/agents/reader/test/result?" in polling
     levels.settle()
-    assert [c["model"] for c in gw.calls] == ["b/model-b"] * 2
+    assert [c["model"] for c in gw.turns()] == ["b/model-b"] * 2
 
     result = browser.get("/kb/agents/reader/test/result", params=form).text
     assert "hx-trigger" not in result  # done: no more asking
-    assert "nothing was saved; this is what would have been" in result
-    assert '<td data-label="Entry" class="break">Garden</td>' in result
-    assert "would be made" in result and "1 round, " in result
-    assert "Garden" not in {e.title for e in levels.rows(Entry)}
+    assert "nothing was saved and nothing put to anyone; this is what would have been" in result
+    assert '<td data-label="Entry" class="break">Jane Doe</td>' in result
+    assert '<td data-label="What became of it">would be made</td>' in result
+    assert "<strong>Value</strong>: “120000 USD” would wait for a decision" in result
+    assert "Website relaunch › <strong>Contacts</strong> → Jane Doe: would be linked" in result
+    assert "1 decision would be left to a person." in result
+    assert "2 turns, 4 tool calls, " in result
+    assert "Jane Doe" not in {e.title for e in levels.rows(Entry)}
 
 
 def test_the_assistant_is_told_the_installations_types(editor: Screens, levels: Levels) -> None:
@@ -237,10 +258,10 @@ def test_the_assistant_is_told_the_installations_types(editor: Screens, levels: 
     admin = levels.person("kbadmin", "kb.admin")  # kb's administrator, not pacod-id's
     editor.sign_in(admin)
 
-    gw = _model({"fields": {"prompt": None, "type_instructions": []}, "notes": "Nothing."})
+    gw = _model(answer({"fields": {"prompt": None, "type_instructions": []}, "notes": "Nothing."}))
     form = {"revision": "1", "assist_instruction": "Mind the sources."}
     told = editor.browser.post(
-        "/kb/agents/reader/assist/draft", data=form, headers={"HX-Request": "true"}
+        "/kb/agents/reader/assist/agent", data=form, headers={"HX-Request": "true"}
     )
     assert told.status_code == 200, told.text
     (call,) = gw.calls

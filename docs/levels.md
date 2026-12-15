@@ -122,9 +122,12 @@ it is sent to no AI provider, neither to convert it nor for the security scan. I
 let the AI agents that work for them read it, which does send what they read to the agents' provider
 ([agents.md](agents.md#private-spaces)). And a file they add in Advanced mode, or read for entries
 later, goes to the AI provider to be read for entries ([entries.md](entries.md#reading-documents-for-entries)),
-with the names and email addresses of the entries it mentions that they can read; Basic mode
-sends nothing. What the AI is sent and answers then, and what agents ask and are given, is kept
-in kb's log for kb's administrators ([below](#how-the-pipeline-keeps-levels-apart)).
+and so does what the reader looks up while it reads: entries of the private space itself, of its
+organisation and of the workspaces its owner reads, with their fields for agents alone (a field
+for colleagues or for the owner is never sent). Basic mode sends nothing. A reading of a document
+in a workspace or an organisation looks up nothing in anyone's private space. What the AI is sent
+and answers then, and what agents ask and are given, is kept in kb's log for kb's administrators
+([below](#how-the-pipeline-keeps-levels-apart)).
 
 **When its owner leaves** the organisation (they lose their last role there, or their account is
 deleted):

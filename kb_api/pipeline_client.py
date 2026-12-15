@@ -140,10 +140,12 @@ class Pipeline:
         answer = await self._call("POST", "/ingest/text", json=body)
         return str(answer["job_id"]), str(answer["doc_id"])
 
-    async def extract(self, body: dict[str, Any], *, actor: str) -> tuple[str, dict[str, Any]]:
-        """Have a round of finding the entries in a document done: the job's id, and the
-        version of the reading agent it runs with what of it kb-api applies (``agent``)."""
-        answer = await self._call("POST", "/extract", json=body, actor=actor)
+    async def reading_turn(
+        self, body: dict[str, Any], *, actor: str
+    ) -> tuple[str, dict[str, Any]]:
+        """Have a turn of the reader done (kb_api/extracting.py): the job's id, and the version
+        of the reader it runs with what of it kb-api applies (``agent``)."""
+        answer = await self._call("POST", "/reading/turn", json=body, actor=actor)
         agent = answer.get("agent")
         return str(answer["job_id"]), agent if isinstance(agent, dict) else {}
 

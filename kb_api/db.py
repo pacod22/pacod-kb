@@ -79,21 +79,22 @@ class Document(Base):
 
 
 class Extraction(Base):
-    """A document read for entries: the rounds of finding them and checking them, then what
-    was saved (kb_api/extracting.py)."""
+    """A document read for entries by the reader, an agent, turn by turn; then what was saved
+    (kb_api/extracting.py). Its conversation is in :class:`ReadingTurn`."""
 
     __tablename__ = "extractions"
 
     id: Mapped[str] = mapped_column(primary_key=True)
     document_id: Mapped[str]
     space_id: Mapped[str]
-    # waiting: its next round is to be asked for; asking: the pipeline's job runs; done; failed.
+    # waiting: its next turn is to be asked for; asking: the pipeline's job runs; done; failed.
     status: Mapped[str]
+    # Of the fixed reader, which read in rounds: kept, no longer used.
     round: Mapped[int] = mapped_column(default=1)
-    attempts: Mapped[int] = mapped_column(default=0)  # of this round, that came to nothing
+    attempts: Mapped[int] = mapped_column(default=0)  # of this turn, that came to nothing
     job_id: Mapped[str] = mapped_column(default="")
-    proposal: Mapped[str] = mapped_column(default="")  # JSON: the last round's entries
-    problems: Mapped[str] = mapped_column(default="[]")  # JSON: what was wrong with them
+    proposal: Mapped[str] = mapped_column(default="")  # the fixed reader's; no longer used
+    problems: Mapped[str] = mapped_column(default="[]")  # the fixed reader's; no longer used
     report: Mapped[str] = mapped_column(default="")  # JSON, once done: what became of them
     model: Mapped[str] = mapped_column(default="")
     input_tokens: Mapped[int] = mapped_column(default=0)
@@ -104,17 +105,55 @@ class Extraction(Base):
     started_at: Mapped[str]
     started_by: Mapped[str]  # who had it read: the entries are theirs
     finished_at: Mapped[str | None]
-    # The reading agent's version its rounds run (the pipeline's, given with the first round)
-    # and, JSON, what of it kb-api applies: max_rounds, attempts, stop_when_unchanged.
+    # The reader's version its turns run (the pipeline's, given with the first turn) and, JSON,
+    # what of it kb-api applies: the tools, the thresholds of decisions, the budget.
     agent_version_id: Mapped[int | None] = mapped_column(default=None)
     settings: Mapped[str] = mapped_column(default="{}")
-    # JSON, once its first round picked the types to read for: ``types`` (key, why), ``by``
-    # (model; all: picking failed), ``widened`` (a later round read for every type).
-    routed: Mapped[str] = mapped_column(default="")
+    routed: Mapped[str] = mapped_column(default="")  # the fixed reader's; no longer used
     # A test of the reading agent's dev version by a kb admin (the Agent editor): its last save
     # is a trial too, so nothing is written, and it is a row of its own beside the document's
     # reading, which it neither replaces nor shows as.
     test: Mapped[bool] = mapped_column(default=False)
+    # JSON: what the reader has staged so far, and where its reading stands
+    # (kb_api/reading_tools.py).
+    working: Mapped[str] = mapped_column(default="{}")
+    turns: Mapped[int] = mapped_column(default=0)  # of the model, done
+    cached_tokens: Mapped[int] = mapped_column(default=0)  # of the input, read from a cache
+
+
+class ReadingTurn(Base):
+    """A message of a reading's conversation after what the model is told first, as it was:
+    the model's own (sent back unchanged), the tools' answers, kb-api's notes."""
+
+    __tablename__ = "reading_turns"
+
+    extraction_id: Mapped[str] = mapped_column(primary_key=True)
+    n: Mapped[int] = mapped_column(primary_key=True)
+    message: Mapped[str]  # JSON
+
+
+class Suggestion(Base):
+    """What a reading found but did not decide: a person does, on the document's page
+    (kb_api/suggestions.py)."""
+
+    __tablename__ = "reading_suggestions"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    extraction_id: Mapped[str]
+    document_id: Mapped[str]
+    space_id: Mapped[str]  # the document's
+    # same_as: whether an entry is one already there; entry: whether to make it; relation:
+    # whether to link two; value: whether an entry's value is to be another.
+    kind: Mapped[str]
+    entry_id: Mapped[str | None]  # the entry it is about, if one is there
+    payload: Mapped[str]  # JSON
+    confidence: Mapped[float]
+    why: Mapped[str]
+    quote: Mapped[str]
+    status: Mapped[str]  # open | accepted | declined
+    made_at: Mapped[str]
+    decided_by: Mapped[str | None] = mapped_column(default=None)
+    decided_at: Mapped[str | None] = mapped_column(default=None)
 
 
 class EntrySource(Base):
@@ -594,6 +633,43 @@ MIGRATIONS: list[list[str]] = [
     ["ALTER TABLE extractions ADD COLUMN routed text NOT NULL DEFAULT ''"],
     # Test readings of the reading agent's dev version (the Agent editor).
     ["ALTER TABLE extractions ADD COLUMN test boolean NOT NULL DEFAULT false"],
+    # The reader as an agent: its conversation, what it staged, and what a person decides.
+    [
+        "ALTER TABLE extractions ADD COLUMN working text NOT NULL DEFAULT '{}'",
+        "ALTER TABLE extractions ADD COLUMN turns integer NOT NULL DEFAULT 0",
+        "ALTER TABLE extractions ADD COLUMN cached_tokens integer NOT NULL DEFAULT 0",
+        """
+        CREATE TABLE reading_turns (
+            extraction_id text NOT NULL REFERENCES extractions (id) ON DELETE CASCADE,
+            n integer NOT NULL,
+            message text NOT NULL,
+            PRIMARY KEY (extraction_id, n)
+        )
+        """,
+        """
+        CREATE TABLE reading_suggestions (
+            id text NOT NULL PRIMARY KEY,
+            extraction_id text NOT NULL REFERENCES extractions (id) ON DELETE CASCADE,
+            document_id text NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+            space_id text NOT NULL REFERENCES spaces (id) ON DELETE CASCADE,
+            kind text NOT NULL,
+            entry_id text,
+            payload text NOT NULL,
+            confidence real NOT NULL,
+            why text NOT NULL,
+            quote text NOT NULL,
+            status text NOT NULL,
+            made_at text NOT NULL,
+            decided_by text,
+            decided_at text
+        )
+        """,
+        "CREATE INDEX reading_suggestions_document ON reading_suggestions (document_id, status)",
+        "CREATE INDEX reading_suggestions_entry ON reading_suggestions (entry_id, status)",
+        # Readings under way began with the fixed reader: they begin again, as the agent.
+        "UPDATE extractions SET status = 'waiting', job_id = '', attempts = 0,"
+        " agent_version_id = NULL, settings = '{}' WHERE status IN ('waiting', 'asking')",
+    ],
 ]
 
 
