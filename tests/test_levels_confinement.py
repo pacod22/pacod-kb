@@ -69,7 +69,7 @@ BODIES: dict[str, list[tuple[dict[str, Any], int]]] = {
     ],
     "POST /web/check": [({"url": "http://localhost/"}, 422)],
     # Advanced reading is kb-api's alone, whatever project it names.
-    "POST /extract": [
+    "POST /reading/turn": [
         ({"project": LEVEL, "doc_id": NOTE, "file_name": "a.md", "types": [_TYPE]}, 403),
         ({"project": "main", "doc_id": NOTE, "file_name": "a.md", "types": [_TYPE]}, 403),
     ],

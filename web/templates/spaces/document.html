@@ -68,6 +68,7 @@
   </div>
 </section>
 
+{% if waiting %}{% include "spaces/_waiting.html" %}{% endif %}
 {% if doc.extraction %}{% include "spaces/_found.html" %}{% endif %}
 
 {{ sh.standing("documents", doc, {}, place.id) }}

@@ -4583,6 +4583,62 @@
      "summary": "Extract"
     }
    },
+   "/kb/spaces/documents/{document_id}/suggestions/{suggestion_id}/{decision}": {
+    "post": {
+     "description": "Accept or decline what a reading left to a person.",
+     "operationId": "decide_kb_spaces_documents__document_id__suggestions__suggestion_id___decision__post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "document_id",
+       "required": true,
+       "schema": {
+        "title": "Document Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "suggestion_id",
+       "required": true,
+       "schema": {
+        "title": "Suggestion Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "decision",
+       "required": true,
+       "schema": {
+        "title": "Decision",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Decide"
+    }
+   },
    "/kb/spaces/documents/{document_id}/{kind}": {
     "get": {
      "operationId": "download_kb_spaces_documents__document_id___kind__get",
@@ -9197,6 +9253,13 @@
     "GET"
    ],
    "document"
+  ],
+  [
+   "/kb/spaces/documents/{document_id}/suggestions/{suggestion_id}/{decision}",
+   [
+    "POST"
+   ],
+   "decide"
   ],
   [
    "/kb/spaces/documents/{document_id}/{kind}",

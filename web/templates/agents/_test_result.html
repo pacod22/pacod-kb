@@ -9,63 +9,23 @@
   {% else %}
   {% set r = x.report %}
   {% if x.status in ("waiting", "asking") %}
-  <p class="muted">Reading it with the dev version{% if x.round > 1 %}: round {{ x.round }}, correcting what did not check out{% endif %}…</p>
+  <p class="muted">Reading it with the dev version{% if x.turns %}: {{ x.turns }} turn{{ "s" if x.turns != 1 }} so far{% endif %}…</p>
   {% elif x.status == "failed" %}
   {{ notice("bad", ("The test reading went wrong: " ~ x.error) | e) }}
   {% else %}
-  <p class="small"><strong>Tested</strong> {{ (x.finished_at or "")[:16].replace("T", " ") }}: nothing was saved; this is what would have been.</p>
+  <p class="small"><strong>Tested</strong> {{ (x.finished_at or "")[:16].replace("T", " ") }}: nothing was saved and nothing put to anyone; this is what would have been.</p>
   {% endif %}
-  {% if r %}
-  {% if r.summary %}<p>{{ r.summary }}</p>{% endif %}
-  {% if r.routed %}
-  {% if r.routed.by == "model" %}
-  <div><p class="small"><strong>Read for</strong>{% if r.routed.widened %}, at first{% endif %}:</p>
-    <ul class="small list-plain stack-xs">{% for t in r.routed.types %}<li><strong>{{ t.name }}</strong>{% if t.why %}: {{ t.why }}{% endif %}</li>{% endfor %}</ul>
-    {% if r.routed.widened %}<p class="small muted">The check found something of another type, so the next round read for every type.</p>{% endif %}</div>
-  {% else %}
-  <p class="small muted">The types it holds could not be picked first, so it was read for every type.</p>
-  {% endif %}
-  {% endif %}
-  {% if r.entries %}
-  <div class="table-shell">
-    <table class="compact stack-table">
-      <thead><tr><th>Entry</th><th>Type</th><th>What would become of it</th><th>Notes</th></tr></thead>
-      <tbody>
-      {% for e in r.entries %}
-        <tr>
-          <td data-label="Entry" class="break">{% if e.entry %}<a href="/kb/spaces/entries/{{ e.entry.id }}">{{ e.entry.title }}</a>{% else %}{{ e.title or "(no title)" }}{% endif %}</td>
-          <td data-label="Type">{{ e.type_name }}</td>
-          <td data-label="What would become of it">{{ {
-            "add": "would be made",
-            "fill": "there already; empty fields would be filled in",
-            "same": "there already; nothing to add",
-            "wrong": "would not be saved",
-            "unknown": "no such type here",
-          }.get(e.what, e.what) }}</td>
-          <td data-label="Notes" class="small">
-            {% for label, why in e.left_out.items() %}<div><strong>{{ label }}</strong> left out: {{ why }}</div>{% endfor %}
-            {% for label, why in e.doubts.items() %}<div><strong>{{ label }}</strong> not verified: {{ why }}</div>{% endfor %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <p class="muted">Nothing in it matched one of the space’s types.</p>
-  {% endif %}
-  {% if r.missing %}
-  <div><p class="small"><strong>The check found more it holds:</strong></p>
-    <ul class="small list-plain stack-xs">{% for m in r.missing %}<li>{{ m }}</li>{% endfor %}</ul></div>
-  {% endif %}
-  {% if r.truncated %}<p class="small muted">The file is long: only its beginning was read.</p>{% endif %}
-  {% if r.review_error %}<p class="small muted">The second look at the entries could not be had: {{ r.review_error }}</p>{% endif %}
+  {% set tested = true %}
+  {% if r and r.agent %}
+  {% include "spaces/_found_agent.html" %}
+  {% elif r %}
+  {% include "spaces/_found_rounds.html" %}
   {% endif %}
   {% if x.model or x.input_tokens %}
   <p class="small muted">
-    {% if x.status in ("done", "failed") %}{{ x.round }} round{{ "s" if x.round != 1 }}{% if x.model %}, {% endif %}{% endif %}
+    {% if x.status in ("done", "failed") %}{% if r and r.agent %}{{ x.turns }} turn{{ "s" if x.turns != 1 }}{% if r.calls %}, {{ r.calls }} tool call{{ "s" if r.calls != 1 }}{% endif %}{% else %}{{ x.round }} round{{ "s" if x.round != 1 }}{% endif %}{% if x.model %}, {% endif %}{% endif %}
     {%- if x.model %}{{ x.model }}{% endif %}
-    {%- if x.input_tokens %}, {{ x.input_tokens }} tokens in, {{ x.output_tokens }} out{% endif %}
+    {%- if x.input_tokens %}, {{ x.input_tokens }} tokens in{% if x.cached_tokens %} ({{ x.cached_tokens }} from the cache){% endif %}, {{ x.output_tokens }} out{% endif %}
     {%- if x.cost %}, {{ x.cost }} {{ x.currency }}{% endif %}
   </p>
   {% endif %}

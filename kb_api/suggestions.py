@@ -111,9 +111,12 @@ def _shown(s: Session, reader: entries.Reader, one: Suggestion) -> dict[str, Any
             return None
         told.update(entry=entry, field=_label(s, reader, one.entry_id, payload["field"]), to=target)
     else:
+        space = s.get(Space, one.space_id)
+        row = _type(s, space, payload["type"]) if space is not None else None
         told.update(
             entry=entry,
             type=payload["type"],
+            type_name=definition(row.definition).name if row is not None else payload["type"],
             title=payload["title"],
             values=_values(s, one.space_id, payload),
             links=sum(

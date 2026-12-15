@@ -1,8 +1,8 @@
-"""The Agent editor: the reading agent's steps, their settings and its versions, for kb's
+"""The Agent editor: the reader's capabilities, their settings and its versions, for kb's
 administrators (the pipeline's /agents routes, pipeline/agents/). It is laid out and behaves as
-pacod-ap's agent editor does: a header with Save, Deploy to dev and Publish; the steps as a
-palette and as cards on a canvas; a side panel with the chosen step's settings, the agent's own,
-its versions and a test reading.
+pacod-ap's agent editor does: a header with Save, Deploy to dev and Publish; the capabilities (its
+input, the agent, its tools, its policies, its output) as a palette and as cards on a canvas; a
+side panel with the chosen card's settings, the agent's own, its versions and a test reading.
 
 Every step is edited in one form (``#agent-draft``), kept in the page until it is saved: its
 fields are named by step (``<node>.o_<field>`` "set here", ``<node>.v_<field>`` the value), and
@@ -12,8 +12,8 @@ Every change is made over the draft's revision the page showed: a change to a dr
 changed meanwhile (in another tab, or by another admin) is refused and said so, never merged.
 After each change the whole editor is drawn again, with the revision the draft has now.
 
-A step's setting is either set in the draft or inherited (AI Management's, the environment's,
-the code's, or kb-api's own); the form's check (``/reader/check``) validates it unsaved as it is
+A card's setting is either set in the draft or inherited (AI Management's, the environment's,
+or the code's default); the form's check (``/reader/check``) validates it unsaved as it is
 typed.
 
 The Test tab has kb-api read a document with the dev version, saving nothing (a test reading,
@@ -41,43 +41,39 @@ router = APIRouter(prefix="/kb/agents")
 
 AdminDep = Annotated[Principal, Depends(require_role("admin"))]
 
-TABS = {"step": "Step", "agent": "Agent", "versions": "Versions", "test": "Test"}
+TABS = {"step": "Capability", "agent": "Agent", "versions": "Versions", "test": "Test"}
 _OPEN = ("waiting", "asking")
 _ASSISTED = ("prompt", "type_map")  # the settings' widgets the assistant writes
-# Each kind of step by the name the editor shows it by (registry.NodeType.category).
+# Each kind of card by the name the editor shows it by (registry.NodeType.category).
 CATEGORIES = {
     "input": "Input",
-    "route": "Routing",
-    "context": "Context",
-    "generate": "Generation",
-    "check": "Checks",
-    "loop": "Rounds",
+    "generate": "Agent",
+    "tool": "Tools",
+    "policy": "Policies",
     "output": "Output",
 }
 
-# The canvas, as pacod-ap's autoLayout draws it: a column of steps, a row apart; a step that
-# sends the reading back (Rounds) beside the one it follows, with an edge back up.
-ROW, CARD_W, CARD_H, SIDE_X = 120, 200, 60, 300
-_BESIDE = {"loop.repair": ("check.trial_save", "generate.draft")}  # step: (beside, back to)
+# The canvas: the agent in the middle, between what it is given and what is saved; on its left
+# the tools it may use, on its right what holds and rules what it stages, each joined to it. The
+# cards are what the reader has, not steps in an order: the agent decides what to use when.
+ROW, CARD_W, CARD_H, GAP = 100, 200, 60, 100
+_MIDDLE = ("input", "generate", "output")  # by category, from the top
 
 # Where a blank setting's value comes from, by the target's group.
 _FROM = {
     "runtime": "AI Management",
     "prompt": "AI Management's Prompts",
     "reading": "the default",
-    "kb_api": "kb-api",
+    "kb_api": "the default",
 }
 # Settings whose inherited value is not one figure.
 _INHERITED = {
-    "reading.route_model": "the Finding entries step's model",
-    "reading.review_model": "the Finding entries step's model",
-    "reading.review_max_tokens": "the Finding entries step's limit",
-    "kb_api.max_rounds": "kb-api's own (KB_EXTRACT_ROUNDS)",
-    "kb_api.attempts": "kb-api's own (3 tries)",
+    "reading.review_model": "the agent's model",
+    "reading.review_max_tokens": "the agent's limit",
+    "reading.reasoning_effort": "the model's own",
 }
-# Settings that, left blank, follow the Finding entries step's: an Override starts from its.
+# Settings that, left blank, follow the agent's: an Override starts from its.
 _FOLLOWS = {
-    "reading.route_model": "model",
     "reading.review_model": "model",
     "reading.review_max_tokens": "max_tokens",
 }
@@ -130,6 +126,13 @@ def _problem(r: httpx.Response) -> tuple[str, list[dict[str, Any]]]:
     return f"The pipeline refused it ({r.status_code}).", []
 
 
+def _float(value: Any) -> float | None:
+    try:
+        return float(str(value).replace(",", "."))
+    except ValueError:
+        return None
+
+
 def _int(value: Any) -> int | None:
     try:
         return int(str(value))
@@ -159,7 +162,8 @@ def _shown(value: Any) -> str:
 
 def _widget(prop: dict[str, Any]) -> str:
     kind, _limits = _kind(prop)
-    return str(prop.get("x-widget") or {"boolean": "bool", "integer": "number"}.get(kind, "text"))
+    widgets = {"boolean": "bool", "integer": "number", "number": "number"}
+    return str(prop.get("x-widget") or widgets.get(kind, "text"))
 
 
 def _fields(
@@ -203,6 +207,8 @@ def _fields(
                 "rows": sorted((value or {}).items()) if widget == "type_map" else [],
                 "min": limits.get("minimum"),
                 "max": limits.get("maximum"),
+                "decimal": _kind_name == "number",  # a fraction too, as 0.8
+                "choices": [str(c) for c in limits.get("enum") or [] if c is not None],
                 "text": widget in _ASSISTED,
                 "issue": next(
                     (
@@ -246,38 +252,54 @@ def _changes(diff: list[dict[str, Any]], labels: dict[str, str]) -> list[str]:
 
 
 def _canvas(nodes: list[dict[str, Any]]) -> dict[str, Any]:
-    """Where each step's card stands, and the edges between them, as SVG paths."""
-    main = [n for n in nodes if n["type"] not in _BESIDE]
-    at: dict[str, tuple[int, int]] = {n["id"]: (0, i * ROW) for i, n in enumerate(main)}
-    by_type = {n["type"]: n["id"] for n in nodes}
-    edges: list[dict[str, Any]] = []
-    mid = CARD_W // 2
-    for a, b in zip(main, main[1:], strict=False):
-        (ax, ay), (bx, by) = at[a["id"]], at[b["id"]]
-        edges.append({"d": f"M {ax + mid} {ay + CARD_H} L {bx + mid} {by}", "loop": False})
-    for n in nodes:
-        if n["type"] not in _BESIDE:
-            continue
-        beside, back = (by_type.get(t) for t in _BESIDE[n["type"]])
-        if beside is None or back is None:
-            at[n["id"]] = (SIDE_X, 0)
-            continue
-        bx, by = at[beside]
-        _x, ty = at[back]
-        at[n["id"]] = (SIDE_X, by)
-        middle = by + CARD_H // 2
-        edges.append({"d": f"M {bx + CARD_W} {middle} L {SIDE_X} {middle}", "loop": True})
-        centre, row = SIDE_X + mid, ty + CARD_H // 2
-        edges.append(
-            {
-                "d": f"M {centre} {by} L {centre} {row + 8} Q {centre} {row} {centre - 8} {row} "
-                f"L {CARD_W} {row}",
-                "loop": True,
-            }
-        )
+    """Where each card stands, where its edges meet it, and the edges, as SVG paths: the agent's
+    own column in the middle, the tools that may be switched off to its left, the rest to its
+    right."""
+    middle = sorted(
+        (n for n in nodes if n["category"] in _MIDDLE), key=lambda n: _MIDDLE.index(n["category"])
+    )
+    others = [n for n in nodes if n["category"] not in _MIDDLE]
+    left = [n for n in others if n["nt"].get("toggleable")]
+    right = [n for n in others if not n["nt"].get("toggleable")]
+    rows = max(len(left), len(right), 3)
+    centre = (rows - 1) * ROW // 2  # the agent's row, level with the middle of the sides
+    x_mid, x_right = CARD_W + GAP, 2 * (CARD_W + GAP)
+    at: dict[str, tuple[int, int]] = {}
+    handles: dict[str, list[str]] = {}
+    for i, n in enumerate(middle):
+        at[n["id"]] = (x_mid, [0, centre, 2 * centre][min(i, 2)])
+        handles[n["id"]] = ["top", "bottom"]
+    edges: list[dict[str, str]] = []
+    half = CARD_W // 2
+    for a, b in zip(middle, middle[1:], strict=False):
+        (_ax, ay), (_bx, by) = at[a["id"]], at[b["id"]]
+        x = x_mid + half
+        edges.append({"d": f"M {x} {ay + CARD_H} L {x} {by}", "kind": "flow"})
+    agent = next((n for n in middle if n["category"] == "generate"), None)
+    y_agent = (at[agent["id"]][1] if agent else centre) + CARD_H // 2
+    for side, x, cards in (("left", 0, left), ("right", x_right, right)):
+        top = centre - (len(cards) - 1) * ROW // 2
+        for i, n in enumerate(cards):
+            y = top + i * ROW
+            at[n["id"]] = (x, y)
+            handles[n["id"]] = ["right" if side == "left" else "left"]
+            if agent is None:
+                continue
+            ax = x_mid if side == "left" else x_mid + CARD_W
+            bx = x + CARD_W if side == "left" else x
+            bend = (ax + bx) // 2
+            mid = y + CARD_H // 2
+            edges.append(
+                {
+                    "d": f"M {ax} {y_agent} C {bend} {y_agent}, {bend} {mid}, {bx} {mid}",
+                    "kind": "uses",
+                }
+            )
+    if agent is not None:
+        handles[agent["id"]] += [s for s, cards in (("left", left), ("right", right)) if cards]
     width = max((x for x, _y in at.values()), default=0) + CARD_W
     height = max((y for _x, y in at.values()), default=0) + CARD_H
-    return {"at": at, "edges": edges, "width": width, "height": height}
+    return {"at": at, "handles": handles, "edges": edges, "width": width, "height": height}
 
 
 def _chip(fields: list[dict[str, Any]]) -> str | None:
@@ -326,9 +348,9 @@ async def _context(
                 "warnings": sum(1 for i in mine if i.get("severity") != "error"),
             }
         )
-    # A setting that follows the Finding entries step's starts an Override from its value, and
-    # a step that reads with its model says so on its card.
-    finding = next((n for n in nodes if n["type"] == "generate.draft"), None)
+    # A setting that follows the agent's starts an Override from its value, and a card that
+    # reads with its model says so.
+    finding = next((n for n in nodes if n["type"] == "generate.agent"), None)
     theirs = {f["name"]: f["value"] for f in finding["fields"]} if finding else {}
     for n in nodes:
         for f in n["fields"]:
@@ -598,7 +620,13 @@ def _config(node_type: dict[str, Any], form: FormData, prefix: str) -> dict[str,
             raw = _plain(form.get(f"{prefix}v_{name}", ""))
             if not raw.strip():
                 continue
-            number = _int(raw.strip()) if kind == "integer" else None
+            number = (
+                _int(raw.strip())
+                if kind == "integer"
+                else _float(raw.strip())
+                if kind == "number"
+                else None
+            )
             if prop.get("x-widget") == "prompt":
                 config[name] = raw
             elif number is not None:

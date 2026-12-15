@@ -32,6 +32,8 @@ _DONE = {
     " it found is shown with each file.",
     "extracting": "It is being read for entries. What was found is shown here once that is"
     " done.",
+    "suggestion-accepted": "Accepted: it is saved.",
+    "suggestion-declined": "Declined.",
     "erased": "It is being erased.",
     "erased-many": "They are being erased.",
     "workspace": "The workspace is there. Give it members next.",
@@ -274,10 +276,37 @@ def _shown(result: dict[str, Any]) -> dict[str, str]:
 
 @router.get("/documents/{document_id}", response_class=HTMLResponse)
 async def document(request: Request, levels: LevelsDep, document_id: str) -> HTMLResponse:
+    return page(request, "document.html", await _document(levels, document_id))
+
+
+async def _document(levels: Levels, document_id: str) -> dict[str, Any]:
     doc = await levels.get("documents", check_id(document_id))
     place = await find(levels, doc["space"])
     entry = await levels.get("entries", doc["entry"]) if doc["entry"] else None
-    return page(request, "document.html", {"doc": doc, "place": place, "entry": entry})
+    # What its reading left to a person.
+    waiting = (
+        (await levels.get("documents", document_id, "suggestions"))["suggestions"]
+        if doc.get("extraction")
+        else []
+    )
+    return {"doc": doc, "place": place, "entry": entry, "waiting": waiting}
+
+
+@router.post("/documents/{document_id}/suggestions/{suggestion_id}/{decision}")
+async def decide(
+    request: Request, levels: LevelsDep, document_id: str, suggestion_id: str, decision: str
+) -> Response:
+    """Accept or decline what a reading left to a person."""
+    if decision not in ("accept", "decline"):
+        raise not_found()
+    try:
+        await levels.call("POST", "suggestions", check_id(suggestion_id), decision)
+    except KbApiError as exc:
+        if exc.status not in (409, 422):
+            raise
+        return page(request, "document.html", await _document(levels, document_id), error=exc)
+    done = "suggestion-accepted" if decision == "accept" else "suggestion-declined"
+    return back(f"/documents/{check_id(document_id)}", done)
 
 
 @router.get("/documents/{document_id}/{kind}")
@@ -318,10 +347,7 @@ async def extract(request: Request, levels: LevelsDep, document_id: str) -> Resp
     except KbApiError as exc:
         if exc.status not in (409, 422):
             raise
-        doc = await levels.get("documents", document_id)
-        place = await find(levels, doc["space"])
-        context = {"doc": doc, "place": place, "entry": None}
-        return page(request, "document.html", context, error=exc)
+        return page(request, "document.html", await _document(levels, document_id), error=exc)
     return back(f"/documents/{document_id}", "extracting")
 
 

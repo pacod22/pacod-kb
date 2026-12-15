@@ -1311,6 +1311,64 @@
      "summary": "Extract Document"
     }
    },
+   "/v1/documents/{document_id}/suggestions": {
+    "get": {
+     "description": "What its reading left to a person, of what they may see.",
+     "operationId": "document_suggestions_v1_documents__document_id__suggestions_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "document_id",
+       "required": true,
+       "schema": {
+        "title": "Document Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Document Suggestions V1 Documents  Document Id  Suggestions Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Document Suggestions"
+    }
+   },
    "/v1/documents/{document_id}/{kind}": {
     "get": {
      "description": "``original`` (as it was added) or ``markdown`` (as it was read).",
@@ -4555,6 +4613,76 @@
      "summary": "Add Workspace"
     }
    },
+   "/v1/suggestions/{suggestion_id}/{decision}": {
+    "post": {
+     "operationId": "decide_suggestion_v1_suggestions__suggestion_id___decision__post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "suggestion_id",
+       "required": true,
+       "schema": {
+        "title": "Suggestion Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "decision",
+       "required": true,
+       "schema": {
+        "enum": [
+         "accept",
+         "decline"
+        ],
+        "title": "Decision",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Decide Suggestion V1 Suggestions  Suggestion Id   Decision  Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Decide Suggestion"
+    }
+   },
    "/v1/types": {
     "get": {
      "description": "The installation's types, for pacod-id's administrators: whether the screen decides each,\nbut not how many entries any has (they see nothing in the spaces). kb's administrators read\nthem too: the Agent editor tells its assistant their keys.",
@@ -4951,6 +5079,20 @@
     "GET"
    ],
    "get_document"
+  ],
+  [
+   "/v1/documents/{document_id}/suggestions",
+   [
+    "GET"
+   ],
+   "document_suggestions"
+  ],
+  [
+   "/v1/suggestions/{suggestion_id}/{decision}",
+   [
+    "POST"
+   ],
+   "decide_suggestion"
   ],
   [
    "/v1/documents/{document_id}/{kind}",

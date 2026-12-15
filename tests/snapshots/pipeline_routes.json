@@ -270,131 +270,6 @@
      "title": "DraftSave",
      "type": "object"
     },
-    "ExtractRequest": {
-     "additionalProperties": false,
-     "properties": {
-      "agent_version": {
-       "anyOf": [
-        {
-         "minimum": 1.0,
-         "type": "integer"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Agent Version"
-      },
-      "doc_id": {
-       "pattern": "^[0-9a-f]{64}$",
-       "title": "Doc Id",
-       "type": "string"
-      },
-      "file_name": {
-       "maxLength": 200,
-       "minLength": 1,
-       "title": "File Name",
-       "type": "string"
-      },
-      "known": {
-       "items": {
-        "$ref": "#/components/schemas/KnownEntry"
-       },
-       "maxItems": 5000,
-       "title": "Known",
-       "type": "array"
-      },
-      "path": {
-       "default": "",
-       "maxLength": 500,
-       "title": "Path",
-       "type": "string"
-      },
-      "previous": {
-       "anyOf": [
-        {
-         "additionalProperties": true,
-         "type": "object"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Previous"
-      },
-      "problems": {
-       "items": {
-        "type": "string"
-       },
-       "maxItems": 500,
-       "title": "Problems",
-       "type": "array"
-      },
-      "project": {
-       "maxLength": 64,
-       "minLength": 1,
-       "title": "Project",
-       "type": "string"
-      },
-      "round": {
-       "default": 1,
-       "maximum": 10.0,
-       "minimum": 1.0,
-       "title": "Round",
-       "type": "integer"
-      },
-      "routed": {
-       "anyOf": [
-        {
-         "items": {
-          "pattern": "^[a-z][a-z0-9_]{0,39}$",
-          "type": "string"
-         },
-         "maxItems": 100,
-         "type": "array"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Routed"
-      },
-      "run_id": {
-       "anyOf": [
-        {
-         "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Run Id"
-      },
-      "test": {
-       "default": false,
-       "title": "Test",
-       "type": "boolean"
-      },
-      "types": {
-       "items": {
-        "$ref": "#/components/schemas/TypeSpec"
-       },
-       "maxItems": 100,
-       "minItems": 1,
-       "title": "Types",
-       "type": "array"
-      }
-     },
-     "required": [
-      "project",
-      "doc_id",
-      "file_name",
-      "types"
-     ],
-     "title": "ExtractRequest",
-     "type": "object"
-    },
     "FieldSpec": {
      "additionalProperties": false,
      "properties": {
@@ -1081,41 +956,6 @@
      "title": "IngestUrlsRequest",
      "type": "object"
     },
-    "KnownEntry": {
-     "additionalProperties": false,
-     "properties": {
-      "email": {
-       "default": "",
-       "maxLength": 254,
-       "title": "Email",
-       "type": "string"
-      },
-      "id": {
-       "maxLength": 64,
-       "minLength": 1,
-       "title": "Id",
-       "type": "string"
-      },
-      "title": {
-       "maxLength": 200,
-       "minLength": 1,
-       "title": "Title",
-       "type": "string"
-      },
-      "type": {
-       "pattern": "^[a-z][a-z0-9_]{0,39}$",
-       "title": "Type",
-       "type": "string"
-      }
-     },
-     "required": [
-      "id",
-      "type",
-      "title"
-     ],
-     "title": "KnownEntry",
-     "type": "object"
-    },
     "LlmConfigUpdate": {
      "description": "AI Management overrides; model names are the gateway's (provider/model, @template).",
      "properties": {
@@ -1406,6 +1246,34 @@
      "title": "RetentionChange",
      "type": "object"
     },
+    "ReviewAsk": {
+     "additionalProperties": false,
+     "description": "The agent asked for a second opinion: its call, what it wants looked at, and what it\nhas staged (kb-api's working set, as the agent would see it).",
+     "properties": {
+      "call_id": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "Call Id",
+       "type": "string"
+      },
+      "focus": {
+       "default": "",
+       "maxLength": 2000,
+       "title": "Focus",
+       "type": "string"
+      },
+      "staged": {
+       "additionalProperties": true,
+       "title": "Staged",
+       "type": "object"
+      }
+     },
+     "required": [
+      "call_id"
+     ],
+     "title": "ReviewAsk",
+     "type": "object"
+    },
     "SettingsRequest": {
      "properties": {
       "active_collection": {
@@ -1476,6 +1344,115 @@
       }
      },
      "title": "SettingsRequest",
+     "type": "object"
+    },
+    "TurnRequest": {
+     "additionalProperties": false,
+     "properties": {
+      "agent_version": {
+       "anyOf": [
+        {
+         "minimum": 1.0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Agent Version"
+      },
+      "doc_id": {
+       "pattern": "^[0-9a-f]{64}$",
+       "title": "Doc Id",
+       "type": "string"
+      },
+      "file_name": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "File Name",
+       "type": "string"
+      },
+      "messages": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "maxItems": 4000,
+       "title": "Messages",
+       "type": "array"
+      },
+      "path": {
+       "default": "",
+       "maxLength": 500,
+       "title": "Path",
+       "type": "string"
+      },
+      "project": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Project",
+       "type": "string"
+      },
+      "review": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/ReviewAsk"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "run_id": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Run Id"
+      },
+      "test": {
+       "default": false,
+       "title": "Test",
+       "type": "boolean"
+      },
+      "tools": {
+       "items": {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       "maxItems": 40,
+       "title": "Tools",
+       "type": "array"
+      },
+      "turn": {
+       "default": 1,
+       "maximum": 1000.0,
+       "minimum": 1.0,
+       "title": "Turn",
+       "type": "integer"
+      },
+      "types": {
+       "items": {
+        "$ref": "#/components/schemas/TypeSpec"
+       },
+       "maxItems": 100,
+       "minItems": 1,
+       "title": "Types",
+       "type": "array"
+      }
+     },
+     "required": [
+      "project",
+      "doc_id",
+      "file_name",
+      "types"
+     ],
+     "title": "TurnRequest",
      "type": "object"
     },
     "TypeNote": {
@@ -3544,52 +3521,6 @@
      "summary": "Export Sources"
     }
    },
-   "/extract": {
-    "post": {
-     "description": "Start a round of advanced reading of a document; kb-api's alone.",
-     "operationId": "extract_extract_post",
-     "requestBody": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ExtractRequest"
-        }
-       }
-      },
-      "required": true
-     },
-     "responses": {
-      "202": {
-       "content": {
-        "application/json": {
-         "schema": {
-          "additionalProperties": true,
-          "title": "Response Extract Extract Post",
-          "type": "object"
-         }
-        }
-       },
-       "description": "Successful Response"
-      },
-      "422": {
-       "content": {
-        "application/json": {
-         "schema": {
-          "$ref": "#/components/schemas/HTTPValidationError"
-         }
-        }
-       },
-       "description": "Validation Error"
-      }
-     },
-     "security": [
-      {
-       "APIKeyHeader": []
-      }
-     ],
-     "summary": "Extract"
-    }
-   },
    "/health": {
     "get": {
      "operationId": "health_health_get",
@@ -4558,6 +4489,52 @@
      "summary": "Query"
     }
    },
+   "/reading/turn": {
+    "post": {
+     "description": "Start a turn of the reader on a document; kb-api's alone.",
+     "operationId": "reading_turn_reading_turn_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/TurnRequest"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Reading Turn Reading Turn Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Reading Turn"
+    }
+   },
    "/rebuild": {
     "post": {
      "description": "Rebuild *project*'s index (default: the active project's), or every project's with\n``?all_projects=true``.",
@@ -5521,11 +5498,11 @@
    "ingest_text_api"
   ],
   [
-   "/extract",
+   "/reading/turn",
    [
     "POST"
    ],
-   "extract"
+   "reading_turn"
   ],
   [
    "/reindex/{doc_id}",

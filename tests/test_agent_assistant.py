@@ -12,7 +12,8 @@ from pipeline import api
 from pipeline.agents import store
 from pipeline.gateway import GatewayError
 from tests.pipeline_support import Kb
-from tests.test_extraction import FakeGateway, _completion
+from tests.reading_support import FakeGateway
+from tests.reading_support import answer as _completion
 from tests.test_reading_agent import _graph
 
 ADMIN = "usr_admin1"
@@ -21,7 +22,7 @@ TENDERS = {"key": "tenders", "text": "The deadline is the day offers close."}
 
 def _assist(
     kb: Kb,
-    node_id: str = "draft",
+    node_id: str = "agent",
     types: list[Any] | None = None,
     field: str | None = None,
     **graph: dict[str, Any],
@@ -52,7 +53,7 @@ def test_the_assistant_suggests_a_steps_texts_and_saves_nothing(kb: Kb) -> None:
             "notes": "Both written.",
         }
     )
-    r = _assist(kb, draft={"max_tokens": 9000})
+    r = _assist(kb, agent={"max_tokens": 9000})
     assert r.status_code == 200, r.text
     told = r.json()
     assert told["fields"] == {
@@ -64,7 +65,7 @@ def test_the_assistant_suggests_a_steps_texts_and_saves_nothing(kb: Kb) -> None:
     (call,) = gw.calls
     assert call["model"] == "b/assist"
     asked = call["user"]
-    assert "The step to write for: Finding entries." in asked
+    assert "The capability to write for: The agent." in asked
     assert "now, as it is inherited:" in asked  # the prompt AI Management has
     assert "The installation's types" not in asked  # kb-ui did not say
     assert asked.rstrip().endswith("What the administrator wants:\nMind the tenders.")
@@ -99,7 +100,7 @@ def test_without_a_model_of_its_own_the_assistant_uses_the_readings(
 
     patch({"extract_model": "a/reading"})
     assert asked() == "a/reading"  # AI Management's, not only the environment's
-    _publish(api._ledger_factory, draft={"model": "b/published"})
+    _publish(api._ledger_factory, agent={"model": "b/published"})
     assert asked() == "b/published"  # the one readings run with
     patch({"assist_model": "c/assist"})
     assert asked() == "c/assist"

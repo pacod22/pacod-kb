@@ -1,8 +1,9 @@
 {# The whole editor, laid out as pacod-ap's: a header with Save, Deploy to dev and Publish; the
-   steps as a palette and as cards on a canvas; a side panel with the chosen step's settings,
-   the agent's own, its versions and a test reading. Drawn again after every change, with the
-   draft's revision, which every change sends back: a change to a draft changed meanwhile is
-   refused. Every step's settings are in one form (#agent-draft), kept in the page until Save;
+   capabilities as a palette and as cards on a canvas around the agent; a side panel with the
+   chosen capability's settings ("step" in the code and the URL), the agent's own, its versions
+   and a test reading. Drawn again after every change, with the draft's revision, which every
+   change sends back: a change to a draft changed meanwhile is refused. Every capability's
+   settings are in one form (#agent-draft), kept in the page until Save;
    agent-editor.js selects, switches tabs, marks unsaved changes and moves the canvas. #}
 {% from "agents/_parts.html" import issue_count, node_count, step_issues, field_issue %}
 <div id="agent-editor" class="agent-editor" data-revision="{{ revision }}">
@@ -52,8 +53,8 @@
   {% endif %}
 
   <div class="agent-body">
-    <aside class="agent-palette" aria-label="Steps">
-      <h2 class="agent-palette-head">Steps</h2>
+    <aside class="agent-palette" aria-label="Capabilities">
+      <h2 class="agent-palette-head">Capabilities</h2>
       <div class="agent-palette-body">
         {% for g in groups %}
         <section data-category="{{ g.category }}">
@@ -73,18 +74,17 @@
         </section>
         {% endfor %}
       </div>
-      <p class="agent-palette-foot">The reader's steps are fixed: switch one on or off on its card.</p>
+      <p class="agent-palette-foot">The reader has these capabilities, not steps in an order: the agent decides what to use when. Switch a tool on or off on its card.</p>
     </aside>
 
-    <div class="agent-canvas" data-agent-canvas aria-label="The reading agent's steps">
+    <div class="agent-canvas" data-agent-canvas aria-label="The reading agent's capabilities">
       <div class="agent-stage" data-agent-stage data-width="{{ canvas.width }}" data-height="{{ canvas.height }}" style="width: {{ canvas.width }}px; height: {{ canvas.height }}px">
         <svg class="agent-edges" width="{{ canvas.width }}" height="{{ canvas.height }}" viewBox="0 0 {{ canvas.width }} {{ canvas.height }}" aria-hidden="true">
-          {% for e in canvas.edges %}<path d="{{ e.d }}"{% if e.loop %} class="loop"{% endif %}/>{% endfor %}
+          {% for e in canvas.edges %}<path d="{{ e.d }}" class="{{ e.kind }}"/>{% endfor %}
         </svg>
         {% for n in nodes %}
         {% set at = canvas.at[n.id] %}
-        {% set beside = at[0] > 0 %}
-        <div class="agent-node{{ ' beside' if beside }}" data-agent-node="{{ n.id }}" data-category="{{ n.category }}" data-enabled="{{ 'true' if n.enabled else 'false' }}"
+        <div class="agent-node" data-agent-node="{{ n.id }}" data-category="{{ n.category }}" data-enabled="{{ 'true' if n.enabled else 'false' }}"
              style="left: {{ at[0] }}px; top: {{ at[1] }}px" {% if selected and selected.id == n.id %}aria-current="true"{% endif %}>
           <button class="agent-node-main" type="button" data-agent-select="{{ n.id }}">
             <span class="agent-node-label">{{ n.nt.label }}</span>
@@ -97,8 +97,7 @@
             {% endif %}
             {{ node_count(n.id, n.errors, n.warnings) }}
           </span>
-          <span class="agent-handle top"></span>
-          <span class="agent-handle {{ 'left' if beside else 'bottom' }}"></span>
+          {% for side in canvas.handles[n.id] %}<span class="agent-handle {{ side }}"></span>{% endfor %}
         </div>
         {% endfor %}
       </div>
@@ -124,7 +123,7 @@
           <div hidden hx-post="/kb/agents/reader/check" hx-trigger="agent-check from:#agent-draft delay:600ms" hx-swap="none"></div>
 
           <div class="agent-pane" data-agent-pane="step" data-agent-step="" {% if tab != "step" or selected %}hidden{% endif %}>
-            <p class="agent-faint">Choose a step on the canvas or in the list to see its settings.</p>
+            <p class="agent-faint">Choose a capability on the canvas or in the list to see its settings.</p>
           </div>
 
           {% for n in nodes %}
@@ -155,12 +154,12 @@
               </div>
               <label class="visually-hidden" for="agent-aim-{{ n.id }}">What the assistant writes</label>
               <select id="agent-aim-{{ n.id }}" class="sm" name="{{ n.id }}.assist_field" data-agent-transient>
-                <option value="">All text fields of this step</option>
+                <option value="">All its text fields</option>
                 {% for f in written %}<option value="{{ f.name }}">{{ f.title }}</option>{% endfor %}
               </select>
               <label class="visually-hidden" for="agent-ask-{{ n.id }}">What the assistant should write</label>
               <textarea id="agent-ask-{{ n.id }}" name="{{ n.id }}.assist_instruction" rows="3" maxlength="2000" data-agent-transient
-                        placeholder="Say what this step should do, e.g. “Read a tender's deadline as the day offers close.”"></textarea>
+                        placeholder="Say what it should do, e.g. “Read a tender's deadline as the day offers close.”"></textarea>
               <div class="agent-assist-foot">
                 <span class="agent-faint">Suggestions are only applied when you click Apply, then kept when you save. It calls an AI model, which is billed.</span>
                 <button class="btn btn-xs btn-primary" type="button" hx-post="/kb/agents/reader/assist/{{ n.id | urlencode }}" hx-target="#agent-assist-{{ n.id }}" hx-swap="innerHTML"
@@ -209,6 +208,11 @@
                   {% endfor %}
                 </div>
                 <button class="agent-link" type="button" data-agent-add-row>{{ icon("plus", 11) }}Add a type</button>
+                {% elif f.widget == "choice" %}
+                <select id="{{ fid }}" class="sm" name="{{ name }}" aria-labelledby="{{ fid }}-title">
+                  {% if f.value not in f.choices %}<option value="" selected>Choose</option>{% endif %}
+                  {% for c in f.choices %}<option value="{{ c }}" {% if c == f.value %}selected{% endif %}>{{ c }}</option>{% endfor %}
+                </select>
                 {% elif f.widget == "model" %}
                 <select id="{{ fid }}" class="sm mono" name="{{ name }}" aria-labelledby="{{ fid }}-title">
                   {% if not f.value %}<option value="">Choose a model</option>{% endif %}
@@ -216,14 +220,14 @@
                   {% for m in models %}<option value="{{ m }}" {% if m == f.value %}selected{% endif %}>{{ m }}</option>{% endfor %}
                 </select>
                 {% else %}
-                <input id="{{ fid }}" class="sm" name="{{ name }}" inputmode="numeric" value="{{ f.value if f.value is not none else '' }}" aria-labelledby="{{ fid }}-title">
+                <input id="{{ fid }}" class="sm" name="{{ name }}" inputmode="{{ 'decimal' if f.decimal else 'numeric' }}" value="{{ f.value if f.value is not none else '' }}" aria-labelledby="{{ fid }}-title">
                 {% if f.min is not none and f.max is not none %}<p class="agent-faint">From {{ f.min }} to {{ f.max }}.</p>{% endif %}
                 {% endif %}
               </div>
               {{ field_issue(n.id, f.name, f.issue) }}
             </div>
             {% endfor %}
-            {% if not n.fields %}<p class="agent-faint">This step has no settings.</p>{% endif %}
+            {% if not n.fields %}<p class="agent-faint">This has no settings.</p>{% endif %}
           </div>
           {% endfor %}
 

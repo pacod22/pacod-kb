@@ -11,7 +11,8 @@ import pytest
 from kb_api.db import Entry, Extraction, Space
 from kb_api.pipeline_client import Run
 from tests.levels_support import Agent, Levels, Person
-from tests.test_kb_api_extracting import COMPLETE, GOOD, _model, _read
+from tests.reading_support import call, turn
+from tests.test_kb_api_extracting import CONTACT, FINISH, JANE, TENDER, _model, _read
 from tests.test_kb_api_extracting import kinds as kinds  # noqa: F401 - a fixture
 from tests.test_kb_api_extracting import sales as sales  # noqa: F401 - a fixture
 
@@ -151,18 +152,31 @@ def test_a_reading_is_one_run_with_its_checks(
     sales: str,  # noqa: F811
     kinds: dict[str, str],  # noqa: F811
 ) -> None:
-    _model(GOOD, COMPLETE)
+    _model(
+        turn(call("find_entries", query="Jane Doe")),
+        turn(TENDER, JANE, CONTACT, call("check")),
+        turn(FINISH),
+    )
     _read(curator, sales, levels)
     (x,) = levels.rows(Extraction)
     (run,) = _runs(admin, kind="entry_reading")
     assert run["id"] == x.id and run["title"] == "tender.md" and run["status"] == "ok"
     assert run["actor"] == curator.sub and run["level"] is True
+    # Each turn of the model, each tool it called, and what was decided at the end.
     assert [(s["kind"], s["name"]) for s in _steps(admin, x.id)] == [
         ("llm", "entry_extraction"),
+        ("tool", "find_entries"),
         ("llm", "entry_extraction"),
-        ("check", "quotes"),
-        ("check", "trial save"),
+        ("tool", "put_entry"),
+        ("tool", "put_entry"),
+        ("tool", "link"),
+        ("tool", "check"),
+        ("llm", "entry_extraction"),
+        ("tool", "finish"),
         ("decision", "saved"),
+        ("decision", "made: Website relaunch"),
+        ("decision", "made: Jane Doe"),
+        ("decision", "linked: Website relaunch › contacts → Jane Doe"),
     ]
 
 
@@ -184,14 +198,14 @@ def test_erasing_a_read_document_blanks_its_reading(
     sales: str,  # noqa: F811
     kinds: dict[str, str],  # noqa: F811
 ) -> None:
-    _model(GOOD, COMPLETE)
+    _model(turn(TENDER, JANE, CONTACT), turn(FINISH))
     doc = _read(curator, sales, levels)
     assert curator.call("DELETE", f"/v1/documents/{doc}").status_code == 202
     levels.settle()
     (run,) = _runs(admin, kind="entry_reading")
     assert run["title"] is None  # the file's name
     steps = _steps(admin, run["id"])
-    assert len(steps) == 5
+    assert len(steps) == 10  # two turns, four tools, the saving and three decisions
     for step in steps:
         full = str(_full(admin, run["id"], step["id"]))
         assert step["erased"] and "jane@acme.example" not in full and "ACME GmbH" not in full

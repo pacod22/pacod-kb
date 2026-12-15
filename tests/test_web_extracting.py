@@ -1,5 +1,6 @@
-"""Advanced reading in the browser: files added in Advanced mode, with their folders, and what
-was found in them shown with the document and with each entry (web/routers/spaces.py)."""
+"""Advanced reading in the browser: files added in Advanced mode, with their folders, what was
+found in them shown with the document and with each entry, and what waits for a person's
+decision (web/routers/spaces.py)."""
 
 from __future__ import annotations
 
@@ -9,7 +10,18 @@ import pytest
 
 from tests import test_kb_api_extracting as ext
 from tests.levels_support import Levels, Person, Screens
-from tests.test_kb_api_extracting import COMPLETE, GOOD, TEXT, _model
+from tests.reading_support import turn
+from tests.test_kb_api_extracting import (
+    CONTACT,
+    FINISH,
+    JANE,
+    TENDER,
+    TEXT,
+    _cell,
+    _model,
+    _put,
+    _suggestions,
+)
 
 # The same organisation, workspace and types as there.
 acme, curator, sales, kinds = ext.acme, ext.curator, ext.sales, ext.kinds
@@ -24,7 +36,7 @@ def _docs(table: str) -> list[str]:
 def test_files_and_a_folder_added_in_advanced_mode(
     screens: Screens, levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
 ) -> None:
-    gw = _model(GOOD, COMPLETE)
+    gw = _model(turn(TENDER, JANE, CONTACT), turn(FINISH))
     screens.sign_in(curator)
     form = screens.page(f"/{sales}/documents")
     assert 'name="mode" value="advanced"' in form and "webkitdirectory" in form
@@ -37,17 +49,20 @@ def test_files_and_a_folder_added_in_advanced_mode(
     )
     assert "an AI model reads it for entries" in page
     levels.settle()
-    assert len(gw.calls) == 2
-    assert "Folder path: Clients/ACME" in gw.calls[0]["user"]
+    assert len(gw.turns()) == 2
+    assert "Folder path: Clients/ACME" in gw.turns()[0]["messages"][1]["content"]
 
     table = screens.page(f"/{sales}/documents/table")
     assert "entries found" in table and "Clients/ACME/tender.md" in table
     assert "hx-get" not in table  # nothing under way
     (doc,) = _docs(table)
     shown = screens.page(f"/documents/{doc}")
-    assert "Found in it" in shown and "A call for tenders by ACME." in shown
+    assert "Found in it" in shown and "A call for tenders by ACME, with its contact." in shown
     assert "Clients/ACME" in shown and "Advanced: also for entries" in shown
     assert shown.count(">made<") == 2 and "Read it again for entries" in shown
+    assert "Jane Doe › <strong>Contacts</strong>" not in shown  # a link names its source
+    assert "Website relaunch › <strong>Contacts</strong> → Jane Doe: linked" in shown
+    assert "2 turns, 4 tool calls" in shown and "Waiting for you" not in shown
     assert 'hx-select="#found"' not in shown  # it does not ask again
     assert "anthropic/claude-sonnet-5-5" in shown
 
@@ -65,7 +80,7 @@ def test_a_file_read_for_entries_afterwards(
     shown = screens.page(f"/documents/{doc}")
     assert "Found in it" not in shown and "Read for entries" in shown
 
-    _model(GOOD, COMPLETE)
+    _model(turn(TENDER, JANE), turn(FINISH))
     r = screens.post(f"/documents/{doc}/extract")
     assert r.status_code == 303
     under_way = screens.browser.get(r.headers["location"]).text
@@ -123,3 +138,44 @@ def test_a_reading_that_failed(
     shown = screens.page(f"/documents/{r.json()['id']}")
     assert "It could not be read for entries: The AI budget is used up" in shown
     assert "Read it again for entries" in shown and 'hx-select="#found"' not in shown
+
+
+def test_what_the_reader_was_unsure_of_waits_on_the_document_s_page(
+    screens: Screens, levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    jane = curator.writes(sales, kinds["people"], "Jane Doe", role="Buyer")
+    unsure = _put("p2", "people", "ACME GmbH", quote="Issued by ACME GmbH", sure=0.6)
+    differs = _put(
+        "p1",
+        "people",
+        "Jane Doe",
+        _cell("role", "Contact", "Contact: Jane Doe"),
+        same_as={"entry": jane["id"], "confidence": 0.95, "why": "Her name."},
+    )
+    _model(turn(differs, unsure, FINISH), turn(FINISH))
+    doc = ext._read(curator, sales, levels)
+    screens.sign_in(curator)
+
+    shown = screens.page(f"/documents/{doc}")
+    assert "Waiting for you" in shown and "Found in it" in shown
+    assert shown.index("Waiting for you") < shown.index("Found in it")
+    assert "<strong>Role</strong>: “Contact” in place of “Buyer”" in shown
+    assert "A new Person: <strong>ACME GmbH</strong>" in shown and "60% sure" in shown
+    assert "2 decisions were left to a person: 2 still wait, see Waiting for you." in shown
+    entry = screens.page(f"/entries/{jane['id']}")
+    assert f'href="/kb/spaces/documents/{doc}#waiting"' in entry and "waits for a decision" in entry
+
+    value, new = sorted(_suggestions(curator, doc), key=lambda s: s["kind"] != "value")
+    page = screens.done(f"/documents/{doc}/suggestions/{value['id']}/accept")
+    assert "Accepted: it is saved." in page
+    assert curator.entry(jane["id"])["values"]["role"] == "Contact"
+    page = screens.done(f"/documents/{doc}/suggestions/{new['id']}/decline")
+    assert "Declined." in page and 'id="waiting"' not in page
+    assert "2 decisions were left to a person; none waits any more." in page
+    assert "ACME GmbH" not in {
+        e["title"] for e in curator.ok("GET", f"/v1/spaces/{sales}/entries")["entries"]
+    }
+
+    # Decided meanwhile: said on the page, nothing changed.
+    again = screens.post(f"/documents/{doc}/suggestions/{value['id']}/accept")
+    assert again.status_code == 409 and "Someone decided this meanwhile." in again.text

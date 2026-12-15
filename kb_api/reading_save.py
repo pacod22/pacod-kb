@@ -80,6 +80,10 @@ class LinkLine:
     field: str
     target: str
     what: str = ""
+    # The entries there already at either end, by id: a report does not name them to someone
+    # who may not read them.
+    source_entry: str = ""
+    target_entry: str = ""
     confidence: float = 0.0
     why: str = ""
     note: str = ""
@@ -133,10 +137,31 @@ def save(
     point = s.begin_nested() if trial else None
     try:
         saving = _Saving(s, access, space, doc, x, working, body, auto, suggest)
-        return saving.run(refs, record=not trial)
+        decided = saving.run(refs, record=not trial)
     finally:
         if point is not None:
             point.rollback()
+    if trial:
+        _taken_back(s, decided)
+    return decided
+
+
+def _taken_back(s: Session, decided: Decided) -> None:
+    """What a trial made was taken back: its lines name no entry, as none is there (nor will
+    be by that id)."""
+    ids = {line.entry for line in decided.lines if line.entry}
+    ids |= {x for one in decided.links for x in (one.source_entry, one.target_entry) if x}
+    if not ids:
+        return
+    there = set(s.scalars(select(Entry.id).where(Entry.id.in_(ids))))
+    for line in decided.lines:
+        if line.entry not in there:
+            line.entry = ""
+    for one in decided.links:
+        if one.source_entry not in there:
+            one.source_entry = ""
+        if one.target_entry not in there:
+            one.target_entry = ""
 
 
 class _Saving:
@@ -255,7 +280,7 @@ class _Saving:
             elif sure >= self.suggest and line.confidence >= self.suggest:
                 return self._wait_same(line, staged, known, cells, quotes, sure)
             else:
-                line.note = f"Perhaps the same as “{known.title}”, too unsure to say."
+                line.note = "Perhaps the same as the entry it names, too unsure to say."
         if target is None:
             found = self._match(row, here, title, values)
             if found is _SEVERAL:
@@ -419,7 +444,7 @@ class _Saving:
             "same_as_why": staged["same_as"]["why"],
         }
         line.what, line.entry = "waiting", known.id
-        line.note = f"The same as “{known.title}”? A person decides."
+        line.note = "Whether it is that entry, a person decides."
         suggestion = self._suggest("same_as", known.id, payload, line, confidence=sure)
         self.resolved[line.ref] = _Waiting(suggestion)
         return line
@@ -559,6 +584,8 @@ class _Saving:
             )
             self.out.links.append(one)
             source, target = self._end(staged["from"]), self._end(staged["to"])
+            one.source_entry = source.id if isinstance(source, Entry) else ""
+            one.target_entry = target.id if isinstance(target, Entry) else ""
             if not self.quoted(staged["quote"]):
                 one.what = "not_saved"
                 one.note = f"Its quote “{staged['quote'][:_SHORT]}” is not in the document."

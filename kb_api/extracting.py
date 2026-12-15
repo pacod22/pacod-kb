@@ -663,7 +663,7 @@ def _decisions(x: Extraction, decided: reading_save.Decided) -> list[dict[str, A
         steps.append(
             {
                 "kind": "decision",
-                "name": f"{one.what}: {one.source} › {one.field}"[:128],
+                "name": f"{one.what}: {one.source} › {one.field} → {one.target}"[:128],
                 "response": {
                     "to": one.target,
                     "confidence": one.confidence,

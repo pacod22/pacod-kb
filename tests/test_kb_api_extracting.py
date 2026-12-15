@@ -213,6 +213,7 @@ def test_the_reader_looks_up_stages_links_checks_and_finishes(
     assert looked == {"found": [], "note": "Nothing like it is there."}
     put = _answers(gw, 2, "put_entry")
     assert [a["would"] for a in put] == ["made", "made"]
+    assert not [a for a in put if "entry" in a]  # what a trial made is not there by any id
     (checked,) = _answers(gw, 2, "check")
     assert [e["would"] for e in checked["entries"]] == ["made", "made"]
     assert checked["links"] == {"linked": 1} and "problems" not in checked
@@ -661,9 +662,17 @@ def test_who_sees_and_decides_what_waits(
     _model(turn(unsure, FINISH), turn(FINISH))
     doc = _read(curator, sales, levels)
     (waiting,) = _suggestions(curator, doc)
+    assert waiting["may_decide"] is True
     member = levels.person("member", "kb.org_member", *levels.at())
-    assert member.get(f"/v1/documents/{doc}/suggestions").status_code in (403, 404)
-    assert member.post(f"/v1/suggestions/{waiting['id']}/accept").status_code in (403, 404)
+    assert member.get(f"/v1/documents/{doc}/suggestions").status_code == 404
+    assert member.post(f"/v1/suggestions/{waiting['id']}/accept").status_code == 404
+    # Who reads the space sees what waits, and only who may change it decides.
+    viewer = levels.person("viewer", "kb.ws_viewer", *levels.at(workspace=sales))
+    (seen,) = viewer.ok("GET", f"/v1/documents/{doc}/suggestions")["suggestions"]
+    assert seen["id"] == waiting["id"] and seen["may_decide"] is False
+    assert viewer.post(f"/v1/suggestions/{waiting['id']}/accept").status_code == 403
+    assert viewer.post(f"/v1/suggestions/{waiting['id']}/decline").status_code == 403
+    assert curator.post(f"/v1/suggestions/{waiting['id']}/maybe").status_code == 422
     assert curator.post("/v1/suggestions/sug_nothing/accept").status_code == 404
     curator.ok("POST", f"/v1/suggestions/{waiting['id']}/decline")
     r = curator.post(f"/v1/suggestions/{waiting['id']}/accept")

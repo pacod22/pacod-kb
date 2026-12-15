@@ -14,6 +14,7 @@ from kb_api import (
     publications,
     sharing,
     spaces,
+    suggestions,
     types,
     watching,
 )
@@ -76,11 +77,25 @@ def extraction(s: Session, ask: Asking, read: Extraction | None) -> dict[str, An
     if told is None or not told.get("report"):
         return told
     reader = entries.Reader(s, ask.access)
-    ids = [line["entry"] for line in told["report"]["entries"] if line.get("entry")]
+    report = told["report"]
+    links = report.get("links") or []
+    ids = [line["entry"] for line in report["entries"] if line.get("entry")]
+    ids += [x for one in links for x in (one.get("source_entry"), one.get("target_entry")) if x]
     seen = {e.id: e for e in s.scalars(select(Entry).where(Entry.id.in_(ids)))}
-    for line in told["report"]["entries"]:
+
+    def may(entry_id: str | None) -> bool:
+        entry = seen.get(entry_id or "")
+        return entry is not None and reader.may_read(entry)
+
+    for line in report["entries"]:
         entry = seen.get(line.get("entry") or "")
         line["entry"] = reader.brief(entry) if entry and reader.may_read(entry) else None
+    # A link to or from an entry the person may not read is not shown at all.
+    report["links"] = [
+        one
+        for one in links
+        if all(may(one.get(end)) for end in ("source_entry", "target_entry") if one.get(end))
+    ]
     return told
 
 
@@ -110,6 +125,8 @@ def entry(s: Session, ask: Asking, entry: Entry) -> dict[str, Any]:
         # Where it can be proposed, and how that stands.
         "sharing": sharing.state(s, ask.access, entry) if may_write else [],
         "watched": watching.of_entry(s, reader, entry),
+        # Documents whose reading left something about it to a person.
+        "waiting": suggestions.open_about(s, ask.access, entry),
         # What AI agents read it in, or could.
         "may_publish": ask.access.may("curate", space),
         "publications": publications.about(s, space, entry.id),

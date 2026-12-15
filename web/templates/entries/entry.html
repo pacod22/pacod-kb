@@ -53,6 +53,13 @@
 </section>
 {% endif %}
 
+{% if entry.waiting %}
+<div class="notice" role="status">{{ icon("list-checks") }}
+  <div class="notice-text"><p>A reading found something about this entry that waits for a decision:
+    {% for w in entry.waiting %}<a href="/kb/spaces/documents/{{ w.document }}#waiting">{{ w.name }}</a>{% if w.count > 1 %} ({{ w.count }}){% endif %}{{ ", " if not loop.last }}{% endfor %}.</p></div>
+</div>
+{% endif %}
+
 {% for w in entry.watched if w.news or w.error %}
 {% if w.news %}
 <section class="section-card">
