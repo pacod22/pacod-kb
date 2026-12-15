@@ -1269,6 +1269,46 @@
      "summary": "Readopt"
     }
    },
+   "/kb/agents/reader/assist/{node_id}": {
+    "post": {
+     "description": "The assistant's texts for the step as the form has it: a suggestion, put in the form by\nthe page (agentUse), saved only with the form. It calls a model, which is billed.",
+     "operationId": "assist_kb_agents_reader_assist__node_id__post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "node_id",
+       "required": true,
+       "schema": {
+        "title": "Node Id",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Assist"
+    }
+   },
    "/kb/agents/reader/check/{node_id}": {
     "post": {
      "description": "What would be wrong with the step as the form has it now, unsaved.",
@@ -8669,6 +8709,13 @@
     "POST"
    ],
    "check_step"
+  ],
+  [
+   "/kb/agents/reader/assist/{node_id}",
+   [
+    "POST"
+   ],
+   "assist"
   ],
   [
    "/kb/agents/reader/publish",

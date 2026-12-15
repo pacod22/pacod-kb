@@ -16,5 +16,36 @@ function agentOwn(el) {
   var box = el.closest('fieldset').querySelector('input[name^="o_"]');
   if (box) box.checked = true;
 }
+
+// The assistant's suggestion put in the step's form, its "Set here" box ticked: not saved.
+function agentUse(button) {
+  var box = button.closest('[data-suggestion]');
+  var form = button.closest('form');
+  var name = box.dataset.field;
+  var value = JSON.parse(box.querySelector('script[type="application/json"]').textContent);
+  if (box.dataset.widget === 'type_map') {
+    Object.keys(value).forEach(function (key) {
+      var keys = Array.prototype.slice.call(form.querySelectorAll('input[name="k_' + name + '"]'));
+      var row = keys.find(function (el) { return el.value.trim() === key; })
+        || keys.find(function (el) { return !el.value.trim(); });
+      if (!row) {
+        var last = keys[keys.length - 1].closest('.grid-form');
+        var copy = last.cloneNode(true);
+        copy.querySelectorAll('input, textarea').forEach(function (el) { el.value = ''; });
+        last.after(copy);
+        row = copy.querySelector('input');
+      }
+      row.value = key;
+      row.closest('.grid-form').querySelector('textarea').value = value[key];
+    });
+  } else {
+    form.querySelector('[name="v_' + name + '"]').value = value;
+  }
+  var own = form.querySelector('input[name="o_' + name + '"]');
+  if (own) own.checked = true;
+  form.dispatchEvent(new Event('change', { bubbles: true }));
+  button.disabled = true;
+  button.textContent = 'In the form: save the draft to keep it';
+}
 </script>
 {% endblock %}

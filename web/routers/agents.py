@@ -34,6 +34,7 @@ AdminDep = Annotated[Principal, Depends(require_role("admin"))]
 
 TABS = {"steps": "Steps", "versions": "Versions", "test": "Test"}
 _OPEN = ("waiting", "asking")
+_ASSISTED = ("prompt", "type_map")  # the settings' widgets the assistant writes
 
 # Where a blank setting's value comes from, by the target's group.
 _FROM = {
@@ -220,6 +221,7 @@ async def _context(
         "node": node,
         "node_type": types[node["type"]] if node else None,
         "fields": _fields(types[node["type"]], node, base.get("values") or {}) if node else [],
+        "assistable": _ASSISTED,
         "issues": issues,
         "node_issues": [i for i in issues if node and i.get("node_id") == node["id"]],
         "errors": sum(1 for i in issues if i.get("severity") == "error"),
@@ -445,6 +447,40 @@ async def check_step(
     return templates.TemplateResponse(
         request, "agents/_issues.html", {"node_issues": issues, "checked": True}
     )
+
+
+@router.post("/reader/assist/{node_id}", response_class=HTMLResponse)
+async def assist(
+    request: Request, _me: AdminDep, client: PipelineClientDep, node_id: str
+) -> HTMLResponse:
+    """The assistant's texts for the step as the form has it: a suggestion, put in the form by
+    the page (agentUse), saved only with the form. It calls a model, which is billed."""
+    form = await request.form()
+    instruction = str(form.get("assist_instruction", "")).strip()
+    context: dict[str, Any] = {"suggestion": None, "error": None, "titles": {}, "widgets": {}}
+    try:
+        registry = await _get(client, "/agents/registry")
+        graph = await _edited(client, node_id, form)
+        node = None if graph is None else next(n for n in graph["nodes"] if n["id"] == node_id)
+        if registry is not None and node is not None:
+            node_type = next(t for t in registry["node_types"] if t["type"] == node["type"])
+            for name, prop in (node_type["config_schema"].get("properties") or {}).items():
+                context["titles"][name] = prop.get("title") or name
+                context["widgets"][name] = prop.get("x-widget") or ""
+        if graph is None:
+            context["error"] = "The draft has no such step."
+        elif not instruction:
+            context["error"] = "Say what the assistant should write."
+        else:
+            body = {"graph": graph, "node_id": node_id, "instruction": instruction[:2000]}
+            r = await _send(client, "POST", "/agents/reader/assist", body)
+            if r.status_code == 200:
+                context["suggestion"] = r.json()
+            else:
+                context["error"] = _problem(r)[0]
+    except KbApiError as exc:
+        context["error"] = exc.message
+    return templates.TemplateResponse(request, "agents/_assist.html", context)
 
 
 # ---- going out -------------------------------------------------------------------------------

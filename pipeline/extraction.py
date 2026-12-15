@@ -387,6 +387,7 @@ class _Calls:
     session_factory: Any | None
     completions: list[Completion]
     doc_id: str | None = None
+    purpose: str = PURPOSE  # as the interaction log and the usage ledger name the calls
 
     def ask(
         self,
@@ -420,7 +421,7 @@ class _Calls:
             _log_interaction(
                 self.session_factory, model, self.attribution, status="error",
                 system_prompt=system, request_user=log, temperature=None,
-                max_tokens=max_tokens, error=exc, completion=spent, purpose=PURPOSE,
+                max_tokens=max_tokens, error=exc, completion=spent, purpose=self.purpose,
                 doc_id=self.doc_id,
             )  # fmt: skip
             if spent is not None:
@@ -430,7 +431,7 @@ class _Calls:
         _log_interaction(
             self.session_factory, model, self.attribution, status="ok",
             system_prompt=system, request_user=log, temperature=None,
-            max_tokens=max_tokens, completion=done, purpose=PURPOSE, doc_id=self.doc_id,
+            max_tokens=max_tokens, completion=done, purpose=self.purpose, doc_id=self.doc_id,
         )  # fmt: skip
         self.completions.append(done)
         self._count(done, model)
@@ -446,7 +447,7 @@ class _Calls:
             session_id=None,
             turn_id=self.attribution.trace,
             model=done.model_served or model,
-            purpose=PURPOSE,
+            purpose=self.purpose,
             input_tokens=done.usage.input_tokens,
             output_tokens=done.usage.output_tokens,
             cached_tokens=done.usage.cached_tokens,

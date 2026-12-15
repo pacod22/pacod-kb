@@ -139,6 +139,22 @@
           </fieldset>
           {% endfor %}
           {% if not fields %}<p class="small muted">This step has no settings.</p>{% endif %}
+          {% set written = fields | selectattr("widget", "in", assistable) | list %}
+          {% if written %}
+          <details>
+            <summary class="config-label">Ask the assistant</summary>
+            <div class="stack-xs">
+              <p class="hint">It writes this step's {{ written | map(attribute="title") | join(" and ") | lower }} from what you ask, as a suggestion: put it in the form, then save the draft. It calls an AI model (AI Management's), which is billed.</p>
+              <textarea name="assist_instruction" rows="3" maxlength="2000" aria-label="What the assistant should write" placeholder="For example: read a tender's deadline as the day offers close"></textarea>
+              <div class="row">
+                {# A button, not a form (it is inside one), with its own target. #}
+                <button class="btn btn-sm" type="button" hx-post="/kb/agents/reader/assist/{{ node.id | urlencode }}" hx-include="closest form" hx-target="#assist-result" hx-swap="innerHTML" hx-indicator="next .htmx-indicator">Ask</button>
+                <span class="htmx-indicator small muted">Writing…</span>
+              </div>
+              <div id="assist-result" class="stack-xs"></div>
+            </div>
+          </details>
+          {% endif %}
           {# Its own target: it would inherit the form's, and the issues would replace the editor. #}
           <div id="step-check" hx-post="/kb/agents/reader/check/{{ node.id | urlencode }}" hx-trigger="change delay:600ms from:closest form" hx-include="closest form" hx-target="this" hx-swap="innerHTML">
             {% include "agents/_issues.html" %}

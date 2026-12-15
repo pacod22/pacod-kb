@@ -71,11 +71,18 @@ class LlmConfigUpdate(BaseModel):
     security_model: str | None = None
     extract_model: str | None = None
     extract_max_tokens: int | None = Field(default=None, ge=1000, le=200_000)
+    assist_model: str | None = None
 
     @field_validator("converter_model", "security_model", "extract_model")
     @classmethod
     def _gateway_model(cls, v: str | None) -> str | None:
         return valid_model_name(v) if v is not None else None
+
+    @field_validator("assist_model")
+    @classmethod
+    def _assist_model(cls, v: str | None) -> str | None:
+        # Blank: the reading's model, and no longer one of its own.
+        return v if v is None or not v.strip() else valid_model_name(v)
 
 
 class PromptPatchRequest(BaseModel):

@@ -2,6 +2,35 @@
  "openapi": {
   "components": {
    "schemas": {
+    "Assist": {
+     "additionalProperties": false,
+     "properties": {
+      "graph": {
+       "additionalProperties": true,
+       "title": "Graph",
+       "type": "object"
+      },
+      "instruction": {
+       "maxLength": 2000,
+       "minLength": 1,
+       "title": "Instruction",
+       "type": "string"
+      },
+      "node_id": {
+       "maxLength": 40,
+       "minLength": 1,
+       "title": "Node Id",
+       "type": "string"
+      }
+     },
+     "required": [
+      "graph",
+      "node_id",
+      "instruction"
+     ],
+     "title": "Assist",
+     "type": "object"
+    },
     "Body_ingest_file_ingest_file_post": {
      "properties": {
       "doc_type": {
@@ -1069,6 +1098,17 @@
     "LlmConfigUpdate": {
      "description": "AI Management overrides; model names are the gateway's (provider/model, @template).",
      "properties": {
+      "assist_model": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Assist Model"
+      },
       "converter_max_tokens": {
        "anyOf": [
         {
@@ -1649,6 +1689,52 @@
       }
      ],
      "summary": "Post Adopt"
+    }
+   },
+   "/agents/reader/assist": {
+    "post": {
+     "description": "Texts for a step, as the admin asks for them: suggested, not saved. A model is called\n(AI Management's ``assist_model``), and the run is in the log (``editor_assist``).",
+     "operationId": "post_assist_agents_reader_assist_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Assist"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Post Assist Agents Reader Assist Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Post Assist"
     }
    },
    "/agents/reader/deploy-dev": {
@@ -5656,6 +5742,13 @@
     "POST"
    ],
    "post_validate"
+  ],
+  [
+   "/agents/reader/assist",
+   [
+    "POST"
+   ],
+   "post_assist"
   ],
   [
    "/agents/reader/effective",

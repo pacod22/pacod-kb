@@ -49,6 +49,12 @@ class Publish(Freeze):
     note: str | None = Field(default=None, max_length=500)
 
 
+class Assist(_Body):
+    graph: dict[str, Any]  # the draft as the editor's form has it
+    node_id: str = Field(min_length=1, max_length=40)
+    instruction: str = Field(min_length=1, max_length=2000)
+
+
 class VersionChoice(_Body):
     version_id: int
 
@@ -173,6 +179,34 @@ def _differences(
     for step in sorted(on ^ prod_on):
         out.append({"step": step, "on": step in on})
     return out
+
+
+@router.post("/agents/reader/assist")
+def post_assist(given: Assist, request: Request, _auth: AuthDep) -> dict[str, Any]:
+    """Texts for a step, as the admin asks for them: suggested, not saved. A model is called
+    (AI Management's ``assist_model``), and the run is in the log (``editor_assist``)."""
+    from pipeline.agents import assistant, lock
+    from pipeline.runtime_config import get_runtime_config
+
+    factory = _ledger(request)
+    runtime = get_runtime_config(factory)
+    if not runtime.get("assist_model"):
+        # None named: the reading's model, the published version's if it sets one.
+        reading = lock.with_owned(runtime, lock.of_group(lock.owned(factory), "runtime"))
+        runtime = {**runtime, "assist_model": reading.get("extract_model", "")}
+    try:
+        return assistant.suggest(
+            graph=given.graph,
+            node_id=given.node_id,
+            instruction=given.instruction,
+            gateway=_gateway_from_app(request),
+            session_factory=factory,
+            runtime=runtime,
+            timeout=request.app.state.config.llm_converter_timeout_secs,
+            actor=request_actor(),
+        )
+    except assistant.AssistError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail()) from None
 
 
 @router.get("/agents/reader/effective")

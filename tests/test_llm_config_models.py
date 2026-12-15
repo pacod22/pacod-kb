@@ -202,3 +202,71 @@ def test_the_models_panel_lists_broker_models_the_gateway_lacks_as_disabled() ->
     assert "<option disabled>acme/big (EUR input 1)</option>" in html
     assert "<option disabled>openai/gpt-5" not in html
     assert '<option value="openai/gpt-5" selected>' in html
+
+
+def test_the_models_panel_sets_the_agent_editors_assistants_model() -> None:
+    import json
+
+    from tests.fake_id import FakeId
+    from tests.web_support import login_as, web_client
+
+    sent: list[dict[str, Any]] = []
+    state = {
+        "effective": {"assist_model": "openai/gpt-5"},
+        "env_default": {"assist_model": "anthropic/claude-sonnet-5-5"},
+        "available_models": ["anthropic/claude-sonnet-5-5", "openai/gpt-5"],
+        "templates": {},
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/llm-config" and request.method == "PATCH":
+            sent.append(json.loads(request.content))
+        if request.url.path == "/llm-config":
+            return httpx.Response(200, json=state)
+        return httpx.Response(200, json={})
+
+    fake = FakeId()
+    with web_client(fake, httpx.MockTransport(handle)) as client:
+        login_as(client, fake, "admin")
+        html = client.post(
+            "/kb/pipeline/settings/llm-config", data={"assist_model": "openai/gpt-5"}
+        ).text
+    assert [body.get("assist_model") for body in sent] == ["openai/gpt-5"]
+    assert "Agent editor's assistant" in html
+    assert 'name="assist_model"' in html
+
+
+def test_the_assistant_follows_the_reading_model_until_one_is_chosen() -> None:
+    """The form sends every model on each save: the assistant's, left at "The reading's
+    model", goes as blank, so changing the reading's model does not pin the old one on it."""
+    import json
+
+    from tests.fake_id import FakeId
+    from tests.web_support import login_as, web_client
+
+    sent: list[dict[str, Any]] = []
+    state: dict[str, Any] = {
+        "effective": {"extract_model": "a/reading", "assist_model": ""},
+        "env_default": {"extract_model": "a/reading", "assist_model": ""},
+        "available_models": ["a/reading", "b/other"],
+        "templates": {},
+    }
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/llm-config" and request.method == "PATCH":
+            sent.append(json.loads(request.content))
+        if request.url.path == "/llm-config":
+            return httpx.Response(200, json=state)
+        return httpx.Response(200, json={})
+
+    fake = FakeId()
+    with web_client(fake, httpx.MockTransport(handle)) as client:
+        login_as(client, fake, "admin")
+        shown = client.get("/kb/pipeline/settings/llm-config").text
+        assert '<option value="" selected>The reading&#39;s model (a/reading)</option>' in shown
+        form = {"extract_model": "b/other", "assist_model": "", "security_model": "a/reading"}
+        client.post("/kb/pipeline/settings/llm-config", data=form)
+        state["env_default"]["assist_model"] = "b/other"  # LLM_ASSIST_MODEL: no blank choice
+        assert "The reading" not in client.get("/kb/pipeline/settings/llm-config").text
+    assert len(sent) == 1
+    assert (sent[0]["extract_model"], sent[0]["assist_model"]) == ("b/other", "")

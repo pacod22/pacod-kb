@@ -154,7 +154,48 @@ def test_the_editor_is_for_admins_alone(ui: tuple[TestClient, FakeId], role: str
         ("/kb/agents/reader/load", {"version_id": "1", "revision": "1"}),
         ("/kb/agents/reader/adopt", {"revision": "1"}),
         ("/kb/agents/reader/test", {"space": "spc_x", "document": "doc_x"}),
+        ("/kb/agents/reader/assist/draft", {"revision": "1", "assist_instruction": "x"}),
     ):
         r = client.post(path, data=data, follow_redirects=False)
         assert r.status_code == 403, (path, r.status_code)
     assert store.reader(api._ledger_factory)["revision"] == 1
+
+
+def test_the_assistant_suggests_and_the_page_puts_it_in_the_form(
+    ui: tuple[TestClient, FakeId], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pipeline.api_routes import agents
+    from tests.test_extraction import FakeGateway, _completion
+
+    monkeypatch.setattr(agents, "_gateway_model_rows", lambda _gateway: [])
+    client, fake = ui
+    login_as(client, fake, "admin")
+    page = client.get("/kb/agents/reader", params={"step": "draft"}).text
+    # Inside the step's form: a button with a target of its own, not a form.
+    (ask,) = re.findall(r'<button[^>]*hx-post="/kb/agents/reader/assist/draft"[^>]*>', page)
+    assert 'hx-target="#assist-result"' in ask and 'hx-include="closest form"' in ask
+    assert "function agentUse(button)" in page
+    no_texts = client.get("/kb/agents/reader", params={"step": "input"}).text
+    assert "Ask the assistant" not in no_texts
+
+    answer = {
+        "fields": {
+            "prompt": "Read <tenders> first.",
+            "type_instructions": [{"key": "tenders", "text": "The deadline closes offers."}],
+        },
+        "notes": "Both.",
+    }
+    gw = FakeGateway(_completion(answer))
+    api.app.state.gateway = gw
+    form = {"revision": "1", "assist_instruction": "Mind the tenders."}
+    told = client.post("/kb/agents/reader/assist/draft", data=form, headers=HX).text
+    assert "Mind the tenders." in gw.calls[0]["user"]
+    assert 'data-field="prompt" data-widget="prompt"' in told
+    assert 'data-field="type_instructions" data-widget="type_map"' in told
+    assert '<script type="application/json">"Read \\u003ctenders\\u003e first."</script>' in told
+    assert "<li><code>tenders</code>: The deadline closes offers.</li>" in told
+    assert "this call in Activity" in told
+    assert store.reader(api._ledger_factory)["revision"] == 1  # a suggestion saves nothing
+
+    unasked = client.post("/kb/agents/reader/assist/draft", data={"revision": "1"}, headers=HX)
+    assert "Say what the assistant should write." in unasked.text
