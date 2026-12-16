@@ -23,8 +23,8 @@ kb-pipeline :8000  (pipeline/)  ── Bearer pgw_kb_… ──▶ pacod-gw /v1/
 ```
 
 Every container joins one external Docker network, `pacod-net`, under a name that is unique
-across the pacod repositories (pacod-stack/docs/NETWORK.md): kb's own services are `kb-pipeline`
-and `kb-ui`, and with the profile `kb-levels` also `kb-api` ([levels.md](levels.md))
+across the pacod repositories (pacod-stack/docs/NETWORK.md): kb's own services are `kb-pipeline`,
+`kb-ui` and `kb-api` ([levels.md](levels.md))
 (`docker-compose.yml`, the app file); the components other products share are
 `pacod-qdrant`, `pacod-postgres` (+ the one-shot `pacod-db-init`), `pacod-id`, `pacod-gw`
 (gw-lite here) with `gw-mock`, and `pacod-mailpit`. kb's own stack runs its copies of those

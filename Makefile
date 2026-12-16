@@ -5,14 +5,14 @@
 SHELL := /bin/bash
 
 # ── Which services run ──────────────────────────────────────────────────────────
-# kb itself (kb-pipeline, kb-ui: docker-compose.yml, the app file) always runs; kb-levels adds
-# kb-api (docs/levels.md). Its copies of
+# kb itself (kb-pipeline, kb-ui and kb-api: docker-compose.yml, the app file) always runs. Its copies of
 # the shared components (docker-compose.standalone.yml) are COMPOSE_PROFILES in .env
 # (comma-separated): server (pacod-qdrant), db (pacod-postgres), id (bundled pacod-id),
 # mailpit (its mail catcher), dev-gateway (pacod-gw, gw-lite + mock providers). When unset, it
 # is inferred from .env: server when QDRANT_MODE=server; db when pacod-postgres is the DB host;
 # id (+ mailpit) unless PACOD_ID_INTERNAL_URL names another pacod-id; dev-gateway unless
-# PACOD_GW_URL names another gateway. The old names pipeline and ui are accepted and ignored.
+# PACOD_GW_URL names another gateway. The old names pipeline, ui and kb-levels are accepted and
+# ignored.
 # Override per command: make up PROFILES=server,db
 # All of it joins the shared network pacod-net (pacod-stack/docs/NETWORK.md).
 comma := ,
@@ -27,7 +27,7 @@ PROFILE_LIST = $(subst $(comma), ,$(PROFILES))
 COMPOSE_FILES := -f docker-compose.yml -f docker-compose.standalone.yml
 DC     := COMPOSE_PROFILES=$(PROFILES) docker compose $(COMPOSE_FILES)
 DC_ALL := COMPOSE_PROFILES= docker compose $(COMPOSE_FILES) --profile server --profile db \
-          --profile id --profile mailpit --profile dev-gateway --profile kb-levels
+          --profile id --profile mailpit --profile dev-gateway
 RUN    := docker exec kb-pipeline
 # Compose's project name: named volumes are <project>_<name>.
 PROJECT := $(shell printf '%s' "$${COMPOSE_PROJECT_NAME:-$(notdir $(CURDIR))}" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
@@ -41,11 +41,11 @@ PACOD_GW_MOCK_IMAGE ?= pacod-gw-mock:dev
 
 # What the configured profiles cannot start without (make check-env), and variables of the
 # direct-provider era that nothing reads any more.
-REQUIRED_ENV = PIPELINE_API_SECRET UI_SESSION_SECRET KB_ID_UI_SECRET KB_ID_SERVICE_SECRET \
+REQUIRED_ENV = PIPELINE_API_SECRET PIPELINE_LEVELS_SECRET UI_SESSION_SECRET KB_ID_UI_SECRET \
+  KB_ID_SERVICE_SECRET \
   $(if $(filter db id,$(PROFILE_LIST)),KB_DATABASE_PASSWORD) \
   $(if $(filter id,$(PROFILE_LIST)),PID_DB_PASSWORD PID_KEK PID_TOKEN_PEPPER ID_ADMIN_PASSWORD) \
-  $(if $(filter dev-gateway,$(PROFILE_LIST)),PACOD_GW_API_KEY) \
-  $(if $(filter kb-levels,$(PROFILE_LIST)),PIPELINE_LEVELS_SECRET KB_API_URL)
+  $(if $(filter dev-gateway,$(PROFILE_LIST)),PACOD_GW_API_KEY)
 LEGACY_ENV = ANTHROPIC_API_KEY LLM_CONVERTER_API_KEY LLM_CONVERTER_BASE_URL SECRETS_KEY \
   TABLE_RECONSTRUCTION_MODEL VLM_TABLE_RECONSTRUCTION_ENABLED ADMIN_PASSWORD UI_SECRET \
   GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_CLIENT_SECRET OAUTH_REDIRECT_BASE_URL \

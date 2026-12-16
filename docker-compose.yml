@@ -1,5 +1,5 @@
 # pacod-kb on the shared network pacod-net: the app file. It holds kb's own services: the pipeline
-# API, the UI and, with the profile kb-levels, kb-api (docs/levels.md); the shared components they use (pacod-postgres, pacod-db-init,
+# API, the UI and kb-api (docs/levels.md); the shared components they use (pacod-postgres, pacod-db-init,
 # pacod-qdrant, pacod-id, pacod-gw, pacod-mailpit) come from docker-compose.standalone.yml in kb's
 # own stack, or from the full stack (pacod-stack), which loads this file and provides them once.
 # The naming convention is in pacod-stack/docs/NETWORK.md. kb-ui also joins pacod-admin-net, the
@@ -8,7 +8,7 @@
 #
 #   make up      this file + docker-compose.standalone.yml, with the profiles in COMPOSE_PROFILES
 #
-# kb-pipeline and kb-ui always run (no profile). Every depends_on on a shared component carries
+# kb-pipeline, kb-ui and kb-api always run (no profile). Every depends_on on a shared component carries
 # required: false, so this file works whichever stack provides it.
 #
 # Secrets have no defaults here — `make setup` generates them into .env — and every service gets an
@@ -206,8 +206,8 @@ services:
       - KB_QDRANT_COLLECTION_PREFIX=${KB_QDRANT_COLLECTION_PREFIX:-kb_}
       - PIPELINE_API_URL=${PIPELINE_API_URL:-http://kb-pipeline:8000}
       - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
-      # kb-api, where the levels are (docs/levels.md); blank = no levels.
-      - KB_API_URL=${KB_API_URL:-}
+      # kb-api, where the levels are (docs/levels.md).
+      - KB_API_URL=${KB_API_URL:-http://kb-api:8000}
       - UI_SESSION_SECRET=${UI_SESSION_SECRET:-}
       - UI_SESSION_HTTPS_ONLY=${UI_SESSION_HTTPS_ONLY:-false}
       - UI_SESSION_MAX_AGE_SECS=${UI_SESSION_MAX_AGE_SECS:-43200}
@@ -237,7 +237,6 @@ services:
   # The levels: organisations, workspaces and private spaces (docs/levels.md). Reached only by
   # kb-ui and, for AI agents, by pacod-gw, so it publishes nothing.
   kb-api:
-    profiles: [kb-levels]
     build:
       context: .
       dockerfile: Dockerfile.api
