@@ -1,6 +1,6 @@
 """The roles of an organisation and of a workspace, as the members pages show them.
 
-What each may do is in web/authz/kb.yaml; the role ``agent`` is for service accounts and is
+What each may do is in authz/kb.yaml; the role ``agent`` is for service accounts and is
 given elsewhere.
 """
 

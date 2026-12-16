@@ -1,6 +1,6 @@
 """Who may do what with which space.
 
-Roles come from pacod-id's feed and kb's rules (web/authz/kb.yaml); the one thing decided here
+Roles come from pacod-id's feed and kb's rules (authz/kb.yaml); the one thing decided here
 alone is the private space, which no role reaches. Five actions:
 
 * ``read``: see the space, what it holds and find it in searches;

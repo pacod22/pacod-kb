@@ -74,7 +74,7 @@ The UI is a confidential OIDC client (`pacod-kb-ui`) and a service (`pacod-kb-se
 4. The tokens go into a server-side session (`ui_sessions` in the UI's SQLite file, Fernet under
    an HKDF of `UI_SESSION_SECRET` and the cookie secret). The cookie carries only that secret.
 
-**Roles.** Access tokens carry no roles. The UI pushes kb's manifest (`web/authz/kb.yaml`:
+**Roles.** Access tokens carry no roles. The UI pushes kb's manifest (`authz/kb.yaml`:
 viewer, editor, admin, at the platform, none implicit) to pacod-id at every start and follows
 pacod-id's authorization feed; a person's role is what the manifest allows them at the platform.
 Without a kb role they see a "no access" page. If the feed copy is older than 60 seconds, pages

@@ -61,7 +61,7 @@ documents from kb-api, as the person, never from the pipeline
 
 ## Roles
 
-[web/authz/kb.yaml](../web/authz/kb.yaml) defines them;
+[authz/kb.yaml](../authz/kb.yaml) defines them;
 [tests/authz/kb_vectors.yaml](../tests/authz/kb_vectors.yaml) pins what each may do.
 
 | Role | Given at | May |

@@ -23,10 +23,10 @@ COPY kb_api/ kb_api/
 # The log set-up every image shares (kblog: pacod-stack/docs/LOGGING.md); stdlib only.
 COPY kblog/ kblog/
 # kb's roles and what each may do, which kb-ui also publishes to pacod-id.
-COPY web/authz/kb.yaml web/authz/kb.yaml
+COPY authz/kb.yaml authz/kb.yaml
 # Readable by the app user (uid 10001) whatever modes the build context had; a new volume
 # mounted at /data/kb-api takes the folder's owner.
-RUN chmod -R a+rX /app/kb_api /app/kblog /app/web \
+RUN chmod -R a+rX /app/kb_api /app/kblog /app/authz \
     && mkdir -p /data/kb-api && chown app:app /data/kb-api
 ENV PATH="/app/.venv/bin:$PATH"
 USER app
