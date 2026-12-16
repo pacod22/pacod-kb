@@ -84,6 +84,9 @@ class Worker:
         self._erase_jobs: dict[str, str] = {}  # a space's or a document's id -> the job
         self._names_at: float | None = None
         self._putting = asyncio.Lock()
+        # The conversations of readings that ended are forgotten at start, then after each
+        # round that took a reading on (extracting.forget_ended).
+        self._turns_forgotten = False
 
     # ---- life cycle ------------------------------------------------------------------------
 
@@ -158,6 +161,8 @@ class Worker:
         reading = await self._db.run(extracting.unfinished)
         for x in reading:
             await self._try(f"extract {x.id}", partial(self._extract, x))
+        if reading or not self._turns_forgotten:
+            await self._try("forget turns", self._forget_turns)
         at = time.monotonic()
         # Those that failed lately wait, and must not keep the others waiting too.
         failed = [
@@ -346,6 +351,10 @@ class Worker:
 
     def _access(self, sub: str) -> Access:
         return Access(self._identity.catalog, sub, self._identity.subject(sub))
+
+    async def _forget_turns(self) -> None:
+        await self._db.run(extracting.forget_ended)
+        self._turns_forgotten = True
 
     async def _extract(self, x: Extraction) -> None:
         if x.status == "waiting":

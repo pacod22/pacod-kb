@@ -242,8 +242,8 @@ def test_the_reader_looks_up_stages_links_checks_and_finishes(
     assert [(x["field_label"], x["what"]) for x in report["links"]] == [("Contacts", "linked")]
     assert report["stopped"] == "" and report["suggestions"] == 0
     assert levels.rows(Suggestion) == []
-    # The conversation is kept with the reading: three turns of the model, six tools' answers.
-    assert len(levels.rows(ReadingTurn)) == 9
+    # The conversation was kept while the reading was under way alone.
+    assert levels.rows(ReadingTurn) == []
 
 
 def test_an_entry_there_already_gets_what_it_lacks_and_a_person_decides_what_differs(
@@ -600,6 +600,28 @@ def test_reading_stops_when_the_document_goes(
     levels.settle()
     assert levels.rows(Extraction) == []  # gone with the document
     assert levels.rows(Entry) == []
+
+
+def test_a_reading_s_conversation_is_kept_while_it_is_under_way_alone(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    # It holds what the reader was shown of entries, which erasing one must not leave behind.
+    _model(turn(TENDER, JANE, CONTACT), turn(FINISH))
+    curator.add(sales, TEXT, "tender.md", mode="advanced")
+    while not levels.rows(ReadingTurn):
+        assert levels.round()
+    (x,) = levels.rows(Extraction)
+    assert x.status in ("waiting", "asking")
+    levels.settle()
+    (x,) = levels.rows(Extraction)
+    assert x.status == "done"
+    assert levels.rows(ReadingTurn) == []
+    # What a kb-api of before kept of readings that ended is forgotten when kb-api starts.
+    with levels.service.db.session() as s:
+        s.add(ReadingTurn(extraction_id=x.id, n=1, message="{}"))
+    levels.service.worker._turns_forgotten = False  # as a worker that has just begun
+    levels.round()
+    assert levels.rows(ReadingTurn) == []
 
 
 # ---- what the reader may see ------------------------------------------------------------------

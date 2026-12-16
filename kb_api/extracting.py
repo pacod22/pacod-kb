@@ -117,6 +117,15 @@ def unfinished(s: Session) -> list[Extraction]:
     return list(s.scalars(query.order_by(Extraction.started_at)))
 
 
+def forget_ended(s: Session) -> None:
+    """The conversation of a reading is kept only while it is under way. It holds what the reader
+    was shown of entries, which erasing an entry must not leave behind: once the reading is done
+    or failed, only the pipeline's log keeps the texts, and that log blanks an erased entry's.
+    (A reading read again, or of an erased document, goes with its rows: ON DELETE CASCADE.)"""
+    under_way = select(Extraction.id).where(Extraction.status.in_(OPEN))
+    s.execute(delete(ReadingTurn).where(ReadingTurn.extraction_id.not_in(under_way)))
+
+
 # ---- what the pipeline is asked ------------------------------------------------------------
 
 

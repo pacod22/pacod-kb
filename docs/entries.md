@@ -286,7 +286,8 @@ of each entry (made, completed, there already, linked to in a space above, waiti
 decision, not saved, and why), the relations, the values left out, what the second opinion found,
 and the turns, the tool calls, the model, the tokens (those from the prompt cache too) and the
 cost. An entry's page names the documents it was found in. Reading a document again keeps the
-entries; its report replaces the last one. Erasing it keeps them too.
+entries; its report replaces the last one. Erasing it keeps them too. The reader's conversation
+is kept only while it reads: once the reading ends, only Activity has its texts.
 
 A reading has a **budget**: by default 60 turns and 1.00 USD. Near its end the reader is told to
 finish; at the end, what passed the checks is saved and the report says the reading stopped. It

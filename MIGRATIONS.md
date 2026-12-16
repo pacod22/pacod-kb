@@ -20,10 +20,10 @@ redeploy): the pipeline's `POST /extract` is gone, and kb-api reads with `POST /
 Then nothing is required; what happens at start:
 
 - **kb-api** migrates its database: `extractions` gets `working`, `turns` and `cached_tokens`; the
-  tables `reading_turns` (a reading's conversation) and `reading_suggestions` (what waits for a
-  person) are new. Readings waiting or under way begin again, as the agent. The columns `round`,
-  `proposal`, `problems` and `routed` of `extractions` stay, unused: nothing is dropped. Reports
-  of earlier readings still show as they were.
+  tables `reading_turns` (a reading's conversation, kept only while it is under way) and
+  `reading_suggestions` (what waits for a person) are new. Readings waiting or under way begin
+  again, as the agent. The columns `round`, `proposal`, `problems` and `routed` of `extractions`
+  stay, unused: nothing is dropped. Reports of earlier readings still show as they were.
 - **The pipeline** adopts the agent as the reader: a new published version ("Adopted: the reader
   as an agent, in place of the fixed reader"), and the draft becomes the agent's. A draft of the
   fixed reader that was never published is not kept: note its settings first if you want them
