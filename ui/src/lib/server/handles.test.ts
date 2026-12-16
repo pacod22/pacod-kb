@@ -183,6 +183,21 @@ describe('signing in', () => {
 		expect(asked).toEqual([]);
 	});
 
+	it('sends an error pacod-id answered to /kb/login, which says it, not into the sign-in again', async () => {
+		const { response, resolved } = await run(
+			build(),
+			request(
+				`${ORIGIN}/kb/auth/callback?error=access_denied&state=s`,
+				jar({ pid_login: 'sealed' })
+			)
+		);
+		expect(response?.status).toBe(303);
+		expect(response?.headers.get('location')).toBe('/kb/login?error=access_denied');
+		expect(response?.headers.get('set-cookie')).toMatch(/^pid_login=; Path=\/kb\/auth; Max-Age=0/);
+		expect(resolved).toBeNull();
+		expect(asked).toEqual([]);
+	});
+
 	it('shows /kb/login without asking kb-api', async () => {
 		const { resolved } = await run(build(), request(`${ORIGIN}/kb/login?signed_out=1`));
 		expect(resolved).not.toBeNull();

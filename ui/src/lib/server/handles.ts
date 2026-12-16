@@ -5,8 +5,11 @@
  * 2. `health`: /kb/healthz answered here, before sign-in. Docker and pacod-stack's verify call it
  *    by the container's name, and @pacod/id-sveltekit sends a GET on any other host than
  *    KB_UI_ORIGIN to that origin first.
- * 3. `identity.handle`: pacod-id's routes (/kb/auth/*), the canonical host, and the session.
- * 4. `app`: who the person is, as kb-api says, once per request, and the security headers.
+ * 3. `refusal`: pacod-id answering the sign-in with `?error=` (cancelled, or an automatic error)
+ *    goes to /kb/login, which says so. @pacod/id-sveltekit's callback would send it back to the
+ *    page, whose missing session starts the sign-in again: a loop, or a cancel with no way out.
+ * 4. `identity.handle`: pacod-id's routes (/kb/auth/*), the canonical host, and the session.
+ * 5. `app`: who the person is, as kb-api says, once per request, and the security headers.
  *
  * Settings and the log in, no SvelteKit modules: `hooks.server.ts` passes the environment, tests
  * their own.
@@ -74,6 +77,23 @@ export function handles({ identity, kbApiUrl, pipelineUrl, pipelineKey, log }: W
 		});
 	};
 
+	const refusal: Handle = async ({ event, resolve }) => {
+		const { url } = event;
+		const error = url.searchParams.get('error');
+		if (url.pathname !== at('/auth/callback') || error === null) return resolve(event);
+		// The sign-in's pending cookie (its state, verifier and `next`) is of no further use; the
+		// page it was for is lost with it, so /kb/login offers the home page.
+		const headers = new Headers({
+			location: `${at('/login')}?${new URLSearchParams({ error })}`,
+			'cache-control': 'no-store'
+		});
+		headers.append(
+			'set-cookie',
+			`pid_login=; Path=${at('/auth')}; Max-Age=0; HttpOnly; SameSite=Lax`
+		);
+		return new Response(null, { status: 303, headers });
+	};
+
 	const app: Handle = async ({ event, resolve }) => {
 		const { locals, url, cookies } = event;
 		const token = locals.session?.accessToken ?? null;
@@ -120,6 +140,6 @@ export function handles({ identity, kbApiUrl, pipelineUrl, pipelineKey, log }: W
 	};
 
 	return identity
-		? [access, health, identity.handle as unknown as Handle, app]
+		? [access, health, refusal, identity.handle as unknown as Handle, app]
 		: [access, health, app];
 }
