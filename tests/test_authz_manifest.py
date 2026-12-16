@@ -1,4 +1,4 @@
-"""kb's manifest (web/authz/kb.yaml) through pacod-id's rules engine."""
+"""kb's manifest (authz/kb.yaml) through pacod-id's rules engine."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pacod_id.authz import Manifest, ManifestError
 from pacod_id.vectors import run
 
 _ROOT = Path(__file__).parent.parent
-_MANIFEST = _ROOT / "web" / "authz" / "kb.yaml"
+_MANIFEST = _ROOT / "authz" / "kb.yaml"
 
 
 def _load(name: str) -> Manifest:

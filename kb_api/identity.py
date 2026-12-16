@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 PRODUCT = "kb"
 AUDIENCE = "pacod-kb"
 # kb's rules, the one file of web/ this service's image has too.
-MANIFEST_PATH = Path(__file__).parent.parent / "web" / "authz" / "kb.yaml"
+MANIFEST_PATH = Path(__file__).parent.parent / "authz" / "kb.yaml"
 # How long a service account's token is believed before pacod-id is asked again, unless it
 # says before that one was revoked.
 _BELIEVED_SECS = 30.0

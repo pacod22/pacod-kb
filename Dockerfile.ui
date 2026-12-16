@@ -20,10 +20,12 @@ WORKDIR /app
 
 COPY --from=builder /app/.venv /app/.venv
 COPY web/ web/
+# kb's roles and what each may do, which kb-ui publishes to pacod-id (kb-api reads them too).
+COPY authz/ authz/
 # The log set-up both images share (kblog: pacod-stack/docs/LOGGING.md); stdlib only.
 COPY kblog/ kblog/
 # Readable by the app user (uid 10001) whatever modes the build context had.
-RUN chmod -R a+rX /app/web /app/kblog
+RUN chmod -R a+rX /app/web /app/authz /app/kblog
 COPY docker/ui/entrypoint.py /usr/local/bin/kb-ui-entrypoint
 ENV PATH="/app/.venv/bin:$PATH"
 

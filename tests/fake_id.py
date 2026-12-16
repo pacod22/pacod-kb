@@ -41,7 +41,7 @@ UI_CLIENT = ("pacod-kb-ui", "ui-client-secret-0123456789abcdef0123456789")
 SERVICE_CLIENT = ("pacod-kb-service", "service-client-secret-0123456789abcdef0123")
 REDIRECT_URI = f"{UI_ORIGIN}/kb/auth/callback"
 GRACE_SECS = 30.0
-_KB_YAML = Path(__file__).parent.parent / "web" / "authz" / "kb.yaml"
+_KB_YAML = Path(__file__).parent.parent / "authz" / "kb.yaml"
 # pacod-id decides by the manifest kb pushes; the fake by the same file.
 _RULES = Catalog([Manifest.from_yaml(_KB_YAML.read_text(encoding="utf-8"))])
 

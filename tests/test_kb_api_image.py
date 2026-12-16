@@ -34,10 +34,10 @@ def test_the_image_has_what_kb_api_reads() -> None:
     dockerfile = (_ROOT / "Dockerfile.api").read_text(encoding="utf-8")
     copied = set(re.findall(r"^COPY ([\w./]+) ", dockerfile, re.MULTILINE))
     copied = {name.rstrip("/") for name in copied}
-    assert {"kb_api", "kblog", "web/authz/kb.yaml"} <= copied
-    # Of the UI's files, kb's roles alone.
-    assert {name for name in copied if name.startswith("web")} == {"web/authz/kb.yaml"}
-    assert MANIFEST_PATH.resolve() == (_ROOT / "web/authz/kb.yaml").resolve()
+    assert {"kb_api", "kblog", "authz/kb.yaml"} <= copied
+    # Nothing of the UI's.
+    assert not {name for name in copied if name.startswith("web")}
+    assert MANIFEST_PATH.resolve() == (_ROOT / "authz/kb.yaml").resolve()
 
 
 def test_dev_has_the_dependencies_of_kb_api_too() -> None:

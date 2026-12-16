@@ -10,7 +10,7 @@ never at import:
 * ``verifier`` — checks the access tokens sign-in yields (issuer, audience ``pacod-kb``,
   a person's session);
 * ``cache`` — the copy of kb's bindings, disabled accounts and ended sessions;
-* ``catalog`` — kb's rules (``web/authz/kb.yaml``): a person's kb role comes from what it
+* ``catalog`` — kb's rules (``authz/kb.yaml``): a person's kb role comes from what it
   allows, not from a binding's name.
 
 Not configured (``PACOD_ID_ISSUER`` or a secret blank): :meth:`IdSettings.from_env` is
@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 PRODUCT = "kb"
 AUDIENCE = "pacod-kb"
 PLATFORM = ("platform",)
-MANIFEST_PATH = Path(__file__).parent / "authz" / "kb.yaml"
+MANIFEST_PATH = Path(__file__).parent.parent / "authz" / "kb.yaml"
 # The catalogue push retries with backoff: first wait, longest wait (seconds).
 CATALOG_RETRY = (2.0, 60.0)
 # A person's kb role: the first whose permission the catalogue allows at the platform.
