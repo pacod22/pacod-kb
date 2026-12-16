@@ -215,7 +215,10 @@ BROKER_TIMEOUT_SECONDS=5              # per call, 1 to 30
 ### 3.1 Ingesting
 
 From the UI (**Ingest**), from the dropzone, or with the CLI inside the pipeline container
-(`make ingest URL=…`, `make ingest-file FILE=…`, or `docker exec kb-pipeline kb …`):
+(`make ingest URL=…`, `make ingest-file FILE=…`, or `docker exec kb-pipeline kb …`). With levels,
+Ingest's **Where** chooses the shared project that is active or a space; a space's documents go
+through kb-api ([levels.md](levels.md#adding-documents-and-the-list-of-them)), and **Documents**
+lists both:
 
 ```sh
 kb ingest path/to/file.pdf                    # any file: docs/entries.md, Which files are read
@@ -254,7 +257,7 @@ reinstates the earlier version. `kb watch --interval 1800` polls.
 Supported languages: `en`, `de`, `bg`, `ru`, `sr`, `mk`, `hr`, `sl` (others are refused; an
 undetectable language is accepted as `unknown` with a warning).
 
-**Advanced mode** (levels only: a space's Documents page, or `mode=advanced` on kb-api's
+**Advanced mode** (levels only: Ingest with a space as Where, or `mode=advanced` on kb-api's
 `POST /v1/spaces/{id}/documents`) reads a file for entries after it has been ingested
 ([entries.md](entries.md#reading-documents-for-entries)). The reader is an agent: kb-api's worker
 runs its loop, its tools on entries, its decisions and its budget, and has each turn of the model

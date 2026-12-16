@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response, StreamingResponse
 
 from web.kb_api import KbApiError, Levels, LevelsDep, not_allowed, not_found
@@ -385,22 +385,25 @@ async def documents(request: Request, levels: LevelsDep, space_id: str) -> HTMLR
     return await _documents(request, levels, space_id)
 
 
-async def _documents(
-    request: Request, levels: Levels, space_id: str, error: KbApiError | None = None
-) -> HTMLResponse:
+async def _documents(request: Request, levels: Levels, space_id: str) -> HTMLResponse:
+    """Its documents; they are added on Ingest (web/routers/ingest.py), with this space chosen."""
     place = await readable(levels, space_id)
     docs = (await levels.get("spaces", space_id, "documents"))["documents"]
-    return page(request, "documents.html", _table(place, docs), error=error)
+    return page(request, "documents.html", _table(place, docs))
 
 
-def _table(place: Place, docs: list[dict[str, Any]]) -> dict[str, Any]:
-    # While something is under way the table asks for itself again.
-    busy = any(
+def under_way(docs: list[dict[str, Any]]) -> bool:
+    """Whether any of kb-api's *docs* is being read, read for entries or erased: a table of
+    them asks for itself again while so."""
+    return any(
         d["status"] in ("sending", "reading", "erasing")
         or (d.get("read_for_entries") or {}).get("status") in ("waiting", "asking")
         for d in docs
     )
-    return {"place": place, "docs": docs, "busy": busy}
+
+
+def _table(place: Place, docs: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"place": place, "docs": docs, "busy": under_way(docs)}
 
 
 @router.get("/{space_id}/documents/table", response_class=HTMLResponse)
@@ -409,92 +412,6 @@ async def documents_table(request: Request, levels: LevelsDep, space_id: str) ->
     place = await find(levels, check_id(space_id))
     docs = (await levels.get("spaces", space_id, "documents"))["documents"]
     return templates.TemplateResponse(request, "spaces/_documents.html", _table(place, docs))
-
-
-def _folder(paths: list[str], index: int, file: UploadFile) -> str:
-    """The folders a file came from: what the page said of it (a picked folder's files), or
-    the path some browsers send as its name."""
-    given = paths[index] if index < len(paths) else ""
-    if not given and "/" in (file.filename or "").replace("\\", "/"):
-        given = file.filename or ""
-    return given
-
-
-def _hidden(folder: str, name: str) -> bool:
-    """Whether a file of a picked folder is a hidden one, or in a hidden folder."""
-    if not folder:
-        return False  # chosen by itself
-    parts = (folder + "/" + name).replace("\\", "/").split("/")
-    return any(part.startswith(".") and part not in (".", "..") for part in parts)
-
-
-@router.post("/{space_id}/files")
-async def add_files(
-    request: Request,
-    levels: LevelsDep,
-    space_id: str,
-    files: Annotated[list[UploadFile | str] | None, File()] = None,
-    replace: Annotated[bool, Form()] = False,
-    mode: Annotated[str, Form()] = "basic",
-    paths: Annotated[list[str] | None, Form()] = None,
-) -> Response:
-    """*mode*: basic, or advanced (read for entries too). *paths*: of each file, in their
-    order, the folder path the page took from a picked folder; blank for single files."""
-    mode = "advanced" if mode == "advanced" else "basic"
-    files = files or []
-    paths = paths if paths is not None and len(paths) == len(files) else []
-    refused: list[KbApiError] = []
-    # A picker left empty comes as a file with no name, which arrives as text. A picked folder's
-    # hidden files (.DS_Store, .git/…) are no documents.
-    chosen = [
-        (i, f)
-        for i, f in enumerate(files)
-        if not isinstance(f, str) and not _hidden(_folder(paths, i, f), f.filename or "")
-    ]
-    if not chosen:  # the pickers, left empty
-        told = KbApiError(422, "no_files", "Choose files, or a folder.")
-        return await _documents(request, levels, space_id, told)
-    for index, file in chosen:
-        try:
-            await levels.call(
-                "POST", "spaces", check_id(space_id), "documents",
-                files={"file": (file.filename or "", file.file)},
-                data={
-                    "replace": str(replace).lower(),
-                    "mode": mode,
-                    "path": _folder(paths, index, file),
-                },
-            )
-        except KbApiError as exc:
-            if exc.status not in (409, 413, 422):
-                raise
-            message = f"{file.filename}: {exc.message}"
-            if exc.code == "name_taken":
-                message += " Tick “Replace” to put this one in its place."
-            refused.append(KbApiError(exc.status, exc.code, message))
-    if refused:
-        # Those that were taken are in the table by now.
-        told = KbApiError(refused[0].status, "refused", "\n".join(e.message for e in refused))
-        return await _documents(request, levels, space_id, told)
-    return back(f"/{space_id}/documents", "added-advanced" if mode == "advanced" else "added")
-
-
-@router.post("/{space_id}/pages")
-async def add_page(
-    request: Request,
-    levels: LevelsDep,
-    space_id: str,
-    url: Annotated[str, Form()] = "",
-    replace: Annotated[bool, Form()] = False,
-) -> Response:
-    body = {"url": url, "replace": replace}
-    try:
-        await levels.call("POST", "spaces", check_id(space_id), "pages", json=body)
-    except KbApiError as exc:
-        if exc.status not in (409, 422):
-            raise
-        return await _documents(request, levels, space_id, exc)
-    return back(f"/{space_id}/documents", "added")
 
 
 @router.post("/{space_id}/workspaces")

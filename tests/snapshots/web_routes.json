@@ -2280,6 +2280,47 @@
      "summary": "Delete Bulk"
     }
    },
+   "/kb/pipeline/documents/spaces": {
+    "get": {
+     "description": "The spaces' rows alone, for Documents while any of them is under way.",
+     "operationId": "space_documents_kb_pipeline_documents_spaces_get",
+     "parameters": [
+      {
+       "in": "query",
+       "name": "status",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Status",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "text/html": {
+         "schema": {
+          "type": "string"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Space Documents"
+    }
+   },
    "/kb/pipeline/documents/{doc_id}": {
     "delete": {
      "operationId": "delete_document_route_kb_pipeline_documents__doc_id__delete",
@@ -2558,8 +2599,19 @@
    },
    "/kb/pipeline/ingest": {
     "get": {
+     "description": "*where*: ``shared``, or the id of a space; blank: shared for kb's editors, otherwise the\nfirst space the person may add to.",
      "operationId": "ingest_form_kb_pipeline_ingest_get",
      "parameters": [
+      {
+       "in": "query",
+       "name": "where",
+       "required": false,
+       "schema": {
+        "default": "",
+        "title": "Where",
+        "type": "string"
+       }
+      },
       {
        "in": "query",
        "name": "supersedes",
@@ -8149,6 +8201,27 @@
    "resend_invitation"
   ],
   [
+   "/kb/pipeline/ingest",
+   [
+    "GET"
+   ],
+   "ingest_form"
+  ],
+  [
+   "/kb/pipeline/documents",
+   [
+    "GET"
+   ],
+   "documents"
+  ],
+  [
+   "/kb/pipeline/documents/spaces",
+   [
+    "GET"
+   ],
+   "space_documents"
+  ],
+  [
    "/kb/pipeline/",
    [
     "GET"
@@ -8310,13 +8383,6 @@
    "delete_project"
   ],
   [
-   "/kb/pipeline/documents",
-   [
-    "GET"
-   ],
-   "documents"
-  ],
-  [
    "/kb/pipeline/documents/{doc_id}",
    [
     "GET"
@@ -8350,13 +8416,6 @@
     "POST"
    ],
    "delete_bulk"
-  ],
-  [
-   "/kb/pipeline/ingest",
-   [
-    "GET"
-   ],
-   "ingest_form"
   ],
   [
    "/kb/pipeline/ingest",
@@ -9220,6 +9279,20 @@
    "remove"
   ],
   [
+   "/kb/spaces/{space_id}/files",
+   [
+    "POST"
+   ],
+   "add_files"
+  ],
+  [
+   "/kb/spaces/{space_id}/pages",
+   [
+    "POST"
+   ],
+   "add_page"
+  ],
+  [
    "/kb/spaces",
    [
     "GET"
@@ -9302,20 +9375,6 @@
     "GET"
    ],
    "documents_table"
-  ],
-  [
-   "/kb/spaces/{space_id}/files",
-   [
-    "POST"
-   ],
-   "add_files"
-  ],
-  [
-   "/kb/spaces/{space_id}/pages",
-   [
-    "POST"
-   ],
-   "add_page"
   ],
   [
    "/kb/spaces/{space_id}/workspaces",

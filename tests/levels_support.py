@@ -329,6 +329,11 @@ class Through(httpx.AsyncBaseTransport):
         return httpx.Response(r.status_code, headers=r.headers, content=r.content)
 
 
+def _ui(path: str) -> str:
+    """A page of the spaces' (``/kb/spaces`` + *path*), or one named in full (``/kb/…``)."""
+    return path if path.startswith("/kb/") else f"/kb/spaces{path}"
+
+
 class Screens:
     """The UI over kb-api, in one browser."""
 
@@ -341,7 +346,7 @@ class Screens:
         login_as(self.browser, self.levels.fake, None, sub=person.sub, email=email)
 
     def get(self, path: str = "", **kwargs: Any) -> httpx.Response:
-        return self.browser.get(f"/kb/spaces{path}", **kwargs)
+        return self.browser.get(_ui(path), **kwargs)
 
     def page(self, path: str = "") -> str:
         r = self.get(path)
@@ -350,9 +355,7 @@ class Screens:
 
     def post(self, path: str, **form: Any) -> httpx.Response:
         files = form.pop("files", None)
-        return self.browser.post(
-            f"/kb/spaces{path}", data=form, files=files, follow_redirects=False
-        )
+        return self.browser.post(_ui(path), data=form, files=files, follow_redirects=False)
 
     def done(self, path: str, **form: Any) -> str:
         """A form that works: the page it leads to."""
@@ -366,9 +369,13 @@ class Screens:
 
 @contextmanager
 def screens_running(
-    levels: Levels, monkeypatch: pytest.MonkeyPatch, transport: Any = None
+    levels: Levels,
+    monkeypatch: pytest.MonkeyPatch,
+    transport: Any = None,
+    pipeline: httpx.AsyncBaseTransport | None = None,
 ) -> Iterator[Screens]:
-    """The fixture ``screens`` (conftest.py)."""
+    """The fixture ``screens`` (conftest.py). *pipeline*: what kb-ui's own calls to the
+    pipeline (the shared projects) reach; by default a pipeline that does not answer."""
     from web.app import app as web_app
 
     def _no_pipeline(_request: httpx.Request) -> httpx.Response:
@@ -377,7 +384,7 @@ def screens_running(
     monkeypatch.setenv("KB_API_URL", "http://kb-api.test")
     web_app.state.kb_api_transport = transport or Through(levels.client)
     try:
-        with web_client(levels.fake, httpx.MockTransport(_no_pipeline)) as browser:
+        with web_client(levels.fake, pipeline or httpx.MockTransport(_no_pipeline)) as browser:
             yield Screens(levels, browser)
     finally:
         del web_app.state.kb_api_transport

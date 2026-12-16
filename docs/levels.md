@@ -8,7 +8,7 @@ one organisation, one workspace, or one person.
 | **Shared** | Today's projects | Viewers, editors and admins of kb |
 | **Organisation** | One of pacod-id's organisations, the same ones the other products use | Its members and curators |
 | **Workspace** | A workspace of kb's own, inside an organisation | Its viewers, editors and curators, and the organisation's curators |
-| **Private** | One space per person and organisation | Its owner, nobody else |
+| **Private** | One space per person and organisation | Its owner, nobody else; kb's administrators see its documents' names in Documents |
 
 The service `kb-api` keeps the levels and decides who reads them. The pipeline stores and
 searches their documents.
@@ -39,8 +39,25 @@ workspace, and to pacod-id's administrators:
 2. The curator creates workspaces and invites people.
 3. Everybody finds their organisations, workspaces and private spaces under Spaces.
 
-Someone with such a role, and none of kb's own (`viewer`, `editor`, `admin`), sees these pages
-and nothing else.
+Someone with such a role, and none of kb's own (`viewer`, `editor`, `admin`), sees these pages,
+and Documents and Ingest for their spaces alone, and nothing else.
+
+## Adding documents, and the list of them
+
+Documents are added in one place, **Ingest**, whose **Where** says where they go: the shared
+project that is active (kb's editors), or any space the person may add to. A space's
+**Documents** tab lists what is in it, and its **Add documents** opens Ingest with the space
+chosen. Into a space go files, a folder with everything in it, or a web page, in Basic or
+Advanced mode ([entries.md](entries.md#reading-documents-for-entries)); the shared project's
+options (document type, supersedes, conversion, security scan, language) are the shared
+project's alone.
+
+**Documents** lists the shared project's documents and those of every space the person may read,
+each with **Where** it is. kb's administrators see every space's, other people's private spaces'
+too: the name, where and how it stands, not what it holds, and opening one is refused to them as
+to anyone who may not read the space (kb-api `GET /v1/documents`). kb-ui reads a space's
+documents from kb-api, as the person, never from the pipeline
+([below](#how-the-pipeline-keeps-levels-apart)).
 
 ## Roles
 
@@ -117,7 +134,9 @@ kb cannot know of them, so ask.
 
 ## Private spaces
 
-Everyone with a role in an organisation, or in one of its workspaces, has one there. What is in
+Everyone with a role in an organisation, or in one of its workspaces, has one there. kb's
+administrators see the names of its documents in their list of every space's
+([above](#adding-documents-and-the-list-of-them)), not what they hold. What is in
 it is sent to no AI provider, neither to convert it nor for the security scan. Its owner alone can
 let the AI agents that work for them read it, which does send what they read to the agents' provider
 ([agents.md](agents.md#private-spaces)). And a file they add in Advanced mode, or read for entries

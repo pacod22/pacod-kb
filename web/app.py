@@ -40,6 +40,7 @@ from web.routers import entry_types as entry_types_router
 from web.routers import explore as explore_router
 from web.routers import exporting as exporting_router
 from web.routers import importing as importing_router
+from web.routers import ingest as ingest_router
 from web.routers import members as members_router
 from web.routers import pipeline as pipeline_router
 from web.routers import publishing as publishing_router
@@ -373,6 +374,7 @@ async def inject_sidebar_project_context(
 
 app.include_router(auth_router.router)
 app.include_router(members_router.router)
+app.include_router(ingest_router.router)  # before the pipeline's: /documents/spaces
 app.include_router(pipeline_router.router)
 app.include_router(qdrant_router.router)
 app.include_router(broker_router.router)
@@ -386,6 +388,7 @@ app.include_router(exporting_router.router)
 app.include_router(importing_router.router)
 app.include_router(entries_router.router)  # before the spaces: /kb/spaces/entries is none
 app.include_router(entry_types_router.router)  # so is this: /kb/spaces/types
+app.include_router(ingest_router.space_router)  # a space's /files and /pages
 app.include_router(spaces_router.router)
 
 

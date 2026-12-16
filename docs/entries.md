@@ -182,7 +182,8 @@ would be left out, and does nothing until told to.
 
 ## Reading documents for entries
 
-A space's **Documents** page adds files, or a folder with everything in it, in one of two modes:
+**Ingest**, with a space as **Where** (a space's **Documents** tab opens it so, with **Add
+documents**), adds files, or a folder with everything in it, in one of two modes:
 
 - **Basic**: each file is converted to Markdown and kept for searches. Nothing else happens.
 - **Advanced**: the same, and then **the reader**, an AI agent, reads the file for entries of the

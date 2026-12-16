@@ -5,13 +5,17 @@
 <header class="page-header">
   <div>
     <h1 class="page-title">Documents</h1>
-    {% if active_project %}
-    <p class="page-subtitle">Project: <strong>{{ active_project }}</strong></p>
+    {% if not shared %}
+    <p class="page-subtitle">The documents of your spaces.</p>
+    {% elif active_project %}
+    <p class="page-subtitle">Project: <strong>{{ active_project }}</strong>{% if levels_on %}, and the spaces' documents{% endif %}</p>
     {% else %}
     <p class="page-subtitle">Browse, filter, and maintain ingested knowledge sources.</p>
     {% endif %}
   </div>
   <div class="page-actions">
+    {% if levels_on %}<a href="/kb/pipeline/ingest" class="btn btn-sm btn-primary">{{ icon("upload", 14) }} Add</a>{% endif %}
+    {% if shared %}
     <button type="button" id="bulk-delete-btn"
             class="btn btn-sm btn-danger hidden"
             hx-post="/kb/pipeline/documents/delete-bulk"
@@ -22,6 +26,7 @@
       {{ icon("trash", 14) }} Delete (<span id="sel-count">0</span>)
     </button>
     <a href="/kb/pipeline/export" class="btn btn-sm">{{ icon("download", 14) }} Export JSON</a>
+    {% endif %}
   </div>
 </header>
 
@@ -32,6 +37,7 @@
              placeholder="Filter visible rows..."
              aria-label="Filter visible rows"
              oninput="filterDocs(this.value)">
+      {% if shared %}
       <div class="toolbar-actions">
         <button type="button" id="export-sources-btn"
                 class="btn btn-sm"
@@ -44,6 +50,7 @@
           Export Sources CSV <span id="export-sel-label-csv"></span>
         </button>
       </div>
+      {% endif %}
     </div>
 
     <div class="tabs pills" role="group" aria-label="Status filter">
@@ -60,29 +67,36 @@
 </section>
 
 <div id="bulk-delete-result"></div>
+{% if trouble %}<div class="notice warn" role="status">{{ icon("circle-alert") }}<div class="notice-text"><span>The spaces' documents cannot be shown just now: {{ trouble }}</span></div></div>{% endif %}
 
-{% if not manifests %}
+{% if not manifests and not space_docs %}
   <div class="empty">No documents found.</div>
 {% else %}
 <div class="stack-sm">
   <div class="table-shell">
-    <table class="compact stack-table">
+    <table class="compact stack-table" id="docs-table">
       <thead>
         <tr>
+          {% if shared %}
           <th class="table-col-check">
             <input type="checkbox" id="select-all" onclick="toggleAll(this)"
                    title="Select all" aria-label="Select all">
           </th>
           <th class="table-col-doc">Doc ID</th>
+          {% endif %}
           <th>Title</th>
+          {% if levels_on %}<th>Where</th>{% endif %}
+          {% if shared %}
           <th class="table-col-type">Type</th>
           <th class="table-col-lang">Lang</th>
           <th class="table-col-chunks num">Chunks</th>
+          {% endif %}
           <th class="table-col-status">Status</th>
           <th class="table-col-date">Ingested</th>
           <th class="table-col-actions"><span class="visually-hidden">Actions</span></th>
         </tr>
       </thead>
+      {% if levels_on %}{% include "pipeline/_space_rows.html" %}{% endif %}
       <tbody id="docs-tbody">
         {% for m in manifests %}
         <tr class="doc-row table-click-row"
@@ -103,6 +117,7 @@
               <span class="badge neutral">superseded</span>
             {% endif %}
           </td>
+          {% if levels_on %}<td data-label="Where" class="small">Shared</td>{% endif %}
           <td data-label="Type">
             <span class="fmt-badge">{{ m.get('doc_type', '—') }}</span>
           </td>
@@ -144,7 +159,8 @@
       </tbody>
     </table>
   </div>
-  <p class="muted xs">{{ manifests | length }} document{{ 's' if manifests | length != 1 }}</p>
+  {% set total = manifests | length + space_docs | length %}
+  <p class="muted xs">{{ total }} document{{ 's' if total != 1 }}</p>
 </div>
 {% endif %}
 
@@ -190,7 +206,7 @@ function exportSources(fmt) {
 }
 
 function filterDocs(q) {
-  const rows = document.querySelectorAll('#docs-tbody tr.doc-row');
+  const rows = document.querySelectorAll('#docs-table tr.doc-row');
   const lq = q.toLowerCase();
   rows.forEach(r => {
     const hide = lq ? !r.textContent.toLowerCase().includes(lq) : false;
@@ -207,19 +223,28 @@ function filterDocs(q) {
 // set initial label on load
 updateBulkActions();
 
-document.querySelectorAll('#docs-tbody .doc-row').forEach(function(row) {
-  row.addEventListener('click', function(ev) {
-    if (ev.target.closest('a, button, input, label')) return;
+// On the table, not on each row: the spaces' rows are swapped in anew while any is under way.
+const docsTable = document.getElementById('docs-table');
+if (docsTable) {
+  docsTable.addEventListener('click', function(ev) {
+    const row = ev.target.closest('tr.doc-row');
+    if (!row || ev.target.closest('a, button, input, label')) return;
     const href = row.dataset.href;
     if (href) window.location = href;
   });
-  row.addEventListener('keydown', function(ev) {
+  docsTable.addEventListener('keydown', function(ev) {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
-    if (ev.target.closest('a, button, input, label')) return;
+    const row = ev.target.closest('tr.doc-row');
+    if (!row || ev.target.closest('a, button, input, label')) return;
     ev.preventDefault();
     const href = row.dataset.href;
     if (href) window.location = href;
   });
+}
+// Rows swapped in anew are filtered as the rest.
+document.body.addEventListener('htmx:afterSettle', function() {
+  const filter = document.getElementById('doc-filter');
+  if (filter && filter.value) filterDocs(filter.value);
 });
 </script>
 {% endblock %}
