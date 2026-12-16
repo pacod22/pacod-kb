@@ -13,6 +13,21 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 ---
 
+## Upgrade notes: December 2026 — kb-api always runs
+
+kb-api, the levels' service (organisations, workspaces, private spaces: [docs/levels.md](docs/levels.md)),
+no longer waits for the profile `kb-levels`: it runs with kb-pipeline and kb-ui, and kb-ui's
+replacement will rely on it for who is signed in. On an installation that ran without it:
+
+1. `git pull`, then `make setup`: it fills in `PIPELINE_LEVELS_SECRET` (kb-api's key to the
+   pipeline) if `.env` lacks it; `make check-env` now asks for it.
+2. `make up`: kb-api starts, with its data in the volume `kb-api-data` (or PostgreSQL when
+   `KB_API_DB_HOST` is set), and kb-ui finds it at `KB_API_URL`, `http://kb-api:8000` when blank.
+   The UI then shows Spaces, Explore, Review and Search to those with a role in an organisation
+   or workspace, and to pacod-id's administrators.
+
+`kb-levels` in `COMPOSE_PROFILES` is accepted and ignored, so nothing needs removing.
+
 ## Upgrade notes: December 2026 — the reader as an agent
 
 Rebuild and restart kb-pipeline, kb-api and kb-ui together (`make upgrade`, or the stack's

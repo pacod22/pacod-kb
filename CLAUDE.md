@@ -45,7 +45,7 @@ It exits 1 when a corpus file does not ingest with status `ok` and its declared 
 make setup          # write/complete .env from .env.example: every blank secret the configured profiles need
                     # (scripts/init-env.sh; never printed; refuses to replace one existing data depends on)
 # Shared network pacod-net (pacod-stack/docs/NETWORK.md): docker-compose.yml is the app file
-# (kb-pipeline, kb-ui, always on, no profile; kb-api with the profile kb-levels; depends_on shared components with required: false);
+# (kb-pipeline, kb-ui, kb-api, always on, no profile; depends_on shared components with required: false);
 # docker-compose.standalone.yml holds kb's copies of the shared components, by COMPOSE_PROFILES in
 # .env: server (pacod-qdrant), db (pacod-postgres + pacod-db-init), id (pacod-id, its DB on
 # pacod-postgres), mailpit (pacod-mailpit), dev-gateway (pacod-gw = gw-lite, + gw-mock).
@@ -109,7 +109,7 @@ Operator and reader docs: `docs/runbook.md` (running it), `docs/architecture.md`
 
 ### Containers
 
-`kb-api` (docs/levels.md; not drawn) runs only with the profile `kb-levels`: kb-ui calls it with the signed-in person's access token, pacod-gw calls its `/mcp` with an agent's service token (docs/agents.md), and it calls the pipeline with `PIPELINE_LEVELS_SECRET`.
+`kb-api` (docs/levels.md; not drawn) always runs (the profile `kb-levels` it once needed is ignored): kb-ui calls it with the signed-in person's access token, pacod-gw calls its `/mcp` with an agent's service token (docs/agents.md), and it calls the pipeline with `PIPELINE_LEVELS_SECRET`.
 
 ```
 Browser ── sign-in pages, authorize, logout ──▶ pacod-id public listener (KB_ID_ISSUER, :8070)

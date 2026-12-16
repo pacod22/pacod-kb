@@ -142,11 +142,11 @@ def test_every_service_joins_pacod_net_and_only_id_traffic_joins_pacod_admin_net
         assert service["container_name"] == name
 
 
-def test_the_app_file_holds_kb_alone_and_runs_without_a_profile_but_for_kb_api() -> None:
+def test_the_app_file_holds_kb_alone_and_runs_without_a_profile() -> None:
     assert set(_APP) == {"kb-pipeline", "kb-ui", "kb-api"}
     for name, service in _APP.items():
-        # The levels are an installation's choice; nothing new runs without it.
-        assert service.get("profiles") == (["kb-levels"] if name == "kb-api" else None), name
+        # kb-api too: the UI relies on it (MIGRATIONS.md).
+        assert service.get("profiles") is None, name
         # Shared components come from either stack: never a hard dependency.
         for dep, spec in (service.get("depends_on") or {}).items():
             if dep not in _APP:

@@ -17,13 +17,12 @@ A level holds documents and [entries](entries.md): things with fields, such as s
 meetings. What is in one can be [shared](#sharing) with the one above. Of an organisation's and
 a workspace's, AI agents read [what is published](agents.md).
 
-## Turning them on
+## Running them
 
-Levels are off unless an installation asks for them:
-
-1. Add `kb-levels` to `COMPOSE_PROFILES` in `.env`.
-2. `make setup`, which fills in `PIPELINE_LEVELS_SECRET` and `KB_API_URL`.
-3. `make up`.
+`kb-api` always runs, with kb-pipeline and kb-ui (`make up`); `make setup` fills in
+`PIPELINE_LEVELS_SECRET`, its key to the pipeline. kb-ui finds it at `KB_API_URL`
+(`http://kb-api:8000` when blank). Up to December 2026 it ran only with the profile `kb-levels`;
+that name is still accepted in `COMPOSE_PROFILES`, and ignored.
 
 `kb-api` keeps its data in a SQLite file in the volume `kb-api-data`, or in PostgreSQL when
 `KB_API_DB_HOST` names a server. On the stack's own (`pacod-postgres`), `pacod-db-init` makes the
@@ -161,8 +160,7 @@ kb-api's audit log keeps who looked and what they copied. Every private space's 
 to its owner from the start.
 
 A deleted account is reported to pacod-id as erased only once its last private space is gone.
-That makes it kb-api's task. kb-ui, which does it on an installation without levels, leaves it
-alone when `KB_API_URL` is set.
+That makes it kb-api's task.
 
 ## How the pipeline keeps levels apart
 
