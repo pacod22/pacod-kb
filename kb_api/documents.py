@@ -216,6 +216,19 @@ def list_of(s: Session, space: Space) -> list[Document]:
     return sorted(docs, key=lambda d: d.added_at, reverse=True)
 
 
+def every(s: Session) -> list[tuple[Document, Space]]:
+    """The documents of every space that is not locked or going, each with its space, newest
+    first: kb's administrators' list (kb-ui's Documents). Those of entries are left out, as in
+    :func:`list_of`."""
+    query = (
+        select(Document, Space)
+        .join(Space, Space.id == Document.space_id)
+        .where(Document.entry_id.is_(None), Space.status == "active")
+    )
+    rows = [(doc, space) for doc, space in s.execute(query).tuples()]
+    return sorted(rows, key=lambda row: row[0].added_at, reverse=True)
+
+
 def files_of(s: Session, entry_id: str) -> list[Document]:
     docs = s.scalars(select(Document).where(Document.entry_id == entry_id))
     return sorted(docs, key=lambda d: (d.name.casefold(), d.id))

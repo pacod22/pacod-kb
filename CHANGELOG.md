@@ -8,6 +8,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- kb-api `GET /v1/documents`, for kb's administrators: every space's documents, newest first,
+  each with where it is (`where`: kind, name, organisation, a private space's owner) and whether
+  they may open it (`may_read`); of a space they may not read, no path, error or reading.
+
 - **Activity** (kb-ui, admins): a log of every AI call, search and AI agent's tool call, as runs
   (an ingest, a reading for entries across its turns, a search, a tool call) and their steps,
   with what each was sent and answered, its model, tokens, cost and time. Kept
@@ -167,6 +171,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **One place to add documents, one list of them** (levels): Ingest's **Where** chooses the shared
+  project that is active or a space the person may add to; a space's files, folders and web pages
+  (Basic or Advanced) go through kb-api as before. A space's Documents tab keeps its list, and
+  **Add documents** opens Ingest with the space chosen. **Documents** lists the shared project's
+  documents and those of the spaces the person may read, with a Where column; kb's administrators
+  see every space's, other people's private spaces' by name only. People with roles in spaces
+  alone get Ingest and Documents too, for their spaces. kb-ui reads spaces' documents from
+  kb-api only: the pipeline's ordinary key still reaches no space.
 - **Advanced reading is an agent, the reader**, kept as versions in the pipeline's ledger
   (`agent_definitions`, `agent_versions`, `agent_deployments`): what it may use (its tools, each
   of which can be switched off) and the rules it works under (decisions, budget), with their

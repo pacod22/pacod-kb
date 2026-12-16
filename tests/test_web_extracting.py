@@ -38,7 +38,7 @@ def test_files_and_a_folder_added_in_advanced_mode(
 ) -> None:
     gw = _model(turn(TENDER, JANE, CONTACT), turn(FINISH))
     screens.sign_in(curator)
-    form = screens.page(f"/{sales}/documents")
+    form = screens.page(f"/kb/pipeline/ingest?where={sales}")
     assert 'name="mode" value="advanced"' in form and "webkitdirectory" in form
     assert "sends these files to the AI provider" not in form  # a workspace: not private
 
@@ -103,7 +103,8 @@ def test_nothing_chosen(screens: Screens, curator: Person, sales: str) -> None:
 
 def test_the_private_space_says_where_advanced_files_go(screens: Screens, curator: Person) -> None:
     screens.sign_in(curator)
-    assert "sends these files to the AI provider" in screens.page(f"/{curator.private()}/documents")
+    form = screens.page(f"/kb/pipeline/ingest?where={curator.private()}")
+    assert "sends these files to the AI provider" in form
 
 
 def test_a_folders_hidden_files_are_left_aside(

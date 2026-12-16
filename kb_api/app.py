@@ -332,6 +332,40 @@ async def list_documents(space_id: str, ask: Asks) -> dict[str, Any]:
     return {"documents": await ask.kb.db.run(_list)}
 
 
+@router.get("/documents")
+async def every_document(ask: Asks) -> dict[str, Any]:
+    """Every space's documents, newest first, for kb's administrators (kb-ui's Documents):
+    other people's private spaces' too, by name only. *may_read*: whether the administrator
+    may open the document, as anyone else may."""
+    access = ask.access
+    if not access.kb_admin:
+        raise not_allowed()
+
+    def _list(s: Session) -> list[dict[str, Any]]:
+        rows = documents.every(s)
+        docs = [doc for doc, _ in rows]
+        names = shown.names(s, docs)
+        owners = shown.people(s, {x.owner for _, x in rows if x.owner})
+        organisations = {o.organisation_id: o.name for o in spaces.organisations(s)}
+        read = extracting.latest(s, [d.id for d in docs])
+        may_read: dict[str, bool] = {}
+        out = []
+        for doc, space in rows:
+            if space.id not in may_read:
+                may_read[space.id] = access.may("read", space)
+            told = shown.document(doc, names, read.get(doc.id))
+            if not may_read[space.id]:
+                # Its name and how it stands, nothing of what it holds: the title the pipeline
+                # read is the file's own heading.
+                told.update(title=doc.name, path="", error="", read_for_entries=None)
+            told["where"] = shown.where(access, space, organisations, owners)
+            told["may_read"] = may_read[space.id]
+            out.append(told)
+        return out
+
+    return {"documents": await ask.kb.db.run(_list)}
+
+
 class _Send:
     """Hands a document to the pipeline, keeping the database in step with what it answers."""
 

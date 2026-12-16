@@ -123,3 +123,15 @@ async def _levels(request: Request, me: Principal = Depends(require_person)) -> 
 
 
 LevelsDep = Annotated[Levels, Depends(_levels)]
+
+
+async def _maybe_levels(
+    request: Request, me: Principal = Depends(require_person)
+) -> Levels | None:
+    """The levels, or None on an installation without them: for pages that are there either
+    way (Ingest, Documents)."""
+    http: httpx.AsyncClient | None = request.app.state.kb_api
+    return None if http is None else Levels(me, request, http)
+
+
+MaybeLevelsDep = Annotated[Levels | None, Depends(_maybe_levels)]

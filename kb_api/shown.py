@@ -100,8 +100,28 @@ def extraction(s: Session, ask: Asking, read: Extraction | None) -> dict[str, An
 
 
 def names(s: Session, docs: list[Document]) -> dict[str, str]:
-    people = s.scalars(select(Person).where(Person.sub.in_({d.added_by for d in docs})))
-    return {p.sub: p.name or p.email for p in people}
+    return people(s, {d.added_by for d in docs})
+
+
+def people(s: Session, subs: set[str]) -> dict[str, str]:
+    """The name of each person, or their e-mail address when they gave none."""
+    found = s.scalars(select(Person).where(Person.sub.in_(subs)))
+    return {p.sub: p.name or p.email for p in found}
+
+
+def where(
+    access: Access, space: Space, organisations: dict[str, str], owners: dict[str, str]
+) -> dict[str, Any]:
+    """Which space a document is in, for a list of every space's: *organisations*' names by
+    pacod-id's id, private spaces' *owners* by sub."""
+    return {
+        "id": space.id,
+        "kind": space.kind,
+        "name": space.name,
+        "organisation": organisations.get(space.organisation_id, ""),
+        "owner": owners.get(space.owner or "", "") if space.kind == "private" else "",
+        "mine": space.owner == access.sub,
+    }
 
 
 def entry(s: Session, ask: Asking, entry: Entry) -> dict[str, Any]:

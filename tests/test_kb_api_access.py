@@ -6,6 +6,7 @@ test_every_route_has_a_rule until it is given one.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -141,6 +142,8 @@ RULES: dict[str, tuple[str | None, int]] = {
     "DELETE /v1/notices": ("own", 200),
     # The log of what AI and agents asked and were answered: kb's administrators'.
     "GET /v1/activity": ("kb_admin", 200),
+    # Every space's documents, by name: test_kb_admins_list_every_spaces_documents.
+    "GET /v1/documents": ("kb_admin", 200),
     "GET /v1/activity/{run_id}": ("kb_admin", 404),
     "GET /v1/activity/{run_id}/steps/{step_id}": ("kb_admin", 404),
 }
@@ -448,6 +451,51 @@ def test_a_locked_or_vanishing_space_is_closed_to_everyone(world: World) -> None
                 assert f"of the {level}" not in person.found(SECRET), (status, name)
                 for r in (person.get("/v1/entries"), person.post("/v1/search", {"query": SECRET})):
                     assert f"of the {level}" not in r.text, (status, name)
+
+
+def test_kb_admins_list_every_spaces_documents(world: World) -> None:
+    """Other people's private spaces' too, by name and how they stand: nothing of what they
+    hold, and opening one is refused as before. No file of an entry, nothing of a locked
+    space."""
+    curator = Person(world.levels, "usr_curator")
+    file = {"file": ("papers.md", b"# Papers")}
+    path = f"/v1/entries/{world.entry['workspace']}/files"
+    r = curator.call("POST", path, files=file, data={"field": "papers"})
+    assert r.status_code == 202, r.text
+    # A title read from what it holds is what it holds.
+    diary = {"file": ("diary.md", f"# The {SECRET} diary\n\nText.".encode())}
+    path = f"/v1/spaces/{world.space['private']}/documents"
+    r = world.people["member"].call("POST", path, files=diary)
+    assert r.status_code == 202, r.text
+    world.levels.settle()
+    read = world.people["member"].ok("GET", f"/v1/documents/{r.json()['id']}")
+    assert read["title"] == f"The {SECRET} diary"  # as its owner sees it
+    for name in ("kb_admin", "everything"):
+        admin = world.people[name]
+        listed = admin.ok("GET", "/v1/documents")["documents"]
+        rows = {d["name"]: d for d in listed}
+        assert set(rows) == {"organisation.md", "workspace.md", "private.md", "diary.md"}, name
+        for row in listed:  # none is theirs to read
+            assert SECRET not in json.dumps(row) and row["title"] == row["name"], (name, row)
+        stamps = [d["added_at"] for d in listed]
+        assert stamps == sorted(stamps, reverse=True)  # newest first
+        own = rows["private.md"]
+        assert own["where"] == {
+            "id": world.space["private"], "kind": "private", "name": "", "organisation": "Acme",
+            "owner": "Member", "mine": False,
+        }  # fmt: skip
+        assert own["may_read"] is False and own["status"] == "ok"
+        assert own["path"] == own["error"] == "" and own["read_for_entries"] is None
+        assert admin.get(f"/v1/documents/{own['id']}").status_code == 404
+        in_sales = rows["workspace.md"]["where"]
+        assert (in_sales["kind"], in_sales["name"], in_sales["organisation"]) == (
+            "workspace", "Sales", "Acme",
+        )  # fmt: skip
+    with world.levels.service.db.session() as s:
+        for space in s.query(Space).filter(Space.kind == "private"):
+            space.status = "locked"
+    listed = world.people["kb_admin"].ok("GET", "/v1/documents")["documents"]
+    assert "private.md" not in {d["name"] for d in listed}
 
 
 # ---- routes that decide in a way of their own --------------------------------------------------

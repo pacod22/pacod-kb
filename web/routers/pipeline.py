@@ -966,14 +966,21 @@ async def delete_project(
     return RedirectResponse("/kb/pipeline/projects", status_code=303)
 
 
-@router.get("/documents", response_class=HTMLResponse)
-async def documents(request: Request, client: PipelineClientDep, status: str = "") -> HTMLResponse:
+async def _settings(client: httpx.AsyncClient) -> dict[str, Any]:
     try:
         settings_resp = await client.get("/settings")
         settings: dict[str, Any] = settings_resp.json() if settings_resp.status_code == 200 else {}
     except Exception:
         settings = {}
-    active_project: str = settings.get("active_project", "")
+    return settings
+
+
+async def shared_documents(
+    client: httpx.AsyncClient, status: str
+) -> tuple[list[dict[str, Any]], str]:
+    """The active project's documents, by *status* (active, superseded, error; blank: all),
+    and the project's name: what Documents (web/routers/ingest.py) shows of the shared ones."""
+    active_project: str = (await _settings(client)).get("active_project", "")
     manifests = await _fetch_documents(client)
     if status == "active":
         manifests = [m for m in manifests if m.get("status") == "ok" and not m.get("valid_until")]
@@ -981,11 +988,7 @@ async def documents(request: Request, client: PipelineClientDep, status: str = "
         manifests = [m for m in manifests if m.get("valid_until")]
     elif status == "error":
         manifests = [m for m in manifests if m.get("status") != "ok"]
-    return templates.TemplateResponse(
-        request,
-        "pipeline/documents.html",
-        {"manifests": manifests, "status": status, "active_project": active_project},
-    )
+    return manifests, active_project
 
 
 @router.get("/documents/{doc_id}", response_class=HTMLResponse)
@@ -1104,10 +1107,9 @@ async def delete_bulk(request: Request, client: PipelineClientDep) -> HTMLRespon
     return HTMLResponse("", headers={"HX-Redirect": "/kb/pipeline/documents"})
 
 
-@router.get("/ingest", response_class=HTMLResponse)
-async def ingest_form(
-    request: Request, client: PipelineClientDep, supersedes: str = ""
-) -> HTMLResponse:
+async def ingest_context(client: httpx.AsyncClient, supersedes: str) -> dict[str, Any]:
+    """What Ingest's shared forms show (web/routers/ingest.py): the documents a new one may
+    supersede, and the settings its options follow."""
     from datetime import date
 
     manifests = await _fetch_documents(client)
@@ -1116,21 +1118,12 @@ async def ingest_form(
         for m in manifests
         if m.get("doc_id") and m.get("status") == "ok" and not m.get("valid_until")
     ]
-    try:
-        settings_resp = await client.get("/settings")
-        settings: dict[str, Any] = settings_resp.json() if settings_resp.status_code == 200 else {}
-    except Exception:
-        settings = {}
-    return templates.TemplateResponse(
-        request,
-        "pipeline/ingest.html",
-        {
-            "supersedes_prefill": supersedes,
-            "documents": documents,
-            "today": date.today().isoformat(),
-            "settings": settings,
-        },
-    )
+    return {
+        "supersedes_prefill": supersedes,
+        "documents": documents,
+        "today": date.today().isoformat(),
+        "settings": await _settings(client),
+    }
 
 
 @router.post("/ingest", response_class=HTMLResponse)

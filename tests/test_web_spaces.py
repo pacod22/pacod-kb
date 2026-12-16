@@ -52,6 +52,10 @@ def test_without_kb_api_nothing_is_new(kb: Any) -> None:
         home = browser.get("/kb").text
         assert "Spaces" not in home and "Shared" not in home
         assert browser.get("/kb/spaces").status_code == 404
+        for path in ("/kb/pipeline/ingest", "/kb/pipeline/documents"):
+            page = browser.get(path).text
+            assert "Document type" in page or "Documents" in page, path
+            assert "ingest-where" not in page and "Where" not in page, path
         sub = login_as(browser, fake, None)
         wait_for_seq(browser, fake.bind(sub, "kb.org_member", ("platform", "organisation:o1")))
         r = browser.get("/kb")
@@ -65,17 +69,26 @@ def test_someone_with_a_role_in_an_organisation_alone(
     r = screens.browser.get("/kb", follow_redirects=False)
     assert (r.status_code, r.headers["location"]) == (303, "/kb/spaces")
     home = screens.page()
-    assert _nav(home) == ["Spaces", "Explore", "Review", "Search"]
+    assert _nav(home) == ["Spaces", "Documents", "Ingest", "Explore", "Review", "Search"]
     assert "Acme" in home and "Your private space" in home
+    # Their spaces' documents, and where to add to them.
+    for path in ("/kb/pipeline/documents", "/kb/pipeline/ingest", "/kb/pipeline/documents/spaces"):
+        assert screens.browser.get(path).status_code == 200, path
     # Nothing of the shared projects, whichever way they ask.
-    for path in ("/kb/pipeline/", "/kb/pipeline/documents", "/kb/pipeline/jobs"):
+    for path in ("/kb/pipeline/", "/kb/pipeline/jobs", "/kb/pipeline/documents/doc1"):
         r = screens.browser.get(path)
         assert r.status_code == 403 and "Go to your spaces" in r.text, path
     for path in ("/kb/users", "/kb/broker"):
         assert screens.browser.get(path).status_code == 403, path
-    r = screens.browser.get("/kb/pipeline/documents", headers={"HX-Request": "true"})
+    r = screens.browser.get("/kb/pipeline/jobs", headers={"HX-Request": "true"})
     assert r.status_code == 403
     assert screens.browser.post("/kb/pipeline/query", data={"query": "x"}).status_code == 403
+    for path in ("/kb/pipeline/ingest", "/kb/pipeline/ingest/urls"):
+        r = screens.browser.post(path, data={"url": "https://example.com/", "urls_text": "x"})
+        assert r.status_code == 403, path
+    r = screens.browser.post("/kb/pipeline/documents/delete-bulk", data={"doc_ids": ["doc1"]})
+    assert r.status_code == 403
+    assert screens.get("/kb/pipeline/ingest?where=shared").status_code == 404
 
 
 def test_someone_with_both_kinds_of_role(
@@ -138,7 +151,10 @@ def test_kb_api_is_down(
         screens.sign_in(member)
         r = screens.get()
         assert r.status_code == 503 and "kb-api cannot be reached" in r.text
-        assert _nav(r.text) == ["Spaces", "Explore", "Review", "Search"]
+        assert _nav(r.text) == ["Spaces", "Documents", "Ingest", "Explore", "Review", "Search"]
+        for path in ("/kb/pipeline/documents", "/kb/pipeline/ingest"):
+            r = screens.get(path)
+            assert r.status_code == 503 and "kb-api cannot be reached" in r.text, path
 
 
 def test_what_is_not_theirs_is_not_there(
@@ -158,9 +174,19 @@ def test_what_is_not_theirs_is_not_there(
         assert "nightingale" not in r.text and "Sales" not in r.text
     for path in (f"/documents/{in_sales}/erase", f"/{sales}/pages", f"/{sales}/remove"):
         assert screens.post(path, url="https://example.com/", name="Sales").status_code == 404
+    # Neither to add to, nor listed.
+    for space in (hidden, sales, acme, "spc_0", "nonsense"):
+        r = screens.get(f"/kb/pipeline/ingest?where={space}")
+        assert r.status_code == 404, (space, r.status_code)
+    ingest = screens.page("/kb/pipeline/ingest")
+    assert "Your private space" in ingest and "Sales" not in ingest
+    assert f'<option value="{acme}"' not in ingest
+    listed = screens.page("/kb/pipeline/documents")
+    assert "nightingale" not in listed and "lark" not in listed and "Sales" not in listed
     # What they may read but not change: no forms, and no for an answer.
     page = screens.page(f"/{acme}")
     assert "Upload" not in page and "Members" not in page and "Settings" not in page
+    assert "Add documents" not in screens.page(f"/{acme}/documents")
     r = screens.get(f"/{acme}/members")
     assert r.status_code == 403 and "Invite" not in r.text
     assert screens.get(f"/{acme}/settings").status_code == 403
@@ -247,7 +273,9 @@ def test_a_file_that_is_there_already(
     r = screens.post(f"/{sales}/files", files=files)
     assert r.status_code == 409
     assert "birds.md: “birds.md” is here already." in r.text and "Tick “Replace”" in r.text
-    assert "new.md" in r.text  # the other one was taken
+    # Ingest again, with the space chosen.
+    assert "The others were added" in r.text and f'action="/kb/spaces/{sales}/files"' in r.text
+    assert "new.md" in screens.page(f"/{sales}/documents/table")  # the other one was taken
     levels.settle()
     screens.done(f"/{sales}/files", files=files[:1], replace="true")
 
@@ -290,6 +318,7 @@ def test_the_private_space_says_what_becomes_of_it(
     page = " ".join(screens.page(f"/{member.private()}").split())
     assert "Only you see what is here" in page
     assert "If you leave Acme, it is locked, and erased after 30 days." in page
+    assert "administrators see the names of its documents" in page
     assert "Members" not in page and "Settings" not in page
 
 
@@ -346,7 +375,8 @@ def test_from_nothing_to_a_workspace_with_members(screens: Screens, levels: Leve
     assert fake.invitations[0]["scope"] == f"organisation:{ORG}"
     page = screens.done(f"/{acme}/members/become-curator")
     assert "You are a curator here now." in page and "Become a curator" not in page
-    assert "Upload" in screens.page(f"/{acme}/documents")
+    assert f"/kb/pipeline/ingest?where={acme}" in screens.page(f"/{acme}/documents")
+    assert "Upload" in screens.page(f"/kb/pipeline/ingest?where={acme}")
 
     page = screens.done(f"/{acme}/workspaces", name="R&D <x>")
     assert "Give it members next." in page and "R&amp;D &lt;x&gt;" in page

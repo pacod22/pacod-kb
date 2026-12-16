@@ -1123,6 +1123,55 @@
      "summary": "Calendar"
     }
    },
+   "/v1/documents": {
+    "get": {
+     "description": "Every space's documents, newest first, for kb's administrators (kb-ui's Documents):\nother people's private spaces' too, by name only. *may_read*: whether the administrator\nmay open the document, as anyone else may.",
+     "operationId": "every_document_v1_documents_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Every Document V1 Documents Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Every Document"
+    }
+   },
    "/v1/documents/{document_id}": {
     "delete": {
      "operationId": "erase_document_v1_documents__document_id__delete",
@@ -5058,6 +5107,13 @@
     "GET"
    ],
    "list_documents"
+  ],
+  [
+   "/v1/documents",
+   [
+    "GET"
+   ],
+   "every_document"
   ],
   [
    "/v1/spaces/{space_id}/documents",

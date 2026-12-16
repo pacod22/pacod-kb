@@ -16,6 +16,10 @@
 {%- set _nav = ([
   {"items": [
     {"label": "Spaces", "href": "/kb/spaces", "icon": "layers", "current": _path.startswith("/kb/spaces") and not _path.startswith(("/kb/spaces/search", "/kb/spaces/review", "/kb/spaces/proposals", "/kb/spaces/explore"))},
+  ] + ([
+    {"label": "Documents", "href": "/kb/pipeline/documents", "icon": "file-text", "current": _path.startswith("/kb/pipeline/documents")},
+    {"label": "Ingest", "href": "/kb/pipeline/ingest", "icon": "upload", "current": _path.startswith("/kb/pipeline/ingest")},
+  ] if not user_can("viewer") else []) + [
     {"label": "Explore", "href": "/kb/spaces/explore", "icon": "map", "current": _path.startswith("/kb/spaces/explore")},
     {"label": "Review", "href": "/kb/spaces/review", "icon": "inbox", "current": _path.startswith(("/kb/spaces/review", "/kb/spaces/proposals"))},
     {"label": "Search", "href": "/kb/spaces/search", "icon": "search", "current": _path.startswith("/kb/spaces/search")},

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "spaces/_macros.html" as ui with context %}
 {% block title %}Ingest{% endblock %}
 {% block content %}
 
@@ -6,10 +7,44 @@
 <header class="page-header">
   <div>
     <h1 class="page-title">Ingest document</h1>
+    {% if place %}
+    <p class="page-subtitle">Add files, a folder or a web page to a space. They are listed in its Documents, and in Documents here.</p>
+    {% else %}
     <p class="page-subtitle">Upload files, add URLs, or queue bulk URL ingestion with runtime-safe options.</p>
+    {% endif %}
   </div>
-  <div class="page-actions"><a href="/kb/pipeline/" class="btn btn-sm">← Dashboard</a></div>
+  {% if shared %}<div class="page-actions"><a href="/kb/pipeline/" class="btn btn-sm">← Dashboard</a></div>{% endif %}
 </header>
+{{ ui.messages(done, error) }}
+{% if trouble %}<div class="notice warn" role="status">{{ icon("circle-alert") }}<div class="notice-text"><span>Spaces cannot be offered just now: {{ trouble }}</span></div></div>{% endif %}
+
+{# ── Where: a shared project or a space (docs/levels.md) ─────────────── #}
+{% if groups %}
+<section class="section-card">
+  <div class="sc-body">
+    <form method="get" action="/kb/pipeline/ingest" class="row">
+      <label class="strong" for="ingest-where">Where</label>
+      <select id="ingest-where" name="where" class="sm" onchange="this.form.submit()">
+        {% if shared %}<option value="shared"{% if not place %} selected{% endif %}>Shared{% if settings.get('active_project') %} · {{ settings.get('active_project') }}{% endif %}</option>{% endif %}
+        {% for organisation, group in groups %}
+        <optgroup label="{{ organisation }}">
+          {% for p in group %}
+          <option value="{{ p.id }}"{% if place and place.id == p.id %} selected{% endif %}>{{ p.title }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn btn-sm" type="submit">Choose</button></noscript>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if place %}
+{% include "pipeline/_ingest_space.html" %}
+{% elif not shared %}
+<div class="empty">There is no space you may add documents to.</div>
+{% else %}
 
 {# ── Info strip: formats + languages ─────────────────────────────────── #}
 <section class="section-card">
@@ -407,6 +442,7 @@
 
 {# ── Result area ──────────────────────────────────────────────────────── #}
 <div id="ingest-result"></div>
+{% endif %}
 
 <script>
 function switchTab(tab, btn) {
