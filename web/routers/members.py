@@ -5,6 +5,9 @@ Every call acts for the signed-in admin: the UI exchanges their access token for
 and changes kb's roles only, and checks the admin's own right to grant each one. After a
 change the page waits for the feed to carry it (read your own writes), so the list shown is
 the one roles are decided on.
+
+kb-api offers the same at /v1/members (kb_api/members.py), for the new UI; this page stays
+until that one replaces kb-ui.
 """
 
 from __future__ import annotations

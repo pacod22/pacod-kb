@@ -2,7 +2,7 @@
 
 pacod-id decides whether the person may see and change the roles; what kb-api says they may do
 only decides whether the page is offered. Like web/routers/members.py, which is about the
-platform's roles.
+platform's roles. kb-api offers the same at /v1/spaces/{id}/members (kb_api/members.py).
 """
 
 from __future__ import annotations

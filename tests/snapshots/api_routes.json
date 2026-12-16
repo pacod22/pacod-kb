@@ -246,6 +246,18 @@
      "title": "Extract",
      "type": "object"
     },
+    "Giving": {
+     "properties": {
+      "role": {
+       "default": "",
+       "maxLength": 100,
+       "title": "Role",
+       "type": "string"
+      }
+     },
+     "title": "Giving",
+     "type": "object"
+    },
     "HTTPValidationError": {
      "properties": {
       "detail": {
@@ -294,6 +306,29 @@
       "rows"
      ],
      "title": "Import",
+     "type": "object"
+    },
+    "Inviting": {
+     "properties": {
+      "email": {
+       "default": "",
+       "maxLength": 320,
+       "title": "Email",
+       "type": "string"
+      },
+      "link": {
+       "default": false,
+       "title": "Link",
+       "type": "boolean"
+      },
+      "role": {
+       "default": "",
+       "maxLength": 100,
+       "title": "Role",
+       "type": "string"
+      }
+     },
+     "title": "Inviting",
      "type": "object"
     },
     "Item": {
@@ -2193,6 +2228,350 @@
       }
      },
      "summary": "Recover"
+    }
+   },
+   "/v1/members": {
+    "get": {
+     "description": "Who holds kb's roles at the platform, who is invited to one, and which roles the person\nmay give. kb's administrators'.",
+     "operationId": "list_members_v1_members_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Members V1 Members Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Members"
+    }
+   },
+   "/v1/members/invitations": {
+    "post": {
+     "operationId": "invite_member_v1_members_invitations_post",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Inviting"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Invite Member V1 Members Invitations Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Invite Member"
+    }
+   },
+   "/v1/members/invitations/{invitation}": {
+    "delete": {
+     "operationId": "revoke_invitation_v1_members_invitations__invitation__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "invitation",
+       "required": true,
+       "schema": {
+        "title": "Invitation",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Revoke Invitation V1 Members Invitations  Invitation  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Revoke Invitation"
+    }
+   },
+   "/v1/members/invitations/{invitation}/resend": {
+    "post": {
+     "operationId": "resend_invitation_v1_members_invitations__invitation__resend_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "invitation",
+       "required": true,
+       "schema": {
+        "title": "Invitation",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Resend Invitation V1 Members Invitations  Invitation  Resend Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Resend Invitation"
+    }
+   },
+   "/v1/members/{principal}": {
+    "delete": {
+     "description": "Take their role at the platform; those in organisations and workspaces stay.",
+     "operationId": "take_role_v1_members__principal__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "principal",
+       "required": true,
+       "schema": {
+        "title": "Principal",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Take Role V1 Members  Principal  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Take Role"
+    },
+    "put": {
+     "operationId": "give_role_v1_members__principal__put",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "principal",
+       "required": true,
+       "schema": {
+        "title": "Principal",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Giving"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Give Role V1 Members  Principal  Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Give Role"
     }
    },
    "/v1/notices": {
@@ -4263,6 +4642,404 @@
      "summary": "List Leavers"
     }
    },
+   "/v1/spaces/{space_id}/members": {
+    "get": {
+     "description": "Who holds a role in the space, or reaches it from its organisation, and who is invited:\nfor its curators, and an organisation's for pacod-id's administrators too.\n\n``may_change_own``: whether the person may change their own role here (pacod-id's\nadministrators, who can always undo it); ``can_become_curator``: whether they may name\nthemselves the organisation's curator (``PUT`` their own role ``org_curator``).",
+     "operationId": "list_space_members_v1_spaces__space_id__members_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Space Members V1 Spaces  Space Id  Members Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "List Space Members"
+    }
+   },
+   "/v1/spaces/{space_id}/members/invitations": {
+    "post": {
+     "operationId": "invite_to_space_v1_spaces__space_id__members_invitations_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Inviting"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Invite To Space V1 Spaces  Space Id  Members Invitations Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Invite To Space"
+    }
+   },
+   "/v1/spaces/{space_id}/members/invitations/{invitation}": {
+    "delete": {
+     "operationId": "revoke_space_invitation_v1_spaces__space_id__members_invitations__invitation__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "invitation",
+       "required": true,
+       "schema": {
+        "title": "Invitation",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Revoke Space Invitation V1 Spaces  Space Id  Members Invitations  Invitation  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Revoke Space Invitation"
+    }
+   },
+   "/v1/spaces/{space_id}/members/invitations/{invitation}/resend": {
+    "post": {
+     "operationId": "resend_space_invitation_v1_spaces__space_id__members_invitations__invitation__resend_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "invitation",
+       "required": true,
+       "schema": {
+        "title": "Invitation",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Resend Space Invitation V1 Spaces  Space Id  Members Invitations  Invitation  Resend Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Resend Space Invitation"
+    }
+   },
+   "/v1/spaces/{space_id}/members/{principal}": {
+    "delete": {
+     "description": "Take their role here; out of an organisation, those in its workspaces too.",
+     "operationId": "take_space_role_v1_spaces__space_id__members__principal__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "principal",
+       "required": true,
+       "schema": {
+        "title": "Principal",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Take Space Role V1 Spaces  Space Id  Members  Principal  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Take Space Role"
+    },
+    "put": {
+     "operationId": "give_space_role_v1_spaces__space_id__members__principal__put",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "principal",
+       "required": true,
+       "schema": {
+        "title": "Principal",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Giving"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Give Space Role V1 Spaces  Space Id  Members  Principal  Put",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Give Space Role"
+    }
+   },
    "/v1/spaces/{space_id}/pages": {
     "post": {
      "operationId": "add_page_v1_spaces__space_id__pages_post",
@@ -5431,6 +6208,90 @@
     "POST"
    ],
    "mcp"
+  ],
+  [
+   "/v1/members",
+   [
+    "GET"
+   ],
+   "list_members"
+  ],
+  [
+   "/v1/members/invitations",
+   [
+    "POST"
+   ],
+   "invite_member"
+  ],
+  [
+   "/v1/members/{principal}",
+   [
+    "PUT"
+   ],
+   "give_role"
+  ],
+  [
+   "/v1/members/{principal}",
+   [
+    "DELETE"
+   ],
+   "take_role"
+  ],
+  [
+   "/v1/members/invitations/{invitation}",
+   [
+    "DELETE"
+   ],
+   "revoke_invitation"
+  ],
+  [
+   "/v1/members/invitations/{invitation}/resend",
+   [
+    "POST"
+   ],
+   "resend_invitation"
+  ],
+  [
+   "/v1/spaces/{space_id}/members",
+   [
+    "GET"
+   ],
+   "list_space_members"
+  ],
+  [
+   "/v1/spaces/{space_id}/members/invitations",
+   [
+    "POST"
+   ],
+   "invite_to_space"
+  ],
+  [
+   "/v1/spaces/{space_id}/members/{principal}",
+   [
+    "PUT"
+   ],
+   "give_space_role"
+  ],
+  [
+   "/v1/spaces/{space_id}/members/{principal}",
+   [
+    "DELETE"
+   ],
+   "take_space_role"
+  ],
+  [
+   "/v1/spaces/{space_id}/members/invitations/{invitation}",
+   [
+    "DELETE"
+   ],
+   "revoke_space_invitation"
+  ],
+  [
+   "/v1/spaces/{space_id}/members/invitations/{invitation}/resend",
+   [
+    "POST"
+   ],
+   "resend_space_invitation"
   ],
   [
    "/v1/spaces/{space_id}/publications",
