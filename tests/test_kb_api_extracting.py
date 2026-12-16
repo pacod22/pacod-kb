@@ -376,6 +376,30 @@ def test_tags_add_up_to_thirty(
     assert line["left_out"] == {"Topics": "At most 30 tags; left out: design, print"}
 
 
+def test_a_tag_in_another_form_is_not_added_again(
+    levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
+) -> None:
+    # A singular and its plural are one tag, whatever the case: the entry keeps its own form.
+    have = ["link budget", "Data platforms", "company", "IT"]
+    jane = curator.writes(sales, kinds["people"], "Jane Doe", topics=have)
+    said = "link budgets, data platform, Companies, ITS and maps"
+    text = f"Jane Doe works on {said}."
+    _model(
+        turn(
+            _put(
+                "p1",
+                "people",
+                "Jane Doe",
+                _cell("topics", "link budgets, data platform, Companies, ITS, maps", said),
+            )
+        ),
+        turn(FINISH),
+    )
+    _read(curator, sales, levels, text, "note.md")
+    # IT and ITS are not one: a word shorter than three letters is not taken for a singular.
+    assert curator.entry(jane["id"])["values"]["topics"] == [*have, "ITS", "maps"]
+
+
 # ---- decisions ---------------------------------------------------------------------------------
 
 

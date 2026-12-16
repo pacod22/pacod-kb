@@ -705,14 +705,28 @@ class _Saving:
             source.extraction_id, source.at = self.x.id, at
 
 
+def _plural(one: str, other: str) -> bool:
+    """Whether *other* is *one* in the plural: with s or es, or y as ies. Not of a word shorter
+    than three letters, which is more often an abbreviation (IT is not ITS)."""
+    if len(one) < 3:
+        return False
+    return other in (f"{one}s", f"{one}es") or (one.endswith("y") and other == f"{one[:-1]}ies")
+
+
+def same_tag(a: str, b: str) -> bool:
+    """One tag in another form: case-blind, a singular the same as its plural (link budget,
+    Link budgets)."""
+    a, b = a.casefold(), b.casefold()
+    return a == b or _plural(a, b) or _plural(b, a)
+
+
 def tags_added(before: Any, more: Any) -> tuple[list[str], list[str]]:
-    """The tags added up, case-blind, at most :data:`TAGS_MAX`; and those past it."""
+    """The tags added up, at most :data:`TAGS_MAX`, and those past it. A tag the entry has in
+    another form (:func:`same_tag`) is not added again: the entry keeps its own."""
     have = [str(t) for t in before] if isinstance(before, list) else []
-    seen = {t.casefold() for t in have}
-    added = []
+    added: list[str] = []
     for tag in more if isinstance(more, list) else []:
-        if str(tag).casefold() not in seen:
-            seen.add(str(tag).casefold())
+        if not any(same_tag(str(tag), t) for t in (*have, *added)):
             added.append(str(tag))
     room = max(0, TAGS_MAX - len(have))
     return [*have, *added[:room]], added[room:]

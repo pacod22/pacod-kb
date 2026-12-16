@@ -262,12 +262,13 @@ Which entry a staged one is:
    had typed it.
 
 An entry the document's space has already gets what it lacks: its empty fields are filled in,
-**tags are added** to its own (at most 30; the rest are reported), and links are added. **A value
-other than its own is never written over**: a person decides. What is new about an entry of a
-space above is a person's decision too. **Fields are read as Import reads them**
+**tags are added** to its own (not one it has in another form, a plural or in capitals: link
+budget and Link budgets are one; at most 30, the rest are reported), and links are added. **A
+value other than its own is never written over**: a person decides. What is new about an entry of
+a space above is a person's decision too. **Fields are read as Import reads them**
 ([Importing](#importing)): dates in many forms, sums with their currency, choices, yes and no.
-Values and relations are saved only with their words found in the document, the file's name or
-its folders.
+Values and relations are saved only with their words found in the document, the file's name or its
+folders.
 
 What a person decides waits on the document's page under **Waiting for you**: a value that
 differs from an entry's, an entry or a relation the reader was not sure enough of, a staged entry
