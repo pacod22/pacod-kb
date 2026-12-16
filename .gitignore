@@ -31,6 +31,8 @@ downloads/
 eggs/
 .eggs/
 lib/
+# ...except the UI's own code (SvelteKit's src/lib/).
+!/ui/src/lib/
 lib64/
 parts/
 sdist/
