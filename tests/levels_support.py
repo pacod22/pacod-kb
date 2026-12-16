@@ -401,7 +401,8 @@ def levels_running(
     of an earlier run and its *fake*, kb-api starts again where it stopped."""
     if fake is None:
         fake = FakeId()
-        fake.catalog = {"product": "kb"}  # kb-ui has pushed kb's rules
+        # kb's rules, until kb-api's own push lands: organisations are made at once.
+        fake.catalog = {"product": "kb"}
     for name, value in (
         *database.items(),
         ("PIPELINE_API_URL", "http://pipeline.test"),

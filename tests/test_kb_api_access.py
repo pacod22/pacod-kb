@@ -72,6 +72,8 @@ PEOPLE = {
 # all. "own": it decides in a way of its own, and has a test of its own below.
 RULES: dict[str, tuple[str | None, int]] = {
     "GET /health": (None, 200),
+    # Who they are and what kb lets them do (test_kb_api_session.py).
+    "GET /v1/session": ("open", 200),
     "GET /v1/spaces": ("open", 200),
     "POST /v1/search": ("open", 200),
     "GET /v1/organisations": ("id_admin", 200),
