@@ -178,6 +178,9 @@ All notable changes to this project are recorded here. The format follows
   them (409 `managed_by_agent_editor`). An installation that ran the fixed reader of a build
   before this one has the agent adopted in its place; the fixed reader's versions stay listed,
   retired (MIGRATIONS.md).
+- A reading adds a tag to an entry only when the entry has it in no form: case and a plural
+  count for nothing (link budget, Link budgets), and the entry keeps its own form. A word of
+  fewer than three letters is never taken for a singular (IT is not ITS).
 - **AI agents' tool calls are kept**, with what the agent asked and what it was given, in kb's
   log for kb's administrators (docs/agents.md). kb-api's own log still names only the tool, the
   agent and the outcome. The tools' definitions do not change.
