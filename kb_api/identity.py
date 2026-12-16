@@ -14,7 +14,7 @@ import hashlib
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +44,8 @@ CATALOG_RETRY = (2.0, 60.0)
 # says before that one was revoked.
 _BELIEVED_SECS = 30.0
 _TOKENS_MAX = 1000
+# pacod-id's admin-API tokens live 60 s: one is used this long, for the person it was made for.
+_ADMIN_TOKEN_SECS = 50.0
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ class Caller:
     sub: str
     name: str
     email: str
+    # Their access token, for what kb-api asks pacod-id for them (members): never shown.
+    token: str = field(default="", repr=False, compare=False)
 
 
 class Identity:
@@ -83,6 +87,8 @@ class Identity:
         self._push: asyncio.Task[None] | None = None
         # A token's hash -> when it was asked about, and the account it is of ("": none).
         self._tokens: dict[str, tuple[float, str]] = {}
+        # An access token's hash -> until when its admin-API token is used, and that token.
+        self._admin_tokens: dict[str, tuple[float, str]] = {}
         self.cache.on_event(self._forget_tokens)
         # None: nothing says whom an agent works for.
         self.statements: Statements | None = None
@@ -167,6 +173,7 @@ class Identity:
             sub=claims.sub,
             name=str(extra.get("name") or ""),
             email=str(extra.get("email") or ""),
+            token=token,
         )
 
     async def agent(self, authorization: str | None, statement: str | None = None) -> Agent:
@@ -214,6 +221,85 @@ class Identity:
         self._tokens[key] = (at, sub)
         return sub
 
+    # ---- pacod-id's admin API, acting for a person (kb_api/members.py) ------------------------
+
+    async def admin(
+        self,
+        method: str,
+        path: str,
+        caller: Caller,
+        *,
+        json: Any = None,
+        params: dict[str, str] | None = None,
+    ) -> Any:
+        """``/admin/v1`` + *path* as *caller*, through the kb product: pacod-id lists and
+        changes kb's roles alone, and checks the caller's own right to each change. Raises
+        ``ApiError`` with pacod-id's code; a refused admin token is exchanged again once."""
+        for attempt in (1, 2):
+            token = await self._admin_token(caller.token)
+            try:
+                r = await self.client.http.request(
+                    method,
+                    self.client.url("/admin/v1" + path),
+                    headers={"authorization": f"Bearer {token}"},
+                    json=json,
+                    params=params,
+                )
+            except httpx.HTTPError as exc:
+                raise ApiError(0, "unreachable", str(exc)) from exc
+            if r.status_code == 401 and attempt == 1:
+                self._admin_tokens.pop(_hash(caller.token), None)
+                continue
+            return _answer(r)
+        raise AssertionError("unreachable")
+
+    async def _admin_token(self, access_token: str) -> str:
+        """A 60-second admin-API token for whoever holds *access_token* (used 50 s)."""
+        key, now = _hash(access_token), time.monotonic()
+        made = self._admin_tokens.get(key)
+        if made is not None and made[0] > now:
+            return made[1]
+        tokens = await self.client.exchange_for_admin(access_token)
+        self._admin_tokens = {k: v for k, v in self._admin_tokens.items() if v[0] > now}
+        if len(self._admin_tokens) >= _TOKENS_MAX:
+            self._admin_tokens.clear()
+        self._admin_tokens[key] = (now + _ADMIN_TOKEN_SECS, tokens.access_token)
+        return tokens.access_token
+
+    async def wait_for(self, seq: Any) -> None:
+        """Until the copy of pacod-id's decisions has change *seq* (at most 5 s), so what is
+        asked next is decided on it."""
+        if seq is not None:
+            await self.cache.wait_for(int(seq), 5.0)
+
+    def grantable(self, sub: str) -> list[str]:
+        """The kb roles *sub* may give at the platform, least privileged first."""
+        subject = self.subject(sub)
+        return [
+            role
+            for role in ("viewer", "editor", "admin")
+            if self.catalog.can_grant(subject, f"{PRODUCT}.{role}", ("platform",)) is None
+        ]
+
     def _forget_tokens(self, event: dict[str, Any]) -> None:
         if str(event.get("kind")).startswith(("credential.", "principal.")):
             self._tokens.clear()
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _answer(r: httpx.Response) -> Any:
+    """pacod-id's answer, or ApiError with its ``details.code`` (as pacod_id.client reads it)."""
+    try:
+        body = r.json() if r.content else None
+    except ValueError:
+        body = None
+    if r.is_success:
+        return body
+    err = body.get("error") if isinstance(body, dict) else None
+    if isinstance(err, dict):
+        code = (err.get("details") or {}).get("code") or err.get("type") or "error"
+        raise ApiError(r.status_code, str(code), str(err.get("message", "")))
+    raise ApiError(r.status_code, str(err or "error"), "")

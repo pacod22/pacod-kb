@@ -93,10 +93,12 @@ using it, and retries a lost answer at once (inside the grace) only.
 only 15 minutes). **Sign-out** ends the pacod-id session (`revoke_session`, server to server),
 then sends the browser through `/oidc/logout`, which then only clears pacod-id's cookie.
 
-**Members** (`/kb/users`, admins): the UI exchanges the admin's access token for a 60-second
-admin-API token and calls pacod-id's `/admin/v1` through the kb product, so only kb's roles are
-listed and changed, with pacod-id checking the admin's right to grant each one. Invitations
-create accounts even though the realm is closed to sign-up.
+**Members** (`/kb/users`, admins; an organisation's or workspace's, its curators): the person's
+access token is exchanged for a 60-second admin-API token, which calls pacod-id's `/admin/v1`
+through the kb product, so only kb's roles are listed and changed, with pacod-id checking the
+person's right to grant each one. Invitations create accounts even though the realm is closed to
+sign-up. kb-api does this for the person at `/v1/members` and `/v1/spaces/{id}/members`
+(`kb_api/members.py`); kb-ui still does it on its own pages too, until the new UI replaces it.
 
 ## AI (pacod-gw)
 

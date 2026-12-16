@@ -30,6 +30,7 @@ from kb_api import (
     import_routes,
     leavers,
     mcp,
+    member_routes,
     publication_routes,
     publications,
     sharing,
@@ -963,5 +964,6 @@ app.include_router(explore_routes.router)
 app.include_router(export_routes.router)
 app.include_router(import_routes.router)
 app.include_router(mcp.router)
+app.include_router(member_routes.router)
 app.include_router(publication_routes.router)
 app.include_router(sharing_routes.router)
