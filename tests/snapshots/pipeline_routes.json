@@ -139,6 +139,20 @@
      "title": "Body_ingest_file_ingest_file_post",
      "type": "object"
     },
+    "Body_restore_snapshot_qdrant_collections__collection__snapshots_restore_post": {
+     "properties": {
+      "file": {
+       "contentMediaType": "application/octet-stream",
+       "title": "File",
+       "type": "string"
+      }
+     },
+     "required": [
+      "file"
+     ],
+     "title": "Body_restore_snapshot_qdrant_collections__collection__snapshots_restore_post",
+     "type": "object"
+    },
     "BrokerConfigUpdate": {
      "additionalProperties": false,
      "description": "A field left out is kept; ``null`` returns it to the deployment's value.\n\n``token``: left out = kept; ``null`` = the deployment's pairing; ``\"\"`` = open mode (no\ntoken) for the resulting address; text = the token for the resulting address.",
@@ -221,6 +235,29 @@
       "name"
      ],
      "title": "CreateProjectRequest",
+     "type": "object"
+    },
+    "Deleting": {
+     "properties": {
+      "doc_id": {
+       "default": "",
+       "maxLength": 200,
+       "title": "Doc Id",
+       "type": "string"
+      },
+      "mode": {
+       "enum": [
+        "doc_id",
+        "superseded"
+       ],
+       "title": "Mode",
+       "type": "string"
+      }
+     },
+     "required": [
+      "mode"
+     ],
+     "title": "Deleting",
      "type": "object"
     },
     "DraftFrom": {
@@ -1057,6 +1094,37 @@
      "title": "LlmConfigUpdate",
      "type": "object"
     },
+    "NewCollection": {
+     "properties": {
+      "distance": {
+       "default": "Cosine",
+       "enum": [
+        "Cosine",
+        "Dot",
+        "Euclid"
+       ],
+       "title": "Distance",
+       "type": "string"
+      },
+      "name": {
+       "maxLength": 255,
+       "title": "Name",
+       "type": "string"
+      },
+      "vector_size": {
+       "default": 1024,
+       "maximum": 65536.0,
+       "minimum": 1.0,
+       "title": "Vector Size",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "name"
+     ],
+     "title": "NewCollection",
+     "type": "object"
+    },
     "PromptPatchRequest": {
      "properties": {
       "value": {
@@ -1226,6 +1294,20 @@
      "title": "QueryTarget",
      "type": "object"
     },
+    "Renaming": {
+     "properties": {
+      "new_name": {
+       "maxLength": 255,
+       "title": "New Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "new_name"
+     ],
+     "title": "Renaming",
+     "type": "object"
+    },
     "RetentionChange": {
      "additionalProperties": false,
      "properties": {
@@ -1272,6 +1354,33 @@
       "call_id"
      ],
      "title": "ReviewAsk",
+     "type": "object"
+    },
+    "Searching": {
+     "properties": {
+      "include_historical": {
+       "default": false,
+       "title": "Include Historical",
+       "type": "boolean"
+      },
+      "query": {
+       "maxLength": 4000,
+       "minLength": 1,
+       "title": "Query",
+       "type": "string"
+      },
+      "top_k": {
+       "default": 10,
+       "maximum": 50.0,
+       "minimum": 1.0,
+       "title": "Top K",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "query"
+     ],
+     "title": "Searching",
      "type": "object"
     },
     "SettingsRequest": {
@@ -4444,6 +4553,882 @@
      "summary": "Regenerate From Vector Db"
     }
    },
+   "/qdrant/collections": {
+    "get": {
+     "description": "kb's collections, and whether snapshots can be taken here.",
+     "operationId": "list_collections_qdrant_collections_get",
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Collections Qdrant Collections Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "List Collections"
+    },
+    "post": {
+     "operationId": "create_collection_qdrant_collections_post",
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NewCollection"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Create Collection Qdrant Collections Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Create Collection"
+    }
+   },
+   "/qdrant/collections/{collection}": {
+    "delete": {
+     "operationId": "delete_collection_qdrant_collections__collection__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Delete Collection Qdrant Collections  Collection  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Delete Collection"
+    },
+    "get": {
+     "operationId": "get_collection_qdrant_collections__collection__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Collection Qdrant Collections  Collection  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Collection"
+    }
+   },
+   "/qdrant/collections/{collection}/export": {
+    "get": {
+     "description": "The points' payloads as one JSON file, written as they are read: the chosen ones, a\ndocument's (by ``doc_id`` or ``doc_title``), or all of them.",
+     "operationId": "export_points_qdrant_collections__collection__export_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "point_ids",
+       "required": false,
+       "schema": {
+        "default": [],
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "title": "Point Ids",
+        "type": "array"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_id",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 200,
+        "title": "Doc Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_title",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Doc Title",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Export Points"
+    }
+   },
+   "/qdrant/collections/{collection}/points": {
+    "get": {
+     "description": "A page of points, without vectors; ``next_offset`` continues (blank: no more).",
+     "operationId": "browse_points_qdrant_collections__collection__points_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 100,
+        "title": "Offset",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "active_only",
+       "required": false,
+       "schema": {
+        "default": true,
+        "title": "Active Only",
+        "type": "boolean"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_title",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Doc Title",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "page_size",
+       "required": false,
+       "schema": {
+        "default": "50",
+        "enum": [
+         "50",
+         "100",
+         "1000",
+         "2000",
+         "5000",
+         "all"
+        ],
+        "title": "Page Size",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Browse Points Qdrant Collections  Collection  Points Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Browse Points"
+    }
+   },
+   "/qdrant/collections/{collection}/points/delete": {
+    "post": {
+     "description": "A document's points (``doc_id``), or every superseded one.",
+     "operationId": "delete_points_qdrant_collections__collection__points_delete_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Deleting"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Delete Points Qdrant Collections  Collection  Points Delete Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Delete Points"
+    }
+   },
+   "/qdrant/collections/{collection}/points/{point_id}": {
+    "delete": {
+     "operationId": "delete_point_qdrant_collections__collection__points__point_id__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "point_id",
+       "required": true,
+       "schema": {
+        "title": "Point Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Delete Point Qdrant Collections  Collection  Points  Point Id  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Delete Point"
+    },
+    "get": {
+     "operationId": "get_point_qdrant_collections__collection__points__point_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "point_id",
+       "required": true,
+       "schema": {
+        "title": "Point Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Get Point Qdrant Collections  Collection  Points  Point Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Get Point"
+    }
+   },
+   "/qdrant/collections/{collection}/rename": {
+    "post": {
+     "description": "Into a new collection with the same vectors and payloads, its aliases moved along; the\nold one goes.",
+     "operationId": "rename_collection_qdrant_collections__collection__rename_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Renaming"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Rename Collection Qdrant Collections  Collection  Rename Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Rename Collection"
+    }
+   },
+   "/qdrant/collections/{collection}/search": {
+    "post": {
+     "description": "POST /query in this collection, its texts unwrapped for a person to read.",
+     "operationId": "search_qdrant_collections__collection__search_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Searching"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Search Qdrant Collections  Collection  Search Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Search"
+    }
+   },
+   "/qdrant/collections/{collection}/snapshots": {
+    "get": {
+     "operationId": "list_snapshots_qdrant_collections__collection__snapshots_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response List Snapshots Qdrant Collections  Collection  Snapshots Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "List Snapshots"
+    },
+    "post": {
+     "operationId": "create_snapshot_qdrant_collections__collection__snapshots_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "201": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Create Snapshot Qdrant Collections  Collection  Snapshots Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Create Snapshot"
+    }
+   },
+   "/qdrant/collections/{collection}/snapshots/restore": {
+    "post": {
+     "description": "Recover the collection from a snapshot's file, sent on to Qdrant as it is read (the\nupload waits on disk, never whole in memory).",
+     "operationId": "restore_snapshot_qdrant_collections__collection__snapshots_restore_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "multipart/form-data": {
+        "schema": {
+         "$ref": "#/components/schemas/Body_restore_snapshot_qdrant_collections__collection__snapshots_restore_post"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Restore Snapshot Qdrant Collections  Collection  Snapshots Restore Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Restore Snapshot"
+    }
+   },
+   "/qdrant/collections/{collection}/snapshots/{name}": {
+    "delete": {
+     "operationId": "delete_snapshot_qdrant_collections__collection__snapshots__name__delete",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Delete Snapshot Qdrant Collections  Collection  Snapshots  Name  Delete",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Delete Snapshot"
+    },
+    "get": {
+     "description": "The snapshot's file, passed on as Qdrant sends it.",
+     "operationId": "download_snapshot_qdrant_collections__collection__snapshots__name__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "name",
+       "required": true,
+       "schema": {
+        "title": "Name",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Download Snapshot"
+    }
+   },
    "/query": {
     "post": {
      "operationId": "query_query_post",
@@ -6007,6 +6992,118 @@
     "POST"
    ],
    "check_web_page"
+  ],
+  [
+   "/qdrant/collections",
+   [
+    "GET"
+   ],
+   "list_collections"
+  ],
+  [
+   "/qdrant/collections",
+   [
+    "POST"
+   ],
+   "create_collection"
+  ],
+  [
+   "/qdrant/collections/{collection}",
+   [
+    "GET"
+   ],
+   "get_collection"
+  ],
+  [
+   "/qdrant/collections/{collection}",
+   [
+    "DELETE"
+   ],
+   "delete_collection"
+  ],
+  [
+   "/qdrant/collections/{collection}/rename",
+   [
+    "POST"
+   ],
+   "rename_collection"
+  ],
+  [
+   "/qdrant/collections/{collection}/points",
+   [
+    "GET"
+   ],
+   "browse_points"
+  ],
+  [
+   "/qdrant/collections/{collection}/points/{point_id}",
+   [
+    "GET"
+   ],
+   "get_point"
+  ],
+  [
+   "/qdrant/collections/{collection}/points/{point_id}",
+   [
+    "DELETE"
+   ],
+   "delete_point"
+  ],
+  [
+   "/qdrant/collections/{collection}/points/delete",
+   [
+    "POST"
+   ],
+   "delete_points"
+  ],
+  [
+   "/qdrant/collections/{collection}/export",
+   [
+    "GET"
+   ],
+   "export_points"
+  ],
+  [
+   "/qdrant/collections/{collection}/search",
+   [
+    "POST"
+   ],
+   "search"
+  ],
+  [
+   "/qdrant/collections/{collection}/snapshots",
+   [
+    "GET"
+   ],
+   "list_snapshots"
+  ],
+  [
+   "/qdrant/collections/{collection}/snapshots",
+   [
+    "POST"
+   ],
+   "create_snapshot"
+  ],
+  [
+   "/qdrant/collections/{collection}/snapshots/{name}",
+   [
+    "DELETE"
+   ],
+   "delete_snapshot"
+  ],
+  [
+   "/qdrant/collections/{collection}/snapshots/{name}",
+   [
+    "GET"
+   ],
+   "download_snapshot"
+  ],
+  [
+   "/qdrant/collections/{collection}/snapshots/restore",
+   [
+    "POST"
+   ],
+   "restore_snapshot"
   ]
  ]
 }
