@@ -48,6 +48,21 @@ NAMING = {
     "GET /jobs/{job_id}",
     "DELETE /jobs/{job_id}",
     "POST /jobs/{job_id}/restart",
+    # The Qdrant pages' routes: a level's collection is none of kb's (test_pipeline_qdrant.py).
+    "GET /qdrant/collections/{collection}",
+    "DELETE /qdrant/collections/{collection}",
+    "POST /qdrant/collections/{collection}/rename",
+    "GET /qdrant/collections/{collection}/points",
+    "GET /qdrant/collections/{collection}/points/{point_id}",
+    "DELETE /qdrant/collections/{collection}/points/{point_id}",
+    "POST /qdrant/collections/{collection}/points/delete",
+    "GET /qdrant/collections/{collection}/export",
+    "POST /qdrant/collections/{collection}/search",
+    "GET /qdrant/collections/{collection}/snapshots",
+    "POST /qdrant/collections/{collection}/snapshots",
+    "GET /qdrant/collections/{collection}/snapshots/{name}",
+    "DELETE /qdrant/collections/{collection}/snapshots/{name}",
+    "POST /qdrant/collections/{collection}/snapshots/restore",
 }
 # Routes that take a name in their body: each such body, and the refusal (test_bodies).
 BODIES: dict[str, list[tuple[dict[str, Any], int]]] = {
@@ -85,6 +100,7 @@ BODIES: dict[str, list[tuple[dict[str, Any], int]]] = {
         ({"name": "Innocent", "collection_name": " KBL_new "}, 400),
     ],
     "POST /settings": [({"active_project": LEVEL}, 404), ({"active_collection": LEVEL}, 404)],
+    "POST /qdrant/collections": [({"name": LEVEL}, 400), ({"name": "KBL_new"}, 400)],
 }
 FORMS: dict[str, list[tuple[dict[str, Any], int]]] = {
     "POST /ingest/file": [({"project": LEVEL}, 404), ({"supersedes": NOTE}, 404)],
@@ -97,6 +113,7 @@ NEUTRAL = {
     "GET /export",
     "GET /export/sources",
     "GET /collections",
+    "GET /qdrant/collections",
     "GET /projects",
     "GET /jobs",
     "GET /settings",
@@ -221,6 +238,9 @@ def _path(name: str, level: dict[str, Any]) -> tuple[str, str]:
         "sub": "usr_somebody",
         "prompt_id": "converter_system",
         "version_id": "1",
+        "collection": LEVEL,
+        "point_id": "1",
+        "name": "s1.snapshot",
     }
     return method, re.sub(r"\{(\w+)\}", lambda m: values[m[1]], path)
 

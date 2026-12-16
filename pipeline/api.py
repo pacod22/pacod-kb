@@ -1146,6 +1146,7 @@ from pipeline.api_routes import (  # noqa: E402
     people,
     project_tasks,
     projects,
+    qdrant,
     query,
     reading,
     settings,
@@ -1170,6 +1171,7 @@ app.include_router(project_tasks.router)
 app.include_router(people.router)
 app.include_router(broker.router)
 app.include_router(web.router)
+app.include_router(qdrant.router)
 
 # Backwards-compatible re-exports (tests and external importers).
 from pipeline.api_routes.ingest import (  # noqa: E402

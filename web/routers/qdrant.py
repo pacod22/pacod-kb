@@ -1,4 +1,8 @@
-"""Qdrant collection management routes (server mode only)."""
+"""Qdrant collection management routes (server mode only).
+
+The pipeline offers the same as JSON at /qdrant/collections (pipeline/api_routes/qdrant.py), for
+the new UI; these pages stay until that one replaces kb-ui.
+"""
 
 from __future__ import annotations
 

@@ -137,8 +137,10 @@ as the UI reaches it), `KB_ID_UI_SECRET` and `KB_ID_SERVICE_SECRET` (the clients
   kb's collections are those named `KB_QDRANT_COLLECTION_PREFIX…` (default `kb_`; the default
   collection is `kb_chunks`) plus its projects' own. The UI's Qdrant pages list, browse, export,
   search and delete only those (anything else is a 404) and create only prefixed ones. Name new
-  projects' collections with the prefix too. The pipeline's `GET /collections` still lists every
-  collection on the server.
+  projects' collections with the prefix too. The pipeline's `/qdrant/collections` routes, which
+  the new UI will use, keep to the same collections (kb-pipeline gets the prefix too), and refuse
+  to delete or rename a project's collection (409: change the project). The pipeline's
+  `GET /collections` still lists every collection on the server.
 - **A shared embeddings service.** `EMBEDDINGS_URL=http://pacod-embeddings:8080` makes the
   pipeline embed through pacod-ap's embeddings service (`POST /embed`, the same BGE-M3 dense
   vectors, normalized) instead of loading the model: only the tokenizer is loaded, which saves
