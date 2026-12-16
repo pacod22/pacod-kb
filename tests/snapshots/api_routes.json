@@ -271,6 +271,35 @@
      "title": "HTTPValidationError",
      "type": "object"
     },
+    "Health": {
+     "properties": {
+      "identity": {
+       "enum": [
+        "off",
+        "fresh",
+        "stale"
+       ],
+       "title": "Identity",
+       "type": "string"
+      },
+      "ready": {
+       "title": "Ready",
+       "type": "boolean"
+      },
+      "status": {
+       "const": "ok",
+       "title": "Status",
+       "type": "string"
+      }
+     },
+     "required": [
+      "status",
+      "ready",
+      "identity"
+     ],
+     "title": "Health",
+     "type": "object"
+    },
     "Import": {
      "properties": {
       "dry": {
@@ -661,6 +690,60 @@
      "title": "Seen",
      "type": "object"
     },
+    "SessionInfo": {
+     "description": "The UI draws itself from this (ui/src/hooks.server.ts asks for it on every request).",
+     "properties": {
+      "email": {
+       "title": "Email",
+       "type": "string"
+      },
+      "levels": {
+       "title": "Levels",
+       "type": "boolean"
+      },
+      "name": {
+       "title": "Name",
+       "type": "string"
+      },
+      "permissions": {
+       "items": {
+        "type": "string"
+       },
+       "title": "Permissions",
+       "type": "array"
+      },
+      "role": {
+       "anyOf": [
+        {
+         "enum": [
+          "admin",
+          "editor",
+          "viewer"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Role"
+      },
+      "sub": {
+       "title": "Sub",
+       "type": "string"
+      }
+     },
+     "required": [
+      "sub",
+      "name",
+      "email",
+      "role",
+      "permissions",
+      "levels"
+     ],
+     "title": "SessionInfo",
+     "type": "object"
+    },
     "SpaceImport": {
      "properties": {
       "dry": {
@@ -778,9 +861,7 @@
        "content": {
         "application/json": {
          "schema": {
-          "additionalProperties": true,
-          "title": "Response Health Health Get",
-          "type": "object"
+          "$ref": "#/components/schemas/Health"
          }
         }
        },
@@ -3598,9 +3679,7 @@
        "content": {
         "application/json": {
          "schema": {
-          "additionalProperties": true,
-          "title": "Response Session V1 Session Get",
-          "type": "object"
+          "$ref": "#/components/schemas/SessionInfo"
          }
         }
        },

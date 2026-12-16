@@ -94,6 +94,22 @@ jobs:
         env:
           KB_TEST_PG_URL: postgresql+psycopg2://kb:kb@localhost:5432/kb
 
+  # The SvelteKit UI in ui/ (the port of web/): its generated types and permissions are what the
+  # OpenAPI documents and authz/kb.yaml say, then format, svelte-check, unit tests and the build.
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: UI checks
+        run: make ui-check
+      - name: Vendored pacod-id is committed
+        run: make vendor-check
+
   audit:
     runs-on: ubuntu-latest
     steps:

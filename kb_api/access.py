@@ -26,7 +26,8 @@ _PERMISSIONS: dict[Action, str] = {"define": "curate"}
 
 PLATFORM = "platform"
 # A person's kb role: the first whose permission the rules allow them at the platform.
-ROLE_PERMISSIONS = (
+Role = Literal["admin", "editor", "viewer"]
+ROLE_PERMISSIONS: tuple[tuple[Role, str], ...] = (
     ("admin", "kb.settings.manage"),
     ("editor", "kb.docs.write"),
     ("viewer", "kb.docs.read"),
@@ -67,7 +68,7 @@ class Access:
         return self._catalog.allowed(self._subject, "kb.docs.read", (PLATFORM,))
 
     @property
-    def role(self) -> str | None:
+    def role(self) -> Role | None:
         """``admin``, ``editor`` or ``viewer``: what they may do with kb's shared projects."""
         for role, permission in ROLE_PERMISSIONS:
             if self._catalog.allowed(self._subject, permission, (PLATFORM,)):

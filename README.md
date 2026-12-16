@@ -90,7 +90,8 @@ Python 3.13 with uv.
 
 ```sh
 uv sync                                   # dependencies, dev tools included
-make check                                # ruff, mypy --strict, pytest
+make check                                # ruff, mypy --strict, pytest, and the SvelteKit UI's checks
+make ui-check                             # only the SvelteKit UI in ui/ (Node 24, npm)
 uv run pytest tests/test_gateway.py -v    # one file
 KB_UPDATE_ROUTE_SNAPSHOTS=1 uv run pytest tests/test_route_contract.py   # after an intended API change
 make openapi                              # ...and the OpenAPI files the UI's types come from

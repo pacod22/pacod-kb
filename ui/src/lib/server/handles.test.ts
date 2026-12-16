@@ -1,0 +1,272 @@
+// The UI's handles with the real @pacod/id-sveltekit handle (base path /kb/auth, the sealed
+// cookie) and kb-api and the pipeline answered by a stub `fetch`.
+import { isRedirect, type RequestEvent } from '@sveltejs/kit';
+import { sealedCookie } from '@pacod/id-sveltekit';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Fields, Level } from '#lib/logline.ts';
+import { handles } from './handles.ts';
+import { COOKIE, signIn } from './signin.ts';
+
+const ORIGIN = 'http://kb.test';
+const SECRET = 'a-session-secret-of-at-least-32-characters';
+const SETTINGS = {
+	issuer: 'http://id.test',
+	internalUrl: 'http://id-internal.test',
+	clientId: 'pacod-kb-ui',
+	clientSecret: 'ui-secret',
+	sessionSecret: SECRET,
+	origin: ORIGIN
+};
+
+type Answer = { status: number; body?: unknown } | 'unreachable';
+
+/** What kb-api and the pipeline answer, by path, and what they were asked. */
+let answers: Record<string, Answer>;
+let asked: Request[];
+let lines: { level: Level; message: string; fields?: Fields }[];
+
+beforeEach(() => {
+	answers = {};
+	asked = [];
+	lines = [];
+	vi.stubGlobal('fetch', async (request: Request) => {
+		asked.push(request);
+		const answer = answers[new URL(request.url).pathname];
+		if (answer === 'unreachable' || answer === undefined) throw new TypeError('fetch failed');
+		return Response.json(answer.body ?? {}, { status: answer.status });
+	});
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+/** The handles in order, as SvelteKit's `sequence` runs them (it needs SvelteKit's server). */
+function chain(list: Handle[]): Handle {
+	return ({ event, resolve }) => {
+		const step = async (i: number, e: RequestEvent): Promise<Response> =>
+			i === list.length ? resolve(e) : list[i]({ event: e, resolve: (next) => step(i + 1, next) });
+		return step(0, event);
+	};
+}
+
+function build(withSignIn = true): Handle {
+	return chain(
+		handles({
+			identity: withSignIn ? signIn(SETTINGS, () => {}) : null,
+			kbApiUrl: 'http://kb-api.test',
+			pipelineUrl: 'http://pipeline.test',
+			pipelineKey: 'pipeline-key',
+			log: (level, _logger, message, fields) => lines.push({ level, message, fields })
+		})
+	);
+}
+
+/** A cookie jar, as SvelteKit's `cookies` behaves for the handles. */
+function jar(initial: Record<string, string> = {}) {
+	const values = new Map(Object.entries(initial));
+	const deleted: string[] = [];
+	return {
+		deleted,
+		get: (name: string) => values.get(name),
+		getAll: () => [...values].map(([name, value]) => ({ name, value })),
+		set: (name: string, value: string) => void values.set(name, value),
+		delete: (name: string) => {
+			values.delete(name);
+			deleted.push(name);
+		},
+		serialize: () => ''
+	};
+}
+
+/** The cookie a signed-in browser sends: a session sealed as the UI seals it. */
+async function signedIn(): Promise<Record<string, string>> {
+	const cookies = jar();
+	const now = Math.floor(Date.now() / 1000);
+	const session = {
+		sub: 'u-1',
+		sid: 's-1',
+		accessToken: 'the-token',
+		accessExpiresAt: now + 3600,
+		createdAt: now
+	};
+	await sealedCookie({ name: COOKIE, secret: SECRET }).save(cookies, session, false, true);
+	return { [COOKIE]: cookies.get(COOKIE)! };
+}
+
+function request(url: string, cookies = jar(), method = 'GET') {
+	return {
+		url: new URL(url),
+		request: new Request(url, { method }),
+		cookies,
+		locals: {} as App.Locals,
+		params: {},
+		route: { id: null },
+		getClientAddress: () => '10.0.0.7'
+	} as unknown as RequestEvent;
+}
+
+/** What the handles did with `event`: the page they let through, or where they sent it. */
+async function run(handle: Handle, event: RequestEvent) {
+	let resolved: RequestEvent | null = null;
+	const resolve = async (e: RequestEvent) => {
+		resolved = e;
+		return new Response('the page', { headers: { 'content-type': 'text/html' } });
+	};
+	try {
+		const response = await handle({ event, resolve });
+		return {
+			response,
+			resolved: resolved as RequestEvent | null,
+			location: response.headers.get('location')
+		};
+	} catch (thrown) {
+		if (isRedirect(thrown)) return { response: null, resolved, location: thrown.location };
+		throw thrown;
+	}
+}
+
+describe('/kb/healthz', () => {
+	it('answers on any host, before sign-in sends the request to the canonical one', async () => {
+		answers['/health'] = { status: 200, body: { status: 'ok', ready: true, identity: 'fresh' } };
+		const { response, resolved } = await run(build(), request('http://kb-ui:8080/kb/healthz'));
+		expect(response?.status).toBe(200);
+		expect(await response?.json()).toEqual({ status: 'ok', identity: 'ready' });
+		expect(resolved).toBeNull();
+	});
+
+	it('is stale while kb-api cannot decide or does not answer, off without sign-in', async () => {
+		answers['/health'] = { status: 200, body: { status: 'ok', ready: true, identity: 'stale' } };
+		let { response } = await run(build(), request('http://kb-ui:8080/kb/healthz'));
+		expect((await response!.json()).identity).toBe('stale');
+
+		answers['/health'] = 'unreachable';
+		({ response } = await run(build(), request('http://kb-ui:8080/kb/healthz')));
+		expect(response!.status).toBe(200);
+		expect((await response!.json()).identity).toBe('stale');
+
+		({ response } = await run(build(false), request('http://kb-ui:8080/kb/healthz')));
+		expect((await response!.json()).identity).toBe('off');
+	});
+
+	it('is logged at debug, other requests at info', async () => {
+		answers['/health'] = { status: 200, body: { identity: 'fresh' } };
+		await run(build(), request(`${ORIGIN}/kb/healthz`));
+		await run(build(), request(`${ORIGIN}/kb/spaces?token=secret`));
+		expect(lines.map((l) => [l.level, l.message])).toEqual([
+			['debug', 'GET /kb/healthz 200'],
+			['info', 'GET /kb/spaces 303']
+		]);
+		expect(lines[1].fields).toMatchObject({
+			path: '/kb/spaces',
+			status: 303,
+			client_ip: '10.0.0.7'
+		});
+	});
+});
+
+describe('signing in', () => {
+	it('sends a page on another host to KB_UI_ORIGIN first', async () => {
+		const { location } = await run(build(), request('http://alias.test/kb/spaces?x=1'));
+		expect(location).toBe(`${ORIGIN}/kb/spaces?x=1`);
+	});
+
+	it('serves pacod-id’s routes under /kb/auth', async () => {
+		const { response, resolved } = await run(build(), request(`${ORIGIN}/kb/auth/logout`));
+		expect(response?.status).toBe(405);
+		expect(response?.headers.get('allow')).toBe('POST');
+		expect(resolved).toBeNull();
+	});
+
+	it('sends someone without a session to sign in, and back to the page afterwards', async () => {
+		const { location } = await run(build(), request(`${ORIGIN}/kb/spaces/abc?view=board`));
+		expect(location).toBe(`/kb/auth/login?next=${encodeURIComponent('/kb/spaces/abc?view=board')}`);
+		expect(asked).toEqual([]);
+	});
+
+	it('shows /kb/login without asking kb-api', async () => {
+		const { resolved } = await run(build(), request(`${ORIGIN}/kb/login?signed_out=1`));
+		expect(resolved).not.toBeNull();
+		expect(asked).toEqual([]);
+	});
+
+	it('without sign-in set up, sends every page to /kb/login (which says so)', async () => {
+		const { location } = await run(build(false), request(`${ORIGIN}/kb`));
+		expect(location).toBe('/kb/login');
+	});
+});
+
+describe('who is signed in', () => {
+	it('asks kb-api with the person’s token, and the pipeline with the key and the person', async () => {
+		answers['/v1/session'] = {
+			status: 200,
+			body: {
+				sub: 'u-1',
+				name: 'Ana',
+				email: 'ana@kb.test',
+				role: 'viewer',
+				permissions: ['kb.docs.read'],
+				levels: false
+			}
+		};
+		answers['/health'] = { status: 200, body: { mode: 'server' } };
+		const { resolved, response } = await run(
+			build(),
+			request(`${ORIGIN}/kb`, jar(await signedIn()))
+		);
+		expect(resolved?.locals.person?.role).toBe('viewer');
+		expect(asked[0].headers.get('authorization')).toBe('Bearer the-token');
+
+		await resolved!.locals.pipeline.GET('/health');
+		const pipeline = asked.at(-1)!;
+		expect(pipeline.url).toBe('http://pipeline.test/health');
+		expect(pipeline.headers.get('x-api-key')).toBe('pipeline-key');
+		expect(pipeline.headers.get('x-kb-actor')).toBe('u-1');
+
+		expect(response?.headers.get('x-frame-options')).toBe('DENY');
+		expect(response?.headers.get('cache-control')).toBe('no-store');
+	});
+
+	it('lets in someone with the levels only, and sends someone with neither to /kb/no-access', async () => {
+		const person = { sub: 'u-1', name: '', email: 'a@kb.test', permissions: [] };
+		answers['/v1/session'] = { status: 200, body: { ...person, role: null, levels: true } };
+		let outcome = await run(build(), request(`${ORIGIN}/kb/spaces`, jar(await signedIn())));
+		expect(outcome.resolved).not.toBeNull();
+
+		answers['/v1/session'] = { status: 200, body: { ...person, role: null, levels: false } };
+		outcome = await run(build(), request(`${ORIGIN}/kb/spaces`, jar(await signedIn())));
+		expect(outcome.location).toBe('/kb/no-access');
+		outcome = await run(build(), request(`${ORIGIN}/kb/no-access`, jar(await signedIn())));
+		expect(outcome.resolved).not.toBeNull();
+
+		answers['/v1/session'] = { status: 200, body: { ...person, role: 'admin', levels: false } };
+		outcome = await run(build(), request(`${ORIGIN}/kb/no-access`, jar(await signedIn())));
+		expect(outcome.location).toBe('/kb/');
+	});
+
+	it('forgets a session kb-api refuses, and says it ended', async () => {
+		answers['/v1/session'] = {
+			status: 401,
+			body: { error: { code: 'signed_out', message: 'Sign in again.' } }
+		};
+		const cookies = jar(await signedIn());
+		const { location } = await run(build(), request(`${ORIGIN}/kb/spaces?x=1`, cookies));
+		expect(location).toBe(`/kb/login?ended=1&next=${encodeURIComponent('/kb/spaces?x=1')}`);
+		expect(cookies.deleted).toContain(COOKIE);
+	});
+
+	it('draws no page while kb-api cannot decide, with its reason', async () => {
+		answers['/v1/session'] = {
+			status: 503,
+			body: { error: { code: 'unavailable', message: 'Who may do what is not known right now.' } }
+		};
+		let { resolved } = await run(build(), request(`${ORIGIN}/kb`, jar(await signedIn())));
+		expect(resolved?.locals.unavailable).toEqual({
+			status: 503,
+			message: 'Who may do what is not known right now.'
+		});
+
+		answers['/v1/session'] = 'unreachable';
+		({ resolved } = await run(build(), request(`${ORIGIN}/kb`, jar(await signedIn()))));
+		expect(resolved?.locals.unavailable).toEqual({ status: 502, message: 'kb-api did not answer' });
+	});
+});
