@@ -354,8 +354,10 @@ async def every_document(ask: Asks) -> dict[str, Any]:
             if space.id not in may_read:
                 may_read[space.id] = access.may("read", space)
             told = shown.document(doc, names, read.get(doc.id))
-            if not may_read[space.id]:  # its name and how it stands, nothing of what it holds
-                told.update(path="", error="", read_for_entries=None)
+            if not may_read[space.id]:
+                # Its name and how it stands, nothing of what it holds: the title the pipeline
+                # read is the file's own heading.
+                told.update(title=doc.name, path="", error="", read_for_entries=None)
             told["where"] = shown.where(access, space, organisations, owners)
             told["may_read"] = may_read[space.id]
             out.append(told)

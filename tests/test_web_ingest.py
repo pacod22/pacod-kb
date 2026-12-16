@@ -174,13 +174,21 @@ def test_kb_api_down_leaves_the_shared_ones(
 def test_an_administrator_lists_every_spaces_documents(
     screens: Screens, levels: Levels, member: Person, curator: Person, sales: str
 ) -> None:
-    secret = member.has(member.private(), "The nightingale sings.", "diary.md")
-    in_sales = curator.has(sales, "The lark sings.", "lark.md")
+    def _add(person: Person, space: str, name: str, heading: str) -> str:
+        file = {"file": (name, f"# {heading}\n\nIt sings.".encode())}
+        r = person.call("POST", f"/v1/spaces/{space}/documents", files=file)
+        assert r.status_code == 202, r.text
+        return str(r.json()["id"])
+
+    secret = _add(member, member.private(), "diary.md", "Nightingale notes")
+    in_sales = _add(curator, sales, "lark.md", "Lark notes")
     levels.settle()
+    assert member.ok("GET", f"/v1/documents/{secret}")["title"] == "Nightingale notes"
     screens.sign_in(levels.person("boss", "kb.admin"))
     listed = screens.page("/kb/pipeline/documents")
-    assert "diary" in listed and "Private space of Member · Acme" in listed
-    assert "lark" in listed and "Acme › Sales" in listed
+    assert "diary.md" in listed and "Private space of Member · Acme" in listed
+    assert "lark.md" in listed and "Acme › Sales" in listed
+    assert "Nightingale" not in listed and "Lark notes" not in listed  # nothing they hold
     # Listed, not opened: neither space is theirs.
     for doc in (secret, in_sales):
         assert f"/kb/spaces/documents/{doc}" not in listed

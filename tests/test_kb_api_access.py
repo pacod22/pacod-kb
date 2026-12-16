@@ -6,6 +6,7 @@ test_every_route_has_a_rule until it is given one.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -461,12 +462,21 @@ def test_kb_admins_list_every_spaces_documents(world: World) -> None:
     path = f"/v1/entries/{world.entry['workspace']}/files"
     r = curator.call("POST", path, files=file, data={"field": "papers"})
     assert r.status_code == 202, r.text
+    # A title read from what it holds is what it holds.
+    diary = {"file": ("diary.md", f"# The {SECRET} diary\n\nText.".encode())}
+    path = f"/v1/spaces/{world.space['private']}/documents"
+    r = world.people["member"].call("POST", path, files=diary)
+    assert r.status_code == 202, r.text
     world.levels.settle()
+    read = world.people["member"].ok("GET", f"/v1/documents/{r.json()['id']}")
+    assert read["title"] == f"The {SECRET} diary"  # as its owner sees it
     for name in ("kb_admin", "everything"):
         admin = world.people[name]
         listed = admin.ok("GET", "/v1/documents")["documents"]
         rows = {d["name"]: d for d in listed}
-        assert set(rows) == {"organisation.md", "workspace.md", "private.md"}, name
+        assert set(rows) == {"organisation.md", "workspace.md", "private.md", "diary.md"}, name
+        for row in listed:  # none is theirs to read
+            assert SECRET not in json.dumps(row) and row["title"] == row["name"], (name, row)
         stamps = [d["added_at"] for d in listed]
         assert stamps == sorted(stamps, reverse=True)  # newest first
         own = rows["private.md"]
