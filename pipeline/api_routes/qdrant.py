@@ -61,7 +61,7 @@ from pipeline.projects import LEVEL_PREFIX, is_level
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/qdrant/collections")
+router: APIRouter = APIRouter(prefix="/qdrant/collections")
 
 # "all" stops here, so a large collection cannot fill the UI's memory; next_offset goes on.
 _BROWSE_ALL_MAX = 10_000
