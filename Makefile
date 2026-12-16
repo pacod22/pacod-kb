@@ -79,7 +79,8 @@ MODEL_CACHE ?= $(if $(findstring /,$(KB_MODEL_CACHE_V)),$(KB_MODEL_CACHE_V),$(PR
 .PHONY: help setup network images check-env up down restart ps logs shell db-shell \
         build build-fresh update upgrade upgrade-db upgrade-ui clean \
         fetch ingest ingest-file query status watch watch-loop reindex index-rebuild index-rebuild-all \
-        install lint typecheck test check coverage audit eval eval-smoke eval-docker rerank-probe
+        install lint typecheck test check openapi openapi-check coverage audit eval eval-smoke \
+        eval-docker rerank-probe
 
 ##@ Setup
 
@@ -265,6 +266,12 @@ test: ## Run the test suite
 	uv run pytest tests/ -q
 
 check: lint typecheck test ## Lint + typecheck + tests (what CI runs)
+
+openapi: ## Write kb-api's and the pipeline's OpenAPI documents for the UI (ui/src/lib/api/)
+	uv run python -m scripts.openapi
+
+openapi-check: ## Fail when those documents are not what the code says (make test runs it too)
+	uv run pytest tests/test_openapi_files.py -q
 
 coverage: ## Run the tests with a coverage report
 	uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
