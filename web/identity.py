@@ -3,8 +3,9 @@
 One :class:`Identity` per process, built and started in the UI's lifespan (``web/app.py``),
 never at import:
 
-* ``service`` — pacod-id's internal API as ``pacod-kb-service``: the feed, the catalogue push,
-  token exchange for the admin API, ending sessions, deletion confirmations;
+* ``service`` — pacod-id's internal API as ``pacod-kb-service``: the feed, the catalogue push
+  (kb-api pushes the same rules: either is enough, the second changes nothing), token exchange
+  for the admin API, ending sessions, deletion confirmations;
 * ``ui`` — the same API as ``pacod-kb-ui``: the sign-in code exchange and refresh tokens
   (a refresh token belongs to the client that obtained it);
 * ``verifier`` — checks the access tokens sign-in yields (issuer, audience ``pacod-kb``,

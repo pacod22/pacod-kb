@@ -1,12 +1,15 @@
 """pacod-id for kb-api: who is asking, and the roles they hold.
 
-Like kb-ui's (web/identity.py), but as a service alone: kb-ui signs people in and pushes kb's
-rules; kb-api checks the access token kb-ui passes on, follows the same feed, and registers
-organisations and workspaces.
+kb-api is kb's authority on who may do what: it pushes kb's rules (authz/kb.yaml) to pacod-id at
+every start, follows pacod-id's feed, checks the access token the UI passes on, and registers
+organisations and workspaces. kb-ui signs people in, and pushes the same rules too until the new
+UI replaces it (the push changes nothing when they are already there).
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import logging
 import time
@@ -33,8 +36,10 @@ logger = logging.getLogger(__name__)
 
 PRODUCT = "kb"
 AUDIENCE = "pacod-kb"
-# kb's rules, the one file of web/ this service's image has too.
+# kb's rules, which kb-api pushes to pacod-id.
 MANIFEST_PATH = Path(__file__).parent.parent / "authz" / "kb.yaml"
+# The catalogue push retries with backoff: first wait, longest wait (seconds).
+CATALOG_RETRY = (2.0, 60.0)
 # How long a service account's token is believed before pacod-id is asked again, unless it
 # says before that one was revoked.
 _BELIEVED_SECS = 30.0
@@ -72,7 +77,10 @@ class Identity:
         self.client = IdClient(config, http=http)
         self.verifier = JwtVerifier(self.client)
         self.cache = AuthzCache(self.client)
-        self.catalog = Catalog([Manifest.from_yaml(MANIFEST_PATH.read_text(encoding="utf-8"))])
+        self.manifest = Manifest.from_yaml(MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.catalog = Catalog([self.manifest])
+        self.catalog_pushed = False
+        self._push: asyncio.Task[None] | None = None
         # A token's hash -> when it was asked about, and the account it is of ("": none).
         self._tokens: dict[str, tuple[float, str]] = {}
         self.cache.on_event(self._forget_tokens)
@@ -87,13 +95,43 @@ class Identity:
         self.cache.on_event(listener)
 
     def start(self) -> None:
+        """Follow the feed and push kb's rules (in the background: start never waits)."""
         self.cache.start()
+        self._push = asyncio.create_task(self._push_catalog())
 
     async def stop(self) -> None:
+        if self._push is not None:
+            self._push.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._push
+            self._push = None
         await self.cache.stop()
         await self.client.aclose()
         if self.statements is not None:
             await self.statements.aclose()
+
+    async def _push_catalog(self) -> None:
+        """PUT /internal/v1/catalog/kb until pacod-id takes it (the same rules change nothing).
+        Until they land, pacod-id keeps bindings to kb's roles but counts none: the first
+        administrator's kb.admin included."""
+        backoff, longest = CATALOG_RETRY
+        while True:
+            try:
+                answer = await self.client.call(
+                    "PUT", f"/internal/v1/catalog/{PRODUCT}", {"manifest": self.manifest.source}
+                )
+            except Exception as exc:
+                logger.warning("kb catalogue push failed (%s); retrying in %.0f s", exc, backoff)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, longest)
+                continue
+            self.catalog_pushed = True
+            logger.info(
+                "kb catalogue pushed to pacod-id (version %s, changed %s)",
+                (answer or {}).get("version"),
+                (answer or {}).get("changed"),
+            )
+            return
 
     @property
     def fresh(self) -> bool:

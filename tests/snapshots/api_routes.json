@@ -736,6 +736,7 @@
   "paths": {
    "/health": {
     "get": {
+     "description": "Always 200. ``identity``: ``off`` (kb-api is not set up), ``fresh`` (it can decide who may\ndo what) or ``stale`` (its copy of pacod-id's decisions is too old: it refuses everyone).",
      "operationId": "health_health_get",
      "responses": {
       "200": {
@@ -3191,6 +3192,55 @@
      "summary": "Search"
     }
    },
+   "/v1/session": {
+    "get": {
+     "description": "Who is signed in, and what kb lets them do: what a screen needs to draw itself.\n\n``role``: ``admin``, ``editor``, ``viewer`` (kb's shared projects) or null; ``levels``:\nwhether some organisation or workspace is open to them. Neither: kb is not for them. 401\nwhen their sign-in has ended or their account is disabled, 503 while who may do what is not\nknown.",
+     "operationId": "session_v1_session_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Session V1 Session Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Session"
+    }
+   },
    "/v1/spaces": {
     "get": {
      "description": "Everything the person sees, organisation by organisation, and what they may do.",
@@ -5051,6 +5101,13 @@
     "GET"
    ],
    "health"
+  ],
+  [
+   "/v1/session",
+   [
+    "GET"
+   ],
+   "session"
   ],
   [
    "/v1/spaces",

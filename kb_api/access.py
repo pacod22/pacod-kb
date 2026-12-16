@@ -25,6 +25,14 @@ _OWNERS_ACTIONS: tuple[Action, ...] = ("read", "write", "define")
 _PERMISSIONS: dict[Action, str] = {"define": "curate"}
 
 PLATFORM = "platform"
+# A person's kb role: the first whose permission the rules allow them at the platform.
+ROLE_PERMISSIONS = (
+    ("admin", "kb.settings.manage"),
+    ("editor", "kb.docs.write"),
+    ("viewer", "kb.docs.read"),
+)
+# What kb's roles at the platform allow (tests/test_kb_api_session.py holds it to the rules).
+PLATFORM_PERMISSIONS = ("kb.docs.read", "kb.docs.write", "kb.settings.manage", "kb.members.manage")
 
 
 def path_of(space: Space) -> tuple[str, ...]:
@@ -57,6 +65,32 @@ class Access:
     def reads_shared(self) -> bool:
         """Whether they read kb's shared projects (viewer, editor or admin)."""
         return self._catalog.allowed(self._subject, "kb.docs.read", (PLATFORM,))
+
+    @property
+    def role(self) -> str | None:
+        """``admin``, ``editor`` or ``viewer``: what they may do with kb's shared projects."""
+        for role, permission in ROLE_PERMISSIONS:
+            if self._catalog.allowed(self._subject, permission, (PLATFORM,)):
+                return role
+        return None
+
+    @property
+    def permissions(self) -> list[str]:
+        """What kb allows them at the platform, of :data:`PLATFORM_PERMISSIONS`."""
+        return [
+            permission
+            for permission in PLATFORM_PERMISSIONS
+            if self._catalog.allowed(self._subject, permission, (PLATFORM,))
+        ]
+
+    @property
+    def levels(self) -> bool:
+        """Whether some organisation or workspace is open to them, or theirs to set up: the
+        screens of the levels are for them."""
+        return self.id_admin or any(
+            self._catalog.allowed_somewhere(self._subject, permission)
+            for permission in ("kb.org.read", "kb.workspace.read")
+        )
 
     def member_of(self, organisation_id: str) -> bool:
         """Whether they hold a role in the organisation or one of its workspaces.

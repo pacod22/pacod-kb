@@ -41,7 +41,7 @@ from kb_api import (
 )
 from kb_api import announcing as announcing_module
 from kb_api.announcing import Announcer
-from kb_api.asking import Asking, Asks, Kb
+from kb_api.asking import Asking, Asks, Kb, SignedIn
 from kb_api.db import Database, Document, Entry, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
 from kb_api.fields import definition
@@ -152,15 +152,39 @@ async def _conflict(_request: Request, exc: IntegrityError) -> JSONResponse:
     return _answer(409, "busy", "Someone changed this at the same time. Try again.")
 
 
-# ---- spaces -------------------------------------------------------------------------------------
+# ---- who is asking ------------------------------------------------------------------------------
 
 
 @app.get("/health")
 async def health(request: Request) -> dict[str, Any]:
+    """Always 200. ``identity``: ``off`` (kb-api is not set up), ``fresh`` (it can decide who may
+    do what) or ``stale`` (its copy of pacod-id's decisions is too old: it refuses everyone)."""
     kb: Kb | None = request.app.state.kb
     if kb is None:
-        return {"status": "ok", "ready": False}
+        return {"status": "ok", "ready": False, "identity": "off"}
     return {"status": "ok", "ready": True, "identity": "fresh" if kb.identity.fresh else "stale"}
+
+
+@router.get("/session")
+async def session(ask: SignedIn) -> dict[str, Any]:
+    """Who is signed in, and what kb lets them do: what a screen needs to draw itself.
+
+    ``role``: ``admin``, ``editor``, ``viewer`` (kb's shared projects) or null; ``levels``:
+    whether some organisation or workspace is open to them. Neither: kb is not for them. 401
+    when their sign-in has ended or their account is disabled, 503 while who may do what is not
+    known."""
+    access = ask.access
+    return {
+        "sub": ask.caller.sub,
+        "name": ask.caller.name,
+        "email": ask.caller.email,
+        "role": access.role,
+        "permissions": access.permissions,
+        "levels": access.levels,
+    }
+
+
+# ---- spaces -------------------------------------------------------------------------------------
 
 
 @router.get("/spaces")

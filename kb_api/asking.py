@@ -41,13 +41,19 @@ class Asking:
     kb: Kb
 
 
-async def _asking(
+async def _signed_in(
     request: Request, authorization: Annotated[str | None, Header()] = None
 ) -> Asking:
     kb: Kb | None = request.app.state.kb
     if kb is None:
         raise unavailable("The knowledge base")
     caller = await kb.identity.caller(authorization)
+    access = Access(kb.identity.catalog, caller.sub, kb.identity.subject(caller.sub))
+    return Asking(caller, access, kb)
+
+
+async def _asking(signed_in: Annotated[Asking, Depends(_signed_in)]) -> Asking:
+    caller = signed_in.caller
 
     def _meet(s: Session) -> None:
         person = s.get(Person, caller.sub)
@@ -56,9 +62,11 @@ async def _asking(
         elif (person.name, person.email) != (caller.name, caller.email):
             person.name, person.email = caller.name, caller.email
 
-    await kb.db.run(_meet)
-    access = Access(kb.identity.catalog, caller.sub, kb.identity.subject(caller.sub))
-    return Asking(caller, access, kb)
+    await signed_in.kb.db.run(_meet)
+    return signed_in
 
 
 Asks = Annotated[Asking, Depends(_asking)]
+# The same, without kb-api noting who they are: for asking who one is, which everyone who
+# signs in does, those without any access to kb too.
+SignedIn = Annotated[Asking, Depends(_signed_in)]
