@@ -181,6 +181,19 @@ All notable changes to this project are recorded here. The format follows
 - A reading adds a tag to an entry only when the entry has it in no form: case and a plural
   count for nothing (link budget, Link budgets), and the entry keeps its own form. A word of
   fewer than three letters is never taken for a singular (IT is not ITS).
+- The reader's instructions, as tested on made-up meeting notes, a project brief and a CV
+  (the defaults of `reader_agent_system` and `reader_second_opinion_system`):
+  - A person named only in part is looked up. A likely known entry is staged for a person to
+    decide; someone nothing fits and the document gives no way to reach is named in the summary.
+  - A role is the position a person holds, not their task or their subject.
+  - The document's own event is recorded when a type fits it.
+  - No date is made from a year or a month alone.
+  - Topics and tags are only those named, each in one form.
+  - What a document plainly says of a known entry is never left out to spare a person a
+    decision.
+
+  The second opinion checks these too. A text set in AI Management or by a reader's version is
+  kept.
 - **AI agents' tool calls are kept**, with what the agent asked and what it was given, in kb's
   log for kb's administrators (docs/agents.md). kb-api's own log still names only the tool, the
   agent and the outcome. The tools' definitions do not change.

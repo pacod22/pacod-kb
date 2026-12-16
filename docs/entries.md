@@ -229,6 +229,20 @@ Its tools:
   that are wrong, missing or not in it, entries or relations that are missing;
 - **finish**: it is done.
 
+**What it is told.** Besides the goal and the tools, its instructions say how to read. It looks up
+each person, organisation or project before staging one. It also looks up everyone named only in
+part (a first name, initials, "Sam from finance"). When a known entry is likely one of them, it
+stages that entry, and a person decides. Someone named only in part whom nothing fits, and whom
+the document gives no way to reach, is named in the reading's summary, not made an entry. It
+records what the document itself is when a type fits: meeting notes as an event, with its date
+and who took part. A person's role is the position they hold. What they do in the matter is
+recorded as a relation (a project's team, a meeting's attendees), and the subject they work in as
+their expertise. A date is written only when the document gives its day: a year or a month alone
+leaves the field empty. Topics and tags are those the document names, each in one form. Of an
+entry the knowledge base has, it gives what the document adds or says otherwise, even when that
+leaves a person to decide. The second opinion checks the same. Both texts can be changed in the
+Agent editor, or in AI Management while the published version does not set them.
+
 **Where it looks.** It finds and reads only entries the person who had the document read may
 read, in the document's space and the spaces above it: from a private space, its organisation
 and the workspaces the person reads; from a workspace, its organisation; from an organisation,
