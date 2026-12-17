@@ -402,3 +402,38 @@ describe('who may use a path', () => {
 		});
 	});
 });
+
+describe('what every page keeps', () => {
+	const person = { sub: 'u-1', name: '', email: 'a@kb.test', permissions: [], role: 'editor' };
+
+	it('is looked at again before and after anything but a read', async () => {
+		answers['/v1/session'] = { status: 200, body: { ...person, levels: true } };
+		const forgotten: number[] = [];
+		let calls = 0;
+		const handle = chain(
+			handles({
+				identity: signIn(SETTINGS, () => {}),
+				kbApiUrl: 'http://kb-api.test',
+				pipelineUrl: 'http://pipeline.test',
+				pipelineKey: 'pipeline-key',
+				log: () => {},
+				onWrite: () => void (calls += 1)
+			})
+		);
+		const cookie = await signedIn();
+		for (const method of ['GET', 'HEAD', 'OPTIONS', 'POST', 'DELETE']) {
+			calls = 0;
+			let before = -1;
+			await handle({
+				event: request(`${ORIGIN}/kb/pipeline`, jar(cookie), method),
+				resolve: async () => {
+					before = calls;
+					return new Response('the page');
+				}
+			});
+			forgotten.push(before, calls);
+		}
+		// GET, HEAD, OPTIONS: never; POST, DELETE: once before the page, once after.
+		expect(forgotten).toEqual([0, 0, 0, 0, 0, 0, 1, 2, 1, 2]);
+	});
+});

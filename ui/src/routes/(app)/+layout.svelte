@@ -5,7 +5,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
-	import { navFor } from '#lib/nav.ts';
+	import ProjectBar from '#lib/components/pipeline/ProjectBar.svelte';
+	import { atLeast, navFor } from '#lib/nav.ts';
 	import { at } from '#lib/paths.ts';
 	import type { LayoutProps } from './$types';
 
@@ -127,6 +128,8 @@
 			>
 				<Icon name="menu" size={20} />
 			</button>
+
+			{#if data.bar}<ProjectBar bar={data.bar} editor={atLeast(data.person.role, 'editor')} />{/if}
 
 			<div class="spacer"></div>
 

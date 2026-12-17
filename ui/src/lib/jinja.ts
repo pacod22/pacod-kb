@@ -1,6 +1,6 @@
 /**
  * What the Python UI's templates made of a JSON value, where a page shows one as they did: Jinja's
- * `{% if value %}` (Python's truthiness), `{{ value }}` (Python's str) and `| tojson`. Pure, and
+ * `{% if value %}` (Python's truthiness), `{{ value }}` (Python's str), `==` and `| tojson`. Pure, and
  * held to Jinja's own answers in the tests.
  *
  * The values come from JSON, so only its kinds are covered. A number read in the browser has lost
@@ -31,6 +31,30 @@ export function shown(value: unknown): string {
 	if (typeof value === 'string') return value;
 	if (typeof value === 'number') return String(value);
 	return JSON.stringify(value);
+}
+
+/**
+ * `{% if a == b %}`: Python's equality of JSON values. True is 1 and False is 0; a list or dict is
+ * equal to one with equal items (a dict's in any order); a missing key (Jinja's Undefined) only to
+ * another.
+ */
+export function equal(a: unknown, b: unknown): boolean {
+	const x = typeof a === 'boolean' ? Number(a) : a;
+	const y = typeof b === 'boolean' ? Number(b) : b;
+	if (x === null || y === null || typeof x !== 'object' || typeof y !== 'object') return x === y;
+	if (Array.isArray(x) || Array.isArray(y)) {
+		if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) return false;
+		return x.every((item, i) => equal(item, y[i]));
+	}
+	const keys = Object.keys(x);
+	return (
+		keys.length === Object.keys(y).length &&
+		keys.every(
+			(key) =>
+				Object.hasOwn(y, key) &&
+				equal((x as Record<string, unknown>)[key], (y as Record<string, unknown>)[key])
+		)
+	);
 }
 
 const BACKSLASH = String.fromCharCode(92);
