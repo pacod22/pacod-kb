@@ -20,6 +20,8 @@ export interface Place {
 	leavers: number;
 	hasSettings: boolean;
 	removable: boolean;
+	/** Whether the person is one of pacod-id's administrators, who keep the installation's types. */
+	idAdmin: boolean;
 }
 
 function bare(node: OrganisationNode): CountedSpace {
@@ -46,7 +48,8 @@ function placeOf(
 		hasMembers: kind !== 'private' && (space.may.members || (kind === 'organisation' && idAdmin)),
 		leavers,
 		hasSettings: kind === 'organisation' ? idAdmin : space.may.curate,
-		removable: kind === 'organisation' ? idAdmin : kind === 'workspace' && organisation.may.curate
+		removable: kind === 'organisation' ? idAdmin : kind === 'workspace' && organisation.may.curate,
+		idAdmin
 	};
 }
 

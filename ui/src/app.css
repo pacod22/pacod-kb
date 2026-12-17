@@ -2471,6 +2471,141 @@ dl.glossary dd {
 	min-width: 0;
 }
 
+/* ── A type's form (web/static/style.css's) ─────────────────────────── */
+
+/* A type's icon, one of many to choose from. */
+.icon-choice {
+	display: inline-flex;
+	padding: var(--space-2);
+	border: 1px solid transparent;
+	border-radius: var(--radius);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.icon-choice:hover {
+	background: var(--surface-2);
+}
+
+.icon-choice:has(:checked) {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.icon-choice:has(:focus-visible) {
+	box-shadow: var(--focus-ring);
+}
+
+/* A fold: a visually hidden checkbox (.fold), sent with its form, and after it what it shows when
+   ticked (.fold-body). Its label (.fold-toggle) is after it too, or in what comes after it. */
+.fold:not(:checked) ~ .fold-body {
+	display: none;
+}
+
+.fold-toggle {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-1);
+	color: var(--text-muted);
+	cursor: pointer;
+	font-family: inherit;
+	font-size: var(--text-sm);
+	font-weight: 500;
+	letter-spacing: normal;
+	text-transform: none;
+}
+
+.fold-toggle:hover {
+	color: var(--text);
+}
+
+.fold-toggle svg.icon {
+	transition: transform 0.15s;
+}
+
+.fold:checked ~ .fold-toggle svg.icon,
+.fold:checked ~ * .fold-toggle svg.icon {
+	transform: rotate(90deg);
+}
+
+.fold:focus-visible ~ .fold-toggle,
+.fold:focus-visible ~ * .fold-toggle {
+	border-radius: var(--radius-sm);
+	box-shadow: var(--focus-ring);
+}
+
+.fold:checked ~ .fold-toggle .when-folded,
+.fold:not(:checked) ~ .fold-toggle .when-open {
+	display: none;
+}
+
+.fold-body {
+	margin-top: var(--space-3);
+}
+
+/* A type's form: its names and icon side by side; folded, the icon chosen alone. */
+.type-names {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(10rem, 16rem)) minmax(0, 1fr);
+	gap: var(--space-3) var(--space-4);
+	align-items: start;
+}
+
+.icon-picker {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+.icon-picker > .fold:not(:checked) ~ .icon-choice:not(:has(:checked)) {
+	display: none;
+}
+
+/* Its fields: one row each, and under it the rest of the field, folded. */
+.type-fields {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.type-field {
+	padding: var(--space-2) 0;
+}
+
+.type-field + .type-field {
+	border-top: 1px solid var(--border);
+}
+
+.type-field-row {
+	display: grid;
+	grid-template-columns: auto minmax(8rem, 1fr) 11rem 7rem auto;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+}
+
+/* The place of a button that is not there: nothing to point at. */
+.type-field-row span.icon-button:hover {
+	background: none;
+}
+
+.type-field.is-hidden .type-field-row > input {
+	color: var(--text-muted);
+}
+
+.type-field-more {
+	display: grid;
+	grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+	gap: var(--space-3) var(--space-4);
+	align-items: end;
+	margin: var(--space-2) 0 var(--space-1) 4rem;
+	padding: var(--space-3);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+}
+
 /* ── Responsive ───────────────────────────────────────────────────── */
 
 @media (max-width: 48rem) {
