@@ -65,7 +65,7 @@ export function event(
 	form: FormData | string,
 	params: Record<string, string>,
 	query = '',
-	person: { sub: string } | null = null
+	person: { sub: string; role?: 'admin' | 'editor' | 'viewer' | null } | null = null
 ) {
 	const headers: Record<string, string> =
 		typeof form === 'string' ? { 'content-type': `multipart/form-data; boundary=${BOUNDARY}` } : {};

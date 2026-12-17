@@ -113,6 +113,11 @@ describe('routePath', () => {
 		}
 		expect(needOf('GET', routePath('/(app)/pipeline/jobs/[job_id]'))).toBe('viewer');
 	});
+
+	it('holds the dashboard to a viewer to look at and an editor to change', () => {
+		expect(needOf('GET', routePath('/(app)/pipeline'))).toBe('viewer');
+		expect(needOf('POST', routePath('/(app)/pipeline'))).toBe('editor');
+	});
 });
 
 describe('refusalOf', () => {

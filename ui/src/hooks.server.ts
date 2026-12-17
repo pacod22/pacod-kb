@@ -4,6 +4,7 @@ import { KB_API_URL, PIPELINE_API_SECRET, PIPELINE_API_URL } from '$app/env/priv
 import { handles } from '#lib/server/handles.ts';
 import { identity } from '#lib/server/identity.ts';
 import { log } from '#lib/server/log.ts';
+import { projectBar } from '#lib/server/project-bar.ts';
 
 export const handle = sequence(
 	...handles({
@@ -11,7 +12,8 @@ export const handle = sequence(
 		kbApiUrl: KB_API_URL,
 		pipelineUrl: PIPELINE_API_URL,
 		pipelineKey: PIPELINE_API_SECRET,
-		log
+		log,
+		onWrite: projectBar.forget
 	})
 );
 

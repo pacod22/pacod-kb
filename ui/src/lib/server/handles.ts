@@ -38,7 +38,13 @@ export interface Wiring {
 	log: Log;
 	/** How long every page waits for kb-api to say who this is: a stuck kb-api must not hold them. */
 	sessionTimeoutMs?: number;
+	/** Called before and after any request that may change something (not a GET, HEAD or
+	 * OPTIONS): what is kept for every page (the top bar's project) is looked at again, both by the
+	 * request's own page and by the requests after it. */
+	onWrite?: () => void;
 }
+
+const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Pages shown without asking kb-api who this is. */
 const OPEN = new Set([at('/login')]);
@@ -50,7 +56,8 @@ export function handles({
 	pipelineUrl,
 	pipelineKey,
 	log,
-	sessionTimeoutMs = 15_000
+	sessionTimeoutMs = 15_000,
+	onWrite
 }: Wiring): Handle[] {
 	const issuerOrigin = identity ? new URL(identity.issuer).origin : null;
 
@@ -155,7 +162,10 @@ export function handles({
 			}
 		}
 
+		const writes = !READS.has(request.method);
+		if (writes) onWrite?.();
 		const response = await resolve(event);
+		if (writes) onWrite?.();
 		if (issuerOrigin) {
 			const policy = allowFormTarget(response.headers.get('content-security-policy'), issuerOrigin);
 			if (policy) response.headers.set('content-security-policy', policy);
