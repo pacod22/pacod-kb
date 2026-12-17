@@ -77,8 +77,8 @@ def _text(html: str) -> str:
 
 def _worked_out(text: str) -> bool:
     """Whether a page worked out EVIL's ``{{ 7*7 }}``: it says 49 other than inside an id, whose
-    hexadecimal digits hold a 49 now and then."""
-    return "49" in re.sub(r"[0-9a-f]{8,}", "", text)
+    hexadecimal digits hold a 49 now and then, or a day or a time (a history saved at 06:49)."""
+    return "49" in re.sub(r"[0-9a-f]{8,}|\d{4}-\d{2}-\d{2}|\d{2}:\d{2}", "", text)
 
 
 def _list(screens: Screens, space: str, kind: str, query: str = "") -> str:
