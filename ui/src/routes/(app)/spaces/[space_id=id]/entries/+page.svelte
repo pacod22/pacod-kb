@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import Board from '#lib/components/entries/Board.svelte';
@@ -84,9 +83,10 @@
 		}, 300);
 	}
 	// The box shows the list's words (after back, forward, a link), but never over what the person
-	// is still typing: the list they asked for a moment ago can come while they type on. The
-	// template gives it its first words only.
-	const firstWords = untrack(() => data.q);
+	// is still typing: the list they asked for a moment ago can come while they type on. So the
+	// template sets the box's defaultValue alone, which leaves what it holds as it is (value={...}
+	// is written again whenever the input's other attributes change, as aria-label does with the
+	// type), and this effect does the rest.
 	$effect(() => {
 		const q = data.q;
 		if (box && typing === undefined && box.value !== q) box.value = q;
@@ -155,7 +155,7 @@
 		class="sm toolbar-grow"
 		type="search"
 		name="q"
-		value={firstWords}
+		defaultValue={data.q}
 		bind:this={box}
 		placeholder="Find"
 		aria-label="Find among {of.plural}"
