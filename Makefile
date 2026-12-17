@@ -80,7 +80,7 @@ MODEL_CACHE ?= $(if $(findstring /,$(KB_MODEL_CACHE_V)),$(KB_MODEL_CACHE_V),$(PR
         build build-fresh update upgrade upgrade-db upgrade-ui clean \
         fetch ingest ingest-file query status watch watch-loop reindex index-rebuild index-rebuild-all \
         install lint typecheck test check openapi openapi-check coverage audit eval eval-smoke \
-        eval-docker rerank-probe ui-check authz authz-check vendor-npm vendor-check
+        eval-docker rerank-probe ui-check authz authz-check vendor-npm vendor-check web-routes
 
 ##@ Setup
 
@@ -286,6 +286,9 @@ openapi-check: ui/node_modules ## Fail when those documents or the UI's types ar
 	uv run pytest tests/test_openapi_files.py -q
 	cd ui && npm run api:types >/dev/null
 	git diff --exit-code -- ui/src/lib/api/kb-api.d.ts ui/src/lib/api/pipeline.d.ts
+
+web-routes: ## Write the Python UI's routes and their gates for the new UI's (ui/src/lib/web-routes.json)
+	uv run python -m scripts.web_routes
 
 authz: ui/node_modules ## The UI's permissions from authz/kb.yaml (ui/src/lib/authz.generated.ts)
 	cd ui && npm run authz:gen >/dev/null

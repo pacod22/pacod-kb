@@ -13,3 +13,6 @@ bun.lockb
 # `make openapi-check` compares them with their generators' output.
 /src/lib/api/*.openapi.json
 /src/lib/api/*.d.ts
+# By scripts/web_routes.py (make web-routes), one route a line; tests/test_web_routes_file.py
+# compares it with what web/ says.
+/src/lib/web-routes.json
