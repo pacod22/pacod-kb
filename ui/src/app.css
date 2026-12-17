@@ -2606,6 +2606,137 @@ dl.glossary dd {
 	background: var(--surface-2);
 }
 
+/* ── Explore ──────────────────────────────────────────────────────── */
+
+/* Who sees what: three colours that stay apart for everyone (checked for each kind of colour
+   blindness), always beside a name or an icon. */
+.level-private {
+	--level: light-dark(#257de0, #338ced);
+}
+.level-workspace {
+	--level: light-dark(#f47230, #e76624);
+}
+.level-organisation {
+	--level: light-dark(#00b894, #00a888);
+}
+
+.swatch {
+	width: 0.75rem;
+	height: 0.75rem;
+	border-radius: 3px;
+	background: var(--level);
+}
+
+.treemap {
+	position: relative;
+}
+
+.treemap-space,
+.treemap-part {
+	position: absolute;
+	overflow: hidden;
+	border-radius: var(--radius-sm);
+}
+
+.treemap-space {
+	background: color-mix(in srgb, var(--level) 16%, var(--surface));
+	box-shadow: inset 0 3px 0 var(--level);
+}
+
+.treemap-name {
+	display: block;
+	padding: var(--space-2) var(--space-2) 0;
+	color: var(--text);
+	font-size: var(--text-xs);
+	font-weight: 700;
+}
+
+.treemap-part {
+	padding: var(--space-1) var(--space-2);
+	background: color-mix(in srgb, var(--level) 34%, var(--surface));
+	color: var(--text);
+	font-size: var(--text-xs);
+	line-height: 1.25;
+}
+
+/* How much of it AI agents may read. */
+.treemap-agents {
+	position: absolute;
+	right: var(--space-2);
+	bottom: var(--space-1);
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	font-weight: 700;
+}
+
+.treemap-part:hover,
+.treemap-part:focus-visible {
+	background: color-mix(in srgb, var(--level) 52%, var(--surface));
+	text-decoration: none;
+}
+
+svg.graph {
+	width: 100%;
+	height: min(36rem, 75vh);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--bg);
+	cursor: grab;
+}
+
+svg.graph.zoomed {
+	touch-action: none;
+}
+
+svg.graph.moving {
+	cursor: grabbing;
+}
+
+.graph-link {
+	stroke: var(--border-strong);
+	stroke-width: 1.5;
+}
+
+.graph-link.near {
+	stroke: var(--text-muted);
+	stroke-width: 2.5;
+}
+
+.graph-node circle {
+	fill: color-mix(in srgb, var(--level) 22%, var(--surface));
+	stroke: var(--level);
+	stroke-width: 2;
+}
+
+.graph-node.about circle {
+	fill: color-mix(in srgb, var(--level) 60%, var(--surface));
+	stroke-width: 4;
+}
+
+.graph-node use {
+	color: var(--text);
+}
+
+.graph-node text {
+	fill: var(--text);
+	font-size: calc(0.75rem * var(--unit, 1));
+	text-anchor: middle;
+	paint-order: stroke;
+	stroke: var(--bg);
+	stroke-width: calc(3px * var(--unit, 1));
+	stroke-linejoin: round;
+}
+
+.graph-node.unnamed:not(.near) text {
+	display: none;
+}
+
+.graph.picked .graph-node:not(.near),
+.graph.picked .graph-link:not(.near) {
+	opacity: 0.25;
+}
+
 /* ── Responsive ───────────────────────────────────────────────────── */
 
 @media (max-width: 48rem) {

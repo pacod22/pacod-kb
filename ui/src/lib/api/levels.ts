@@ -391,3 +391,38 @@ export interface SpaceTaken {
 	types: { name: string; key: string; made: boolean }[];
 	entries: (RowTaken & { type: string })[];
 }
+
+/** GET /v1/overview (kb_api/explore.py overview): how much each space the person may read
+ * holds, by the types of its entries (`name`: the plural; `published`: how many AI agents may
+ * read), and its documents. */
+export interface Overview {
+	spaces: {
+		space: string;
+		types: {
+			id: string;
+			key: string;
+			name: string;
+			icon: string;
+			entries: number;
+			published: number;
+		}[];
+		documents: number;
+		documents_published: number;
+	}[];
+}
+
+/** GET /v1/graph (kb_api/explore.py graph): entries and what they lead to, by which field
+ * (`by`: its label). `chosen`: one of the entries asked for, not only at the end of a link;
+ * `alone`: how many of those have no links; `left_out`: how many more there were. */
+export interface Graph {
+	nodes: (EntryBrief & { chosen: boolean })[];
+	links: { source: string; target: string; by: string }[];
+	alone: number;
+	left_out: number;
+}
+
+/** GET /v1/calendar: the entries on the days asked for or between them, with their own first and
+ * last day (ISO). */
+export interface CalendarFound {
+	entries: (EntryBrief & { first: string; last: string })[];
+}

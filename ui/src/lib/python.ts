@@ -1,7 +1,8 @@
 /**
- * Python's str.strip(), str.split(), str.splitlines() and str.casefold(), where the UI reads what
- * the Python UI read with them: JavaScript's trim() and split() take other characters for spaces
- * and line ends, and its toLowerCase() folds case otherwise.
+ * Python's str.strip(), str.split(), str.splitlines() and str.casefold(), and its order of
+ * strings, where the UI reads or sorts what the Python UI did with them: JavaScript's trim() and
+ * split() take other characters for spaces and line ends, its toLowerCase() folds case otherwise,
+ * and its < goes by UTF-16 units.
  */
 const SPACE =
 	'\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
@@ -38,4 +39,15 @@ export function casefold(text: string): string {
 				? c.toUpperCase()
 				: c.toLowerCase().toUpperCase().toLowerCase();
 	return out;
+}
+
+/** Python's order of two strings, by code point: JavaScript's < puts U+E000 to U+FFFF after the
+ * characters beyond U+FFFF, whose UTF-16 units come before them. */
+export function compare(a: string, b: string): number {
+	const [x, y] = [[...a], [...b]];
+	for (let i = 0; i < Math.min(x.length, y.length); i++) {
+		const d = x[i].codePointAt(0)! - y[i].codePointAt(0)!;
+		if (d) return d;
+	}
+	return x.length - y.length;
 }
