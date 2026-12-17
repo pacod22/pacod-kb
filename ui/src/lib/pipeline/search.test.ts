@@ -4631,4 +4631,20 @@ describe('the results partial', () => {
 				bytes
 			});
 	});
+
+	it('draws what Python could not (its 500) with a dash for a score and nothing for the rest', () => {
+		const empty = { trail: '', text: '', source: '', bytes: '–' };
+		const rrf = { tone: 'neutral', text: 'RRF —' };
+		// An item that is no dict: a string's character, a number, an empty dict.
+		for (const r of [5, 'a', {}])
+			expect(cardOf(r), JSON.stringify(r)).toMatchObject({ ...empty, badge: rrf });
+		expect(cardOf({ score: '0.5' }).badge).toMatchObject(rrf);
+		expect(cardOf({ score: null }).badge).toMatchObject(rrf);
+		expect(cardOf({ rerank_score: 'x', score: 1 }).badge).toMatchObject({
+			tone: 'info',
+			text: 'relevance —'
+		});
+		expect(cardOf({ source_id: 7 }).source).toBe('');
+		expect(cardOf({ source_id: null }).source).toBe('');
+	});
 });
