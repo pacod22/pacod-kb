@@ -80,7 +80,7 @@ MODEL_CACHE ?= $(if $(findstring /,$(KB_MODEL_CACHE_V)),$(KB_MODEL_CACHE_V),$(PR
         build build-fresh update upgrade upgrade-db upgrade-ui clean \
         fetch ingest ingest-file query status watch watch-loop reindex index-rebuild index-rebuild-all \
         install lint typecheck test check openapi openapi-check coverage audit eval eval-smoke \
-        eval-docker rerank-probe
+        eval-docker rerank-probe ui-check authz authz-check vendor-npm vendor-check
 
 ##@ Setup
 
@@ -265,13 +265,39 @@ typecheck: ## Run mypy --strict on pipeline/, web/, kblog/ and kb_api/
 test: ## Run the test suite
 	uv run pytest tests/ -q
 
-check: lint typecheck test ## Lint + typecheck + tests (what CI runs)
+check: lint typecheck test ui-check ## Lint + typecheck + tests, and the UI's checks (what CI runs)
 
-openapi: ## Write kb-api's and the pipeline's OpenAPI documents for the UI (ui/src/lib/api/)
+# The SvelteKit UI in ui/ (the port of web/; compose still runs the Python UI). Node 24 and npm.
+ui/node_modules: ui/package.json ui/package-lock.json
+	cd ui && npm ci --silent
+	@touch $@
+
+ui-check: ## The UI: types and permissions as generated, then format, svelte-check, unit tests, build
+	cd ui && npm ci --silent
+	cd ui && npm run api:types >/dev/null && npm run authz:gen >/dev/null
+	git diff --exit-code -- ui/src/lib/api/kb-api.d.ts ui/src/lib/api/pipeline.d.ts ui/src/lib/authz.generated.ts
+	cd ui && npm run lint && npm run check && npm test && npm run build
+
+openapi: ui/node_modules ## Write kb-api's and the pipeline's OpenAPI documents and the UI's types from them (ui/src/lib/api/)
 	uv run python -m scripts.openapi
+	cd ui && npm run api:types >/dev/null
 
-openapi-check: ## Fail when those documents are not what the code says (make test runs it too)
+openapi-check: ui/node_modules ## Fail when those documents or the UI's types are not what the code says
 	uv run pytest tests/test_openapi_files.py -q
+	cd ui && npm run api:types >/dev/null
+	git diff --exit-code -- ui/src/lib/api/kb-api.d.ts ui/src/lib/api/pipeline.d.ts
+
+authz: ui/node_modules ## The UI's permissions from authz/kb.yaml (ui/src/lib/authz.generated.ts)
+	cd ui && npm run authz:gen >/dev/null
+
+authz-check: authz ## Fail when the UI's permissions are not authz/kb.yaml's
+	git diff --exit-code -- ui/src/lib/authz.generated.ts
+
+vendor-npm: ## Pack pacod-id's npm packages for the UI (ui/vendor/) from the commit vendor/PACOD_ID_VERSION records
+	scripts/vendor-pacod-id.sh --npm
+
+vendor-check: ## Fail when the vendored pacod-id (wheel, CSS, the UI's packages) differs from what is committed
+	@git diff --quiet HEAD -- vendor web/static/pacod-ui ui/vendor || { echo "vendored pacod-id differs from what is committed" >&2; exit 1; }
 
 coverage: ## Run the tests with a coverage report
 	uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered

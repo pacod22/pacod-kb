@@ -1,0 +1,145 @@
+/**
+ * What runs on every request, in order:
+ *
+ * 1. `access`: one request line each (pacod's logging convention, as kblog writes them).
+ * 2. `health`: /kb/healthz answered here, before sign-in. Docker and pacod-stack's verify call it
+ *    by the container's name, and @pacod/id-sveltekit sends a GET on any other host than
+ *    KB_UI_ORIGIN to that origin first.
+ * 3. `refusal`: pacod-id answering the sign-in with `?error=` (cancelled, or an automatic error)
+ *    goes to /kb/login, which says so. @pacod/id-sveltekit's callback would send it back to the
+ *    page, whose missing session starts the sign-in again: a loop, or a cancel with no way out.
+ * 4. `identity.handle`: pacod-id's routes (/kb/auth/*), the canonical host, and the session.
+ * 5. `app`: who the person is, as kb-api says, once per request, and the security headers.
+ *
+ * Settings and the log in, no SvelteKit modules: `hooks.server.ts` passes the environment, tests
+ * their own.
+ */
+import { isHttpError, isRedirect, json, redirect } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { allowFormTarget } from '#lib/csp.ts';
+import { requestEvent, type Fields, type Level } from '#lib/logline.ts';
+import { hasAccess } from '#lib/nav.ts';
+import { at, nextPath } from '#lib/paths.ts';
+import { problemText } from '#lib/problem.ts';
+import { kbApi, pipelineApi } from './api.ts';
+import { healthz } from './health.ts';
+import type { Identity } from './signin.ts';
+
+export type Log = (level: Level, logger: string, message: string, fields?: Fields) => void;
+
+export interface Wiring {
+	identity: Identity | null;
+	kbApiUrl: string;
+	pipelineUrl: string;
+	pipelineKey: string | undefined;
+	log: Log;
+}
+
+/** Pages shown without asking kb-api who this is. */
+const OPEN = new Set([at('/login')]);
+
+/** The handles in their order, for `sequence` (which runs only inside SvelteKit's server). */
+export function handles({ identity, kbApiUrl, pipelineUrl, pipelineKey, log }: Wiring): Handle[] {
+	const issuerOrigin = identity ? new URL(identity.issuer).origin : null;
+
+	const access: Handle = async ({ event, resolve }) => {
+		const started = performance.now();
+		let status = 500;
+		try {
+			const response = await resolve(event);
+			status = response.status;
+			return response;
+		} catch (e) {
+			if (isRedirect(e) || isHttpError(e)) status = e.status;
+			throw e;
+		} finally {
+			let client: string | undefined;
+			try {
+				client = event.getClientAddress();
+			} catch {
+				// Not known (a request SvelteKit made itself, while building).
+			}
+			const line = requestEvent(
+				event.request.method,
+				event.url.pathname,
+				status,
+				performance.now() - started,
+				client
+			);
+			log(line.level, line.logger, line.message, line.fields);
+		}
+	};
+
+	const health: Handle = async ({ event, resolve }) => {
+		if (event.url.pathname !== at('/healthz')) return resolve(event);
+		return json(await healthz(kbApi(kbApiUrl, null), identity !== null), {
+			headers: { 'cache-control': 'no-store' }
+		});
+	};
+
+	const refusal: Handle = async ({ event, resolve }) => {
+		const { url } = event;
+		const error = url.searchParams.get('error');
+		if (url.pathname !== at('/auth/callback') || error === null) return resolve(event);
+		// The sign-in's pending cookie (its state, verifier and `next`) is of no further use; the
+		// page it was for is lost with it, so /kb/login offers the home page.
+		const headers = new Headers({
+			location: `${at('/login')}?${new URLSearchParams({ error })}`,
+			'cache-control': 'no-store'
+		});
+		headers.append(
+			'set-cookie',
+			`pid_login=; Path=${at('/auth')}; Max-Age=0; HttpOnly; SameSite=Lax`
+		);
+		return new Response(null, { status: 303, headers });
+	};
+
+	const app: Handle = async ({ event, resolve }) => {
+		const { locals, url, cookies } = event;
+		const token = locals.session?.accessToken ?? null;
+		locals.kb = kbApi(kbApiUrl, token);
+		locals.pipeline = pipelineApi(pipelineUrl, pipelineKey, null);
+		locals.person = null;
+		locals.unavailable = null;
+
+		if (!OPEN.has(url.pathname)) {
+			const here = nextPath(url.pathname + url.search);
+			// Sign-in is not set up: the login page says so (503).
+			if (!identity) redirect(303, at('/login'));
+			if (!token) redirect(303, identity.loginPath(here));
+			const { data, error, response } = await locals.kb.GET('/v1/session');
+			if (response.status === 401) {
+				// The session ended at pacod-id, or the account was disabled: kb-api's feed says so.
+				identity.forget(cookies);
+				redirect(303, `${at('/login')}?${new URLSearchParams({ ended: '1', next: here })}`);
+			}
+			if (response.ok && data) {
+				locals.person = data;
+				locals.pipeline = pipelineApi(pipelineUrl, pipelineKey, data.sub);
+				const noAccessPage = url.pathname === at('/no-access');
+				if (!hasAccess(data) && !noAccessPage) redirect(303, at('/no-access'));
+				if (hasAccess(data) && noAccessPage) redirect(303, at('/'));
+			} else {
+				locals.unavailable = {
+					status: response.status === 503 ? 503 : 502,
+					message: problemText(error, response.status, 'kb-api')
+				};
+			}
+		}
+
+		const response = await resolve(event);
+		if (issuerOrigin) {
+			const policy = allowFormTarget(response.headers.get('content-security-policy'), issuerOrigin);
+			if (policy) response.headers.set('content-security-policy', policy);
+		}
+		if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store');
+		response.headers.set('x-content-type-options', 'nosniff');
+		response.headers.set('x-frame-options', 'DENY');
+		response.headers.set('referrer-policy', 'same-origin');
+		return response;
+	};
+
+	return identity
+		? [access, health, refusal, identity.handle as unknown as Handle, app]
+		: [access, health, app];
+}

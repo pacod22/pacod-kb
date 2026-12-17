@@ -16,9 +16,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Health Health Get"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             }
@@ -55,9 +53,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Session V1 Session Get"
+                  "$ref": "#/components/schemas/SessionInfo"
                 }
               }
             }
@@ -5345,6 +5341,35 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "identity": {
+            "type": "string",
+            "enum": [
+              "off",
+              "fresh",
+              "stale"
+            ],
+            "title": "Identity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "ready",
+          "identity"
+        ],
+        "title": "Health"
+      },
       "Import": {
         "properties": {
           "type": {
@@ -5734,6 +5759,60 @@
           "looked_at"
         ],
         "title": "Seen"
+      },
+      "SessionInfo": {
+        "properties": {
+          "sub": {
+            "type": "string",
+            "title": "Sub"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "admin",
+                  "editor",
+                  "viewer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "levels": {
+            "type": "boolean",
+            "title": "Levels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sub",
+          "name",
+          "email",
+          "role",
+          "permissions",
+          "levels"
+        ],
+        "title": "SessionInfo",
+        "description": "The UI draws itself from this (ui/src/hooks.server.ts asks for it on every request)."
       },
       "SpaceImport": {
         "properties": {

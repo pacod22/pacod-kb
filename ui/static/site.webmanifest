@@ -1,0 +1,37 @@
+{
+  "name": "pacod-kb",
+  "short_name": "pacod-kb",
+  "description": "pacod-kb, the knowledge base: ingest, search and versioned documents",
+  "start_url": "/kb",
+  "scope": "/kb",
+  "display": "standalone",
+  "background_color": "#fbfbf8",
+  "theme_color": "#0e6e57",
+  "icons": [
+    {
+      "src": "/kb/favicon-16x16.png",
+      "sizes": "16x16",
+      "type": "image/png"
+    },
+    {
+      "src": "/kb/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    },
+    {
+      "src": "/kb/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/kb/favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/kb/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+# The image's build context is this directory: everything but local output and secrets.
+node_modules
+.svelte-kit
+build
+.vscode
+.env
+.env.*
+!.env.example
+Dockerfile
+.dockerignore
+**/.DS_Store

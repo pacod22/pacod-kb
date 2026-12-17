@@ -41,6 +41,7 @@ from kb_api import (
     types,
 )
 from kb_api import announcing as announcing_module
+from kb_api.access import Role
 from kb_api.announcing import Announcer
 from kb_api.asking import Asking, Asks, Kb, SignedIn
 from kb_api.db import Database, Document, Entry, Space
@@ -156,18 +157,35 @@ async def _conflict(_request: Request, exc: IntegrityError) -> JSONResponse:
 # ---- who is asking ------------------------------------------------------------------------------
 
 
+class Health(BaseModel):
+    status: Literal["ok"]
+    ready: bool
+    identity: Literal["off", "fresh", "stale"]
+
+
 @app.get("/health")
-async def health(request: Request) -> dict[str, Any]:
+async def health(request: Request) -> Health:
     """Always 200. ``identity``: ``off`` (kb-api is not set up), ``fresh`` (it can decide who may
     do what) or ``stale`` (its copy of pacod-id's decisions is too old: it refuses everyone)."""
     kb: Kb | None = request.app.state.kb
     if kb is None:
-        return {"status": "ok", "ready": False, "identity": "off"}
-    return {"status": "ok", "ready": True, "identity": "fresh" if kb.identity.fresh else "stale"}
+        return Health(status="ok", ready=False, identity="off")
+    return Health(status="ok", ready=True, identity="fresh" if kb.identity.fresh else "stale")
+
+
+class SessionInfo(BaseModel):
+    """The UI draws itself from this (ui/src/hooks.server.ts asks for it on every request)."""
+
+    sub: str
+    name: str
+    email: str
+    role: Role | None
+    permissions: list[str]
+    levels: bool
 
 
 @router.get("/session")
-async def session(ask: SignedIn) -> dict[str, Any]:
+async def session(ask: SignedIn) -> SessionInfo:
     """Who is signed in, and what kb lets them do: what a screen needs to draw itself.
 
     ``role``: ``admin``, ``editor``, ``viewer`` (kb's shared projects) or null; ``levels``:
@@ -175,14 +193,14 @@ async def session(ask: SignedIn) -> dict[str, Any]:
     when their sign-in has ended or their account is disabled, 503 while who may do what is not
     known."""
     access = ask.access
-    return {
-        "sub": ask.caller.sub,
-        "name": ask.caller.name,
-        "email": ask.caller.email,
-        "role": access.role,
-        "permissions": access.permissions,
-        "levels": access.levels,
-    }
+    return SessionInfo(
+        sub=ask.caller.sub,
+        name=ask.caller.name,
+        email=ask.caller.email,
+        role=access.role,
+        permissions=access.permissions,
+        levels=access.levels,
+    )
 
 
 # ---- spaces -------------------------------------------------------------------------------------

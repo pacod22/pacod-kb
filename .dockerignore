@@ -15,3 +15,7 @@ tests/
 htmlcov/
 *.md
 !README.md
+
+# The SvelteKit UI builds from ui/ with its own Dockerfile and .dockerignore; the Python images
+# never need it (or its node_modules) in their context.
+ui/
