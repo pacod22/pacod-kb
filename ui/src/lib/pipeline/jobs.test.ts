@@ -3,7 +3,7 @@
 // while this was written, with no differences; these are the branches, one case each.)
 import { describe, expect, it } from 'vitest';
 import type { Job } from '#lib/api/pipeline.ts';
-import { automatic, cellOf, finished, over, settled, statusOf, when } from './jobs.ts';
+import { automatic, cellOf, finished, looked, over, settled, statusOf, when } from './jobs.ts';
 
 const ASTRAL = String.fromCodePoint(0x10428);
 
@@ -204,5 +204,40 @@ describe('the job status', () => {
 			})
 		);
 		expect(status.outcome).toMatchObject({ kind: 'scan', lines: [{ error: 'e'.repeat(120) }] });
+	});
+});
+
+describe('one look at a job’s status', () => {
+	const answer = (status: number, redirected = false) => ({ status, redirected });
+
+	it('is the job the pipeline gave, over or not', () => {
+		const done = job({ status: 'done' });
+		expect(looked(answer(200), done)).toEqual({ kind: 'job', job: done });
+		expect(looked(answer(200), job({ status: 'running' }))).toMatchObject({ kind: 'job' });
+	});
+
+	it('is gone when the job was deleted meanwhile', () => {
+		expect(looked(answer(404), { detail: 'Job not found' })).toEqual({ kind: 'gone' });
+	});
+
+	it('ends the looks when the answer sends the page elsewhere: signed out, or no access', () => {
+		// fetch's `redirect: 'manual'` gives an opaque redirect, its status 0.
+		expect(looked(answer(0, true), null)).toEqual({ kind: 'ended' });
+	});
+
+	it('keeps what is shown and looks again when there is nothing to go by', () => {
+		for (const [status, body] of [
+			[502, { detail: 'The pipeline did not answer' }],
+			[500, null],
+			[200, null],
+			[200, []],
+			[200, 'job'],
+			[200, { job_id: 'x' }],
+			[500, job()]
+		] as const)
+			expect(looked(answer(status), body), `${status} ${JSON.stringify(body)}`).toEqual({
+				kind: 'again'
+			});
+		expect(looked(null, null)).toEqual({ kind: 'again' });
 	});
 });

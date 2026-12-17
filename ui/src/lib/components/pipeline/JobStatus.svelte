@@ -1,6 +1,7 @@
 <!-- A job's status (pipeline/job_status.html): its badge, progress, and the error or what it left.
      Until the job is over it is looked at again every 2 s, through `jobs/[job_id]/+server.ts`, as
-     the Python UI's fragment polled itself. `job`: the job as the page's load found it, or null
+     the Python UI's fragment polled itself (what each look found: `looked`); a look sent elsewhere
+     (signed out) ends them. `job`: the job as the page's load found it, or null
      when a page has only just started it (a pending badge until the first look). Give a page a new
      component for another job ({#key}): what it looked at is kept in its own state. -->
 <script lang="ts">
@@ -8,34 +9,40 @@
 	import type { Job } from '#lib/api/pipeline.ts';
 	import Messages from '#lib/components/Messages.svelte';
 	import { at } from '#lib/paths.ts';
-	import { over, statusOf } from '#lib/pipeline/jobs.ts';
+	import { looked, over, statusOf } from '#lib/pipeline/jobs.ts';
 
 	let { id, job: first = null }: { id: string; job?: Job | null } = $props();
 
 	let job: Job | null = $state(untrack(() => first));
 	let gone = $state(false);
+	let ended = $state(false);
 	let looks = $state(0);
 
 	const status = $derived(job ? statusOf(job) : null);
 
 	$effect(() => {
 		void looks;
-		if (gone || (job && over(job))) return;
-		let stopped = false;
+		if (gone || ended || (job && over(job))) return;
+		let left = false;
 		const again = setTimeout(async () => {
+			// A redirect is not followed (`manual`): it means the person may no longer look.
 			const answer = await fetch(at(`/pipeline/jobs/${encodeURIComponent(id)}`), {
-				headers: { accept: 'application/json' }
+				headers: { accept: 'application/json' },
+				redirect: 'manual'
 			}).catch(() => null);
-			const fresh = answer?.ok ? ((await answer.json().catch(() => null)) as Job | null) : null;
-			if (stopped) return;
-			// Deleted meanwhile. Anything else (the pipeline busy or away) keeps what was shown, and
-			// looks again, as htmx kept the fragment when its poll failed.
-			if (answer?.status === 404) gone = true;
-			else if (fresh) job = fresh;
+			const body = answer?.ok ? await answer.json().catch(() => null) : null;
+			if (left) return;
+			const seen = looked(
+				answer && { status: answer.status, redirected: answer.type === 'opaqueredirect' },
+				body
+			);
+			if (seen.kind === 'gone') gone = true;
+			else if (seen.kind === 'ended') ended = true;
+			else if (seen.kind === 'job') job = seen.job;
 			looks += 1;
 		}, 2000);
 		return () => {
-			stopped = true;
+			left = true;
 			clearTimeout(again);
 		};
 	});
@@ -148,5 +155,8 @@
 			<code class="small">{id}</code>
 			<span class="spinner" aria-hidden="true"></span>
 		</div>
+	{/if}
+	{#if ended}
+		<p class="muted xs">No longer looked at: reload the page.</p>
 	{/if}
 </div>

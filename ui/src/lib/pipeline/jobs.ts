@@ -154,6 +154,31 @@ export function automatic(job: Job): boolean {
 	return truthy(job.result) && dict(job.result).source === 'auto';
 }
 
+/** What one look at a job's status found, from what the page's fetch answered (null: nothing). */
+export type Look =
+	{ kind: 'job'; job: Job } | { kind: 'gone' } | { kind: 'ended' } | { kind: 'again' };
+
+const isJob = (body: unknown): body is Job =>
+	body !== null && typeof body === 'object' && typeof (body as Job).status === 'string';
+
+/**
+ * The job; or gone (a 404: deleted meanwhile); or ended, when the answer sends the page elsewhere
+ * (signed out, or no access any more: following it would start a sign-in every 2 s, and take the
+ * `pid_login` of one under way in another tab); else nothing to go by (the pipeline busy or away,
+ * an answer that is no job): what is shown stays, and it is looked at again, as htmx kept the
+ * fragment when its poll failed.
+ */
+export function looked(
+	answer: { status: number; redirected: boolean } | null,
+	body: unknown
+): Look {
+	if (answer === null) return { kind: 'again' };
+	if (answer.redirected) return { kind: 'ended' };
+	if (answer.status === 404) return { kind: 'gone' };
+	if (answer.status === 200 && isJob(body)) return { kind: 'job', job: body };
+	return { kind: 'again' };
+}
+
 /** The job status block (job_status.html): its spinner, progress, and the error or result. */
 export interface Status {
 	spinner: boolean;
