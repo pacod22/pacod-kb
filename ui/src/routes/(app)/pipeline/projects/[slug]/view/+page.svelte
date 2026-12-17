@@ -1,13 +1,12 @@
 <!-- A project's page (pipeline/project_detail.html): what it is, and an editor's tasks for it. A
      job started here is shown with its status below them, and a refused activation or deletion
-     above. Deleting asks twice: its button is in a fold, so a browser without scripts (where the
+     above (in its place: `answers`). Deleting asks twice: its button is in a fold, so a browser without scripts (where the
      Python UI's button did nothing) cannot delete with one click, and the browser asks first. -->
 <script lang="ts">
 	import { applyAction, enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import JobStatus from '#lib/components/pipeline/JobStatus.svelte';
-	import { asking } from '#lib/forms.ts';
 	import { shown, truthy } from '#lib/jinja.ts';
 	import { atLeast } from '#lib/nav.ts';
 	import { at } from '#lib/paths.ts';
@@ -19,7 +18,7 @@
 		viewBlocks,
 		type Refusal
 	} from '#lib/pipeline/projects.ts';
-	import { startsJob, type Running } from '#lib/pipeline/started.ts';
+	import { answers, startsJob, type Running } from '#lib/pipeline/started.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -130,7 +129,7 @@
 				{#if editor}
 					{#if !active}
 						<div class="stack-xs">
-							<form method="post" action="?/activate" use:enhance>
+							<form method="post" action="?/activate" use:enhance={answers(running)}>
 								<button type="submit" class="btn btn-sm btn-wide">Activate Project</button>
 							</form>
 							<p class="hint">Make this the active project for document management.</p>
@@ -190,7 +189,7 @@
 								<summary class="btn btn-sm btn-wide danger">
 									<Icon name="trash" /> Delete Project
 								</summary>
-								<form method="post" action="?/delete" use:enhance={asking(question)}>
+								<form method="post" action="?/delete" use:enhance={answers(running, question)}>
 									<button type="submit" class="btn btn-sm danger">Delete it for good</button>
 								</form>
 							</details>

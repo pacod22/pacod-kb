@@ -312,6 +312,25 @@ export interface DocumentRow {
 	read_for_entries: ExtractionBrief | null;
 }
 
+/** Which space a document is in, on a list of every space's (kb_api/shown.py `where`): a
+ * private space's owner by name, `mine` when it is the person's own. */
+export interface DocumentPlace {
+	id: string;
+	kind: SpaceKind;
+	name: string;
+	organisation: string;
+	owner: string;
+	mine: boolean;
+}
+
+/** A document of `GET /v1/documents` (kb's administrators': every space's), or of a space the
+ * person reads, with where it is; `may_read`: whether they may open it (an administrator may not
+ * open other people's private spaces' documents, and sees their names only). */
+export interface PlacedDocument extends DocumentRow {
+	where: DocumentPlace;
+	may_read: boolean;
+}
+
 /** GET /v1/documents/{id} */
 export interface DocumentDetail extends DocumentRow {
 	extraction: Extraction | null;

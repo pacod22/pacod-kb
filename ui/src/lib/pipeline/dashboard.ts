@@ -145,11 +145,14 @@ export type Which =
 	| 'scan'
 	| 'watch'
 	| 'regenerate'
-	| 'convert';
+	| 'convert'
+	| 'reindex';
 
 /** What an action answers: done (with the job it started), or why not, for the form it came from. */
 export interface Outcome {
 	which: Which;
 	job?: string;
 	message?: string;
+	/** The document a re-index was for, on the list of documents (a row of its own each). */
+	doc?: string;
 }

@@ -131,6 +131,23 @@ describe('routePath', () => {
 			expect(needOf('POST', routePath(route)), route).toBe('editor');
 		}
 	});
+
+	it('opens Documents and its spaces’ rows to anyone with access; a shared document, its files and the exports to a viewer; their changes to an editor', () => {
+		expect(needOf('GET', routePath('/(app)/pipeline/documents'))).toBe('person');
+		expect(needOf('GET', routePath('/(app)/pipeline/documents/spaces'))).toBe('person');
+		const shared = [
+			'/(app)/pipeline/documents/[doc_id]',
+			'/(app)/pipeline/documents/[doc_id]/download/original',
+			'/(app)/pipeline/documents/[doc_id]/download/markdown',
+			'/(app)/pipeline/export',
+			'/(app)/pipeline/export/sources',
+			'/(app)/pipeline/export/sources/csv'
+		];
+		for (const route of shared) expect(needOf('GET', routePath(route)), route).toBe('viewer');
+		// Deleting the chosen and re-indexing, on the list and on a document's page.
+		for (const route of ['/(app)/pipeline/documents', '/(app)/pipeline/documents/[doc_id]'])
+			expect(needOf('POST', routePath(route)), route).toBe('editor');
+	});
 });
 
 describe('refusalOf', () => {
