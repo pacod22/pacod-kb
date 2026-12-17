@@ -70,6 +70,13 @@ describe('routePath', () => {
 		expect(needOf('GET', routePath('/(app)/pipeline/ingest'))).toBe('person');
 		expect(needOf('GET', routePath('/(app)/broker/[...rest]'))).toBe('admin');
 	});
+
+	it('holds the members pages as built: the platform’s to admins, a space’s to anyone', () => {
+		for (const method of ['GET', 'POST'] as const) {
+			expect(needOf(method, routePath('/(app)/users'))).toBe('admin');
+			expect(needOf(method, routePath('/(app)/spaces/[space_id=id]/members'))).toBe('person');
+		}
+	});
 });
 
 describe('refusalOf', () => {

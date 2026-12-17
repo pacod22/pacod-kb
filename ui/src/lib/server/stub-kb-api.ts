@@ -58,15 +58,21 @@ export const refused = (status: number, code: string, message: string, fields?: 
 /** The boundary of a multipart body written by hand, as a browser sends one. */
 export const BOUNDARY = '----WebKitFormBoundary7MA4YWxkTrZu0gW';
 
-/** A form sent to an action, as SvelteKit gives it one; a string is the body as a browser sent it. */
-export function event(form: FormData | string, params: Record<string, string>, query = '') {
+/** A form sent to an action, as SvelteKit gives it one; a string is the body as a browser sent it.
+ * `person`: who kb-api said is signing in (/v1/session), when the action asks. */
+export function event(
+	form: FormData | string,
+	params: Record<string, string>,
+	query = '',
+	person: { sub: string } | null = null
+) {
 	const headers: Record<string, string> =
 		typeof form === 'string' ? { 'content-type': `multipart/form-data; boundary=${BOUNDARY}` } : {};
 	return {
 		locals: {
 			kb: kbApi('http://kb-api.test', 'the-token'),
 			pipeline: null,
-			person: null,
+			person,
 			refused: null
 		},
 		params,
