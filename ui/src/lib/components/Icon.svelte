@@ -3,57 +3,137 @@
 <script lang="ts" module>
 	import type { Component } from 'svelte';
 	import Activity from '@lucide/svelte/icons/activity';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import BookOpen from '@lucide/svelte/icons/book-open';
+	import Bookmark from '@lucide/svelte/icons/bookmark';
+	import Briefcase from '@lucide/svelte/icons/briefcase';
+	import Building from '@lucide/svelte/icons/building';
+	import Calendar from '@lucide/svelte/icons/calendar';
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import CircleAlert from '@lucide/svelte/icons/circle-alert';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+	import Contact from '@lucide/svelte/icons/contact';
+	import Cpu from '@lucide/svelte/icons/cpu';
 	import Database from '@lucide/svelte/icons/database';
+	import Download from '@lucide/svelte/icons/download';
 	import FileText from '@lucide/svelte/icons/file-text';
+	import FlaskConical from '@lucide/svelte/icons/flask-conical';
+	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
 	import Folders from '@lucide/svelte/icons/folders';
+	import Gavel from '@lucide/svelte/icons/gavel';
+	import Globe from '@lucide/svelte/icons/globe';
+	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+	import Handshake from '@lucide/svelte/icons/handshake';
 	import Inbox from '@lucide/svelte/icons/inbox';
+	import Info from '@lucide/svelte/icons/info';
+	import Landmark from '@lucide/svelte/icons/landmark';
 	import Layers from '@lucide/svelte/icons/layers';
 	import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
+	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
+	import Lock from '@lucide/svelte/icons/lock';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import MapIcon from '@lucide/svelte/icons/map';
+	import MapPin from '@lucide/svelte/icons/map-pin';
 	import Menu from '@lucide/svelte/icons/menu';
+	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Network from '@lucide/svelte/icons/network';
+	import Newspaper from '@lucide/svelte/icons/newspaper';
+	import PackageIcon from '@lucide/svelte/icons/package';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Rocket from '@lucide/svelte/icons/rocket';
 	import Search from '@lucide/svelte/icons/search';
+	import Shapes from '@lucide/svelte/icons/shapes';
+	import Share2 from '@lucide/svelte/icons/share-2';
+	import Shield from '@lucide/svelte/icons/shield';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
+	import Star from '@lucide/svelte/icons/star';
 	import Sun from '@lucide/svelte/icons/sun';
+	import Tag from '@lucide/svelte/icons/tag';
+	import Trash from '@lucide/svelte/icons/trash';
+	import TrendingUp from '@lucide/svelte/icons/trending-up';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Truck from '@lucide/svelte/icons/truck';
 	import Upload from '@lucide/svelte/icons/upload';
 	import UserRound from '@lucide/svelte/icons/user-round';
+	import UserX from '@lucide/svelte/icons/user-x';
 	import Users from '@lucide/svelte/icons/users';
 	import Waypoints from '@lucide/svelte/icons/waypoints';
+	import Wrench from '@lucide/svelte/icons/wrench';
 	import X from '@lucide/svelte/icons/x';
-	import type { IconName as NavIcon } from '#lib/nav.ts';
 
-	export type IconName =
-		NavIcon | 'x' | 'menu' | 'moon' | 'sun' | 'chevron-down' | 'user-round' | 'log-out';
-
-	// Every name has its icon: a nav item with an unknown icon fails `npm run check`.
-	const ICONS: Record<IconName, Component<any>> = {
+	// Every name has its icon: an unknown one fails `npm run check`.
+	const ICONS = {
 		activity: Activity,
+		'arrow-left': ArrowLeft,
+		'book-open': BookOpen,
+		bookmark: Bookmark,
+		briefcase: Briefcase,
+		building: Building,
+		calendar: Calendar,
+		'chart-column': ChartColumn,
+		check: Check,
 		'chevron-down': ChevronDown,
+		'circle-alert': CircleAlert,
+		'circle-check': CircleCheck,
+		'clipboard-list': ClipboardList,
+		contact: Contact,
+		cpu: Cpu,
 		database: Database,
+		download: Download,
 		'file-text': FileText,
+		'flask-conical': FlaskConical,
+		'folder-kanban': FolderKanban,
 		folders: Folders,
+		gavel: Gavel,
+		globe: Globe,
+		'graduation-cap': GraduationCap,
+		handshake: Handshake,
 		inbox: Inbox,
+		info: Info,
+		landmark: Landmark,
 		layers: Layers,
 		'layout-dashboard': LayoutDashboard,
+		lightbulb: Lightbulb,
 		'list-checks': ListChecks,
+		lock: Lock,
 		'log-out': LogOut,
 		map: MapIcon,
+		'map-pin': MapPin,
 		menu: Menu,
+		'messages-square': MessagesSquare,
 		moon: Moon,
 		network: Network,
+		newspaper: Newspaper,
+		package: PackageIcon,
+		plus: Plus,
+		rocket: Rocket,
 		search: Search,
+		shapes: Shapes,
+		'share-2': Share2,
+		shield: Shield,
 		sparkles: Sparkles,
+		star: Star,
 		sun: Sun,
+		tag: Tag,
+		trash: Trash,
+		'trending-up': TrendingUp,
+		'triangle-alert': TriangleAlert,
+		truck: Truck,
 		upload: Upload,
 		'user-round': UserRound,
+		'user-x': UserX,
 		users: Users,
 		waypoints: Waypoints,
+		wrench: Wrench,
 		x: X
-	};
+	} satisfies Record<string, Component<any>>;
+
+	export type IconName = keyof typeof ICONS;
 </script>
 
 <script lang="ts">

@@ -86,7 +86,8 @@ describe('the routes', () => {
 	});
 
 	/** An import of the clients' module, or of the settings (the pipeline's URL and key). */
-	const OWN_CLIENT = /from\s+['"][^'"]*(\$app\/env\/private|\$env\/|\/server\/api(\.ts)?['"])/;
+	const OWN_CLIENT =
+		/^\s*import\s+(?!type\s)[^;]*?from\s+['"][^'"]*(\$app\/env\/private|\$env\/|\/server\/api(\.ts)?['"])/m;
 
 	it('make no client of their own: neither the clients’ module nor the settings', () => {
 		// Such a client would be one the gate never saw.
@@ -104,5 +105,7 @@ describe('the routes', () => {
 		expect(seen('import { kbApi } from "../../../lib/server/api";')).toBe(true);
 		expect(seen("import { kbOf } from '#lib/server/clients.ts';")).toBe(false);
 		expect(seen("import type { PageServerLoad } from './$types';")).toBe(false);
+		// A type makes no client.
+		expect(seen("import type { KbApi } from '#lib/server/api.ts';")).toBe(false);
 	});
 });

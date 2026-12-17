@@ -41,3 +41,12 @@ export function problemCode(error: unknown): string | null {
 	const code = (error as { error?: { code?: unknown } } | undefined)?.error?.code;
 	return typeof code === 'string' ? code : null;
 }
+
+/** What kb-api says is wrong with single fields of a form (`error.fields`), by field. */
+export function problemFields(error: unknown): Record<string, string> {
+	const fields = (error as { error?: { fields?: unknown } } | undefined)?.error?.fields;
+	if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return {};
+	return Object.fromEntries(
+		Object.entries(fields).filter((pair): pair is [string, string] => typeof pair[1] === 'string')
+	);
+}
