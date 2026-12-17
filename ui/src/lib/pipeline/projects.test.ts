@@ -6,6 +6,7 @@ import {
 	collectionValue,
 	editBlocks,
 	findProject,
+	listOf,
 	projectPath,
 	viewBlocks
 } from './projects.ts';
@@ -17,8 +18,8 @@ describe('a project, as the router and its templates read it', () => {
 			expect(findProject(listed, 'a')).toBe(listed.projects[0]);
 		}
 		{
-			const listed = { projects: ['a', { slug: 1 }, { slug: '1' }] };
-			expect(findProject(listed, '1')).toBe(listed.projects[2]);
+			const listed = { projects: ['a', null, ['1'], { slug: 1 }, { slug: '1' }] };
+			expect(findProject(listed, '1')).toBe(listed.projects[4]);
 		}
 		{
 			const listed = { projects: [{ slug: true }] };
@@ -59,6 +60,49 @@ describe('a project, as the router and its templates read it', () => {
 		expect(activeSlugOf({ active: [] })).toBe('');
 		expect(activeSlugOf({ active: {} })).toBe('');
 		expect(activeSlugOf({})).toBe('');
+	});
+
+	it('lists what projects.html listed, active as its .get() had it', () => {
+		{
+			const shown = listOf({ active: null });
+			expect(shown.projects.length).toBe(0);
+			expect(shown.active).toEqual(null);
+		}
+		{
+			const shown = listOf({});
+			expect(shown.projects.length).toBe(0);
+			expect(shown.active).toEqual('');
+		}
+		{
+			const shown = listOf({ active: 0 });
+			expect(shown.projects.length).toBe(0);
+			expect(shown.active).toEqual(0);
+		}
+		{
+			const shown = listOf({ active: '' });
+			expect(shown.projects.length).toBe(0);
+			expect(shown.active).toEqual('');
+		}
+		{
+			const shown = listOf({ active: 'x' });
+			expect(shown.projects.length).toBe(0);
+			expect(shown.active).toEqual('x');
+		}
+		{
+			const shown = listOf({ projects: null });
+			expect(shown.projects.length).toBe(0);
+			expect(shown.active).toEqual('');
+		}
+		{
+			const shown = listOf({ projects: ['a', null, {}] });
+			expect(shown.projects.length).toBe(3);
+			expect(shown.active).toEqual('');
+		}
+		{
+			const shown = listOf({ projects: [] });
+			expect(shown.projects.length).toBe(0);
+			expect(shown.active).toEqual('');
+		}
 	});
 
 	it('cannot have its collection changed while active or with documents, by the router’s count', () => {
@@ -233,6 +277,15 @@ describe('a project, as the router and its templates read it', () => {
 			expect(editBlocks(p, 'alpha', activeSlugOf(listed))).toEqual([]);
 			expect(collectionValue(p, 'alpha')).toBe('7');
 		}
+		{
+			const listed = {
+				projects: [{ slug: 'alpha', name: 'Alpha', collection_name: [], doc_count: 0 }],
+				active: 'x'
+			};
+			const p = findProject(listed, 'alpha')!;
+			expect(editBlocks(p, 'alpha', activeSlugOf(listed))).toEqual([]);
+			expect(collectionValue(p, 'alpha')).toBe('alpha');
+		}
 	});
 
 	it('keeps what a refused edit sent, else the project’s collection', () => {
@@ -268,45 +321,6 @@ describe('a project, as the router and its templates read it', () => {
 					{
 						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: 'kb_alpha', doc_count: 0 }],
 						active: 'beta'
-					},
-					'alpha'
-				)!,
-				'alpha',
-				'kb_new'
-			)
-		).toBe('kb_new');
-		expect(
-			collectionValue(
-				findProject(
-					{
-						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: '', doc_count: '1_0' }],
-						active: 'x'
-					},
-					'alpha'
-				)!,
-				'alpha',
-				''
-			)
-		).toBe('alpha');
-		expect(
-			collectionValue(
-				findProject(
-					{
-						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: '', doc_count: '1_0' }],
-						active: 'x'
-					},
-					'alpha'
-				)!,
-				'alpha',
-				'   '
-			)
-		).toBe('   ');
-		expect(
-			collectionValue(
-				findProject(
-					{
-						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: '', doc_count: '1_0' }],
-						active: 'x'
 					},
 					'alpha'
 				)!,
@@ -384,6 +398,45 @@ describe('a project, as the router and its templates read it', () => {
 				findProject(
 					{
 						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: 7, doc_count: 0 }],
+						active: 'x'
+					},
+					'alpha'
+				)!,
+				'alpha',
+				'kb_new'
+			)
+		).toBe('kb_new');
+		expect(
+			collectionValue(
+				findProject(
+					{
+						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: [], doc_count: 0 }],
+						active: 'x'
+					},
+					'alpha'
+				)!,
+				'alpha',
+				''
+			)
+		).toBe('alpha');
+		expect(
+			collectionValue(
+				findProject(
+					{
+						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: [], doc_count: 0 }],
+						active: 'x'
+					},
+					'alpha'
+				)!,
+				'alpha',
+				'   '
+			)
+		).toBe('   ');
+		expect(
+			collectionValue(
+				findProject(
+					{
+						projects: [{ slug: 'alpha', name: 'Alpha', collection_name: [], doc_count: 0 }],
 						active: 'x'
 					},
 					'alpha'
@@ -546,6 +599,13 @@ describe('a project, as the router and its templates read it', () => {
 		{
 			const listed = {
 				projects: [{ slug: 'alpha', name: 'Alpha', collection_name: 7, doc_count: 0 }],
+				active: 'x'
+			};
+			expect(viewBlocks(findProject(listed, 'alpha')!, activeSlugOf(listed))).toEqual([]);
+		}
+		{
+			const listed = {
+				projects: [{ slug: 'alpha', name: 'Alpha', collection_name: [], doc_count: 0 }],
 				active: 'x'
 			};
 			expect(viewBlocks(findProject(listed, 'alpha')!, activeSlugOf(listed))).toEqual([]);

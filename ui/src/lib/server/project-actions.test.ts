@@ -143,14 +143,14 @@ describe('a new project', () => {
 	const fields = (name: string): [string, string][] => [
 		['name', name],
 		['description', 'Cases'],
-		['collection_name', '']
+		['collection_name', 'kb_legal']
 	];
 
 	it('is made as the form says, then the list is shown', async () => {
 		stub.answers['POST /projects'] = ok({ project: { slug: 'legal' } });
 		expect(await outcome(onNew.default(onPage('', fields('Legal'))))).toMatchObject(landed);
 		expect(sent()).toEqual([
-			['POST /projects', { name: 'Legal', description: 'Cases', collection_name: '' }]
+			['POST /projects', { name: 'Legal', description: 'Cases', collection_name: 'kb_legal' }]
 		]);
 	});
 
@@ -160,7 +160,7 @@ describe('a new project', () => {
 			status: 400,
 			body: {
 				message: "Project 'legal' already exists",
-				values: { name: 'Legal', description: 'Cases', collection_name: '' }
+				values: { name: 'Legal', description: 'Cases', collection_name: 'kb_legal' }
 			}
 		});
 		stub.answers['POST /projects'] = said([{ loc: ['body', 'name'], msg: 'too long' }], 422);
@@ -175,7 +175,7 @@ describe('a new project', () => {
 			status: 400,
 			body: {
 				message: 'Name is required.',
-				values: { name: '', description: 'Cases', collection_name: '' }
+				values: { name: '', description: 'Cases', collection_name: 'kb_legal' }
 			}
 		});
 		expect(stub.sent).toEqual([]);
