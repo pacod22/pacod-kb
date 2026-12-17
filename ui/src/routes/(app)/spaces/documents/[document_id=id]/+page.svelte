@@ -5,6 +5,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import DocBadges from '#lib/components/levels/DocBadges.svelte';
+	import ForAgents from '#lib/components/levels/ForAgents.svelte';
 	import Found from '#lib/components/levels/Found.svelte';
 	import Waiting from '#lib/components/levels/Waiting.svelte';
 	import { asking } from '#lib/forms.ts';
@@ -148,6 +149,8 @@
 		open={data.waiting.length}
 		admin={data.admin}
 	/>{/if}
+
+<ForAgents item={doc} {place} />
 
 {#if doc.text}
 	<section class="section-card">

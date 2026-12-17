@@ -77,6 +77,19 @@ describe('routePath', () => {
 			expect(needOf(method, routePath('/(app)/spaces/[space_id=id]/members'))).toBe('person');
 		}
 	});
+
+	it('holds what agents may read to anyone: kb-api decides who looks after it', () => {
+		const routes = [
+			'/(app)/spaces/[space_id=id]/published',
+			'/(app)/spaces/[space_id=id]/published/new',
+			'/(app)/spaces/[space_id=id]/published/preview',
+			'/(app)/spaces/[space_id=id]/agents',
+			'/(app)/spaces/publications/[publication_id=id]',
+			'/(app)/spaces/publications/[publication_id=id]/edit'
+		];
+		for (const method of ['GET', 'POST'] as const)
+			for (const route of routes) expect(needOf(method, routePath(route)), route).toBe('person');
+	});
 });
 
 describe('refusalOf', () => {
