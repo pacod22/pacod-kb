@@ -88,8 +88,7 @@
 						{@const own = m.me && !data.may_change_own}
 						<tr>
 							<td data-label="Name">
-								{m.name || '—'}{#if m.me}
-									<span class="small muted">(you)</span>{/if}
+								{m.name || '—'}{#if m.me}{' '}<span class="small muted">(you)</span>{/if}
 								{#if m.status !== 'active'}<span class="badge neutral">{m.status}</span>{/if}
 							</td>
 							<td data-label="Email"><code class="small">{m.email}</code></td>
