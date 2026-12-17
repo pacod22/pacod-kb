@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import Board from '#lib/components/entries/Board.svelte';
@@ -73,11 +74,23 @@
 
 	/** The filter is sent as the person types, a moment after they stop. */
 	let filter = $state<HTMLFormElement>();
+	let box = $state<HTMLInputElement>();
 	let typing: ReturnType<typeof setTimeout> | undefined;
 	function typed() {
 		clearTimeout(typing);
-		typing = setTimeout(() => filter?.requestSubmit(), 300);
+		typing = setTimeout(() => {
+			typing = undefined;
+			filter?.requestSubmit();
+		}, 300);
 	}
+	// The box shows the list's words (after back, forward, a link), but never over what the person
+	// is still typing: the list they asked for a moment ago can come while they type on. The
+	// template gives it its first words only.
+	const firstWords = untrack(() => data.q);
+	$effect(() => {
+		const q = data.q;
+		if (box && typing === undefined && box.value !== q) box.value = q;
+	});
 </script>
 
 {#snippet sortedBy(key: string, label: string)}
@@ -142,7 +155,8 @@
 		class="sm toolbar-grow"
 		type="search"
 		name="q"
-		value={data.q}
+		value={firstWords}
+		bind:this={box}
 		placeholder="Find"
 		aria-label="Find among {of.plural}"
 		maxlength="200"
