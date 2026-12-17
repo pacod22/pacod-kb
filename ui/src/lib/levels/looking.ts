@@ -6,23 +6,31 @@
  */
 import type { SubmitFunction } from '$app/forms';
 
+/** Whether something, and whether an import, is on its way: the page's `$state`. */
+export interface Going {
+	sending: boolean;
+	importing: boolean;
+}
+
 export class Looking {
-	/** Something is on its way. */
-	sending = $state(false);
-	/** An import is on its way. */
-	importing = $state(false);
+	readonly going: Going;
 	private last: AbortController | undefined;
 
+	constructor(going: Going) {
+		this.going = going;
+	}
+
 	submit: SubmitFunction = ({ controller, cancel, formData }) => {
-		if (this.importing) return cancel();
+		const going = this.going;
+		if (going.importing) return cancel();
 		this.last?.abort();
 		this.last = controller;
-		this.sending = true;
-		this.importing = formData.get('do') === 'import';
+		going.sending = true;
+		going.importing = formData.get('do') === 'import';
 		return async ({ update }) => {
 			if (this.last === controller) {
 				this.last = undefined;
-				this.sending = this.importing = false;
+				going.sending = going.importing = false;
 			}
 			// The file stays chosen, and the page needs nothing else again.
 			await update({ reset: false, refreshAll: false });

@@ -9,7 +9,7 @@
 	import LeftOut from '#lib/components/levels/LeftOut.svelte';
 	import TypeIcon from '#lib/components/levels/TypeIcon.svelte';
 	import { truncate } from '#lib/entries/fields.ts';
-	import { Looking } from '#lib/levels/looking.svelte.ts';
+	import { Looking } from '#lib/levels/looking.ts';
 	import { OUTCOMES, doneSentence } from '#lib/levels/taken.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
@@ -21,7 +21,9 @@
 	const counts = $derived(look.counts ?? {});
 	const titled = $derived(of.title_label.toLowerCase());
 	const list = $derived(at(`/spaces/${place.id}/entries?type=${of.id}`));
-	const looking = new Looking();
+	// Whether something, and whether an import, is on its way.
+	const going = $state({ sending: false, importing: false });
+	const looking = new Looking(going);
 
 	const cell = (cells: Record<string, string>, key: string) =>
 		truncate(Object.hasOwn(cells, key) ? cells[key] : '', 60);
@@ -59,7 +61,7 @@
 				accept=".csv,.tsv,.txt,text/csv"
 				required
 				aria-label="The file"
-				disabled={looking.importing}
+				disabled={going.importing}
 			/>
 			<p class="hint">
 				A CSV file, whose first line names the columns. {data.rowsMax} rows at most. Nothing is added
@@ -187,7 +189,7 @@
 									name="do"
 									value="import"
 									id="import-go"
-									disabled={looking.sending || !(counts.add || counts.change)}
+									disabled={going.sending || !(counts.add || counts.change)}
 								>
 									<Icon name="upload" size={14} /> Import
 								</button>

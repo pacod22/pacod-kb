@@ -7,7 +7,7 @@
 	import Messages from '#lib/components/Messages.svelte';
 	import LeftOut from '#lib/components/levels/LeftOut.svelte';
 	import SpaceHeading from '#lib/components/levels/SpaceHeading.svelte';
-	import { Looking } from '#lib/levels/looking.svelte.ts';
+	import { Looking } from '#lib/levels/looking.ts';
 	import { OUTCOMES, doneSentence } from '#lib/levels/taken.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
@@ -17,7 +17,9 @@
 	const look = $derived(form?.look ?? {});
 	const counts = $derived(look.counts ?? {});
 	const types = $derived(look.types ?? []);
-	const looking = new Looking();
+	// Whether something, and whether an import, is on its way.
+	const going = $state({ sending: false, importing: false });
+	const looking = new Looking(going);
 </script>
 
 <svelte:head>
@@ -64,7 +66,7 @@
 				accept=".json,application/json"
 				required
 				aria-label="The file"
-				disabled={looking.importing}
+				disabled={going.importing}
 			/>
 			<p class="hint">
 				A file that a space was exported as, of {Math.floor(data.bytesMax / 1_000_000)} MB at most. Nothing
@@ -152,7 +154,7 @@
 								name="do"
 								value="import"
 								id="import-go"
-								disabled={looking.sending ||
+								disabled={going.sending ||
 									!(counts.add || counts.change || types.some((t) => t.made))}
 							>
 								<Icon name="upload" size={14} /> Import
