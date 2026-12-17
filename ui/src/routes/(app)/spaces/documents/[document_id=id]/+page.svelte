@@ -7,6 +7,7 @@
 	import DocBadges from '#lib/components/levels/DocBadges.svelte';
 	import ForAgents from '#lib/components/levels/ForAgents.svelte';
 	import Found from '#lib/components/levels/Found.svelte';
+	import Shared from '#lib/components/sharing/Shared.svelte';
 	import Waiting from '#lib/components/levels/Waiting.svelte';
 	import { asking } from '#lib/forms.ts';
 	import { doneText } from '#lib/levels/done.ts';
@@ -150,6 +151,7 @@
 		admin={data.admin}
 	/>{/if}
 
+<Shared kind="documents" source={doc} here={place.id} />
 <ForAgents item={doc} {place} />
 
 {#if doc.text}

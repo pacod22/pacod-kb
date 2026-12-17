@@ -200,10 +200,11 @@ export interface EntryDetail extends EntryRow {
 	/** The documents of its space it was made or completed from. */
 	sources: { document: string; name: string; path: string; what: string; at: string }[];
 	may_write: boolean;
+	/** Its copies elsewhere, and what it is a copy of; of those the person may read. */
 	copies: EntryBrief[];
 	originals: EntryBrief[];
-	/** Where it can be proposed, and how that stands (Phase 3). */
-	sharing: unknown[];
+	/** Where it can be proposed, and how that stands; empty for who may not change it. */
+	sharing: SharingTarget[];
 	watched: Watched[];
 	/** Documents whose reading left something about it to a person. */
 	waiting: { document: string; name: string; count: number }[];
@@ -316,8 +317,8 @@ export interface DocumentDetail extends DocumentRow {
 	extraction: Extraction | null;
 	test_reading: Extraction | null;
 	may_write: boolean;
-	/** Where it can be proposed, and how that stands (Phase 3 draws it). */
-	sharing: unknown[];
+	/** Where it can be proposed, and how that stands; empty for who may not change it. */
+	sharing: SharingTarget[];
 	may_publish: boolean;
 	/** The publications of its space, and whether it is in each (none in a private space). */
 	publications: Standing[];
@@ -571,4 +572,169 @@ export interface Standing {
 	id: string;
 	title: string;
 	in: boolean;
+}
+
+// ---- sharing (kb_api/sharing.py, kb_api/leavers.py) ---------------------------------------------
+
+/** A proposal in a list (sharing._line). */
+export interface ProposalLine {
+	id: string;
+	/** Where it is proposed to. */
+	space: string;
+	kind: 'entry' | 'document';
+	title: string;
+	note: string;
+	/** Why it was declined. */
+	reason: string;
+	status: 'open' | 'approved' | 'declined';
+	revision: number;
+	made_at: string;
+	made_by: Someone;
+	decided_at: string | null;
+}
+
+/** Where an entry or a document can be proposed, and how that stands (sharing.state). */
+export interface SharingTarget {
+	space: string;
+	kind: SpaceKind;
+	name: string;
+	/** Whether the person decides there. */
+	decides: boolean;
+	/** Whether there is a copy there. */
+	copied: boolean;
+	/** The copy's id, when the person may read it. */
+	copy: string | null;
+	/** Whether this one changed since it was copied. */
+	behind: boolean;
+	/** The proposal that waits. */
+	proposal: ProposalLine | null;
+	/** The last one declined, when none waits. */
+	declined: ProposalLine | null;
+}
+
+/** An entry's type in a list of proposals. */
+export interface TypeLine {
+	name: string;
+	icon: string;
+}
+
+/** GET /v1/proposals: those that wait for the person, and those they made. */
+export interface ProposalList {
+	to_decide: (ProposalLine & { type: TypeLine | null })[];
+	mine: (ProposalLine & {
+		type: TypeLine | null;
+		/** The entry or document proposed. */
+		source: string;
+		to: { kind: SpaceKind; name: string };
+	})[];
+}
+
+/** One of the files proposed with an entry; `stale`: changed since, so it does not come along. */
+export interface ProposedFile {
+	id: string;
+	name: string;
+	field: string | null;
+	stale: boolean;
+}
+
+/** Where what is proposed and the entry it goes into differ (sharing._compare); a link field's
+ * sides are the entries it leads to. */
+export interface Compared {
+	key: string;
+	now: unknown;
+	proposed: unknown;
+	pick: 'now' | 'proposed' | 'both';
+	/** Whether both can be kept (tags, links). */
+	both: boolean;
+}
+
+/** GET /v1/proposals/{id}, of an entry, for who decides on it (sharing.show). */
+export interface ProposedEntry extends ProposalLine {
+	kind: 'entry';
+	/** The type it is to have there; with a blank id, the one that comes with it. */
+	type: EntryType;
+	/** Whether the space has its type. */
+	type_there: boolean;
+	/** Those it can have there instead, when it would otherwise bring its own. */
+	types: { id: string; name: string }[];
+	chosen: string;
+	entry: {
+		title: string;
+		values: Record<string, unknown>;
+		links: Record<string, EntryBrief[]>;
+		files: ProposedFile[];
+	};
+	/** The entries it leads to that are proposed there as well. */
+	also: { id: string; title: string }[];
+	/** Entries there that may be the same thing, the likeliest first. */
+	alike: EntryBrief[];
+	/** Whether it is there already, and this is a change of it. */
+	copied: boolean;
+	/** The entry there it goes into. */
+	into: EntryRow | null;
+	compare: Compared[];
+}
+
+/** GET /v1/proposals/{id}, of a document. */
+export interface ProposedDocument extends ProposalLine {
+	kind: 'document';
+	document: { id: string; name: string; web: boolean };
+	/** Changed since it was proposed. */
+	stale: boolean;
+	/** Another document of its name is there. */
+	taken: boolean;
+	copied: boolean;
+}
+
+export type Proposed = ProposedEntry | ProposedDocument;
+
+/** POST /v1/proposals */
+export interface MadeProposals {
+	proposals: string[];
+	/** Whether the person decides there. */
+	decides: boolean;
+}
+
+/** POST /v1/proposals/{id}/approve: what is there now. */
+export interface Approved {
+	kind: 'entry' | 'document';
+	id: string;
+}
+
+/** GET /v1/watched: entries with news on the web pages they lead to. */
+export interface WatchedList {
+	entries: (EntryBrief & { since: string; news: number })[];
+}
+
+/** Someone who left the organisation with something in their private space (leavers._line). */
+export interface Leaver {
+	/** Their private space. */
+	id: string;
+	person: Someone;
+	locked_at: string | null;
+	erase_after: string | null;
+	entries: number;
+	documents: number;
+}
+
+/** GET /v1/leavers/{id}: what is in it, as colleagues would see it (leavers.look). */
+export interface LeaverDetail extends Omit<Leaver, 'entries' | 'documents'> {
+	organisation: string;
+	entries: {
+		id: string;
+		title: string;
+		type: { id: string; name: string; icon: string };
+		changed_at: string;
+		values: { label: string; text: string }[];
+		/** The spaces it was copied to. */
+		taken: string[];
+	}[];
+	documents: {
+		id: string;
+		name: string;
+		title: string;
+		added_at: string;
+		status: DocumentStatus;
+		taken: string[];
+	}[];
 }
