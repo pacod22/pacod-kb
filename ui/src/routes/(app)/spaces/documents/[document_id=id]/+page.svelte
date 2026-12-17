@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
@@ -7,6 +7,7 @@
 	import DocBadges from '#lib/components/levels/DocBadges.svelte';
 	import Found from '#lib/components/levels/Found.svelte';
 	import Waiting from '#lib/components/levels/Waiting.svelte';
+	import { asking } from '#lib/forms.ts';
 	import { doneText } from '#lib/levels/done.ts';
 	import { reading } from '#lib/levels/found.ts';
 	import { webAddress } from '#lib/levels/places.ts';
@@ -25,13 +26,6 @@
 		const again = setTimeout(() => invalidate('kb:document'), 4000);
 		return () => clearTimeout(again);
 	});
-
-	/** A form that asks first. */
-	const asking =
-		(question: string): SubmitFunction =>
-		({ cancel }) => {
-			if (!confirm(question)) cancel();
-		};
 </script>
 
 <svelte:head>
