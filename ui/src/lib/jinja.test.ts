@@ -1,0 +1,61 @@
+// Jinja's own answers (generated from the Python UI's template environment): what a template
+// made of a JSON value with {% if %}, {{ }} and tojson(indent=2).
+import { describe, expect, it } from 'vitest';
+import { shown, tojson, truthy } from './jinja.ts';
+
+describe('Jinja, for JSON values', () => {
+	it('is true and false as Python is', () => {
+		expect(truthy(null)).toBe(false);
+		expect(truthy(false)).toBe(false);
+		expect(truthy(true)).toBe(true);
+		expect(truthy(0)).toBe(false);
+		expect(truthy(1)).toBe(true);
+		expect(truthy(-1)).toBe(true);
+		expect(truthy('')).toBe(false);
+		expect(truthy(' ')).toBe(true);
+		expect(truthy('0')).toBe(true);
+		expect(truthy([])).toBe(false);
+		expect(truthy([0])).toBe(true);
+		expect(truthy({})).toBe(false);
+		expect(truthy({ a: null })).toBe(true);
+		expect(truthy(undefined)).toBe(false);
+	});
+
+	it('shows a value as Python’s str does, a missing key as nothing (as text: the page escapes it)', () => {
+		expect(shown(null)).toBe('None');
+		expect(shown(true)).toBe('True');
+		expect(shown(false)).toBe('False');
+		expect(shown(0)).toBe('0');
+		expect(shown(42)).toBe('42');
+		expect(shown(-7)).toBe('-7');
+		expect(shown('')).toBe('');
+		expect(shown('text')).toBe('text');
+		expect(shown('<b>&</b>')).toBe('<b>&</b>');
+		expect(shown('\u00e9\ud801\udc28')).toBe('\u00e9\ud801\udc28');
+		expect(shown(undefined)).toBe('');
+	});
+
+	it('writes JSON as tojson did: keys in Python’s order, ASCII, HTML’s characters escaped', () => {
+		expect(
+			tojson({
+				b: 1,
+				a: ['<x>', '\u00e9', '\ud83d\ude00', "it's", 'a&b', '\u007f', '\n\t"\\\r\b\f\u0001', {}],
+				'\ue000': null,
+				'\ud801\udc28': true
+			})
+		).toBe(
+			'{\n  "a": [\n    "\\u003cx\\u003e",\n    "\\u00e9",\n    "\\ud83d\\ude00",\n    "it\\u0027s",\n    "a\\u0026b",\n    "\\u007f",\n    "\\n\\t\\"\\\\\\r\\b\\f\\u0001",\n    {}\n  ],\n  "b": 1,\n  "\\ue000": null,\n  "\\ud801\\udc28": true\n}'
+		);
+		expect(tojson([])).toBe('[]');
+		expect(tojson({})).toBe('{}');
+		expect(tojson('plain')).toBe('"plain"');
+		expect(tojson(0)).toBe('0');
+		expect(tojson(null)).toBe('null');
+		expect(tojson([[1, [2, {}]], { z: { y: [] } }])).toBe(
+			'[\n  [\n    1,\n    [\n      2,\n      {}\n    ]\n  ],\n  {\n    "z": {\n      "y": []\n    }\n  }\n]'
+		);
+		expect(tojson({ Z: 1, a: 2, _: 3, '\u00e9': 4, '\u2028': '\u2029' })).toBe(
+			'{\n  "Z": 1,\n  "_": 3,\n  "a": 2,\n  "\\u00e9": 4,\n  "\\u2028": "\\u2029"\n}'
+		);
+	});
+});

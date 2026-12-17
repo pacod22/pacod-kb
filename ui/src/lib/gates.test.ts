@@ -104,6 +104,15 @@ describe('routePath', () => {
 		for (const method of ['GET', 'POST'] as const)
 			for (const route of routes) expect(needOf(method, routePath(route)), route).toBe('person');
 	});
+
+	it('holds the jobs to a viewer to look at and an editor to restart or delete', () => {
+		const pages = ['/(app)/pipeline/jobs', '/(app)/pipeline/jobs/[job_id]/view'];
+		for (const route of pages) {
+			expect(needOf('GET', routePath(route)), route).toBe('viewer');
+			expect(needOf('POST', routePath(route)), route).toBe('editor');
+		}
+		expect(needOf('GET', routePath('/(app)/pipeline/jobs/[job_id]'))).toBe('viewer');
+	});
 });
 
 describe('refusalOf', () => {

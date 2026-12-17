@@ -58,6 +58,7 @@
 	import Paperclip from '@lucide/svelte/icons/paperclip';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Rocket from '@lucide/svelte/icons/rocket';
 	import Search from '@lucide/svelte/icons/search';
 	import Shapes from '@lucide/svelte/icons/shapes';
@@ -139,6 +140,7 @@
 		paperclip: Paperclip,
 		pencil: Pencil,
 		plus: Plus,
+		'refresh-cw': RefreshCw,
 		rocket: Rocket,
 		search: Search,
 		shapes: Shapes,

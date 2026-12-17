@@ -63,3 +63,15 @@ export function upper(text: string): string {
 	for (const c of text) out += NO_CAPITAL.test(c) ? c : c.toUpperCase();
 	return out;
 }
+
+/** text[:n]: the first n characters, as Python counts them (code points, not UTF-16 units). */
+export function head(text: string, n: number): string {
+	let out = '';
+	let taken = 0;
+	for (const c of text) {
+		if (taken === n) break;
+		out += c;
+		taken += 1;
+	}
+	return out;
+}
