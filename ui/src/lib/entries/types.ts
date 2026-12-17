@@ -10,6 +10,7 @@
  */
 import type { EntryType, FieldKind, View } from '#lib/api/levels.ts';
 import { TYPE_ICONS } from '#lib/levels/icons.ts';
+import { LINE_END, casefold, strip } from '#lib/python.ts';
 import { KINDS, VIEWS } from './fields.ts';
 
 export const FIELDS_MAX = 60;
@@ -108,20 +109,11 @@ export function blankType(): Draft {
 }
 
 // Python's str.strip(), str.splitlines() and str.casefold(), as the Python UI read the form with
-// them: JavaScript's trim() and split() take other characters for spaces and line ends.
-const SPACE =
-	'\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
-const STRIPPED = new RegExp(`^[${SPACE}]+|[${SPACE}]+$`, 'g');
-const LINE_END = /\r\n|[\n\v\f\r\x1c\x1d\x1e\x85\u2028\u2029]/;
+// them (#lib/python.ts).
+export { strip };
 
-export function strip(text: string): string {
-	return text.replace(STRIPPED, '');
-}
-
-/** Near enough Python's casefold() for telling two choices apart: ß is ss, as there. */
-export function folded(text: string): string {
-	return text.toUpperCase().toLowerCase();
-}
+/** Two choices are the same when Python's casefold() makes them so: ß is ss, as there. */
+export const folded = casefold;
 
 const has = (record: object, key: string) => Object.hasOwn(record, key);
 
