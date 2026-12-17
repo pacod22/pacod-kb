@@ -1,11 +1,11 @@
 // One entry: its fields, its files, what was found about it, what leads to it, and how it changed
-// (web/routers/entries.py entry, files, add_files, erase; publishing.py seen). While one of its
-// files is on its way the page asks for it again (`kb:entry`).
+// (web/routers/entries.py entry, files, add_files, erase; publishing.py seen; sharing.py
+// erase_everywhere). While one of its files is on its way the page asks for it again (`kb:entry`).
 import { error, fail } from '@sveltejs/kit';
 import { here } from '#lib/entries/fields.ts';
 import { kbOf } from '#lib/server/clients.ts';
 import { entryOf, placeAndNames } from '#lib/server/entries.ts';
-import { attempt, back, textOf } from '#lib/server/levels.ts';
+import { attempt, back, got, textOf } from '#lib/server/levels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, depends }) => {
@@ -67,6 +67,19 @@ export const actions: Actions = {
 		);
 		if (!answer.ok) error(answer.status, answer.refused.error);
 		back(`/${shown.space}/entries?type=${shown.type.id}`, 'erased');
+	},
+
+	/** It and every copy of it, in every space (`erase_everywhere`): for an organisation's
+	 * curators, when a person asks that what is kept about them be erased. kb-api decides. */
+	'erase-everywhere': async ({ locals, params }) => {
+		const kb = kbOf(locals);
+		const shown = await entryOf(kb, params.entry_id);
+		await got(
+			kb.POST('/v1/entries/{entry_id}/erase-everywhere', {
+				params: { path: { entry_id: shown.id } }
+			})
+		);
+		back(`/${shown.space}/entries?type=${shown.type.id}`, 'erased-everywhere');
 	},
 
 	/** The news on one of its web pages have been seen; there may be more by now. */

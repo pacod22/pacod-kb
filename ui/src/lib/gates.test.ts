@@ -90,6 +90,20 @@ describe('routePath', () => {
 		for (const method of ['GET', 'POST'] as const)
 			for (const route of routes) expect(needOf(method, routePath(route)), route).toBe('person');
 	});
+
+	it('holds sharing to anyone: kb-api decides who proposes, decides and recovers', () => {
+		const routes = [
+			'/(app)/spaces/entries/[entry_id=id]/share',
+			'/(app)/spaces/documents/[document_id=id]/share',
+			'/(app)/spaces/review',
+			'/(app)/spaces/proposals/[proposal_id=id]',
+			'/(app)/spaces/proposals/[proposal_id=id]/files/[document_id=id]',
+			'/(app)/spaces/[space_id=id]/leavers',
+			'/(app)/spaces/leavers/[leaver_id=id]'
+		];
+		for (const method of ['GET', 'POST'] as const)
+			for (const route of routes) expect(needOf(method, routePath(route)), route).toBe('person');
+	});
 });
 
 describe('refusalOf', () => {

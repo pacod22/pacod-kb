@@ -9,6 +9,7 @@
 	import History from '#lib/components/entries/History.svelte';
 	import Named from '#lib/components/entries/Named.svelte';
 	import ForAgents from '#lib/components/levels/ForAgents.svelte';
+	import Shared from '#lib/components/sharing/Shared.svelte';
 	import WhoSees from '#lib/components/entries/WhoSees.svelte';
 	import DocBadges from '#lib/components/levels/DocBadges.svelte';
 	import TypeIcon from '#lib/components/levels/TypeIcon.svelte';
@@ -263,6 +264,7 @@
 	</section>
 {/if}
 
+<Shared kind="entries" source={entry} names={data.names} here={place.id} />
 <ForAgents item={entry} {place} held={entry.search === 'held'} />
 
 <History url={at(`/spaces/entries/${entry.id}/history`)}>
@@ -276,3 +278,27 @@
 			“{w.label}” looked at for news on {w.looked_at.slice(0, 10)}{/each}
 	{/snippet}
 </History>
+{#if place.organisation.may.curate}
+	<details class="history">
+		<summary class="small muted">Somebody wants this erased everywhere</summary>
+		<form
+			method="post"
+			action="?/erase-everywhere"
+			class="stack-sm"
+			use:enhance={asking(
+				'Erase this entry and every copy of it, in every space, for good? It cannot be undone.'
+			)}
+		>
+			<p class="config-hint">
+				For when a person asks that what is kept about them be erased. This erases the entry, its
+				files and every copy of it, also those people keep for themselves. They are told; you are
+				not told where there were any.
+			</p>
+			<div>
+				<button class="btn btn-sm btn-danger" type="submit">
+					<Icon name="trash" size={14} /> Erase it everywhere
+				</button>
+			</div>
+		</form>
+	</details>
+{/if}
