@@ -165,7 +165,9 @@ The top bar's project (web/app.py's `inject_sidebar_project_context`, no route o
 `(app)/+layout.server.ts` with `lib/server/project-bar.ts` and `components/pipeline/ProjectBar.svelte`:
 kept 5 s for everyone, forgotten by the `app` handle before and after any request but a GET, HEAD
 or OPTIONS (a look begun before one is shown but not kept); the pipeline's two answers waited for
-2 s at most, where Python waited for its client's timeout.
+2 s at most, where Python waited for its client's timeout. Without scripts the bar's picker has a
+Switch button, which posts the dashboard's `?/project` and lands on the dashboard (Python's bar
+posted only through htmx, so without scripts it did nothing).
 
 ## Phase 5: AI admin
 
