@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntryField, EntryVersion, SpaceTree } from '#lib/api/levels.ts';
 import { actions as onList } from '../../routes/(app)/spaces/[space_id=id]/entries/+page.server.ts';
+import { actions as onNew } from '../../routes/(app)/spaces/[space_id=id]/entries/new/+page.server.ts';
 import { actions as onEntry } from '../../routes/(app)/spaces/entries/[entry_id=id]/+page.server.ts';
 import { actions as onEdit } from '../../routes/(app)/spaces/entries/[entry_id=id]/edit/+page.server.ts';
 import { kbApi } from './api.ts';
@@ -351,5 +352,159 @@ describe('moving a card on the board', () => {
 		answers['GET /v1/entries/ent_a'] = ok({ ...ENTRY, space: 'spc_org' });
 		await expect(onList.move(moved('Done'))).rejects.toMatchObject({ status: 404 });
 		expect(sent.some((s) => s.method === 'PUT')).toBe(false);
+	});
+});
+
+describe('adding an entry', () => {
+	beforeEach(() => {
+		answers['GET /v1/spaces'] = ok(TREE);
+		answers['GET /v1/spaces/spc_me/types'] = ok({ types: [{ ...ENTRY.type, retired: false }] });
+		answers['GET /v1/entries/ent_p'] = ok(PERSON);
+	});
+
+	const added = (title: string) =>
+		event(
+			formOf([
+				['title', title],
+				['f.status', 'Planned'],
+				['f.lead', 'ent_p']
+			]),
+			{ space_id: 'spc_me' },
+			'type=std_projects'
+		);
+
+	it('adds it to the space, and goes to it', async () => {
+		answers['POST /v1/spaces/spc_me/entries'] = ok({ ...ENTRY, id: 'ent_new' }, 201);
+		await expect(onNew.default(added('Wi-Fi 7 pilot'))).rejects.toMatchObject({
+			status: 303,
+			location: '/kb/spaces/entries/ent_new?done=saved'
+		});
+		expect(sent.find((s) => s.method === 'POST')?.json).toEqual({
+			type: 'std_projects',
+			title: 'Wi-Fi 7 pilot',
+			values: { status: 'Planned', lead: ['ent_p'] }
+		});
+	});
+
+	it('keeps the form as it was when kb-api refuses it', async () => {
+		answers['POST /v1/spaces/spc_me/entries'] = refused(
+			422,
+			'invalid',
+			'Some of this is not as it should be.',
+			{
+				title: 'This is needed.'
+			}
+		);
+		expect(await onNew.default(added(''))).toMatchObject({
+			status: 422,
+			data: {
+				fields: { title: 'This is needed.' },
+				title: '',
+				typed: { status: 'Planned', lead: ['ent_p'] },
+				linked: { lead: [{ id: 'ent_p', title: 'Alexander Brait' }] }
+			}
+		});
+	});
+});
+
+describe('erasing the chosen entries', () => {
+	const chosen = (...ids: string[]) =>
+		event(
+			formOf(ids.map((id): [string, string] => ['entry', id])),
+			{ space_id: 'spc_me' },
+			'/erase&type=std_projects&view=table&q=&done=saved'
+		);
+
+	it('erases them, once each, and comes back to the list as it was', async () => {
+		answers['POST /v1/spaces/spc_me/entries/erase'] = ok({ erased: [], refused: [] }, 202);
+		await expect(onList.erase(chosen('ent_a', 'ent_b', 'ent_a'))).rejects.toMatchObject({
+			status: 303,
+			location: '/kb/spaces/spc_me/entries?type=std_projects&view=table&done=erased-many'
+		});
+		expect(sent.map((s) => s.json)).toEqual([{ entries: ['ent_a', 'ent_b'] }]);
+	});
+
+	it('says how many were erased, and why the others were not', async () => {
+		const no = (id: string, message: string) => ({ id, code: 'refused', message });
+		answers['POST /v1/spaces/spc_me/entries/erase'] = ok(
+			{
+				erased: [
+					{ id: 'ent_a', title: 'A' },
+					{ id: 'ent_b', title: 'B' }
+				],
+				refused: [
+					no('ent_c', 'Others link to it.'),
+					no('ent_d', 'You may not erase it.'),
+					no('ent_e', 'Others link to it.')
+				]
+			},
+			202
+		);
+		expect(await onList.erase(chosen('ent_a', 'ent_b', 'ent_c', 'ent_d', 'ent_e'))).toMatchObject({
+			status: 409,
+			data: {
+				error:
+					'2 entries erased.\n2 entries not: Others link to it.\nOne entry not: You may not erase it.'
+			}
+		});
+	});
+
+	it('asks for some when none were chosen, and takes ids alone', async () => {
+		expect(await onList.erase(chosen())).toMatchObject({
+			status: 422,
+			data: { error: 'Choose the entries to erase.' }
+		});
+		await expect(onList.erase(chosen('ent_a', '../spaces'))).rejects.toMatchObject({ status: 404 });
+		expect(sent).toEqual([]);
+	});
+});
+
+describe('one entry', () => {
+	it('is erased, and the list of its type shown', async () => {
+		answers['GET /v1/entries/ent_a'] = ok(ENTRY);
+		answers['DELETE /v1/entries/ent_a'] = ok({}, 202);
+		await expect(onEntry.erase(event(new FormData(), { entry_id: 'ent_a' }))).rejects.toMatchObject(
+			{
+				status: 303,
+				location: '/kb/spaces/spc_me/entries?type=std_projects&done=erased'
+			}
+		);
+	});
+
+	it('is not erased when kb-api refuses, and says why', async () => {
+		answers['GET /v1/entries/ent_a'] = ok(ENTRY);
+		answers['DELETE /v1/entries/ent_a'] = refused(403, 'not_allowed', 'You may not erase it.');
+		await expect(onEntry.erase(event(new FormData(), { entry_id: 'ent_a' }))).rejects.toMatchObject(
+			{
+				status: 403,
+				body: { message: 'You may not erase it.' }
+			}
+		);
+	});
+
+	const seen = () =>
+		event(
+			formOf([
+				['field', 'site'],
+				['looked_at', '2026-12-16T08:00:00Z']
+			]),
+			{ entry_id: 'ent_a' }
+		);
+
+	it('has its news seen up to when they were looked at', async () => {
+		answers['POST /v1/entries/ent_a/seen'] = ok({});
+		await expect(onEntry.seen(seen())).rejects.toMatchObject({
+			status: 303,
+			location: '/kb/spaces/entries/ent_a'
+		});
+		expect(sent.map((s) => s.json)).toEqual([{ field: 'site', looked_at: '2026-12-16T08:00:00Z' }]);
+	});
+
+	it('says there is more news when some came since', async () => {
+		answers['POST /v1/entries/ent_a/seen'] = refused(409, 'more_news', 'There is more news.');
+		await expect(onEntry.seen(seen())).rejects.toMatchObject({
+			status: 303,
+			location: '/kb/spaces/entries/ent_a?done=more-news'
+		});
 	});
 });
