@@ -67,6 +67,15 @@
 		move(of.fields, what, () => row(blankField()));
 	}
 
+	/**
+	 * A link field's target ticked or not. The others it leads to stay as they are, those the form
+	 * has no box for too (a type offered no more): bind:group would keep only the boxes ticked, and
+	 * inside the fields' {#each} would mix one field's boxes with another's.
+	 */
+	function leadsTo(f: Row, key: string, on: boolean) {
+		f.to = on ? [...new Set([...f.to, key])] : f.to.filter((k) => k !== key);
+	}
+
 	function kindChanged(f: Row) {
 		// What still wants something is shown.
 		if (f.kind === 'choice' && !f.choices.trim()) f.open = true;
@@ -340,7 +349,13 @@
 									<div class="row loose">
 										{#each targets as t (t.key)}
 											<label class="check">
-												<input type="checkbox" name="{at}to" value={t.key} bind:group={f.to} />
+												<input
+													type="checkbox"
+													name="{at}to"
+													value={t.key}
+													checked={f.to.includes(t.key)}
+													onchange={(e) => leadsTo(f, t.key, e.currentTarget.checked)}
+												/>
 												{t.plural}
 											</label>
 										{/each}
