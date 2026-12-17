@@ -1865,6 +1865,11 @@ dialog::backdrop {
 	width: auto;
 }
 
+/* What a choice just above is made of (the publication form's parts). */
+.part-of {
+	padding-left: var(--space-6);
+}
+
 .spread {
 	display: flex;
 	flex-wrap: wrap;

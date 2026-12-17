@@ -208,7 +208,8 @@ export interface EntryDetail extends EntryRow {
 	/** Documents whose reading left something about it to a person. */
 	waiting: { document: string; name: string; count: number }[];
 	may_publish: boolean;
-	publications: unknown[];
+	/** The publications of its space, and whether it is in each (none in a private space). */
+	publications: Standing[];
 }
 
 /** A save of an entry, with what it changed of what the person sees (entries.history). */
@@ -318,7 +319,8 @@ export interface DocumentDetail extends DocumentRow {
 	/** Where it can be proposed, and how that stands (Phase 3 draws it). */
 	sharing: unknown[];
 	may_publish: boolean;
-	publications: unknown[];
+	/** The publications of its space, and whether it is in each (none in a private space). */
+	publications: Standing[];
 	/** Its text, as read; blank while it has none. */
 	text: string;
 }
@@ -486,4 +488,87 @@ export interface SpaceMemberList {
 export interface Invited {
 	invitation: Invitation;
 	link: string | null;
+}
+
+// ---- What AI agents may read (kb_api/publications.py, kb_api/own_agents.py) --------------------
+
+/** Which part of its space a publication is (kb_api/publications.py Rule): everything, or
+ * entries of these types with one of these tags (either may be left out), and the documents;
+ * besides, single entries and documents (`items`); never those in `without`. */
+export interface Rule {
+	whole: boolean;
+	types: string[];
+	tags: string[];
+	documents: boolean;
+	items: string[];
+	without: string[];
+}
+
+/** What agents get of a publication; `waiting`: what is in it that they do not get, since the
+ * security scan holds it back or has not seen it yet. */
+export interface Counted {
+	entries: number;
+	documents: number;
+	waiting: number;
+}
+
+/** An entry, or a document (`type` null), as a publication names it. */
+export interface Item {
+	id: string;
+	title: string;
+	space: string;
+	type: EntryBrief['type'] | null;
+}
+
+/** What agents get, or would get: some of it, each type's count with the fields they never get
+ * (`kept_back`), and how many in all. */
+export interface Contents extends Counted {
+	types: { id: string; name: string; icon: string; entries: number; kept_back: string[] }[];
+	some: (Item & { ready: boolean; held: boolean })[];
+	all: number;
+}
+
+/** A publication as its space's list shows it. */
+export interface PublicationLine extends Counted {
+	id: string;
+	space: string;
+	title: string;
+	summary: string;
+	rule: Rule;
+	version: number;
+	changed_at: string;
+}
+
+/** GET /v1/spaces/{id}/publications. `may`: the person looks after them; `scope`: where, at
+ * pacod-id, an agent's account gets its role to read them (for those who may); `announced`:
+ * whether the broker has them (`off`: there is no broker); `refused`: why it refuses one. */
+export interface PublicationList {
+	publications: (PublicationLine & { refused: string })[];
+	may: boolean;
+	scope: string;
+	announced: 'off' | 'waiting' | 'announced';
+}
+
+/** GET /v1/publications/{id}: one, with what is in it; `named`: what its rule names one by one. */
+export interface Publication extends PublicationLine, Contents {
+	may: boolean;
+	made_at: string;
+	made_by: Someone;
+	changed_by: Someone;
+	named: Item[];
+}
+
+/** GET /v1/spaces/{id}/agents: whether the agents that work for the person read their private
+ * space, and what they get or would get; `possible`: whether kb-api is told whom an agent works
+ * for at all. */
+export interface OwnAgents extends Contents {
+	on: boolean;
+	possible: boolean;
+}
+
+/** On an entry's or a document's page: a publication of its space, and whether it is in it. */
+export interface Standing {
+	id: string;
+	title: string;
+	in: boolean;
 }

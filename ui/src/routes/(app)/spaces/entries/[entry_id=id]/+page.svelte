@@ -8,6 +8,7 @@
 	import Held from '#lib/components/entries/Held.svelte';
 	import History from '#lib/components/entries/History.svelte';
 	import Named from '#lib/components/entries/Named.svelte';
+	import ForAgents from '#lib/components/levels/ForAgents.svelte';
 	import WhoSees from '#lib/components/entries/WhoSees.svelte';
 	import DocBadges from '#lib/components/levels/DocBadges.svelte';
 	import TypeIcon from '#lib/components/levels/TypeIcon.svelte';
@@ -261,6 +262,8 @@
 		</div>
 	</section>
 {/if}
+
+<ForAgents item={entry} {place} held={entry.search === 'held'} />
 
 <History url={at(`/spaces/entries/${entry.id}/history`)}>
 	{#snippet summary()}
