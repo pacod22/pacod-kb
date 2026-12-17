@@ -4,7 +4,14 @@
 // A field's control is named `f.` and the field's key; an amount of money has two, `….amount` and
 // `….currency`; a link field has one hidden control for each entry it leads to, and a blank one, so
 // that a form always says which fields it had.
-import type { EntryField, EntryType, FieldKind, SpaceKind, View } from '#lib/api/levels.ts';
+import type {
+	EntryField,
+	EntryType,
+	FieldKind,
+	ShownTo,
+	SpaceKind,
+	View
+} from '#lib/api/levels.ts';
 import type { IconName } from '#lib/components/Icon.svelte';
 import { fromIso, type Day } from './days.ts';
 
@@ -25,6 +32,13 @@ export const KINDS: Record<FieldKind, string> = {
 };
 
 /** The ways a list of entries is shown: what each is called, and its icon. */
+/** Who sees a field, as a type's form offers it (web/entry_fields.py SHOWN_TO). */
+export const SHOWN_TO: Record<ShownTo, string> = {
+	agents: 'Everyone and agents',
+	colleagues: 'Everyone, but no agents',
+	owner: 'Only the owner of a private space'
+};
+
 export const VIEWS: Record<View, [string, IconName]> = {
 	table: ['Table', 'table'],
 	cards: ['Cards', 'layout-grid'],

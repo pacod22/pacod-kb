@@ -136,6 +136,20 @@ export interface EntryType {
 	ends: string;
 	/** In GET /v1/spaces/{id}/types: how many entries of it are there. */
 	entries?: number;
+	/** One of the installation's, in GET /v1/types: whether the screen decides it, not a file. */
+	on_screen?: boolean;
+}
+
+/** GET /v1/spaces/{id}/types, GET /v1/types (the latter with writes_files). */
+export interface TypeList {
+	types: EntryType[];
+	/** Whether kb-api writes the installation's types into its folder of types. */
+	writes_files?: boolean;
+}
+
+/** What saving or removing one of the installation's types says of its file, when it failed. */
+export interface TypeFileTold {
+	file_problem?: string;
 }
 
 /** An entry named somewhere: as a link, or as something to choose (entries.Reader.brief). */
