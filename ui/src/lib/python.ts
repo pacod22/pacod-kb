@@ -1,8 +1,8 @@
 /**
- * Python's str.strip(), str.split(), str.splitlines() and str.casefold(), its order of strings,
- * and Jinja's truncate, where the UI reads, sorts or shows what the Python UI did with them:
+ * Python's str.strip(), str.split(), str.splitlines(), str.casefold() and str.upper(), and its
+ * order of strings, where the UI reads, sorts or shows what the Python UI did with them:
  * JavaScript's trim() and split() take other characters for spaces and line ends, its
- * toLowerCase() folds case otherwise, and its < and lengths go by UTF-16 units.
+ * toLowerCase() and toUpperCase() fold case otherwise, and its < goes by UTF-16 units.
  */
 const SPACE =
 	'\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
@@ -50,17 +50,6 @@ export function compare(a: string, b: string): number {
 		if (d) return d;
 	}
 	return x.length - y.length;
-}
-
-/** Jinja's truncate filter as the Python UI's templates used it (`end` '...', leeway 5): `text`
- * cut to `length` characters, at the last space before. Characters are code points, as Python
- * counts them. */
-export function truncate(text: string, length: number): string {
-	const chars = [...text];
-	if (chars.length <= length + 5) return text;
-	const head = chars.slice(0, length - 3).join('');
-	const space = head.lastIndexOf(' ');
-	return (space < 0 ? head : head.slice(0, space)) + '...';
 }
 
 // What Python 3.13's str.upper() (Unicode 15.1) leaves as it is, though JavaScript's (Unicode 16

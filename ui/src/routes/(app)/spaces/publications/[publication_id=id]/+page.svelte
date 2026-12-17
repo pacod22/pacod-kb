@@ -5,11 +5,11 @@
 	import Messages from '#lib/components/Messages.svelte';
 	import Contents from '#lib/components/levels/Contents.svelte';
 	import PublishedCrumbs from '#lib/components/levels/PublishedCrumbs.svelte';
+	import { truncate } from '#lib/entries/fields.ts';
 	import { asking } from '#lib/forms.ts';
 	import { doneText } from '#lib/levels/done.ts';
 	import { laterToo, partOf } from '#lib/levels/publishing.ts';
 	import { at } from '#lib/paths.ts';
-	import { truncate } from '#lib/python.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

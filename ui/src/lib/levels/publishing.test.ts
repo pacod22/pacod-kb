@@ -4,7 +4,8 @@
 // titles with Python's answers agreed when this was written.
 import { describe, expect, it } from 'vitest';
 import type { Rule } from '#lib/api/levels.ts';
-import { truncate, upper } from '#lib/python.ts';
+import { truncate } from '#lib/entries/fields.ts';
+import { upper } from '#lib/python.ts';
 import { amountOf, laterToo, partOf, ruleOf, versionOf, worded } from './publishing.ts';
 
 // The types' plurals by id: ƛ has no capital in Python 3.13, ß has two letters, 𐐨 is beyond
