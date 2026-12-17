@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { needOf, refusalOf, type Need } from './gates.ts';
+import { needOf, refusalOf, routePath, type Need } from './gates.ts';
 import routes from './web-routes.json';
 
 interface WebRoute {
@@ -52,6 +52,23 @@ describe('needOf', () => {
 		expect(needOf('POST', '/kb/pipeline/query/more')).toBe('editor');
 		expect(needOf('POST', '/kb/pipeline/ingest')).toBe('editor');
 		expect(needOf('GET', '/kb/pipeline/ingest/more')).toBe('viewer');
+	});
+});
+
+describe('routePath', () => {
+	it('is the path a route serves, its groups left out', () => {
+		expect(routePath('/(app)/spaces/[space_id]')).toBe('/kb/spaces/[space_id]');
+		expect(routePath('/(app)/pipeline/(work)/projects')).toBe('/kb/pipeline/projects');
+		expect(routePath('/(app)')).toBe('/kb/');
+		expect(routePath('/')).toBe('/kb/');
+		expect(routePath('/no-access')).toBe('/kb/no-access');
+	});
+
+	it('keeps its parameters, which the rules take as any segment', () => {
+		expect(needOf('POST', routePath('/(app)/qdrant/[collection]/search'))).toBe('viewer');
+		expect(needOf('POST', routePath('/(app)/qdrant/[collection]/rename'))).toBe('editor');
+		expect(needOf('GET', routePath('/(app)/pipeline/ingest'))).toBe('person');
+		expect(needOf('GET', routePath('/(app)/broker/[...rest]'))).toBe('admin');
 	});
 });
 

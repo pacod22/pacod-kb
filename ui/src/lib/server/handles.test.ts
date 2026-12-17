@@ -93,14 +93,24 @@ async function signedIn(): Promise<Record<string, string>> {
 	return { [COOKIE]: cookies.get(COOKIE)! };
 }
 
-function request(url: string, cookies = jar(), method = 'GET') {
+/** The routes outside `(app)`. */
+const OWN_ROUTES = new Set(['/login', '/no-access']);
+
+/**
+ * A request as the handles get it. `route`: the id SvelteKit found for it; by default the page at
+ * the URL's path, `(app)`'s unless it is one of `OWN_ROUTES`.
+ */
+function request(url: string, cookies = jar(), method = 'GET', route?: string | null) {
+	const path = new URL(url).pathname.slice(3);
+	const own = OWN_ROUTES.has(path) ? path : `/(app)${path}`;
+	const id = route !== undefined ? route : new URL(url).pathname.startsWith('/kb/') ? own : null;
 	return {
 		url: new URL(url),
 		request: new Request(url, { method }),
 		cookies,
 		locals: {} as App.Locals,
 		params: {},
-		route: { id: null },
+		route: { id },
 		getClientAddress: () => '10.0.0.7'
 	} as unknown as RequestEvent;
 }
@@ -226,7 +236,7 @@ describe('who is signed in', () => {
 		answers['/health'] = { status: 200, body: { mode: 'server' } };
 		const { resolved, response } = await run(
 			build(),
-			request(`${ORIGIN}/kb`, jar(await signedIn()))
+			request(`${ORIGIN}/kb/`, jar(await signedIn()))
 		);
 		expect(resolved?.locals.person?.role).toBe('viewer');
 		expect(asked[0].headers.get('authorization')).toBe('Bearer the-token');
@@ -339,6 +349,31 @@ describe('who may use a path', () => {
 		});
 		expect((await as(null, '/kb/pipeline')).refused).toBe(403);
 		expect((await as(null, '/kb/qdrant')).refused).toBe(403);
+	});
+
+	it('goes by the route SvelteKit chose, not the URL as sent', async () => {
+		answers['/v1/session'] = { status: 200, body: { ...person, role: 'viewer', levels: false } };
+		// SvelteKit routes on the decoded path: this is the pipeline's projects page.
+		let { resolved } = await run(
+			build(),
+			request(
+				`${ORIGIN}/kb/%70ipeline/projects`,
+				jar(await signedIn()),
+				'POST',
+				'/(app)/pipeline/projects'
+			)
+		);
+		expect(resolved?.locals.refused?.status).toBe(403);
+		expect(resolved?.locals.pipeline).toBeNull();
+
+		// No route (a 404, a remote function's call): no clients.
+		({ resolved } = await run(
+			build(),
+			request(`${ORIGIN}/kb/nothing`, jar(await signedIn()), 'POST', null)
+		));
+		expect(resolved?.locals.refused?.status).toBe(404);
+		expect(resolved?.locals.kb).toBeNull();
+		expect(resolved?.locals.pipeline).toBeNull();
 	});
 
 	it('keeps the administrators’ areas to them', async () => {

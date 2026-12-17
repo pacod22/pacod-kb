@@ -5,8 +5,11 @@
  * and gates.test.ts holds this module to that file.
  *
  * The rules go by area, so a form action (`?/name`) or an endpoint is held to the same as its
- * page. A route that asks for more than its area does (an admin's in the pipeline's or Qdrant's
- * area, `write-admin` in web-routes.json) checks that itself: `needRole` in server/clients.ts.
+ * page. They are asked of the route SvelteKit chose (`routePath`), never of the URL as sent:
+ * SvelteKit routes on the decoded path, so `/kb/%70ipeline` is the pipeline's, though its
+ * `url.pathname` says otherwise. A route that asks for more than its area does (an admin's in
+ * the pipeline's or Qdrant's area, `write-admin` in web-routes.json) checks that itself:
+ * `needRole` in server/clients.ts.
  *
  * What a person may do with kb's own data (spaces, entries, documents) is kb-api's to decide,
  * as them: the gate only asks that they be someone with access to kb.
@@ -41,7 +44,16 @@ const READ_ONLY_POSTS = [
 
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** What `method` on `path` (with the base, as the browser has it) asks of the person. */
+/**
+ * A route's id as the path it serves, its groups left out: `/(app)/spaces/[space_id]` is
+ * `/kb/spaces/[space_id]`, `/(app)` the home page `/kb/`.
+ */
+export function routePath(id: string): string {
+	const path = id.replace(/\/\([^)]*\)/g, '');
+	return path === '' || path === '/' ? `${BASE}/` : BASE + path;
+}
+
+/** What `method` on `path` (with the base: a `routePath`) asks of the person. */
 export function needOf(method: string, path: string): Need {
 	if (ADMIN_AREAS.some((area) => under(path, area))) return 'admin';
 	if (!ROLE_AREAS.some((area) => under(path, area))) return 'person';
