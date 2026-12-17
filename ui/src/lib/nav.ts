@@ -7,7 +7,7 @@
  * - the levels (some organisation or workspace is open to them: spaces, entries, documents).
  * The pages themselves come in phases 2 to 6 of the port; the links are the Python UI's paths.
  */
-import { at } from './paths.ts';
+import { at, under } from './paths.ts';
 
 export type Role = 'admin' | 'editor' | 'viewer';
 
@@ -53,11 +53,6 @@ const RANK: Record<Role, number> = { viewer: 1, editor: 2, admin: 3 };
 /** Whether `role` is at least `wanted`: an editor may what a viewer may, an admin everything. */
 export function atLeast(role: Role | null, wanted: Role): boolean {
 	return role !== null && RANK[role] >= RANK[wanted];
-}
-
-/** `path` is `prefix` or below it. */
-function under(path: string, prefix: string): boolean {
-	return path === prefix || path.startsWith(`${prefix}/`);
 }
 
 /**

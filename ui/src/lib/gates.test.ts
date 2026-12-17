@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { needOf, refusalOf, routePath, type Need } from './gates.ts';
+import routes from './web-routes.json';
+
+interface WebRoute {
+	method: string;
+	path: string;
+	router: string;
+	gate: 'open' | 'person' | 'write' | 'write-admin' | 'admin';
+	needs: 'open' | Need;
+}
+
+const rows = routes as WebRoute[];
+
+/** A path as a browser would ask for it: each `{name}` filled in. */
+function concrete(path: string): string {
+	return path.replace(/\{[^}]+\}/g, 'abc_1');
+}
+
+describe('needOf', () => {
+	it('asks of every route of the Python UI what it asked', () => {
+		const gated = rows.filter((row) => row.needs !== 'open');
+		expect(gated.length).toBeGreaterThan(150);
+		const wrong = gated
+			.map((row) => ({ ...row, got: needOf(row.method, concrete(row.path)) }))
+			.filter((row) => row.got !== row.needs)
+			.map((row) => `${row.method} ${row.path}: ${row.got}, not ${row.needs}`);
+		expect(wrong).toEqual([]);
+	});
+
+	it('leaves alone only what is answered before it', () => {
+		const open = rows.filter((row) => row.needs === 'open').map((row) => row.path);
+		// Signing in and out (pacod-id's handle, /kb/auth/*, in the new UI), the health check, and
+		// the redirects at / and /favicon.ico (Caddy's at the switch).
+		expect(new Set(open)).toEqual(
+			new Set(['/kb/login', '/kb/auth/callback', '/kb/logout', '/kb/healthz', '/', '/favicon.ico'])
+		);
+	});
+
+	it('holds a form action or a subpath to its area', () => {
+		expect(needOf('POST', '/kb/pipeline/projects')).toBe('editor');
+		expect(needOf('GET', '/kb/pipeline/projects/default')).toBe('viewer');
+		expect(needOf('POST', '/kb/broker')).toBe('admin');
+		expect(needOf('GET', '/kb/agents/new/thing')).toBe('admin');
+		expect(needOf('POST', '/kb/spaces/spc_a/settings')).toBe('person');
+		expect(needOf('GET', '/kb/')).toBe('person');
+	});
+
+	it('does not take a lookalike for an area', () => {
+		expect(needOf('POST', '/kb/pipelines')).toBe('person');
+		expect(needOf('GET', '/kb/usersettings')).toBe('person');
+		expect(needOf('POST', '/kb/pipeline/query/more')).toBe('editor');
+		expect(needOf('POST', '/kb/pipeline/ingest')).toBe('editor');
+		expect(needOf('GET', '/kb/pipeline/ingest/more')).toBe('viewer');
+	});
+});
+
+describe('routePath', () => {
+	it('is the path a route serves, its groups left out', () => {
+		expect(routePath('/(app)/spaces/[space_id]')).toBe('/kb/spaces/[space_id]');
+		expect(routePath('/(app)/pipeline/(work)/projects')).toBe('/kb/pipeline/projects');
+		expect(routePath('/(app)')).toBe('/kb/');
+		expect(routePath('/')).toBe('/kb/');
+		expect(routePath('/no-access')).toBe('/kb/no-access');
+	});
+
+	it('keeps its parameters, which the rules take as any segment', () => {
+		expect(needOf('POST', routePath('/(app)/qdrant/[collection]/search'))).toBe('viewer');
+		expect(needOf('POST', routePath('/(app)/qdrant/[collection]/rename'))).toBe('editor');
+		expect(needOf('GET', routePath('/(app)/pipeline/ingest'))).toBe('person');
+		expect(needOf('GET', routePath('/(app)/broker/[...rest]'))).toBe('admin');
+	});
+});
+
+describe('refusalOf', () => {
+	it('lets anyone with access past a person’s gate', () => {
+		expect(refusalOf('person', null)).toBeNull();
+		expect(refusalOf('person', 'viewer')).toBeNull();
+	});
+
+	it('asks for the role, or more', () => {
+		expect(refusalOf('viewer', 'viewer')).toBeNull();
+		expect(refusalOf('viewer', 'admin')).toBeNull();
+		expect(refusalOf('editor', 'editor')).toBeNull();
+		expect(refusalOf('admin', 'admin')).toBeNull();
+		expect(refusalOf('viewer', null)?.status).toBe(403);
+		expect(refusalOf('editor', 'viewer')).toEqual({
+			status: 403,
+			message: "Only kb's editors and administrators may change this."
+		});
+		expect(refusalOf('admin', 'editor')?.message).toBe("This is for kb's administrators.");
+	});
+});

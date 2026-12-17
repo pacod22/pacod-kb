@@ -93,14 +93,24 @@ async function signedIn(): Promise<Record<string, string>> {
 	return { [COOKIE]: cookies.get(COOKIE)! };
 }
 
-function request(url: string, cookies = jar(), method = 'GET') {
+/** The routes outside `(app)`. */
+const OWN_ROUTES = new Set(['/login', '/no-access']);
+
+/**
+ * A request as the handles get it. `route`: the id SvelteKit found for it; by default the page at
+ * the URL's path, `(app)`'s unless it is one of `OWN_ROUTES`.
+ */
+function request(url: string, cookies = jar(), method = 'GET', route?: string | null) {
+	const path = new URL(url).pathname.slice(3);
+	const own = OWN_ROUTES.has(path) ? path : `/(app)${path}`;
+	const id = route !== undefined ? route : new URL(url).pathname.startsWith('/kb/') ? own : null;
 	return {
 		url: new URL(url),
 		request: new Request(url, { method }),
 		cookies,
 		locals: {} as App.Locals,
 		params: {},
-		route: { id: null },
+		route: { id },
 		getClientAddress: () => '10.0.0.7'
 	} as unknown as RequestEvent;
 }
@@ -226,12 +236,12 @@ describe('who is signed in', () => {
 		answers['/health'] = { status: 200, body: { mode: 'server' } };
 		const { resolved, response } = await run(
 			build(),
-			request(`${ORIGIN}/kb`, jar(await signedIn()))
+			request(`${ORIGIN}/kb/`, jar(await signedIn()))
 		);
 		expect(resolved?.locals.person?.role).toBe('viewer');
 		expect(asked[0].headers.get('authorization')).toBe('Bearer the-token');
 
-		await resolved!.locals.pipeline.GET('/health');
+		await resolved!.locals.pipeline!.GET('/health');
 		const pipeline = asked.at(-1)!;
 		expect(pipeline.url).toBe('http://pipeline.test/health');
 		expect(pipeline.headers.get('x-api-key')).toBe('pipeline-key');
@@ -275,13 +285,104 @@ describe('who is signed in', () => {
 			body: { error: { code: 'unavailable', message: 'Who may do what is not known right now.' } }
 		};
 		let { resolved } = await run(build(), request(`${ORIGIN}/kb`, jar(await signedIn())));
-		expect(resolved?.locals.unavailable).toEqual({
+		expect(resolved?.locals.refused).toEqual({
 			status: 503,
 			message: 'Who may do what is not known right now.'
 		});
+		expect(resolved?.locals.kb).toBeNull();
+		expect(resolved?.locals.pipeline).toBeNull();
 
 		answers['/v1/session'] = 'unreachable';
-		({ resolved } = await run(build(), request(`${ORIGIN}/kb`, jar(await signedIn()))));
-		expect(resolved?.locals.unavailable).toEqual({ status: 502, message: 'kb-api did not answer' });
+		({ resolved } = await run(
+			build(),
+			request(`${ORIGIN}/kb/pipeline/projects`, jar(await signedIn()), 'POST')
+		));
+		expect(resolved?.locals.refused).toEqual({ status: 502, message: 'kb-api did not answer' });
+		expect(resolved?.locals.kb).toBeNull();
+		expect(resolved?.locals.pipeline).toBeNull();
+	});
+});
+
+describe('who may use a path', () => {
+	const person = { sub: 'u-1', name: '', email: 'a@kb.test', permissions: [] };
+
+	/** The request as the handles leave it for the page, action or endpoint, as `role`. */
+	async function as(role: string | null, path: string, method = 'GET', levels = true) {
+		answers['/v1/session'] = { status: 200, body: { ...person, role, levels } };
+		const { resolved } = await run(
+			build(),
+			request(`${ORIGIN}${path}`, jar(await signedIn()), method)
+		);
+		const locals = resolved!.locals;
+		return {
+			refused: locals.refused?.status ?? null,
+			kb: locals.kb !== null,
+			pipeline: locals.pipeline !== null
+		};
+	}
+
+	it('gives a viewer both clients to look, and neither to change the pipeline', async () => {
+		expect(await as('viewer', '/kb/pipeline/projects')).toEqual({
+			refused: null,
+			kb: true,
+			pipeline: true
+		});
+		expect(await as('viewer', '/kb/pipeline/projects', 'POST')).toEqual({
+			refused: 403,
+			kb: false,
+			pipeline: false
+		});
+		expect((await as('viewer', '/kb/pipeline/query', 'POST')).refused).toBeNull();
+		expect((await as('editor', '/kb/pipeline/projects', 'POST')).refused).toBeNull();
+	});
+
+	it('gives someone with the levels only kb-api, and never the pipeline', async () => {
+		expect(await as(null, '/kb/spaces/spc_a', 'POST')).toEqual({
+			refused: null,
+			kb: true,
+			pipeline: false
+		});
+		expect(await as(null, '/kb/pipeline/ingest')).toEqual({
+			refused: null,
+			kb: true,
+			pipeline: false
+		});
+		expect((await as(null, '/kb/pipeline')).refused).toBe(403);
+		expect((await as(null, '/kb/qdrant')).refused).toBe(403);
+	});
+
+	it('goes by the route SvelteKit chose, not the URL as sent', async () => {
+		answers['/v1/session'] = { status: 200, body: { ...person, role: 'viewer', levels: false } };
+		// SvelteKit routes on the decoded path: this is the pipeline's projects page.
+		let { resolved } = await run(
+			build(),
+			request(
+				`${ORIGIN}/kb/%70ipeline/projects`,
+				jar(await signedIn()),
+				'POST',
+				'/(app)/pipeline/projects'
+			)
+		);
+		expect(resolved?.locals.refused?.status).toBe(403);
+		expect(resolved?.locals.pipeline).toBeNull();
+
+		// No route (a 404, a remote function's call): no clients.
+		({ resolved } = await run(
+			build(),
+			request(`${ORIGIN}/kb/nothing`, jar(await signedIn()), 'POST', null)
+		));
+		expect(resolved?.locals.refused?.status).toBe(404);
+		expect(resolved?.locals.kb).toBeNull();
+		expect(resolved?.locals.pipeline).toBeNull();
+	});
+
+	it('keeps the administrators’ areas to them', async () => {
+		expect((await as('editor', '/kb/users')).refused).toBe(403);
+		expect((await as('editor', '/kb/agents/check', 'POST')).refused).toBe(403);
+		expect(await as('admin', '/kb/broker/config', 'POST')).toEqual({
+			refused: null,
+			kb: true,
+			pipeline: true
+		});
 	});
 });

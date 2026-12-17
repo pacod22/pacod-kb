@@ -16,6 +16,11 @@ export function at(path: string): string {
 	return `${BASE}${path}`;
 }
 
+/** `path` is `prefix` or below it. */
+export function under(path: string, prefix: string): boolean {
+	return path === prefix || path.startsWith(`${prefix}/`);
+}
+
 /**
  * Where to come back to after signing in: a path of the UI, never another site's. Anything else
  * (another origin, `//host`, a path outside `/kb`, control characters) becomes the home page.

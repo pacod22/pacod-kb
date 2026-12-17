@@ -1,0 +1,230 @@
+# The Python kb-ui's routes, and where the new UI has each
+
+The port's checklist (see CLAUDE.md, "The SvelteKit UI"): every route of `web/`, by the phase
+that ports it. Fill in **New UI** as a phase ports a route: the route folder under
+`src/routes/`, a form action (`folder ?/name`), or what replaced it; or say why it went.
+
+**Gate** is what `web/` asked of the person, from its FastAPI dependencies
+(`src/lib/web-routes.json`, written by `scripts/web_routes.py`). `src/lib/gates.ts` asks the same
+before any page, form action or endpoint runs, by area; a `write-admin` route must also call
+`needRole(locals, 'admin')` itself (`src/lib/server/clients.ts`).
+
+## Phase 1: the skeleton
+
+| Method | Path                | Router      | Gate   | New UI                                    |
+| ------ | ------------------- | ----------- | ------ | ----------------------------------------- |
+| GET    | `/kb/login`         | auth_routes | open   | `login/`                                  |
+| GET    | `/kb/auth/callback` | auth_routes | open   | @pacod/id-sveltekit                       |
+| POST   | `/kb/logout`        | auth_routes | open   | @pacod/id-sveltekit, at `/kb/auth/logout` |
+| GET    | `/kb/healthz`       | auth_routes | open   | `lib/server/handles.ts` (`health`)        |
+| GET    | `/kb`               | app         | person | `(app)/+page.svelte` (at `/kb/`)          |
+
+## Phase 2: spaces, entries and types, Explore
+
+| Method | Path                                                                        | Router      | Gate   | New UI |
+| ------ | --------------------------------------------------------------------------- | ----------- | ------ | ------ |
+| GET    | `/kb/spaces/explore`                                                        | explore     | person |        |
+| GET    | `/kb/spaces/explore/links`                                                  | explore     | person |        |
+| GET    | `/kb/spaces/explore/calendar`                                               | explore     | person |        |
+| GET    | `/kb/spaces/{space_id}/export`                                              | exporting   | person |        |
+| GET    | `/kb/spaces/{space_id}/export/file`                                         | exporting   | person |        |
+| POST   | `/kb/spaces/{space_id}/import`                                              | exporting   | person |        |
+| GET    | `/kb/spaces/{space_id}/entries/import`                                      | importing   | person |        |
+| POST   | `/kb/spaces/{space_id}/entries/import`                                      | importing   | person |        |
+| GET    | `/kb/spaces/{space_id}/entries`                                             | entries     | person |        |
+| POST   | `/kb/spaces/{space_id}/entries/erase`                                       | entries     | person |        |
+| POST   | `/kb/spaces/{space_id}/entries/move`                                        | entries     | person |        |
+| GET    | `/kb/spaces/entries/choices`                                                | entries     | person |        |
+| GET    | `/kb/spaces/entries/chosen`                                                 | entries     | person |        |
+| GET    | `/kb/spaces/entries/{entry_id}`                                             | entries     | person |        |
+| GET    | `/kb/spaces/entries/{entry_id}/files`                                       | entries     | person |        |
+| GET    | `/kb/spaces/entries/{entry_id}/history`                                     | entries     | person |        |
+| POST   | `/kb/spaces/entries/{entry_id}/files`                                       | entries     | person |        |
+| POST   | `/kb/spaces/entries/{entry_id}/erase`                                       | entries     | person |        |
+| GET    | `/kb/spaces/{space_id}/entries/new`                                         | entries     | person |        |
+| GET    | `/kb/spaces/entries/{entry_id}/edit`                                        | entries     | person |        |
+| POST   | `/kb/spaces/{space_id}/entries`                                             | entries     | person |        |
+| POST   | `/kb/spaces/entries/{entry_id}`                                             | entries     | person |        |
+| GET    | `/kb/spaces/types`                                                          | entry_types | person |        |
+| GET    | `/kb/spaces/types/new`                                                      | entry_types | person |        |
+| GET    | `/kb/spaces/types/{type_id}`                                                | entry_types | person |        |
+| POST   | `/kb/spaces/types`                                                          | entry_types | person |        |
+| POST   | `/kb/spaces/types/{type_id}/remove`                                         | entry_types | person |        |
+| GET    | `/kb/spaces/{space_id}/types`                                               | entry_types | person |        |
+| GET    | `/kb/spaces/{space_id}/types/new`                                           | entry_types | person |        |
+| GET    | `/kb/spaces/{space_id}/types/{type_id}`                                     | entry_types | person |        |
+| POST   | `/kb/spaces/{space_id}/types`                                               | entry_types | person |        |
+| POST   | `/kb/spaces/{space_id}/types/{type_id}/remove`                              | entry_types | person |        |
+| GET    | `/kb/spaces`                                                                | spaces      | person |        |
+| GET    | `/kb/spaces/add-organisation`                                               | spaces      | person |        |
+| POST   | `/kb/spaces/add-organisation`                                               | spaces      | person |        |
+| GET    | `/kb/spaces/search`                                                         | spaces      | person |        |
+| GET    | `/kb/spaces/documents/{document_id}`                                        | spaces      | person |        |
+| POST   | `/kb/spaces/documents/{document_id}/suggestions/{suggestion_id}/{decision}` | spaces      | person |        |
+| GET    | `/kb/spaces/documents/{document_id}/{kind}`                                 | spaces      | person |        |
+| POST   | `/kb/spaces/documents/{document_id}/extract`                                | spaces      | person |        |
+| POST   | `/kb/spaces/documents/{document_id}/erase`                                  | spaces      | person |        |
+| GET    | `/kb/spaces/{space_id}`                                                     | spaces      | person |        |
+| GET    | `/kb/spaces/{space_id}/documents`                                           | spaces      | person |        |
+| GET    | `/kb/spaces/{space_id}/documents/table`                                     | spaces      | person |        |
+| POST   | `/kb/spaces/{space_id}/workspaces`                                          | spaces      | person |        |
+| GET    | `/kb/spaces/{space_id}/settings`                                            | spaces      | person |        |
+| POST   | `/kb/spaces/{space_id}/rename`                                              | spaces      | person |        |
+| POST   | `/kb/spaces/{space_id}/remove`                                              | spaces      | person |        |
+
+## Phase 3: sharing, publishing and members
+
+| Method | Path                                                            | Router        | Gate   | New UI |
+| ------ | --------------------------------------------------------------- | ------------- | ------ | ------ |
+| GET    | `/kb/users`                                                     | members       | admin  |        |
+| POST   | `/kb/users/invite`                                              | members       | admin  |        |
+| POST   | `/kb/users/{principal}/role`                                    | members       | admin  |        |
+| POST   | `/kb/users/{principal}/remove`                                  | members       | admin  |        |
+| POST   | `/kb/users/invitations/{invitation}/revoke`                     | members       | admin  |        |
+| POST   | `/kb/users/invitations/{invitation}/resend`                     | members       | admin  |        |
+| GET    | `/kb/spaces/{space_id}/members`                                 | space_members | person |        |
+| POST   | `/kb/spaces/{space_id}/members/invite`                          | space_members | person |        |
+| POST   | `/kb/spaces/{space_id}/members/{principal}/role`                | space_members | person |        |
+| POST   | `/kb/spaces/{space_id}/members/become-curator`                  | space_members | person |        |
+| POST   | `/kb/spaces/{space_id}/members/{principal}/remove`              | space_members | person |        |
+| POST   | `/kb/spaces/{space_id}/members/invitations/{invitation}/{what}` | space_members | person |        |
+| GET    | `/kb/spaces/{space_id}/published`                               | publishing    | person |        |
+| GET    | `/kb/spaces/{space_id}/published/new`                           | publishing    | person |        |
+| GET    | `/kb/spaces/publications/{publication_id}`                      | publishing    | person |        |
+| GET    | `/kb/spaces/publications/{publication_id}/edit`                 | publishing    | person |        |
+| POST   | `/kb/spaces/{space_id}/published/preview`                       | publishing    | person |        |
+| POST   | `/kb/spaces/{space_id}/published`                               | publishing    | person |        |
+| POST   | `/kb/spaces/publications/{publication_id}/end`                  | publishing    | person |        |
+| GET    | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |        |
+| POST   | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |        |
+| POST   | `/kb/spaces/publications/{publication_id}/items`                | publishing    | person |        |
+| POST   | `/kb/spaces/entries/{entry_id}/seen`                            | publishing    | person |        |
+| GET    | `/kb/spaces/entries/{source_id}/share`                          | sharing       | person |        |
+| GET    | `/kb/spaces/documents/{source_id}/share`                        | sharing       | person |        |
+| POST   | `/kb/spaces/{kind}/{source_id}/share`                           | sharing       | person |        |
+| POST   | `/kb/spaces/proposals/{proposal_id}/withdraw`                   | sharing       | person |        |
+| GET    | `/kb/spaces/review`                                             | sharing       | person |        |
+| GET    | `/kb/spaces/proposals/{proposal_id}`                            | sharing       | person |        |
+| GET    | `/kb/spaces/proposals/{proposal_id}/files/{document_id}`        | sharing       | person |        |
+| POST   | `/kb/spaces/proposals/{proposal_id}/approve`                    | sharing       | person |        |
+| POST   | `/kb/spaces/proposals/{proposal_id}/decline`                    | sharing       | person |        |
+| POST   | `/kb/spaces/entries/{entry_id}/erase-everywhere`                | sharing       | person |        |
+| POST   | `/kb/spaces/notices/read`                                       | sharing       | person |        |
+| GET    | `/kb/spaces/{space_id}/leavers`                                 | sharing       | person |        |
+| GET    | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |        |
+| POST   | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |        |
+
+## Phase 4: shared knowledge (the pipeline)
+
+| Method | Path                                                     | Router   | Gate        | New UI |
+| ------ | -------------------------------------------------------- | -------- | ----------- | ------ |
+| GET    | `/kb/pipeline/ingest`                                    | ingest   | person      |        |
+| GET    | `/kb/pipeline/documents`                                 | ingest   | person      |        |
+| GET    | `/kb/pipeline/documents/spaces`                          | ingest   | person      |        |
+| GET    | `/kb/pipeline/`                                          | pipeline | write       |        |
+| POST   | `/kb/pipeline/settings/security`                         | pipeline | write-admin |        |
+| POST   | `/kb/pipeline/settings/converter`                        | pipeline | write-admin |        |
+| POST   | `/kb/pipeline/settings/language`                         | pipeline | write       |        |
+| POST   | `/kb/pipeline/settings/collection`                       | pipeline | write       |        |
+| POST   | `/kb/pipeline/settings/project`                          | pipeline | write       |        |
+| GET    | `/kb/pipeline/projects`                                  | pipeline | write       |        |
+| GET    | `/kb/pipeline/projects/new`                              | pipeline | write       |        |
+| GET    | `/kb/pipeline/projects/{slug}/edit`                      | pipeline | write       |        |
+| POST   | `/kb/pipeline/projects`                                  | pipeline | write       |        |
+| POST   | `/kb/pipeline/projects/{slug}/activate`                  | pipeline | write       |        |
+| POST   | `/kb/pipeline/projects/{slug}/edit`                      | pipeline | write       |        |
+| POST   | `/kb/pipeline/projects/{slug}/delete`                    | pipeline | write-admin |        |
+| GET    | `/kb/pipeline/documents/{doc_id}`                        | pipeline | write       |        |
+| GET    | `/kb/pipeline/documents/{doc_id}/download/original`      | pipeline | write       |        |
+| GET    | `/kb/pipeline/documents/{doc_id}/download/markdown`      | pipeline | write       |        |
+| DELETE | `/kb/pipeline/documents/{doc_id}`                        | pipeline | write       |        |
+| POST   | `/kb/pipeline/documents/delete-bulk`                     | pipeline | write       |        |
+| POST   | `/kb/pipeline/ingest`                                    | pipeline | write       |        |
+| POST   | `/kb/pipeline/ingest/urls`                               | pipeline | write       |        |
+| GET    | `/kb/pipeline/query`                                     | pipeline | write       |        |
+| POST   | `/kb/pipeline/query`                                     | pipeline | write       |        |
+| POST   | `/kb/pipeline/reindex/{doc_id}`                          | pipeline | write       |        |
+| POST   | `/kb/pipeline/rebuild`                                   | pipeline | write       |        |
+| POST   | `/kb/pipeline/dropzone/scan`                             | pipeline | write       |        |
+| POST   | `/kb/pipeline/watch`                                     | pipeline | write       |        |
+| GET    | `/kb/pipeline/jobs/{job_id}`                             | pipeline | write       |        |
+| GET    | `/kb/pipeline/jobs/{job_id}/view`                        | pipeline | write       |        |
+| GET    | `/kb/pipeline/projects/{slug}/view`                      | pipeline | write       |        |
+| GET    | `/kb/pipeline/jobs`                                      | pipeline | write       |        |
+| POST   | `/kb/pipeline/jobs/{job_id}/restart`                     | pipeline | write       |        |
+| POST   | `/kb/pipeline/jobs/{job_id}/delete`                      | pipeline | write       |        |
+| GET    | `/kb/pipeline/export`                                    | pipeline | write       |        |
+| GET    | `/kb/pipeline/export/sources`                            | pipeline | write       |        |
+| GET    | `/kb/pipeline/export/sources/csv`                        | pipeline | write       |        |
+| POST   | `/kb/pipeline/projects/{slug}/regenerate-from-vector-db` | pipeline | write       |        |
+| POST   | `/kb/pipeline/projects/{slug}/convert-without-index`     | pipeline | write       |        |
+| POST   | `/kb/spaces/{space_id}/files`                            | ingest   | person      |        |
+| POST   | `/kb/spaces/{space_id}/pages`                            | ingest   | person      |        |
+
+## Phase 5: AI admin
+
+| Method | Path                                                   | Router   | Gate        | New UI |
+| ------ | ------------------------------------------------------ | -------- | ----------- | ------ |
+| GET    | `/kb/pipeline/ai-management`                           | pipeline | write-admin |        |
+| GET    | `/kb/pipeline/settings/llm-config`                     | pipeline | write-admin |        |
+| POST   | `/kb/pipeline/settings/llm-config`                     | pipeline | write-admin |        |
+| POST   | `/kb/pipeline/ai/ping`                                 | pipeline | write-admin |        |
+| POST   | `/kb/pipeline/ai/gateway/config`                       | pipeline | write-admin |        |
+| POST   | `/kb/pipeline/ai/gateway/config/reset`                 | pipeline | write-admin |        |
+| POST   | `/kb/pipeline/settings/llm-prompts/{prompt_id}`        | pipeline | write-admin |        |
+| GET    | `/kb/pipeline/usage/summary`                           | pipeline | write-admin |        |
+| GET    | `/kb/pipeline/ai-interactions`                         | pipeline | write-admin |        |
+| GET    | `/kb/pipeline/ai-interactions/detail/{interaction_id}` | pipeline | write-admin |        |
+| GET    | `/kb/broker`                                           | broker   | admin       |        |
+| GET    | `/kb/broker/overview`                                  | broker   | admin       |        |
+| GET    | `/kb/broker/catalogue`                                 | broker   | admin       |        |
+| GET    | `/kb/broker/search`                                    | broker   | admin       |        |
+| POST   | `/kb/broker/config`                                    | broker   | admin       |        |
+| POST   | `/kb/broker/config/reset`                              | broker   | admin       |        |
+| POST   | `/kb/broker/test`                                      | broker   | admin       |        |
+| GET    | `/kb/activity`                                         | activity | admin       |        |
+| GET    | `/kb/activity/of-call/{interaction_id}`                | activity | admin       |        |
+| GET    | `/kb/activity/runs/{run_id}`                           | activity | admin       |        |
+| GET    | `/kb/activity/runs/{run_id}/steps/{step_id}`           | activity | admin       |        |
+| POST   | `/kb/activity/retention`                               | activity | admin       |        |
+| GET    | `/kb/agents`                                           | agents   | admin       |        |
+| GET    | `/kb/agents/reader`                                    | agents   | admin       |        |
+| GET    | `/kb/agents/reader/versions`                           | agents   | admin       |        |
+| GET    | `/kb/agents/reader/test`                               | agents   | admin       |        |
+| POST   | `/kb/agents/reader/test`                               | agents   | admin       |        |
+| GET    | `/kb/agents/reader/test/result`                        | agents   | admin       |        |
+| POST   | `/kb/agents/reader/save`                               | agents   | admin       |        |
+| POST   | `/kb/agents/reader/check`                              | agents   | admin       |        |
+| POST   | `/kb/agents/reader/assist/{node_id}`                   | agents   | admin       |        |
+| POST   | `/kb/agents/reader/publish`                            | agents   | admin       |        |
+| POST   | `/kb/agents/reader/deploy-dev`                         | agents   | admin       |        |
+| POST   | `/kb/agents/reader/rollback`                           | agents   | admin       |        |
+| POST   | `/kb/agents/reader/load`                               | agents   | admin       |        |
+| POST   | `/kb/agents/reader/adopt`                              | agents   | admin       |        |
+
+## Phase 6: Qdrant admin
+
+| Method | Path                                                | Router | Gate        | New UI |
+| ------ | --------------------------------------------------- | ------ | ----------- | ------ |
+| GET    | `/kb/qdrant/`                                       | qdrant | write       |        |
+| POST   | `/kb/qdrant/`                                       | qdrant | write       |        |
+| GET    | `/kb/qdrant/{collection}`                           | qdrant | write       |        |
+| GET    | `/kb/qdrant/{collection}/browse`                    | qdrant | write       |        |
+| GET    | `/kb/qdrant/{collection}/points/{point_id}`         | qdrant | write       |        |
+| GET    | `/kb/qdrant/{collection}/export`                    | qdrant | write       |        |
+| DELETE | `/kb/qdrant/{collection}/points/{point_id}`         | qdrant | write       |        |
+| POST   | `/kb/qdrant/{collection}/delete`                    | qdrant | write       |        |
+| POST   | `/kb/qdrant/{collection}/search`                    | qdrant | write       |        |
+| DELETE | `/kb/qdrant/{collection}`                           | qdrant | write-admin |        |
+| POST   | `/kb/qdrant/{collection}/rename`                    | qdrant | write-admin |        |
+| POST   | `/kb/qdrant/{collection}/snapshots`                 | qdrant | write       |        |
+| DELETE | `/kb/qdrant/{collection}/snapshots/{name}`          | qdrant | write-admin |        |
+| GET    | `/kb/qdrant/{collection}/snapshots/{name}/download` | qdrant | write       |        |
+| POST   | `/kb/qdrant/{collection}/snapshots/restore`         | qdrant | write-admin |        |
+
+## Phase 7: the switch
+
+| Method | Path           | Router | Gate | New UI                 |
+| ------ | -------------- | ------ | ---- | ---------------------- |
+| GET    | `/`            | app    | open | Caddy's, at the switch |
+| GET    | `/favicon.ico` | app    | open | Caddy's, at the switch |

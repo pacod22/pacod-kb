@@ -9,7 +9,9 @@
  *    goes to /kb/login, which says so. @pacod/id-sveltekit's callback would send it back to the
  *    page, whose missing session starts the sign-in again: a loop, or a cancel with no way out.
  * 4. `identity.handle`: pacod-id's routes (/kb/auth/*), the canonical host, and the session.
- * 5. `app`: who the person is, as kb-api says, once per request, and the security headers.
+ * 5. `app`: who the person is, as kb-api says, once per request; whether they may use the path
+ *    at all (#lib/gates.ts), and kb-api's and the pipeline's clients only if so; the security
+ *    headers.
  *
  * Settings and the log in, no SvelteKit modules: `hooks.server.ts` passes the environment, tests
  * their own.
@@ -17,6 +19,7 @@
 import { isHttpError, isRedirect, json, redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { allowFormTarget } from '#lib/csp.ts';
+import { needOf, refusalOf, routePath } from '#lib/gates.ts';
 import { requestEvent, type Fields, type Level } from '#lib/logline.ts';
 import { hasAccess } from '#lib/nav.ts';
 import { at, nextPath } from '#lib/paths.ts';
@@ -95,19 +98,20 @@ export function handles({ identity, kbApiUrl, pipelineUrl, pipelineKey, log }: W
 	};
 
 	const app: Handle = async ({ event, resolve }) => {
-		const { locals, url, cookies } = event;
+		const { locals, url, cookies, request, route } = event;
 		const token = locals.session?.accessToken ?? null;
-		locals.kb = kbApi(kbApiUrl, token);
-		locals.pipeline = pipelineApi(pipelineUrl, pipelineKey, null);
+		locals.kb = null;
+		locals.pipeline = null;
 		locals.person = null;
-		locals.unavailable = null;
+		locals.refused = null;
 
 		if (!OPEN.has(url.pathname)) {
 			const here = nextPath(url.pathname + url.search);
 			// Sign-in is not set up: the login page says so (503).
 			if (!identity) redirect(303, at('/login'));
 			if (!token) redirect(303, identity.loginPath(here));
-			const { data, error, response } = await locals.kb.GET('/v1/session');
+			const kb = kbApi(kbApiUrl, token);
+			const { data, error, response } = await kb.GET('/v1/session');
 			if (response.status === 401) {
 				// The session ended at pacod-id, or the account was disabled: kb-api's feed says so.
 				identity.forget(cookies);
@@ -115,15 +119,28 @@ export function handles({ identity, kbApiUrl, pipelineUrl, pipelineKey, log }: W
 			}
 			if (response.ok && data) {
 				locals.person = data;
-				locals.pipeline = pipelineApi(pipelineUrl, pipelineKey, data.sub);
-				const noAccessPage = url.pathname === at('/no-access');
+				const noAccessPage = route.id === '/no-access';
 				if (!hasAccess(data) && !noAccessPage) redirect(303, at('/no-access'));
 				if (hasAccess(data) && noAccessPage) redirect(303, at('/'));
+				// The route SvelteKit chose, as the gate goes by: none (nothing to serve, or a remote
+				// function's call, which says nothing of its area) gets no clients.
+				locals.refused = route.id
+					? refusalOf(needOf(request.method, routePath(route.id)), data.role)
+					: { status: 404, message: 'There is no such page.' };
 			} else {
-				locals.unavailable = {
+				locals.refused = {
 					status: response.status === 503 ? 503 : 502,
 					message: problemText(error, response.status, 'kb-api')
 				};
+			}
+			// A refused request reaches neither: a form action or an endpoint, which the layout's
+			// check does not cover, cannot act. The pipeline knows no person's rights (it trusts the
+			// UI's key), so only those with a role at the platform get it.
+			if (!locals.refused && locals.person) {
+				locals.kb = kb;
+				if (locals.person.role) {
+					locals.pipeline = pipelineApi(pipelineUrl, pipelineKey, locals.person.sub);
+				}
 			}
 		}
 
