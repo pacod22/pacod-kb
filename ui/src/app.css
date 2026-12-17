@@ -1991,6 +1991,138 @@ main.content > div:empty,
 	display: none;
 }
 
+/* ── kb's own blocks, shared by several groups of pages ───────────── */
+
+/* A setting: what it is on the left, its control on the right. Rows directly inside a
+   .section-card (no .sc-body) are divided by a rule; the toggle partials are such rows. */
+.config-row {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-3);
+	padding: var(--space-3) var(--space-4);
+}
+
+.config-row + .config-row {
+	border-top: 1px solid var(--border);
+}
+
+.config-label {
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+
+.config-hint {
+	max-width: 70ch;
+	margin-top: 2px;
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
+.config-row form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+/* Search results. */
+.q-result-breadcrumb {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
+.q-result-text {
+	max-height: 4.5rem;
+	overflow: hidden;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.q-result-meta,
+.q-result-rank {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
+/* A document's Markdown body. */
+.doc-body-pre {
+	max-height: 32rem;
+	overflow-y: auto;
+	font-size: var(--text-xs);
+}
+
+/* A type's icon and name, which may take several lines. */
+.type-title {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-2);
+}
+
+.type-title > svg.icon {
+	flex: none;
+	margin-top: 0.1875rem;
+}
+
+/* The first few lines of a text. */
+.clamp {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 5;
+}
+
+/* Column widths of the list tables. */
+.table-col-check {
+	width: 2rem;
+}
+.table-col-doc {
+	width: 7rem;
+}
+.table-col-type {
+	width: 6rem;
+}
+.table-col-lang {
+	width: 4rem;
+}
+.table-col-chunks {
+	width: 4.5rem;
+}
+.table-col-status {
+	width: 6rem;
+}
+.table-col-date {
+	width: 7rem;
+}
+.table-col-actions {
+	width: 6.5rem;
+}
+.table-col-docs {
+	width: 4rem;
+}
+.table-col-created {
+	width: 7rem;
+}
+.table-col-project-actions {
+	width: 9rem;
+}
+.table-col-job-id {
+	width: 8rem;
+}
+.table-col-job-type {
+	width: 9rem;
+}
+.table-col-job-status {
+	width: 6rem;
+}
+.table-col-job-time {
+	width: 7.5rem;
+}
+.meta-label-col,
+.payload-label-col {
+	width: 11rem;
+}
+
 /* ── Responsive ───────────────────────────────────────────────────── */
 
 @media (max-width: 48rem) {

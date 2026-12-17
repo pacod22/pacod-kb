@@ -14,20 +14,26 @@ import type { paths as PipelinePaths } from '#lib/api/pipeline.d.ts';
 export type KbApi = Client<KbApiPaths>;
 export type PipelineApi = Client<PipelinePaths>;
 
-const TIMEOUT_MS = 15_000;
+/** How long to wait for an answer to begin, as the Python UI's clients did (web/kb_api.py). */
+const TIMEOUT_MS = 120_000;
 
-/** A `fetch` that answers 502 instead of throwing when `service` cannot be reached in time. */
-function fetchOrExplain(service: string) {
+/**
+ * A `fetch` that answers 502 instead of throwing when `service` does not begin to answer within
+ * `timeoutMs`. Once it has, its body comes as slowly as it comes: a large download is not cut off.
+ */
+export function fetchOrExplain(service: string, timeoutMs = TIMEOUT_MS) {
 	return async (request: Request): Promise<Response> => {
+		const late = new AbortController();
+		const timer = setTimeout(() => late.abort(), timeoutMs);
 		try {
-			return await fetch(request, {
-				signal: AbortSignal.any([request.signal, AbortSignal.timeout(TIMEOUT_MS)])
-			});
+			return await fetch(request, { signal: AbortSignal.any([request.signal, late.signal]) });
 		} catch {
 			return Response.json(
 				{ error: { code: 'unreachable', message: `${service} did not answer` } },
 				{ status: 502 }
 			);
+		} finally {
+			clearTimeout(timer);
 		}
 	};
 }

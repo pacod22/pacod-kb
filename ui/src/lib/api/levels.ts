@@ -1,0 +1,262 @@
+/**
+ * What kb-api answers about the levels (spaces, documents, entries, search), as TypeScript.
+ *
+ * Written by hand: kb-api builds these answers as dicts (kb_api/shown.py, kb_api/app.py and the
+ * modules they call), so its OpenAPI document leaves them untyped, and declaring pydantic
+ * response models there would drop any key a model forgot, for the Python UI and the MCP tools
+ * that read the same answers. When kb-api's answer changes, change it here with it.
+ *
+ * The clients (#lib/server/api.ts) still type each path, its parameters and its body.
+ */
+
+/** What a person may do in a space (kb_api/access.py ACTIONS). */
+export type Action = 'read' | 'write' | 'define' | 'curate' | 'members';
+
+export type SpaceKind = 'organisation' | 'workspace' | 'private';
+
+/** shown.space */
+export interface Space {
+	id: string;
+	kind: SpaceKind;
+	organisation_id: string;
+	name: string;
+	/** False until pacod-id knows it: nobody can be given a role there yet. */
+	ready: boolean;
+	/** A private space: whether the agents that work for its owner read it. */
+	for_agents: boolean;
+	may: Record<Action, boolean>;
+}
+
+/** A space with how much is in it (null for those who may not read it), in GET /v1/spaces. */
+export interface CountedSpace extends Space {
+	documents: number | null;
+	entries: number | null;
+	/** Proposals this person decides on. */
+	waiting: number;
+}
+
+export interface OrganisationNode extends CountedSpace {
+	workspaces: CountedSpace[];
+	private: CountedSpace | null;
+	/** People who left something behind that this person may recover. */
+	leavers: number;
+}
+
+/** GET /v1/spaces */
+export interface SpaceTree {
+	organisations: OrganisationNode[];
+	/** An administrator of pacod-id's accounts. */
+	id_admin: boolean;
+	/** Reads kb's shared projects. */
+	shared: boolean;
+}
+
+/** GET /v1/organisations: pacod-id's that the knowledge base does not have yet. */
+export interface AvailableOrganisation {
+	id: string;
+	name: string;
+	slug: string;
+}
+
+/** GET /v1/notices */
+export interface Notice {
+	id: number;
+	at: string;
+	code: string;
+}
+
+export interface Someone {
+	sub: string;
+	/** Their name, or their e-mail address when they gave none; blank when unknown. */
+	name: string;
+}
+
+/** A type of entry (kb_api/types.py shown, with the count GET /v1/spaces/{id}/types adds). */
+export interface EntryType {
+	id: string;
+	key: string;
+	/** Where it was made; null: in the folder of types. */
+	space: string | null;
+	retired: boolean;
+	version: number;
+	name: string;
+	plural: string;
+	about: string;
+	icon: string;
+	people: boolean;
+	title_label: string;
+	fields: unknown[];
+	views: string[];
+	board_by: string;
+	starts: string;
+	ends: string;
+	/** In GET /v1/spaces/{id}/types: how many entries of it are there. */
+	entries?: number;
+}
+
+/** An entry named somewhere: as a link, or as something to choose (entries.Reader.brief). */
+export interface EntryBrief {
+	id: string;
+	title: string;
+	space: string;
+	type: { id: string; key: string; name: string; icon: string };
+}
+
+/** An entry with its values and links (entries.Reader.many). */
+export interface EntryRow extends EntryBrief {
+	version: number;
+	values: Record<string, unknown>;
+	links: Record<string, EntryBrief[]>;
+	/** Whether searches by meaning find it: not while it is new or held back. */
+	search: 'held' | 'ready' | 'new';
+	created_at: string;
+	created_by: Someone;
+	changed_at: string;
+	changed_by: Someone;
+}
+
+/** GET /v1/spaces/{id}/entries */
+export interface EntryList {
+	entries: EntryRow[];
+}
+
+export type ExtractionStatus = 'waiting' | 'asking' | 'done' | 'failed';
+
+/** A document's last reading for entries, in brief (extracting.shown). */
+export interface ExtractionBrief {
+	id: string;
+	status: ExtractionStatus;
+	round: number;
+	turns: number;
+	error: string | null;
+	started_at: string | null;
+	finished_at: string | null;
+	test: boolean;
+}
+
+/** What a reading made of one entry it found. */
+export interface ReportEntry {
+	entry: EntryBrief | null;
+	title?: string;
+	type_name: string;
+	what: string;
+	where?: string;
+	suggested?: Record<string, string>;
+	left_out?: Record<string, string>;
+	doubts?: Record<string, string>;
+	note?: string;
+	why?: string;
+	confidence?: number;
+}
+
+/**
+ * A reading's report (kb_api/extracting.py report()): the reader as an agent (`agent`), or the
+ * fixed reader before it, which read in rounds.
+ */
+export interface Report {
+	agent?: boolean;
+	test?: boolean;
+	summary?: string;
+	stopped?: string;
+	error?: string;
+	plan?: string;
+	calls?: number;
+	entries?: ReportEntry[];
+	links?: { source: string; field_label: string; target: string; what: string; note?: string }[];
+	suggestions?: number;
+	issues?: { entry?: string; field?: string; detail: string }[];
+	routed?: { by: string; widened?: boolean; types: { name: string; why?: string }[] };
+	missing?: string[];
+	truncated?: boolean;
+	review_error?: string;
+}
+
+/** A reading in full (shown.extraction). */
+export interface Extraction extends ExtractionBrief {
+	model: string | null;
+	input_tokens: number | null;
+	output_tokens: number | null;
+	cached_tokens: number | null;
+	cost: string | number | null;
+	currency: string | null;
+	report: Report | null;
+}
+
+export type DocumentStatus = 'sending' | 'reading' | 'ok' | 'held' | 'failed' | 'erasing';
+
+/** shown.document */
+export interface DocumentRow {
+	id: string;
+	space: string;
+	/** The entry it is a file of. */
+	entry: string | null;
+	field: string | null;
+	name: string;
+	path: string;
+	title: string;
+	/** A web page: `name` is its address. */
+	web: boolean;
+	mode: string;
+	status: DocumentStatus;
+	error: string | null;
+	added_at: string;
+	added_by: Someone;
+	read_for_entries: ExtractionBrief | null;
+}
+
+/** GET /v1/documents/{id} */
+export interface DocumentDetail extends DocumentRow {
+	extraction: Extraction | null;
+	test_reading: Extraction | null;
+	may_write: boolean;
+	/** Where it can be proposed, and how that stands (Phase 3 draws it). */
+	sharing: unknown[];
+	may_publish: boolean;
+	publications: unknown[];
+	/** Its text, as read; blank while it has none. */
+	text: string;
+}
+
+/** What a reading left to a person (kb_api/suggestions.py), of what they may see. */
+export interface Suggestion {
+	id: string;
+	kind: 'value' | 'relation' | 'same_as' | 'entry';
+	confidence: number;
+	why: string | null;
+	quote: string | null;
+	made_at: string;
+	entry: EntryBrief | null;
+	/** value: the field's label; relation: the link field's label. */
+	field?: string;
+	value?: string;
+	before?: string | null;
+	/** relation: the entry it leads to. */
+	to?: EntryBrief;
+	/** entry, same_as: the staged entry. */
+	type?: string;
+	type_name?: string;
+	title?: string;
+	values?: Record<string, string>;
+	links?: number;
+	may_decide: boolean;
+}
+
+/** A passage found by meaning (POST /v1/search). */
+export interface SearchHit {
+	text: string;
+	heading_path: string[];
+	score: number;
+	/** A space's, or a shared project's (then `project`). */
+	space: string | null;
+	project: string | null;
+	document: string | null;
+	entry: EntryBrief | null;
+	title?: string;
+}
+
+/** POST /v1/search */
+export interface SearchAnswer {
+	/** Entries with every one of the words in them. */
+	entries: EntryRow[];
+	results: SearchHit[];
+}

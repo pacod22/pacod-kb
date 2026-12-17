@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemCode, problemText } from './problem.ts';
+import { problemCode, problemFields, problemText } from './problem.ts';
 
 describe('the problem an answer carries', () => {
 	it('is kb-api’s message', () => {
@@ -28,5 +28,15 @@ describe('the problem an answer carries', () => {
 		expect(problemText(undefined, 500, 'kb-api')).toBe('kb-api answered 500');
 		expect(problemText('<html>', 502, 'The pipeline')).toBe('The pipeline answered 502');
 		expect(problemCode({ detail: 'x' })).toBeNull();
+	});
+});
+
+describe('problemFields', () => {
+	it('is kb-api’s fields, each with what is wrong with it', () => {
+		const error = { error: { code: 'bad', message: 'No.', fields: { name: 'Too long.', n: 3 } } };
+		expect(problemFields(error)).toEqual({ name: 'Too long.' });
+		expect(problemFields({ error: { message: 'No.' } })).toEqual({});
+		expect(problemFields({ detail: 'x' })).toEqual({});
+		expect(problemFields(undefined)).toEqual({});
 	});
 });
