@@ -1,10 +1,11 @@
 /**
  * For tests of form actions: a stub kb-api behind the real client (api.ts), and what an action is
  * given. The stub reads each request as `fetch` would, so what a test checks is what kb-api gets.
+ * It answers the pipeline too (its client is in `locals` as well): its paths are not kb-api's.
  */
 import { afterEach, beforeEach, vi } from 'vitest';
 import type { EntryField, SpaceTree } from '#lib/api/levels.ts';
-import { kbApi } from './api.ts';
+import { kbApi, pipelineApi } from './api.ts';
 
 export interface Sent {
 	method: string;
@@ -71,7 +72,7 @@ export function event(
 	return {
 		locals: {
 			kb: kbApi('http://kb-api.test', 'the-token'),
-			pipeline: null,
+			pipeline: pipelineApi('http://pipeline.test', 'the-key', 'usr_me'),
 			person,
 			refused: null
 		},
@@ -90,7 +91,7 @@ export function viewing(path: string) {
 	return {
 		locals: {
 			kb: kbApi('http://kb-api.test', 'the-token'),
-			pipeline: null,
+			pipeline: pipelineApi('http://pipeline.test', 'the-key', 'usr_me'),
 			person: null,
 			refused: null
 		},

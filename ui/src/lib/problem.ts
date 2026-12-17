@@ -20,7 +20,13 @@ function fieldText(item: FieldError): string | null {
 	return where ? `${where}: ${item.msg}` : item.msg;
 }
 
-export function problemText(error: unknown, status: number, service: string): string {
+/** `otherwise`: what to say when the answer gives no reason, in place of "<service> answered N". */
+export function problemText(
+	error: unknown,
+	status: number,
+	service: string,
+	otherwise?: string
+): string {
 	const body = (error ?? {}) as { error?: { message?: unknown }; detail?: unknown };
 	if (typeof body.error?.message === 'string' && body.error.message) return body.error.message;
 	const detail = body.detail;
@@ -33,7 +39,7 @@ export function problemText(error: unknown, status: number, service: string): st
 		const message = (detail as { message?: unknown }).message;
 		if (typeof message === 'string' && message) return message;
 	}
-	return `${service} answered ${status}`;
+	return otherwise ?? `${service} answered ${status}`;
 }
 
 /** kb-api's refusal code (`signed_out`, `bad_role`, ...), when it gave one. */

@@ -29,6 +29,13 @@ describe('the problem an answer carries', () => {
 		expect(problemText('<html>', 502, 'The pipeline')).toBe('The pipeline answered 502');
 		expect(problemCode({ detail: 'x' })).toBeNull();
 	});
+
+	it('is the page’s own sentence when the answer says nothing and the page has one', () => {
+		const fallback = 'failed to restart job 0123abcd';
+		expect(problemText({}, 500, 'The pipeline', fallback)).toBe(fallback);
+		expect(problemText({ detail: '' }, 409, 'The pipeline', fallback)).toBe(fallback);
+		expect(problemText({ detail: 'busy' }, 409, 'The pipeline', fallback)).toBe('busy');
+	});
 });
 
 describe('problemFields', () => {

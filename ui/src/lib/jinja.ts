@@ -1,0 +1,98 @@
+/**
+ * What the Python UI's templates made of a JSON value, where a page shows one as they did: Jinja's
+ * `{% if value %}` (Python's truthiness), `{{ value }}` (Python's str) and `| tojson`. Pure, and
+ * held to Jinja's own answers in the tests.
+ *
+ * The values come from JSON, so only its kinds are covered. A number read in the browser has lost
+ * whether Python had it as an int or a float: 1.0 shows as 1 here, as 1.0 there. The pipeline's
+ * counts and sizes are ints.
+ */
+import { compare } from './python.ts';
+
+/** `{% if value %}`: None, False, 0, '' and an empty list or dict are false. */
+export function truthy(value: unknown): boolean {
+	if (value === null || value === undefined || value === false || value === 0 || value === '')
+		return false;
+	if (Array.isArray(value)) return value.length > 0;
+	if (typeof value === 'object') return Object.keys(value).length > 0;
+	return true;
+}
+
+/**
+ * `{{ value }}`: Python's str of it. A key the dict does not have is Jinja's Undefined, shown as
+ * nothing; None, True and False are spelt as Python spells them. A list or dict, which Python shows
+ * in its own notation, is shown as JSON: the pipeline puts none where a page shows one.
+ */
+export function shown(value: unknown): string {
+	if (value === undefined) return '';
+	if (value === null) return 'None';
+	if (value === true) return 'True';
+	if (value === false) return 'False';
+	if (typeof value === 'string') return value;
+	if (typeof value === 'number') return String(value);
+	return JSON.stringify(value);
+}
+
+const BACKSLASH = String.fromCharCode(92);
+const ESCAPES: Record<string, string> = {
+	'"': '"',
+	[BACKSLASH]: BACKSLASH,
+	'\n': 'n',
+	'\r': 'r',
+	'\t': 't',
+	'\b': 'b',
+	'\f': 'f'
+};
+
+/** `\uXXXX`, as Python writes one: four lowercase hex digits. */
+function unit(code: number): string {
+	return `${BACKSLASH}u${code.toString(16).padStart(4, '0')}`;
+}
+
+/** json.dumps' string, ensure_ascii as by default: anything but printable ASCII as \uXXXX, a
+ * character beyond U+FFFF as its two UTF-16 units. */
+function quoted(text: string): string {
+	let out = '"';
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i];
+		const code = text.charCodeAt(i);
+		if (c in ESCAPES) out += BACKSLASH + ESCAPES[c];
+		else if (code < 0x20 || code > 0x7e) out += unit(code);
+		else out += c;
+	}
+	return `${out}"`;
+}
+
+function dumped(value: unknown, indent: number, depth: number): string {
+	if (value === null || value === undefined) return 'null';
+	if (value === true) return 'true';
+	if (value === false) return 'false';
+	if (typeof value === 'number') return String(value);
+	if (typeof value === 'string') return quoted(value);
+	const inner = ' '.repeat(indent * (depth + 1));
+	const outer = ' '.repeat(indent * depth);
+	if (Array.isArray(value)) {
+		if (value.length === 0) return '[]';
+		const items = value.map((item) => inner + dumped(item, indent, depth + 1));
+		return `[\n${items.join(',\n')}\n${outer}]`;
+	}
+	const keys = Object.keys(value as object).sort(compare);
+	if (keys.length === 0) return '{}';
+	const items = keys.map(
+		(key) =>
+			`${inner}${quoted(key)}: ${dumped((value as Record<string, unknown>)[key], indent, depth + 1)}`
+	);
+	return `{\n${items.join(',\n')}\n${outer}}`;
+}
+
+/**
+ * `{{ value | tojson(indent=2) }}`: json.dumps with its keys sorted (Jinja's default) and the
+ * characters HTML minds (`<`, `>`, `&`, `'`) written as \uXXXX, which a page shows as they are.
+ */
+export function tojson(value: unknown, indent = 2): string {
+	return dumped(value, indent, 0)
+		.replaceAll('<', unit(0x3c))
+		.replaceAll('>', unit(0x3e))
+		.replaceAll('&', unit(0x26))
+		.replaceAll("'", unit(0x27));
+}
