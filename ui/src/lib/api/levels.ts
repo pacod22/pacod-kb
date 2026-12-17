@@ -366,3 +366,28 @@ export interface SearchAnswer {
 	entries: EntryRow[];
 	results: SearchHit[];
 }
+
+/** What became of a row or an entry taken in: `same`, nothing to change; `skip`, there already. */
+export type Taken = 'add' | 'change' | 'same' | 'skip' | 'wrong';
+
+/** A row of a table taken in (kb_api/importing.py's Outcome): what of it was left out, by field
+ * (`title`: of the title), and why. */
+export interface RowTaken {
+	what: Taken;
+	title: string;
+	left_out: Record<string, string>;
+}
+
+/** POST /v1/spaces/{id}/import */
+export interface TableTaken {
+	counts: Partial<Record<Taken, number>>;
+	rows: RowTaken[];
+}
+
+/** POST /v1/spaces/{id}/import/space (kb_api/exporting.py's Taken): what each type of the file
+ * is here, and what became of each entry (`type`: the key of its type here). */
+export interface SpaceTaken {
+	counts: Partial<Record<Taken, number>>;
+	types: { name: string; key: string; made: boolean }[];
+	entries: (RowTaken & { type: string })[];
+}

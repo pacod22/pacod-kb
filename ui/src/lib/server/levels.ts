@@ -67,6 +67,11 @@ export function idOf(form: FormData, name: string): string {
 	return value;
 }
 
+/** What a form sent under `name` as Starlette read it for the Python UI: the last one sent. */
+export function lastOf(form: FormData, name: string): FormDataEntryValue | null {
+	return form.getAll(name).at(-1) ?? null;
+}
+
 export function textOf(form: FormData, name: string): string {
 	const value = form.get(name);
 	return typeof value === 'string' ? value : '';
