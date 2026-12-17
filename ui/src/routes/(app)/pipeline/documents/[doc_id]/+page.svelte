@@ -49,11 +49,16 @@
 
 	let expanded = $state(false);
 	let copied = $state(false);
+	// No clipboard (a page served over plain http elsewhere than localhost) or none allowed: the
+	// button does nothing, where Python's script failed in the console.
 	function copy() {
-		navigator.clipboard.writeText(shown(id)).then(() => {
-			copied = true;
-			setTimeout(() => (copied = false), 1200);
-		});
+		navigator.clipboard?.writeText(shown(id)).then(
+			() => {
+				copied = true;
+				setTimeout(() => (copied = false), 1200);
+			},
+			() => {}
+		);
 	}
 
 	const question =

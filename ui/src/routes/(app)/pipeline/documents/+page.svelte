@@ -194,8 +194,9 @@
 					class="btn btn-sm btn-danger"
 					class:hidden={scripted && chosen === 0}
 				>
-					<Icon name="trash" size={14} /> Delete{#if scripted}
-						(<span id="sel-count">{chosen}</span>){/if}
+					<Icon name="trash" size={14} /> Delete{#if scripted}{' '}(<span id="sel-count">
+							{chosen}
+						</span>){/if}
 				</button>
 			{/if}
 			<a href={at('/pipeline/export')} class="btn btn-sm">
