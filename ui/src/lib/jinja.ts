@@ -49,10 +49,8 @@ export function equal(a: unknown, b: unknown): boolean {
 	const keys = Object.keys(x);
 	return (
 		keys.length === Object.keys(y).length &&
-		keys.every(
-			(key) =>
-				Object.hasOwn(y, key) &&
-				equal((x as Record<string, unknown>)[key], (y as Record<string, unknown>)[key])
+		keys.every((key) =>
+			equal((x as Record<string, unknown>)[key], (y as Record<string, unknown>)[key])
 		)
 	);
 }

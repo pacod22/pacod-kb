@@ -53,6 +53,10 @@ describe('the document cards', () => {
 		expect([0, 1, [], [0], {}, { a: 1 }, false, true, 'x'].map(counts)).toEqual([
 			0, 1, 0, 1, 0, 1, 0, 1, 1
 		]);
+		// And as active by anything Python finds false.
+		const active = (valid_until: unknown) =>
+			countsOf([{ status: 'ok', valid_until } as never]).active;
+		expect([0, '', [], {}, false, null, [0]].map(active)).toEqual([1, 1, 1, 1, 1, 1, 0]);
 	});
 });
 
@@ -112,6 +116,14 @@ describe('the collection picker', () => {
 			).toEqual([false, true]);
 	});
 
+	it('chooses as Python’s == does: True is 1', () => {
+		expect(
+			collectionOptions({ collections: [{ name: true }, { name: 2 }], active: 1 } as never, {}).map(
+				(o) => o.selected
+			)
+		).toEqual([true, false]);
+	});
+
 	it('never chooses a collection without a name, though nothing is active', () => {
 		expect(collectionOptions({ collections: [{}], active: null }, {})[0].selected).toBe(false);
 	});
@@ -152,6 +164,14 @@ describe('the dashboard’s project picker', () => {
 			{ value: '0', label: '(none)', selected: true }
 		]);
 		expect(projectOptions({}, {})).toEqual([{ value: '', label: '(none)', selected: true }]);
+		expect(projectOptions({ projects: [], active: '' }, { active_project: null })).toEqual([
+			{ value: 'None', label: '(none)', selected: true }
+		]);
+		expect(
+			projectOptions({ projects: [{ slug: 0 }, { slug: 1 }] as never[] }, {
+				active_project: true
+			} as never).map((o) => o.selected)
+		).toEqual([false, true]);
 		expect(projectOptions({ projects: [], active: 'gamma' }, {})).toEqual([
 			{ value: 'gamma', label: 'gamma', selected: true }
 		]);

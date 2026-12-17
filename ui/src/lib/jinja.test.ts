@@ -169,6 +169,10 @@ describe('Jinja, for JSON values', () => {
 		expect(equal({}, false)).toBe(false);
 		expect(equal(0, '')).toBe(false);
 		expect(equal({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+		expect(equal([1], [1, 2])).toBe(false);
+		expect(equal([1, 2], [1])).toBe(false);
+		expect(equal({ a: 1 }, { b: 1 })).toBe(false);
+		expect(equal([1, [2]], [1, [2, 3]])).toBe(false);
 		expect(equal(undefined, null)).toBe(false);
 		expect(equal(undefined, '')).toBe(false);
 		expect(equal(undefined, 0)).toBe(false);

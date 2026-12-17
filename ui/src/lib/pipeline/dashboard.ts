@@ -27,8 +27,9 @@ export function yes(value: string): boolean {
 }
 
 /** The document cards: all, active (read and not replaced), superseded, and failed. A replaced
- * document that failed counts in both of the last two, as the Python UI counted it. */
-export function countsOf(documents: Manifest[]) {
+ * document that failed counts in both of the last two, as the Python UI counted it. Only the
+ * list's dicts are documents; anything but a list is none. */
+export function countsOf(documents: unknown) {
 	const docs = dicts<Manifest>(documents);
 	return {
 		total: docs.length,
@@ -122,14 +123,14 @@ export function barOf(settings: unknown, listed: unknown): Bar {
 }
 
 /** The top bar's picker (`_project_bar.html`): the projects by name; none listed, the active one
- * alone (or "(none)"). */
+ * alone (or "(none)"). The active one is a string here, so Python's `==` is JavaScript's `===`. */
 export function barOptions(bar: Bar): Option[] {
 	if (bar.projects.length === 0)
 		return [{ value: bar.active, label: bar.active || '(none)', selected: true }];
 	return bar.projects.map((p) => ({
 		value: shown(p.slug),
 		label: shown(p.name),
-		selected: equal(p.slug, bar.active)
+		selected: p.slug === bar.active
 	}));
 }
 

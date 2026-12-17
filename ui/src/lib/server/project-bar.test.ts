@@ -14,12 +14,15 @@ let held: Map<string, () => void>;
 /** The requests not answered yet, held as a real fetch holds them while it waits: nothing else
  * does, and once collected their signal could no longer end the wait. */
 let waiting: Request[];
+/** The status of every answer given. */
+let status: number;
 
 beforeEach(() => {
 	answers = {};
 	asked = [];
 	held = new Map();
 	waiting = [];
+	status = 200;
 	vi.stubGlobal('fetch', async (input: Request, init?: RequestInit) => {
 		const request = new Request(input, init);
 		const path = new URL(request.url).pathname;
@@ -35,7 +38,7 @@ beforeEach(() => {
 			await new Promise<void>((resolve) => held.set(path, resolve));
 			return Response.json({ active_project: 'old' });
 		}
-		return Response.json(answer ?? {}, { status: answer === undefined ? 404 : 200 });
+		return Response.json(answer ?? {}, { status: answer === undefined ? 404 : status });
 	});
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -54,6 +57,13 @@ describe('the top bar’s project', () => {
 		expect(asked.length).toBe(2);
 		await bar(pipeline, 6_000);
 		expect(asked.length).toBe(4);
+	});
+
+	it('takes only a 200 as an answer, as the Python UI did', async () => {
+		answers['/settings'] = { active_project: 'beta' };
+		answers['/projects'] = { projects: [{ slug: 'beta', name: 'Beta' }] };
+		status = 201;
+		expect(await barCache()(pipeline, 0)).toEqual({ active: '', projects: [] });
 	});
 
 	it('is asked again once forgotten', async () => {

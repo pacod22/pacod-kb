@@ -2,7 +2,7 @@
 // configuration, and its changes (toggle_security, toggle_converter, toggle_language_validation,
 // switch_collection, switch_project, rebuild, dropzone_scan, watch, and a project's
 // regenerate-from-vector-db and convert-without-index). The top bar's picker posts `?/project` too.
-import type { Collections, Manifest, Projects, Settings } from '#lib/api/pipeline.ts';
+import type { Collections, Projects, Settings } from '#lib/api/pipeline.ts';
 import { lastText } from '#lib/levels/publishing.ts';
 import { countsOf, yes } from '#lib/pipeline/dashboard.ts';
 import { pipelineOf } from '#lib/server/clients.ts';
@@ -46,8 +46,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		soft<Projects>(pipeline.GET('/projects'), { projects: [], active: null }),
 		soft<{ documents?: unknown }>(pipeline.GET('/documents'), { documents: [] })
 	]);
-	const documents = Array.isArray(listed.documents) ? (listed.documents as Manifest[]) : [];
-	return { settings, cols, projects, counts: countsOf(documents) };
+	return { settings, cols, projects, counts: countsOf(listed.documents) };
 };
 
 const field = async (request: Request, name: string) => lastText(await request.formData(), name);

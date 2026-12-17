@@ -68,7 +68,8 @@ describe('the dashboard', () => {
 	});
 
 	it('is drawn though the pipeline answers none of it', async () => {
-		stub.answers['GET /settings'] = said('no', 500);
+		stub.answers['GET /settings'] = ok({ active_project: 'alpha' }, 201);
+		stub.answers['GET /projects'] = said('no', 500);
 		stub.answers['GET /collections'] = ok(['a list']);
 		stub.answers['GET /documents'] = ok({ documents: 'none' });
 		expect(await dashboard(viewing('/pipeline'))).toEqual({
@@ -151,11 +152,11 @@ describe('the configuration’s switches', () => {
 		stub.answers['POST /settings'] = ok({});
 		await actions.converter(
 			as('admin', [
-				['enabled', 'true'],
-				['enabled', 'false']
+				['enabled', 'false'],
+				['enabled', 'on']
 			])
 		);
-		expect(sent()).toEqual([['POST', '/settings', { llm_converter_enabled: false }]]);
+		expect(sent()).toEqual([['POST', '/settings', { llm_converter_enabled: true }]]);
 	});
 
 	it('keeps the content scan and the converter to admins: an editor is refused, nothing sent', async () => {
@@ -166,8 +167,8 @@ describe('the configuration’s switches', () => {
 		}
 		expect(stub.sent).toEqual([]);
 		stub.answers['POST /settings'] = ok({});
-		await actions.language(as('editor', [['enabled', 'false']]));
-		expect(sent()).toEqual([['POST', '/settings', { language_validation_enabled: false }]]);
+		await actions.language(as('editor', [['enabled', 'Yes']]));
+		expect(sent()).toEqual([['POST', '/settings', { language_validation_enabled: true }]]);
 	});
 
 	it('says why the pipeline refused, by the switch', async () => {
