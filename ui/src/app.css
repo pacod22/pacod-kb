@@ -347,6 +347,15 @@ textarea {
 	min-height: var(--control-height);
 }
 
+/* A fold opened by a button (a project's Delete): no marker beside it. */
+summary.btn {
+	list-style: none;
+	cursor: pointer;
+}
+summary.btn::-webkit-details-marker {
+	display: none;
+}
+
 /* A button that reads as a link, inside running text. */
 .btn-link {
 	padding: 0;

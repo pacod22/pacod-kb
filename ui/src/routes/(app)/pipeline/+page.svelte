@@ -21,6 +21,7 @@
 		type Outcome,
 		type Which
 	} from '#lib/pipeline/dashboard.ts';
+	import { startsJob, type Running } from '#lib/pipeline/started.ts';
 	import { shown, truthy } from '#lib/jinja.ts';
 	import type { PageProps } from './$types';
 
@@ -41,26 +42,12 @@
 	const errorOf = (which: Which) => (said?.which === which ? (said.message ?? null) : null);
 
 	const MAINTENANCE = new Set<Which>(['rebuild', 'scan', 'watch', 'regenerate', 'convert']);
-	/** The last maintenance action's outcome: its job, or why there is none. */
-	let started: Outcome | null = $state(null);
-	const result = $derived(started ?? (said && MAINTENANCE.has(said.which) ? said : null));
-	let busy: Which | null = $state(null);
-
-	const maintenance =
-		(which: Which, question?: string): SubmitFunction =>
-		({ cancel }) => {
-			if (question && !confirm(question)) {
-				cancel();
-				return;
-			}
-			busy = which;
-			return async ({ result: answer }) => {
-				busy = null;
-				if (answer.type === 'success' || answer.type === 'failure')
-					started = (answer.data as Outcome | undefined) ?? { which, message: 'It was refused.' };
-				else await applyAction(answer);
-			};
-		};
+	/** The maintenance job on its way, and the last one's outcome: its job, or why there is none. */
+	const running: Running = $state({ busy: null, started: null });
+	const result = $derived(running.started ?? (said && MAINTENANCE.has(said.which) ? said : null));
+	const busy = $derived(running.busy);
+	const maintenance = (which: Which, question?: string) =>
+		startsJob(running, which, applyAction, question);
 
 	/** A picker whose switch was refused shows the project or collection still active again. */
 	const picker =

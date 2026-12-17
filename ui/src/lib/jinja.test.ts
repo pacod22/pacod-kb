@@ -1,7 +1,7 @@
 // Jinja's own answers (generated from the Python UI's template environment): what a template
-// made of a JSON value with {% if %}, {{ }} and tojson(indent=2).
+// made of a JSON value with {% if %}, {{ }}, ==, | int and tojson(indent=2).
 import { describe, expect, it } from 'vitest';
-import { equal, shown, tojson, truthy } from './jinja.ts';
+import { equal, int, shown, tojson, truthy } from './jinja.ts';
 
 describe('Jinja, for JSON values', () => {
 	it('is true and false as Python is', () => {
@@ -178,5 +178,40 @@ describe('Jinja, for JSON values', () => {
 		expect(equal(undefined, 0)).toBe(false);
 		expect(equal(undefined, false)).toBe(false);
 		expect(equal(undefined, undefined)).toBe(true);
+	});
+
+	it('reads a number as | int does: int(), else int(float()), else 0', () => {
+		expect(int(null)).toBe(0n);
+		expect(int(true)).toBe(1n);
+		expect(int(false)).toBe(0n);
+		expect(int(0)).toBe(0n);
+		expect(int(3)).toBe(3n);
+		expect(int(-3)).toBe(-3n);
+		expect(int(3.7)).toBe(3n);
+		expect(int(-3.7)).toBe(-3n);
+		expect(int(1e300)).toBe(
+			1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160n
+		);
+		expect(int('3')).toBe(3n);
+		expect(int(' 3 ')).toBe(3n);
+		expect(int('3.7')).toBe(3n);
+		expect(int(' -3.9 ')).toBe(-3n);
+		expect(int('1e3')).toBe(1000n);
+		expect(int('1_0')).toBe(10n);
+		expect(int('1_0.5')).toBe(10n);
+		expect(int('\u0663')).toBe(3n);
+		expect(int('\u0663.\u0665')).toBe(3n);
+		expect(int('x')).toBe(0n);
+		expect(int('')).toBe(0n);
+		expect(int('inf')).toBe(0n);
+		expect(int('-inf')).toBe(0n);
+		expect(int('nan')).toBe(0n);
+		expect(int('1e400')).toBe(0n);
+		expect(int([])).toBe(0n);
+		expect(int([1])).toBe(0n);
+		expect(int({})).toBe(0n);
+		expect(int({ a: 1 })).toBe(0n);
+		// A key the dict does not have: Jinja raised UndefinedError, the Python UI answered 500.
+		expect(int(undefined)).toBe(0n);
 	});
 });

@@ -1,8 +1,9 @@
 /**
- * Python's str.strip(), str.split(), str.splitlines(), str.casefold() and str.upper(), and its
- * order of strings, where the UI reads, sorts or shows what the Python UI did with them:
- * JavaScript's trim() and split() take other characters for spaces and line ends, its
- * toLowerCase() and toUpperCase() fold case otherwise, and its < goes by UTF-16 units.
+ * Python's str.strip(), str.split(), str.splitlines(), str.casefold() and str.upper(), its order
+ * of strings, and its int() and float() of a value, where the UI reads, sorts or shows what the
+ * Python UI did with them: JavaScript's trim() and split() take other characters for spaces and
+ * line ends, its toLowerCase() and toUpperCase() fold case otherwise, its < goes by UTF-16 units,
+ * and its Number() reads other strings.
  */
 const SPACE =
 	'\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
@@ -62,6 +63,77 @@ export function upper(text: string): string {
 	let out = '';
 	for (const c of text) out += NO_CAPITAL.test(c) ? c : c.toUpperCase();
 	return out;
+}
+
+// The decimal digits Python 3.13 (Unicode 15.1) reads beyond ASCII, as runs of whole tens from a
+// zero (JavaScript's \p{Nd} knows digits Python does not yet); and the spaces int() and float()
+// allow around a number: ASCII's six, and those beyond ASCII (not \x1c to \x1f, as strip() does).
+// prettier-ignore
+const DIGITS: [number, number][] = [
+	[0x660, 0x669], [0x6f0, 0x6f9], [0x7c0, 0x7c9], [0x966, 0x96f], [0x9e6, 0x9ef],
+	[0xa66, 0xa6f], [0xae6, 0xaef], [0xb66, 0xb6f], [0xbe6, 0xbef], [0xc66, 0xc6f],
+	[0xce6, 0xcef], [0xd66, 0xd6f], [0xde6, 0xdef], [0xe50, 0xe59], [0xed0, 0xed9],
+	[0xf20, 0xf29], [0x1040, 0x1049], [0x1090, 0x1099], [0x17e0, 0x17e9], [0x1810, 0x1819],
+	[0x1946, 0x194f], [0x19d0, 0x19d9], [0x1a80, 0x1a89], [0x1a90, 0x1a99], [0x1b50, 0x1b59],
+	[0x1bb0, 0x1bb9], [0x1c40, 0x1c49], [0x1c50, 0x1c59], [0xa620, 0xa629], [0xa8d0, 0xa8d9],
+	[0xa900, 0xa909], [0xa9d0, 0xa9d9], [0xa9f0, 0xa9f9], [0xaa50, 0xaa59], [0xabf0, 0xabf9],
+	[0xff10, 0xff19], [0x104a0, 0x104a9], [0x10d30, 0x10d39], [0x11066, 0x1106f],
+	[0x110f0, 0x110f9], [0x11136, 0x1113f], [0x111d0, 0x111d9], [0x112f0, 0x112f9],
+	[0x11450, 0x11459], [0x114d0, 0x114d9], [0x11650, 0x11659], [0x116c0, 0x116c9],
+	[0x11730, 0x11739], [0x118e0, 0x118e9], [0x11950, 0x11959], [0x11c50, 0x11c59],
+	[0x11d50, 0x11d59], [0x11da0, 0x11da9], [0x11f50, 0x11f59], [0x16a60, 0x16a69],
+	[0x16ac0, 0x16ac9], [0x16b50, 0x16b59], [0x1d7ce, 0x1d7ff], [0x1e140, 0x1e149],
+	[0x1e2f0, 0x1e2f9], [0x1e4f0, 0x1e4f9], [0x1e950, 0x1e959], [0x1fbf0, 0x1fbf9]
+];
+const WIDE_SPACE = /[\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/;
+const ASCII_SPACE = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
+
+/** What int() and float() read of a string: its digits as ASCII, its spaces as ' ', then stripped
+ * of ASCII's spaces (CPython's _PyUnicode_TransformDecimalAndSpaceToASCII); null when it has
+ * anything else beyond ASCII, which neither reads. */
+function numeral(text: string): string | null {
+	let out = '';
+	for (const c of text) {
+		const code = c.codePointAt(0)!;
+		if (code < 127) out += c;
+		else if (WIDE_SPACE.test(c)) out += ' ';
+		else {
+			const run = DIGITS.find(([first, last]) => first <= code && code <= last);
+			if (!run) return null;
+			out += String((code - run[0]) % 10);
+		}
+	}
+	return out.replace(ASCII_SPACE, '');
+}
+
+const INTEGER = /^[+-]?\d(?:_?\d)*$/;
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const NAMED = /^([+-]?)(inf|infinity|nan)$/i;
+
+/** float() of a string, or null where it raises ValueError (an underscore only between digits). */
+export function float(text: string): number | null {
+	const read = numeral(text);
+	if (read === null || /(?:^|\D)_|_(?:\D|$)/.test(read)) return null;
+	const plain = read.replaceAll('_', '');
+	const named = NAMED.exec(plain);
+	if (named) {
+		if (named[2].toLowerCase() === 'nan') return NaN;
+		return named[1] === '-' ? -Infinity : Infinity;
+	}
+	return DECIMAL.test(plain) ? Number(plain) : null;
+}
+
+/**
+ * int() of a JSON value: a bool is 0 or 1, a number is cut to its whole part, a string is read in
+ * base 10 (Python's spaces around it, an underscore between digits, any digit Python knows). Null
+ * where Python raises: None, a list or dict, any other string.
+ */
+export function int(value: unknown): bigint | null {
+	if (typeof value === 'boolean') return value ? 1n : 0n;
+	if (typeof value === 'number') return Number.isFinite(value) ? BigInt(Math.trunc(value)) : null;
+	if (typeof value !== 'string') return null;
+	const read = numeral(value);
+	return read !== null && INTEGER.test(read) ? BigInt(read.replaceAll('_', '')) : null;
 }
 
 /** text[:n]: the first n characters, as Python counts them (code points, not UTF-16 units). */

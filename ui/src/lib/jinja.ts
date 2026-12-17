@@ -1,13 +1,13 @@
 /**
  * What the Python UI's templates made of a JSON value, where a page shows one as they did: Jinja's
- * `{% if value %}` (Python's truthiness), `{{ value }}` (Python's str), `==` and `| tojson`. Pure, and
- * held to Jinja's own answers in the tests.
+ * `{% if value %}` (Python's truthiness), `{{ value }}` (Python's str), `==`, `| int` and `| tojson`.
+ * Pure, and held to Jinja's own answers in the tests.
  *
  * The values come from JSON, so only its kinds are covered. A number read in the browser has lost
  * whether Python had it as an int or a float: 1.0 shows as 1 here, as 1.0 there. The pipeline's
  * counts and sizes are ints.
  */
-import { compare } from './python.ts';
+import * as py from './python.ts';
 
 /** `{% if value %}`: None, False, 0, '' and an empty list or dict are false. */
 export function truthy(value: unknown): boolean {
@@ -55,6 +55,17 @@ export function equal(a: unknown, b: unknown): boolean {
 	);
 }
 
+/**
+ * `{{ value | int }}`: Python's int() of it, else int() of its float() (so "3.7" is 3), else 0 (so
+ * are "nan", "inf" and None). A key the dict does not have failed the Python UI's page; it is 0 here.
+ */
+export function int(value: unknown): bigint {
+	const whole = py.int(value);
+	if (whole !== null) return whole;
+	const read = typeof value === 'string' ? py.float(value) : null;
+	return read !== null && Number.isFinite(read) ? BigInt(Math.trunc(read)) : 0n;
+}
+
 const BACKSLASH = String.fromCharCode(92);
 const ESCAPES: Record<string, string> = {
 	'"': '"',
@@ -98,7 +109,7 @@ function dumped(value: unknown, indent: number, depth: number): string {
 		const items = value.map((item) => inner + dumped(item, indent, depth + 1));
 		return `[\n${items.join(',\n')}\n${outer}]`;
 	}
-	const keys = Object.keys(value as object).sort(compare);
+	const keys = Object.keys(value as object).sort(py.compare);
 	if (keys.length === 0) return '{}';
 	const items = keys.map(
 		(key) =>
