@@ -36,13 +36,22 @@ export interface Wiring {
 	pipelineUrl: string;
 	pipelineKey: string | undefined;
 	log: Log;
+	/** How long every page waits for kb-api to say who this is: a stuck kb-api must not hold them. */
+	sessionTimeoutMs?: number;
 }
 
 /** Pages shown without asking kb-api who this is. */
 const OPEN = new Set([at('/login')]);
 
 /** The handles in their order, for `sequence` (which runs only inside SvelteKit's server). */
-export function handles({ identity, kbApiUrl, pipelineUrl, pipelineKey, log }: Wiring): Handle[] {
+export function handles({
+	identity,
+	kbApiUrl,
+	pipelineUrl,
+	pipelineKey,
+	log,
+	sessionTimeoutMs = 15_000
+}: Wiring): Handle[] {
 	const issuerOrigin = identity ? new URL(identity.issuer).origin : null;
 
 	const access: Handle = async ({ event, resolve }) => {
@@ -111,7 +120,9 @@ export function handles({ identity, kbApiUrl, pipelineUrl, pipelineKey, log }: W
 			if (!identity) redirect(303, at('/login'));
 			if (!token) redirect(303, identity.loginPath(here));
 			const kb = kbApi(kbApiUrl, token);
-			const { data, error, response } = await kb.GET('/v1/session');
+			const { data, error, response } = await kb.GET('/v1/session', {
+				signal: AbortSignal.timeout(sessionTimeoutMs)
+			});
 			if (response.status === 401) {
 				// The session ended at pacod-id, or the account was disabled: kb-api's feed says so.
 				identity.forget(cookies);

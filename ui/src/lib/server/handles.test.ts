@@ -19,7 +19,7 @@ const SETTINGS = {
 	origin: ORIGIN
 };
 
-type Answer = { status: number; body?: unknown } | 'unreachable';
+type Answer = { status: number; body?: unknown } | 'unreachable' | 'silent';
 
 /** What kb-api and the pipeline answer, by path, and what they were asked. */
 let answers: Record<string, Answer>;
@@ -30,9 +30,14 @@ beforeEach(() => {
 	answers = {};
 	asked = [];
 	lines = [];
-	vi.stubGlobal('fetch', async (request: Request) => {
+	vi.stubGlobal('fetch', async (request: Request, init?: RequestInit) => {
 		asked.push(request);
 		const answer = answers[new URL(request.url).pathname];
+		if (answer === 'silent')
+			// Says nothing until the caller gives up.
+			return new Promise<Response>((_, reject) =>
+				init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+			);
 		if (answer === 'unreachable' || answer === undefined) throw new TypeError('fetch failed');
 		return Response.json(answer.body ?? {}, { status: answer.status });
 	});
@@ -49,14 +54,15 @@ function chain(list: Handle[]): Handle {
 	};
 }
 
-function build(withSignIn = true): Handle {
+function build(withSignIn = true, sessionTimeoutMs?: number): Handle {
 	return chain(
 		handles({
 			identity: withSignIn ? signIn(SETTINGS, () => {}) : null,
 			kbApiUrl: 'http://kb-api.test',
 			pipelineUrl: 'http://pipeline.test',
 			pipelineKey: 'pipeline-key',
-			log: (level, _logger, message, fields) => lines.push({ level, message, fields })
+			log: (level, _logger, message, fields) => lines.push({ level, message, fields }),
+			sessionTimeoutMs
 		})
 	);
 }
@@ -300,6 +306,16 @@ describe('who is signed in', () => {
 		expect(resolved?.locals.refused).toEqual({ status: 502, message: 'kb-api did not answer' });
 		expect(resolved?.locals.kb).toBeNull();
 		expect(resolved?.locals.pipeline).toBeNull();
+	});
+
+	it('does not wait for kb-api longer than the session’s limit', async () => {
+		answers['/v1/session'] = 'silent';
+		const { resolved } = await run(
+			build(true, 30),
+			request(`${ORIGIN}/kb/spaces`, jar(await signedIn()))
+		);
+		expect(resolved?.locals.refused).toEqual({ status: 502, message: 'kb-api did not answer' });
+		expect(resolved?.locals.kb).toBeNull();
 	});
 });
 
