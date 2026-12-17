@@ -426,3 +426,64 @@ export interface Graph {
 export interface CalendarFound {
 	entries: (EntryBrief & { first: string; last: string })[];
 }
+
+/** One of kb's roles as a page offers it (kb_api/members.py shown_roles): what it lets one do. */
+export interface RoleShown {
+	role: string;
+	label: string;
+	hint: string;
+}
+
+/** Someone with one of kb's roles (kb_api/members.py): `role` without `kb.`, '' for none here. */
+export interface Member {
+	principal: string;
+	name: string;
+	email: string;
+	status: string;
+	/** The person who asks. */
+	me: boolean;
+	role: string;
+	label: string;
+}
+
+/** Someone in a space: also the roles that reach it from the organisation (`above`), and
+ * whether they hold one in a workspace below it. */
+export interface SpaceMember extends Member {
+	above: { role: string; label: string }[];
+	below: boolean;
+}
+
+/** An invitation waiting to be taken up (kb_api/members.py invitation). */
+export interface Invitation {
+	id: string;
+	email: string;
+	role: string;
+	label: string;
+	expires_at: string | null;
+	expired: boolean;
+}
+
+/** GET /v1/members: kb's roles at the platform. `grantable`: those the person may give. */
+export interface MemberList {
+	members: Member[];
+	invitations: Invitation[];
+	roles: RoleShown[];
+	grantable: string[];
+}
+
+/** GET /v1/spaces/{id}/members. `may_change_own`: pacod-id's administrators, who can always
+ * undo it; `can_become_curator`: whether they may name themselves the organisation's curator. */
+export interface SpaceMemberList {
+	members: SpaceMember[];
+	invitations: Invitation[];
+	roles: RoleShown[];
+	may_change_own: boolean;
+	can_become_curator: boolean;
+}
+
+/** POST …/members/invitations: `link`, when one was asked for instead of pacod-id's mail, is
+ * answered this once. */
+export interface Invited {
+	invitation: Invitation;
+	link: string | null;
+}

@@ -37,7 +37,14 @@ const DONE: Record<string, string> = {
 	last: 'It holds nothing else. To hold this back, unpublish it.',
 	'agents-on': 'Switched on. Agents that work for you can read this space from now on.',
 	'agents-off': 'Switched off. Agents cannot read this space any more.',
-	'more-news': 'There is more news on the page by now.'
+	'more-news': 'There is more news on the page by now.',
+	// A space's members (web/routers/space_members.py).
+	invited: 'Invited. pacod-id mailed the invitation.',
+	changed: 'The role is changed.',
+	gone: 'Removed.',
+	curator: 'You are a curator here now.',
+	revoked: 'The invitation is revoked.',
+	resent: 'The invitation was sent again.'
 };
 
 /** The sentence for `?done=` in `url`, or null. */

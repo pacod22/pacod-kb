@@ -67,52 +67,52 @@ before any page, form action or endpoint runs, by area; a `write-admin` route mu
 | GET    | `/kb/spaces/{space_id}`                                                     | spaces      | person | `spaces/[space_id=id]/`                                                                                                                               |
 | GET    | `/kb/spaces/{space_id}/documents`                                           | spaces      | person | `spaces/[space_id=id]/documents/`                                                                                                                     |
 | GET    | `/kb/spaces/{space_id}/documents/table`                                     | spaces      | person | merged: `spaces/[space_id=id]/documents/` reloads itself while documents are read                                                                     |
-| POST   | `/kb/spaces/{space_id}/workspaces`                                          | spaces      | person | `spaces/ ?/workspace` (it goes on to the members page: Phase 3)                                                                                       |
+| POST   | `/kb/spaces/{space_id}/workspaces`                                          | spaces      | person | `spaces/ ?/workspace` (it goes on to its members page, 3a)                                                                                            |
 | GET    | `/kb/spaces/{space_id}/settings`                                            | spaces      | person | `spaces/[space_id=id]/settings/`                                                                                                                      |
 | POST   | `/kb/spaces/{space_id}/rename`                                              | spaces      | person | `spaces/[space_id=id]/settings/ ?/rename`                                                                                                             |
 | POST   | `/kb/spaces/{space_id}/remove`                                              | spaces      | person | `spaces/[space_id=id]/settings/ ?/remove`                                                                                                             |
 
 ## Phase 3: sharing, publishing and members
 
-| Method | Path                                                            | Router        | Gate   | New UI                                                                       |
-| ------ | --------------------------------------------------------------- | ------------- | ------ | ---------------------------------------------------------------------------- |
-| GET    | `/kb/users`                                                     | members       | admin  |                                                                              |
-| POST   | `/kb/users/invite`                                              | members       | admin  |                                                                              |
-| POST   | `/kb/users/{principal}/role`                                    | members       | admin  |                                                                              |
-| POST   | `/kb/users/{principal}/remove`                                  | members       | admin  |                                                                              |
-| POST   | `/kb/users/invitations/{invitation}/revoke`                     | members       | admin  |                                                                              |
-| POST   | `/kb/users/invitations/{invitation}/resend`                     | members       | admin  |                                                                              |
-| GET    | `/kb/spaces/{space_id}/members`                                 | space_members | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/members/invite`                          | space_members | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/members/{principal}/role`                | space_members | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/members/become-curator`                  | space_members | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/members/{principal}/remove`              | space_members | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/members/invitations/{invitation}/{what}` | space_members | person |                                                                              |
-| GET    | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                                              |
-| GET    | `/kb/spaces/{space_id}/published/new`                           | publishing    | person |                                                                              |
-| GET    | `/kb/spaces/publications/{publication_id}`                      | publishing    | person |                                                                              |
-| GET    | `/kb/spaces/publications/{publication_id}/edit`                 | publishing    | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/published/preview`                       | publishing    | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                                              |
-| POST   | `/kb/spaces/publications/{publication_id}/end`                  | publishing    | person |                                                                              |
-| GET    | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                                              |
-| POST   | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                                              |
-| POST   | `/kb/spaces/publications/{publication_id}/items`                | publishing    | person |                                                                              |
-| POST   | `/kb/spaces/entries/{entry_id}/seen`                            | publishing    | person | `spaces/entries/[entry_id=id]/ ?/seen` (2c: its button is on the entry page) |
-| GET    | `/kb/spaces/entries/{source_id}/share`                          | sharing       | person |                                                                              |
-| GET    | `/kb/spaces/documents/{source_id}/share`                        | sharing       | person |                                                                              |
-| POST   | `/kb/spaces/{kind}/{source_id}/share`                           | sharing       | person |                                                                              |
-| POST   | `/kb/spaces/proposals/{proposal_id}/withdraw`                   | sharing       | person |                                                                              |
-| GET    | `/kb/spaces/review`                                             | sharing       | person |                                                                              |
-| GET    | `/kb/spaces/proposals/{proposal_id}`                            | sharing       | person |                                                                              |
-| GET    | `/kb/spaces/proposals/{proposal_id}/files/{document_id}`        | sharing       | person |                                                                              |
-| POST   | `/kb/spaces/proposals/{proposal_id}/approve`                    | sharing       | person |                                                                              |
-| POST   | `/kb/spaces/proposals/{proposal_id}/decline`                    | sharing       | person |                                                                              |
-| POST   | `/kb/spaces/entries/{entry_id}/erase-everywhere`                | sharing       | person |                                                                              |
-| POST   | `/kb/spaces/notices/read`                                       | sharing       | person | `spaces/ ?/noticesRead` (2b: the notices are on all spaces)                  |
-| GET    | `/kb/spaces/{space_id}/leavers`                                 | sharing       | person |                                                                              |
-| GET    | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                                              |
-| POST   | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                                              |
+| Method | Path                                                            | Router        | Gate   | New UI                                                                                      |
+| ------ | --------------------------------------------------------------- | ------------- | ------ | ------------------------------------------------------------------------------------------- |
+| GET    | `/kb/users`                                                     | members       | admin  | `users/` (Python's former local accounts, offered for invitation, are not ported: Phase 7)  |
+| POST   | `/kb/users/invite`                                              | members       | admin  | `users/` `?/invite`                                                                         |
+| POST   | `/kb/users/{principal}/role`                                    | members       | admin  | `users/` `?/role`                                                                           |
+| POST   | `/kb/users/{principal}/remove`                                  | members       | admin  | `users/` `?/remove`                                                                         |
+| POST   | `/kb/users/invitations/{invitation}/revoke`                     | members       | admin  | `users/` `?/revoke`                                                                         |
+| POST   | `/kb/users/invitations/{invitation}/resend`                     | members       | admin  | `users/` `?/resend`                                                                         |
+| GET    | `/kb/spaces/{space_id}/members`                                 | space_members | person | `spaces/[space_id=id]/members/`                                                             |
+| POST   | `/kb/spaces/{space_id}/members/invite`                          | space_members | person | `spaces/[space_id=id]/members/` `?/invite`                                                  |
+| POST   | `/kb/spaces/{space_id}/members/{principal}/role`                | space_members | person | `spaces/[space_id=id]/members/` `?/role`                                                    |
+| POST   | `/kb/spaces/{space_id}/members/become-curator`                  | space_members | person | `spaces/[space_id=id]/members/` `?/becomeCurator`                                           |
+| POST   | `/kb/spaces/{space_id}/members/{principal}/remove`              | space_members | person | `spaces/[space_id=id]/members/` `?/remove`                                                  |
+| POST   | `/kb/spaces/{space_id}/members/invitations/{invitation}/{what}` | space_members | person | `spaces/[space_id=id]/members/` `?/revoke`, `?/resend` (any other `what` is no action: 404) |
+| GET    | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                                                             |
+| GET    | `/kb/spaces/{space_id}/published/new`                           | publishing    | person |                                                                                             |
+| GET    | `/kb/spaces/publications/{publication_id}`                      | publishing    | person |                                                                                             |
+| GET    | `/kb/spaces/publications/{publication_id}/edit`                 | publishing    | person |                                                                                             |
+| POST   | `/kb/spaces/{space_id}/published/preview`                       | publishing    | person |                                                                                             |
+| POST   | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                                                             |
+| POST   | `/kb/spaces/publications/{publication_id}/end`                  | publishing    | person |                                                                                             |
+| GET    | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                                                             |
+| POST   | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                                                             |
+| POST   | `/kb/spaces/publications/{publication_id}/items`                | publishing    | person |                                                                                             |
+| POST   | `/kb/spaces/entries/{entry_id}/seen`                            | publishing    | person | `spaces/entries/[entry_id=id]/ ?/seen` (2c: its button is on the entry page)                |
+| GET    | `/kb/spaces/entries/{source_id}/share`                          | sharing       | person |                                                                                             |
+| GET    | `/kb/spaces/documents/{source_id}/share`                        | sharing       | person |                                                                                             |
+| POST   | `/kb/spaces/{kind}/{source_id}/share`                           | sharing       | person |                                                                                             |
+| POST   | `/kb/spaces/proposals/{proposal_id}/withdraw`                   | sharing       | person |                                                                                             |
+| GET    | `/kb/spaces/review`                                             | sharing       | person |                                                                                             |
+| GET    | `/kb/spaces/proposals/{proposal_id}`                            | sharing       | person |                                                                                             |
+| GET    | `/kb/spaces/proposals/{proposal_id}/files/{document_id}`        | sharing       | person |                                                                                             |
+| POST   | `/kb/spaces/proposals/{proposal_id}/approve`                    | sharing       | person |                                                                                             |
+| POST   | `/kb/spaces/proposals/{proposal_id}/decline`                    | sharing       | person |                                                                                             |
+| POST   | `/kb/spaces/entries/{entry_id}/erase-everywhere`                | sharing       | person |                                                                                             |
+| POST   | `/kb/spaces/notices/read`                                       | sharing       | person | `spaces/ ?/noticesRead` (2b: the notices are on all spaces)                                 |
+| GET    | `/kb/spaces/{space_id}/leavers`                                 | sharing       | person |                                                                                             |
+| GET    | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                                                             |
+| POST   | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                                                             |
 
 ## Phase 4: shared knowledge (the pipeline)
 
