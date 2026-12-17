@@ -9,6 +9,7 @@ import { kbApi } from './api.ts';
 export interface Sent {
 	method: string;
 	path: string;
+	query: URLSearchParams;
 	headers: Headers;
 	form: FormData | null;
 	json: unknown;
@@ -29,11 +30,12 @@ export function stubKbApi(): Stub {
 		vi.stubGlobal('fetch', async (input: Request, init?: RequestInit) => {
 			// What fetch makes of what it is given, before it sends it.
 			const request = new Request(input, init);
-			const path = new URL(request.url).pathname;
+			const { pathname: path, searchParams: query } = new URL(request.url);
 			const type = request.headers.get('content-type') ?? '';
 			stub.sent.push({
 				method: request.method,
 				path,
+				query,
 				headers: request.headers,
 				form: type.startsWith('multipart/form-data') ? await request.formData() : null,
 				json: type.startsWith('application/json') ? await request.json() : null
@@ -74,6 +76,19 @@ export function event(form: FormData | string, params: Record<string, string>, q
 			body: form,
 			headers
 		})
+	} as never;
+}
+
+/** A page asked for (`path` under /kb, with its query), as SvelteKit gives its load the request. */
+export function viewing(path: string) {
+	return {
+		locals: {
+			kb: kbApi('http://kb-api.test', 'the-token'),
+			pipeline: null,
+			person: null,
+			refused: null
+		},
+		url: new URL(`http://kb.test/kb${path}`)
 	} as never;
 }
 

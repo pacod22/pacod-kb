@@ -9,6 +9,7 @@
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Bookmark from '@lucide/svelte/icons/bookmark';
+	import Bot from '@lucide/svelte/icons/bot';
 	import Briefcase from '@lucide/svelte/icons/briefcase';
 	import Building from '@lucide/svelte/icons/building';
 	import Calendar from '@lucide/svelte/icons/calendar';
@@ -48,6 +49,7 @@
 	import MapIcon from '@lucide/svelte/icons/map';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import Menu from '@lucide/svelte/icons/menu';
+	import Minus from '@lucide/svelte/icons/minus';
 	import MessagesSquare from '@lucide/svelte/icons/messages-square';
 	import Moon from '@lucide/svelte/icons/moon';
 	import Network from '@lucide/svelte/icons/network';
@@ -88,6 +90,7 @@
 		'arrow-up': ArrowUp,
 		'book-open': BookOpen,
 		bookmark: Bookmark,
+		bot: Bot,
 		briefcase: Briefcase,
 		building: Building,
 		calendar: Calendar,
@@ -127,6 +130,7 @@
 		map: MapIcon,
 		'map-pin': MapPin,
 		menu: Menu,
+		minus: Minus,
 		'messages-square': MessagesSquare,
 		moon: Moon,
 		network: Network,
