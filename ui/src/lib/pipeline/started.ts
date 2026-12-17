@@ -1,0 +1,38 @@
+/**
+ * A form that starts a maintenance job (the dashboard's, a project's page): its button spins
+ * while it is on its way, and its outcome (the job, or why there is none) is kept in the page's
+ * state, so a switch pressed meanwhile does not hide it. An answer that is neither (an error, a
+ * redirect when signed out) is applied as SvelteKit would.
+ */
+import type { ActionResult, SubmitFunction } from '$app/forms';
+import type { Outcome, Which } from './dashboard.ts';
+
+/** The page's `$state`: which job is on its way, and the last one's outcome. */
+export interface Running {
+	busy: Which | null;
+	started: Outcome | null;
+}
+
+export const startsJob =
+	(
+		running: Running,
+		which: Which,
+		apply: (result: ActionResult) => Promise<void>,
+		question?: string
+	): SubmitFunction =>
+	({ cancel }) => {
+		if (question && !confirm(question)) {
+			cancel();
+			return;
+		}
+		running.busy = which;
+		return async ({ result }) => {
+			running.busy = null;
+			if (result.type === 'success' || result.type === 'failure')
+				running.started = (result.data as Outcome | undefined) ?? {
+					which,
+					message: 'It was refused.'
+				};
+			else await apply(result);
+		};
+	};

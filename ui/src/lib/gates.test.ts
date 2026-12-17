@@ -118,6 +118,19 @@ describe('routePath', () => {
 		expect(needOf('GET', routePath('/(app)/pipeline'))).toBe('viewer');
 		expect(needOf('POST', routePath('/(app)/pipeline'))).toBe('editor');
 	});
+
+	it('holds the projects to a viewer to look at and an editor to change (deleting is an admin’s, by needRole)', () => {
+		const pages = [
+			'/(app)/pipeline/projects',
+			'/(app)/pipeline/projects/new',
+			'/(app)/pipeline/projects/[slug]/view',
+			'/(app)/pipeline/projects/[slug]/edit'
+		];
+		for (const route of pages) {
+			expect(needOf('GET', routePath(route)), route).toBe('viewer');
+			expect(needOf('POST', routePath(route)), route).toBe('editor');
+		}
+	});
 });
 
 describe('refusalOf', () => {
