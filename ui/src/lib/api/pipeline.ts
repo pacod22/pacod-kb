@@ -64,12 +64,22 @@ export interface Projects {
 	active?: string | null;
 }
 
-/** A document's manifest, as far as the dashboard counts it (`GET /documents`). */
+/** A document's manifest (`GET /documents`, and a document's own). The pages read it as the
+ * Python UI's templates did, any key missing or of another kind: what they read is `unknown`. */
 export interface Manifest {
-	doc_id?: string;
-	status?: string | null;
-	valid_until?: string | null;
+	doc_id?: unknown;
+	status?: unknown;
+	valid_until?: unknown;
 	[key: string]: unknown;
+}
+
+/** `GET /documents/{doc_id}`: its manifest, its converted text, the document that replaced it,
+ * and its source file's size (a filesystem store's only: null in a database). */
+export interface DocumentView {
+	manifest?: unknown;
+	body?: unknown;
+	superseded_by?: unknown;
+	source_size?: unknown;
 }
 
 /** What a maintenance call answers when it has queued its job. */

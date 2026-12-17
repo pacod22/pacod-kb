@@ -17,8 +17,9 @@ export interface Sent {
 }
 
 export interface Stub {
-	/** kb-api's answers by method and path: a list is given out in turn, its last one from then on. */
-	answers: Record<string, { status: number; body: unknown }[]>;
+	/** kb-api's answers by method and path: a list is given out in turn, its last one from then on.
+	 * `text`, when given, is the body as sent, in place of `body` as JSON. */
+	answers: Record<string, { status: number; body: unknown; text?: string }[]>;
 	sent: Sent[];
 }
 
@@ -44,6 +45,11 @@ export function stubKbApi(): Stub {
 			const queue = stub.answers[`${request.method} ${path}`] ?? [];
 			const answer = queue.length > 1 ? queue.shift() : queue[0];
 			if (!answer) throw new TypeError('fetch failed');
+			if (answer.text !== undefined)
+				return new Response(answer.text, {
+					status: answer.status,
+					headers: { 'content-type': 'application/json' }
+				});
 			return Response.json(answer.body, { status: answer.status });
 		});
 	});
@@ -52,6 +58,8 @@ export function stubKbApi(): Stub {
 }
 
 export const ok = (body: unknown, status = 200) => [{ status, body }];
+/** An answer that says it is JSON and is not. */
+export const garbled = (status = 200) => [{ status, body: null, text: '{"cut off' }];
 export const refused = (status: number, code: string, message: string, fields?: object) => [
 	{ status, body: { error: { code, message, ...(fields ? { fields } : {}) } } }
 ];

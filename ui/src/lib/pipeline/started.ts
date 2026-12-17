@@ -36,3 +36,22 @@ export const startsJob =
 			else await apply(result);
 		};
 	};
+
+/**
+ * A form of the same page that starts no job (activate, delete): its answer takes the place of
+ * what the last job said, as the Python UI's page, loaded again with `?error=` or after a
+ * deletion, showed none. `question`: asked first, nothing sent unless the person agrees.
+ */
+export const answers =
+	(running: Running, question?: string | (() => string)): SubmitFunction =>
+	({ cancel }) => {
+		const asked = typeof question === 'function' ? question() : question;
+		if (asked !== undefined && !confirm(asked)) {
+			cancel();
+			return;
+		}
+		return async ({ update }) => {
+			running.started = null;
+			await update();
+		};
+	};

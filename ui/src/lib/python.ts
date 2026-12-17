@@ -1,9 +1,10 @@
 /**
  * Python's str.strip(), str.split(), str.splitlines(), str.casefold() and str.upper(), its order
- * of strings, and its int() and float() of a value, where the UI reads, sorts or shows what the
- * Python UI did with them: JavaScript's trim() and split() take other characters for spaces and
- * line ends, its toLowerCase() and toUpperCase() fold case otherwise, its < goes by UTF-16 units,
- * and its Number() reads other strings.
+ * of strings, its len() of one, its int() and float() of a value, and its round() and repr() of a
+ * float, where the UI reads, sorts or shows what the Python UI did with them: JavaScript's trim()
+ * and split() take other characters for spaces and line ends, its toLowerCase() and toUpperCase()
+ * fold case otherwise, its < and length go by UTF-16 units, its Number() reads other strings, and
+ * it rounds and writes numbers otherwise.
  */
 const SPACE =
 	'\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
@@ -146,4 +147,69 @@ export function head(text: string, n: number): string {
 		taken += 1;
 	}
 	return out;
+}
+
+/** len(text): its characters, as Python counts them (code points, not UTF-16 units). */
+export function length(text: string): number {
+	let n = 0;
+	for (const _ of text) n += 1;
+	return n;
+}
+
+/** len(text.splitlines()): a line end after the last line starts none, and '' has none. */
+export function lineCount(text: string): number {
+	if (text === '') return 0;
+	const parts = text.split(LINE_END);
+	return parts.at(-1) === '' ? parts.length - 1 : parts.length;
+}
+
+/** A finite float as exactly what it is: ±mantissa × 2^exponent. */
+function exactly(x: number): { negative: boolean; mantissa: bigint; exponent: number } {
+	const view = new DataView(new ArrayBuffer(8));
+	view.setFloat64(0, x);
+	const bits = view.getBigUint64(0);
+	const biased = Number((bits >> 52n) & 0x7ffn);
+	const fraction = bits & ((1n << 52n) - 1n);
+	return {
+		negative: bits >> 63n === 1n,
+		mantissa: biased === 0 ? fraction : fraction | (1n << 52n),
+		exponent: (biased === 0 ? 1 : biased) - 1075
+	};
+}
+
+/**
+ * round(x, digits) of a float: the nearest number with that many decimals to x's exact binary
+ * value, a tie to the even one (1.125 is 1.12, where toFixed() gives 1.13), read back as a float.
+ */
+export function round(x: number, digits: number): number {
+	if (!Number.isFinite(x) || x === 0) return x;
+	const { negative, mantissa, exponent } = exactly(x);
+	if (exponent >= 0) return x;
+	const scaled = mantissa * 10n ** BigInt(digits);
+	const unit = 1n << BigInt(-exponent);
+	let whole = scaled / unit;
+	const twice = 2n * (scaled % unit);
+	if (twice > unit || (twice === unit && whole % 2n === 1n)) whole += 1n;
+	return Number(`${negative ? '-' : ''}${whole}e-${digits}`);
+}
+
+/**
+ * repr() of a float (what `{{ x }}` shows of one): the shortest digits that read back as it, with
+ * ".0" on a whole number, and an exponent of at least two digits from 1e16 on and below 1e-4.
+ */
+export function floatRepr(x: number): string {
+	if (Number.isNaN(x)) return 'nan';
+	if (!Number.isFinite(x)) return x > 0 ? 'inf' : '-inf';
+	if (x === 0) return Object.is(x, -0) ? '-0.0' : '0.0';
+	const [written, power] = Math.abs(x).toExponential().split('e');
+	const sign = x < 0 ? '-' : '';
+	const digits = written.replace('.', '');
+	const e = Number(power);
+	if (e < -4 || e >= 16) {
+		const shown = digits.length > 1 ? `${digits[0]}.${digits.slice(1)}` : digits;
+		return `${sign}${shown}e${e < 0 ? '-' : '+'}${String(Math.abs(e)).padStart(2, '0')}`;
+	}
+	if (e < 0) return `${sign}0.${'0'.repeat(-e - 1)}${digits}`;
+	if (e >= digits.length - 1) return `${sign}${digits}${'0'.repeat(e - digits.length + 1)}.0`;
+	return `${sign}${digits.slice(0, e + 1)}.${digits.slice(e + 1)}`;
 }

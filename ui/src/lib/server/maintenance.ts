@@ -2,7 +2,8 @@
  * The dashboard's changes (web/routers/pipeline.py): the configuration's switches, the active
  * collection and project, and the maintenance jobs. Each answers `{ which, job? }` done, or a
  * `fail()` with `{ which, message }`, so the page says it where the form is. A project's
- * regenerate and convert are also its own page's (4c), through the same functions.
+ * regenerate and convert are also its own page's (4c), through the same functions; a document's
+ * re-index is the documents' (4d), its outcome naming the document.
  */
 import { fail } from '@sveltejs/kit';
 import type { Started } from '#lib/api/pipeline.ts';
@@ -15,8 +16,8 @@ type Locals = Pick<App.Locals, 'kb' | 'pipeline' | 'person' | 'refused'>;
 
 type Answer = { data?: unknown; error?: unknown; response: Response };
 
-const refused = (which: Which, status: number, message: string) =>
-	fail(status, { which, message } satisfies Outcome);
+const refused = (which: Which, status: number, message: string, doc?: string) =>
+	fail(status, { which, message, ...(doc !== undefined && { doc }) } satisfies Outcome);
 
 /** The settings each switch sets, and whose it is: the content scan and the converter are an
  * admin's (they change what every document goes through, and the converter spends money). */
@@ -57,18 +58,21 @@ export async function switchTo(locals: Locals, which: 'collection' | 'project', 
 async function started(
 	which: Which,
 	call: Promise<Answer>,
-	said: (problem: string, status: number) => string
+	said: (problem: string, status: number) => string,
+	doc?: string
 ) {
 	const { data, error, response } = await call;
 	if (!response.ok)
 		return refused(
 			which,
 			response.status,
-			said(problemText(error, response.status, 'The pipeline'), response.status)
+			said(problemText(error, response.status, 'The pipeline'), response.status),
+			doc
 		);
 	const job = (data as Partial<Started> | undefined)?.job_id;
-	if (typeof job !== 'string' || !job) return refused(which, 502, 'The pipeline started no job.');
-	return { which, job } satisfies Outcome;
+	if (typeof job !== 'string' || !job)
+		return refused(which, 502, 'The pipeline started no job.', doc);
+	return { which, job, ...(doc !== undefined && { doc }) } satisfies Outcome;
 }
 
 const as = (problem: string) => problem;
@@ -115,5 +119,18 @@ export function regenerate(locals: Locals, slug: string) {
 export function convertWithoutIndex(locals: Locals, slug: string) {
 	return forProject(locals, 'convert', slug, (pipeline) =>
 		pipeline.POST('/projects/{slug}/convert-without-index', { params: { path: { slug } } })
+	);
+}
+
+/** A shared document read and indexed again (the list's rows, and its own page). Refused, the
+ * pipeline's reason is said (the Python UI answered 500, and htmx showed nothing). */
+export function reindex(locals: Locals, doc: string) {
+	const pipeline = pipelineOf(locals);
+	if (!doc) return refused('reindex', 400, 'No document was named.', doc);
+	return started(
+		'reindex',
+		pipeline.POST('/reindex/{doc_id}', { params: { path: { doc_id: doc } } }),
+		as,
+		doc
 	);
 }

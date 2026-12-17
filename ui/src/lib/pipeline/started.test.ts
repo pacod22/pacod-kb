@@ -1,8 +1,9 @@
 // A form that starts a maintenance job, as SvelteKit's enhance runs it: asked first or not, its
-// button spinning while it is on its way, and the outcome kept in the page's state.
+// button spinning while it is on its way, and the outcome kept in the page's state; and a form of
+// the same page that starts none, whose answer takes the place of the last job's.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActionResult } from '$app/forms';
-import { startsJob, type Running } from './started.ts';
+import { answers, startsJob, type Running } from './started.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -77,5 +78,37 @@ describe('a form that starts a job', () => {
 		const done = await submitted(idle(), { type: 'success', status: 200, location }, 'Sure?');
 		expect(asked).toEqual(['Sure?']);
 		expect(done).toMatchObject({ cancelled: false, busy: 'regenerate' });
+	});
+});
+
+describe('a form of the same page that starts no job', () => {
+	async function answered(running: Running, question?: string) {
+		const cancel = vi.fn();
+		const update = vi.fn(async () => {});
+		const after = answers(running, question)({ cancel } as never);
+		if (typeof after === 'function')
+			await after({ result: { type: 'failure', status: 409, location }, update } as never);
+		return { cancelled: cancel.mock.calls.length > 0, updated: update.mock.calls.length };
+	}
+
+	it('takes the place of what the last job said, and is applied as SvelteKit applies it', async () => {
+		const confirm = vi.fn();
+		vi.stubGlobal('confirm', confirm);
+		const running: Running = { busy: null, started: { which: 'convert', message: 'busy' } };
+		expect(await answered(running)).toEqual({ cancelled: false, updated: 1 });
+		expect(running.started).toBeNull();
+		expect(confirm).not.toHaveBeenCalled();
+	});
+
+	it('asks first, and sends nothing (nor forgets the job) unless the person agrees', async () => {
+		const asked: string[] = [];
+		vi.stubGlobal('confirm', (question: string) => asked.push(question) < 0);
+		const running: Running = { busy: null, started: { which: 'convert', job: 'j1' } };
+		expect(await answered(running, 'Delete it?')).toEqual({ cancelled: true, updated: 0 });
+		expect(asked).toEqual(['Delete it?']);
+		expect(running.started).toEqual({ which: 'convert', job: 'j1' });
+		vi.stubGlobal('confirm', () => true);
+		expect(await answered(running, 'Delete it?')).toEqual({ cancelled: false, updated: 1 });
+		expect(running.started).toBeNull();
 	});
 });
