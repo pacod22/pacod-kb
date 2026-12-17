@@ -123,9 +123,8 @@
 	method="get"
 	action={at(`/spaces/${place.id}/entries`)}
 	bind:this={filter}
-	data-sveltekit-keepfocus
 	data-sveltekit-replacestate
-	data-sveltekit-noscroll
+	data-sveltekit-reset="false"
 	onchange={(event) => {
 		if (event.target instanceof HTMLSelectElement) filter?.requestSubmit();
 	}}
