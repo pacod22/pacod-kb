@@ -9,7 +9,7 @@ import { withDone } from '#lib/levels/done.ts';
 import { isId } from '#lib/levels/ids.ts';
 import { placesOf, type Place } from '#lib/levels/places.ts';
 import { at } from '#lib/paths.ts';
-import { problemFields, problemText } from '#lib/problem.ts';
+import { problemCode, problemFields, problemText } from '#lib/problem.ts';
 import type { KbApi } from './api.ts';
 
 export const NOT_FOUND = 'There is no such page, or it is not yours to see.';
@@ -29,6 +29,8 @@ export async function got<T>(call: Promise<Answer>): Promise<T> {
 export interface Refused {
 	error: string;
 	fields: Record<string, string>;
+	/** kb-api's code for it (`changed`, ...), when it gave one. */
+	code?: string | null;
 }
 
 export type Attempt<T> = { ok: true; data: T } | { ok: false; status: number; refused: Refused };
@@ -48,7 +50,7 @@ export async function attempt<T>(
 		return {
 			ok: false,
 			status: response.status,
-			refused: { error: text, fields: problemFields(e) }
+			refused: { error: text, fields: problemFields(e), code: problemCode(e) }
 		};
 	error(response.status || 502, text);
 }

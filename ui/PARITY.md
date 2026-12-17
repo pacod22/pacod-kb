@@ -21,98 +21,98 @@ before any page, form action or endpoint runs, by area; a `write-admin` route mu
 
 ## Phase 2: spaces, entries and types, Explore
 
-| Method | Path                                                                        | Router      | Gate   | New UI                                                                            |
-| ------ | --------------------------------------------------------------------------- | ----------- | ------ | --------------------------------------------------------------------------------- |
-| GET    | `/kb/spaces/explore`                                                        | explore     | person |                                                                                   |
-| GET    | `/kb/spaces/explore/links`                                                  | explore     | person |                                                                                   |
-| GET    | `/kb/spaces/explore/calendar`                                               | explore     | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/export`                                              | exporting   | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/export/file`                                         | exporting   | person |                                                                                   |
-| POST   | `/kb/spaces/{space_id}/import`                                              | exporting   | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/entries/import`                                      | importing   | person |                                                                                   |
-| POST   | `/kb/spaces/{space_id}/entries/import`                                      | importing   | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/entries`                                             | entries     | person |                                                                                   |
-| POST   | `/kb/spaces/{space_id}/entries/erase`                                       | entries     | person |                                                                                   |
-| POST   | `/kb/spaces/{space_id}/entries/move`                                        | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/entries/choices`                                                | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/entries/chosen`                                                 | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/entries/{entry_id}`                                             | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/entries/{entry_id}/files`                                       | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/entries/{entry_id}/history`                                     | entries     | person |                                                                                   |
-| POST   | `/kb/spaces/entries/{entry_id}/files`                                       | entries     | person |                                                                                   |
-| POST   | `/kb/spaces/entries/{entry_id}/erase`                                       | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/entries/new`                                         | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/entries/{entry_id}/edit`                                        | entries     | person |                                                                                   |
-| POST   | `/kb/spaces/{space_id}/entries`                                             | entries     | person |                                                                                   |
-| POST   | `/kb/spaces/entries/{entry_id}`                                             | entries     | person |                                                                                   |
-| GET    | `/kb/spaces/types`                                                          | entry_types | person |                                                                                   |
-| GET    | `/kb/spaces/types/new`                                                      | entry_types | person |                                                                                   |
-| GET    | `/kb/spaces/types/{type_id}`                                                | entry_types | person |                                                                                   |
-| POST   | `/kb/spaces/types`                                                          | entry_types | person |                                                                                   |
-| POST   | `/kb/spaces/types/{type_id}/remove`                                         | entry_types | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/types`                                               | entry_types | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/types/new`                                           | entry_types | person |                                                                                   |
-| GET    | `/kb/spaces/{space_id}/types/{type_id}`                                     | entry_types | person |                                                                                   |
-| POST   | `/kb/spaces/{space_id}/types`                                               | entry_types | person |                                                                                   |
-| POST   | `/kb/spaces/{space_id}/types/{type_id}/remove`                              | entry_types | person |                                                                                   |
-| GET    | `/kb/spaces`                                                                | spaces      | person | `spaces/`                                                                         |
-| GET    | `/kb/spaces/add-organisation`                                               | spaces      | person | `spaces/add-organisation/`                                                        |
-| POST   | `/kb/spaces/add-organisation`                                               | spaces      | person | `spaces/add-organisation/` (its default action)                                   |
-| GET    | `/kb/spaces/search`                                                         | spaces      | person | `spaces/search/`                                                                  |
-| GET    | `/kb/spaces/documents/{document_id}`                                        | spaces      | person | `spaces/documents/[document_id=id]/`                                              |
-| POST   | `/kb/spaces/documents/{document_id}/suggestions/{suggestion_id}/{decision}` | spaces      | person | `spaces/documents/[document_id=id]/ ?/decide`                                     |
-| GET    | `/kb/spaces/documents/{document_id}/{kind}`                                 | spaces      | person | `spaces/documents/[document_id=id]/[kind=download]/+server.ts`                    |
-| POST   | `/kb/spaces/documents/{document_id}/extract`                                | spaces      | person | `spaces/documents/[document_id=id]/ ?/extract`                                    |
-| POST   | `/kb/spaces/documents/{document_id}/erase`                                  | spaces      | person | `spaces/documents/[document_id=id]/ ?/erase`                                      |
-| GET    | `/kb/spaces/{space_id}`                                                     | spaces      | person | `spaces/[space_id=id]/`                                                           |
-| GET    | `/kb/spaces/{space_id}/documents`                                           | spaces      | person | `spaces/[space_id=id]/documents/`                                                 |
-| GET    | `/kb/spaces/{space_id}/documents/table`                                     | spaces      | person | merged: `spaces/[space_id=id]/documents/` reloads itself while documents are read |
-| POST   | `/kb/spaces/{space_id}/workspaces`                                          | spaces      | person | `spaces/ ?/workspace` (it goes on to the members page: Phase 3)                   |
-| GET    | `/kb/spaces/{space_id}/settings`                                            | spaces      | person | `spaces/[space_id=id]/settings/`                                                  |
-| POST   | `/kb/spaces/{space_id}/rename`                                              | spaces      | person | `spaces/[space_id=id]/settings/ ?/rename`                                         |
-| POST   | `/kb/spaces/{space_id}/remove`                                              | spaces      | person | `spaces/[space_id=id]/settings/ ?/remove`                                         |
+| Method | Path                                                                        | Router      | Gate   | New UI                                                                              |
+| ------ | --------------------------------------------------------------------------- | ----------- | ------ | ----------------------------------------------------------------------------------- |
+| GET    | `/kb/spaces/explore`                                                        | explore     | person |                                                                                     |
+| GET    | `/kb/spaces/explore/links`                                                  | explore     | person |                                                                                     |
+| GET    | `/kb/spaces/explore/calendar`                                               | explore     | person |                                                                                     |
+| GET    | `/kb/spaces/{space_id}/export`                                              | exporting   | person |                                                                                     |
+| GET    | `/kb/spaces/{space_id}/export/file`                                         | exporting   | person |                                                                                     |
+| POST   | `/kb/spaces/{space_id}/import`                                              | exporting   | person |                                                                                     |
+| GET    | `/kb/spaces/{space_id}/entries/import`                                      | importing   | person |                                                                                     |
+| POST   | `/kb/spaces/{space_id}/entries/import`                                      | importing   | person |                                                                                     |
+| GET    | `/kb/spaces/{space_id}/entries`                                             | entries     | person | `spaces/[space_id=id]/entries/`                                                     |
+| POST   | `/kb/spaces/{space_id}/entries/erase`                                       | entries     | person | `spaces/[space_id=id]/entries/ ?/erase`                                             |
+| POST   | `/kb/spaces/{space_id}/entries/move`                                        | entries     | person | `spaces/[space_id=id]/entries/ ?/move`                                              |
+| GET    | `/kb/spaces/entries/choices`                                                | entries     | person | `spaces/entries/choices/+server.ts` (JSON)                                          |
+| GET    | `/kb/spaces/entries/chosen`                                                 | entries     | person | merged: the form's chooser (`LinkPicker.svelte`) has the entry already              |
+| GET    | `/kb/spaces/entries/{entry_id}`                                             | entries     | person | `spaces/entries/[entry_id=id]/`                                                     |
+| GET    | `/kb/spaces/entries/{entry_id}/files`                                       | entries     | person | merged: `spaces/entries/[entry_id=id]/` reloads itself while files are on their way |
+| GET    | `/kb/spaces/entries/{entry_id}/history`                                     | entries     | person | `spaces/entries/[entry_id=id]/history/+server.ts` (JSON, when opened)               |
+| POST   | `/kb/spaces/entries/{entry_id}/files`                                       | entries     | person | `spaces/entries/[entry_id=id]/ ?/files`                                             |
+| POST   | `/kb/spaces/entries/{entry_id}/erase`                                       | entries     | person | `spaces/entries/[entry_id=id]/ ?/erase`                                             |
+| GET    | `/kb/spaces/{space_id}/entries/new`                                         | entries     | person | `spaces/[space_id=id]/entries/new/`                                                 |
+| GET    | `/kb/spaces/entries/{entry_id}/edit`                                        | entries     | person | `spaces/entries/[entry_id=id]/edit/`                                                |
+| POST   | `/kb/spaces/{space_id}/entries`                                             | entries     | person | `spaces/[space_id=id]/entries/new/` (its default action)                            |
+| POST   | `/kb/spaces/entries/{entry_id}`                                             | entries     | person | `spaces/entries/[entry_id=id]/edit/` (its default action)                           |
+| GET    | `/kb/spaces/types`                                                          | entry_types | person |                                                                                     |
+| GET    | `/kb/spaces/types/new`                                                      | entry_types | person |                                                                                     |
+| GET    | `/kb/spaces/types/{type_id}`                                                | entry_types | person |                                                                                     |
+| POST   | `/kb/spaces/types`                                                          | entry_types | person |                                                                                     |
+| POST   | `/kb/spaces/types/{type_id}/remove`                                         | entry_types | person |                                                                                     |
+| GET    | `/kb/spaces/{space_id}/types`                                               | entry_types | person |                                                                                     |
+| GET    | `/kb/spaces/{space_id}/types/new`                                           | entry_types | person |                                                                                     |
+| GET    | `/kb/spaces/{space_id}/types/{type_id}`                                     | entry_types | person |                                                                                     |
+| POST   | `/kb/spaces/{space_id}/types`                                               | entry_types | person |                                                                                     |
+| POST   | `/kb/spaces/{space_id}/types/{type_id}/remove`                              | entry_types | person |                                                                                     |
+| GET    | `/kb/spaces`                                                                | spaces      | person | `spaces/`                                                                           |
+| GET    | `/kb/spaces/add-organisation`                                               | spaces      | person | `spaces/add-organisation/`                                                          |
+| POST   | `/kb/spaces/add-organisation`                                               | spaces      | person | `spaces/add-organisation/` (its default action)                                     |
+| GET    | `/kb/spaces/search`                                                         | spaces      | person | `spaces/search/`                                                                    |
+| GET    | `/kb/spaces/documents/{document_id}`                                        | spaces      | person | `spaces/documents/[document_id=id]/`                                                |
+| POST   | `/kb/spaces/documents/{document_id}/suggestions/{suggestion_id}/{decision}` | spaces      | person | `spaces/documents/[document_id=id]/ ?/decide`                                       |
+| GET    | `/kb/spaces/documents/{document_id}/{kind}`                                 | spaces      | person | `spaces/documents/[document_id=id]/[kind=download]/+server.ts`                      |
+| POST   | `/kb/spaces/documents/{document_id}/extract`                                | spaces      | person | `spaces/documents/[document_id=id]/ ?/extract`                                      |
+| POST   | `/kb/spaces/documents/{document_id}/erase`                                  | spaces      | person | `spaces/documents/[document_id=id]/ ?/erase`                                        |
+| GET    | `/kb/spaces/{space_id}`                                                     | spaces      | person | `spaces/[space_id=id]/`                                                             |
+| GET    | `/kb/spaces/{space_id}/documents`                                           | spaces      | person | `spaces/[space_id=id]/documents/`                                                   |
+| GET    | `/kb/spaces/{space_id}/documents/table`                                     | spaces      | person | merged: `spaces/[space_id=id]/documents/` reloads itself while documents are read   |
+| POST   | `/kb/spaces/{space_id}/workspaces`                                          | spaces      | person | `spaces/ ?/workspace` (it goes on to the members page: Phase 3)                     |
+| GET    | `/kb/spaces/{space_id}/settings`                                            | spaces      | person | `spaces/[space_id=id]/settings/`                                                    |
+| POST   | `/kb/spaces/{space_id}/rename`                                              | spaces      | person | `spaces/[space_id=id]/settings/ ?/rename`                                           |
+| POST   | `/kb/spaces/{space_id}/remove`                                              | spaces      | person | `spaces/[space_id=id]/settings/ ?/remove`                                           |
 
 ## Phase 3: sharing, publishing and members
 
-| Method | Path                                                            | Router        | Gate   | New UI                                                      |
-| ------ | --------------------------------------------------------------- | ------------- | ------ | ----------------------------------------------------------- |
-| GET    | `/kb/users`                                                     | members       | admin  |                                                             |
-| POST   | `/kb/users/invite`                                              | members       | admin  |                                                             |
-| POST   | `/kb/users/{principal}/role`                                    | members       | admin  |                                                             |
-| POST   | `/kb/users/{principal}/remove`                                  | members       | admin  |                                                             |
-| POST   | `/kb/users/invitations/{invitation}/revoke`                     | members       | admin  |                                                             |
-| POST   | `/kb/users/invitations/{invitation}/resend`                     | members       | admin  |                                                             |
-| GET    | `/kb/spaces/{space_id}/members`                                 | space_members | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/members/invite`                          | space_members | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/members/{principal}/role`                | space_members | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/members/become-curator`                  | space_members | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/members/{principal}/remove`              | space_members | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/members/invitations/{invitation}/{what}` | space_members | person |                                                             |
-| GET    | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                             |
-| GET    | `/kb/spaces/{space_id}/published/new`                           | publishing    | person |                                                             |
-| GET    | `/kb/spaces/publications/{publication_id}`                      | publishing    | person |                                                             |
-| GET    | `/kb/spaces/publications/{publication_id}/edit`                 | publishing    | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/published/preview`                       | publishing    | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                             |
-| POST   | `/kb/spaces/publications/{publication_id}/end`                  | publishing    | person |                                                             |
-| GET    | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                             |
-| POST   | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                             |
-| POST   | `/kb/spaces/publications/{publication_id}/items`                | publishing    | person |                                                             |
-| POST   | `/kb/spaces/entries/{entry_id}/seen`                            | publishing    | person |                                                             |
-| GET    | `/kb/spaces/entries/{source_id}/share`                          | sharing       | person |                                                             |
-| GET    | `/kb/spaces/documents/{source_id}/share`                        | sharing       | person |                                                             |
-| POST   | `/kb/spaces/{kind}/{source_id}/share`                           | sharing       | person |                                                             |
-| POST   | `/kb/spaces/proposals/{proposal_id}/withdraw`                   | sharing       | person |                                                             |
-| GET    | `/kb/spaces/review`                                             | sharing       | person |                                                             |
-| GET    | `/kb/spaces/proposals/{proposal_id}`                            | sharing       | person |                                                             |
-| GET    | `/kb/spaces/proposals/{proposal_id}/files/{document_id}`        | sharing       | person |                                                             |
-| POST   | `/kb/spaces/proposals/{proposal_id}/approve`                    | sharing       | person |                                                             |
-| POST   | `/kb/spaces/proposals/{proposal_id}/decline`                    | sharing       | person |                                                             |
-| POST   | `/kb/spaces/entries/{entry_id}/erase-everywhere`                | sharing       | person |                                                             |
-| POST   | `/kb/spaces/notices/read`                                       | sharing       | person | `spaces/ ?/noticesRead` (2b: the notices are on all spaces) |
-| GET    | `/kb/spaces/{space_id}/leavers`                                 | sharing       | person |                                                             |
-| GET    | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                             |
-| POST   | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                             |
+| Method | Path                                                            | Router        | Gate   | New UI                                                                       |
+| ------ | --------------------------------------------------------------- | ------------- | ------ | ---------------------------------------------------------------------------- |
+| GET    | `/kb/users`                                                     | members       | admin  |                                                                              |
+| POST   | `/kb/users/invite`                                              | members       | admin  |                                                                              |
+| POST   | `/kb/users/{principal}/role`                                    | members       | admin  |                                                                              |
+| POST   | `/kb/users/{principal}/remove`                                  | members       | admin  |                                                                              |
+| POST   | `/kb/users/invitations/{invitation}/revoke`                     | members       | admin  |                                                                              |
+| POST   | `/kb/users/invitations/{invitation}/resend`                     | members       | admin  |                                                                              |
+| GET    | `/kb/spaces/{space_id}/members`                                 | space_members | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/members/invite`                          | space_members | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/members/{principal}/role`                | space_members | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/members/become-curator`                  | space_members | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/members/{principal}/remove`              | space_members | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/members/invitations/{invitation}/{what}` | space_members | person |                                                                              |
+| GET    | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                                              |
+| GET    | `/kb/spaces/{space_id}/published/new`                           | publishing    | person |                                                                              |
+| GET    | `/kb/spaces/publications/{publication_id}`                      | publishing    | person |                                                                              |
+| GET    | `/kb/spaces/publications/{publication_id}/edit`                 | publishing    | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/published/preview`                       | publishing    | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/published`                               | publishing    | person |                                                                              |
+| POST   | `/kb/spaces/publications/{publication_id}/end`                  | publishing    | person |                                                                              |
+| GET    | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                                              |
+| POST   | `/kb/spaces/{space_id}/agents`                                  | publishing    | person |                                                                              |
+| POST   | `/kb/spaces/publications/{publication_id}/items`                | publishing    | person |                                                                              |
+| POST   | `/kb/spaces/entries/{entry_id}/seen`                            | publishing    | person | `spaces/entries/[entry_id=id]/ ?/seen` (2c: its button is on the entry page) |
+| GET    | `/kb/spaces/entries/{source_id}/share`                          | sharing       | person |                                                                              |
+| GET    | `/kb/spaces/documents/{source_id}/share`                        | sharing       | person |                                                                              |
+| POST   | `/kb/spaces/{kind}/{source_id}/share`                           | sharing       | person |                                                                              |
+| POST   | `/kb/spaces/proposals/{proposal_id}/withdraw`                   | sharing       | person |                                                                              |
+| GET    | `/kb/spaces/review`                                             | sharing       | person |                                                                              |
+| GET    | `/kb/spaces/proposals/{proposal_id}`                            | sharing       | person |                                                                              |
+| GET    | `/kb/spaces/proposals/{proposal_id}/files/{document_id}`        | sharing       | person |                                                                              |
+| POST   | `/kb/spaces/proposals/{proposal_id}/approve`                    | sharing       | person |                                                                              |
+| POST   | `/kb/spaces/proposals/{proposal_id}/decline`                    | sharing       | person |                                                                              |
+| POST   | `/kb/spaces/entries/{entry_id}/erase-everywhere`                | sharing       | person |                                                                              |
+| POST   | `/kb/spaces/notices/read`                                       | sharing       | person | `spaces/ ?/noticesRead` (2b: the notices are on all spaces)                  |
+| GET    | `/kb/spaces/{space_id}/leavers`                                 | sharing       | person |                                                                              |
+| GET    | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                                              |
+| POST   | `/kb/spaces/leavers/{space_id}`                                 | sharing       | person |                                                                              |
 
 ## Phase 4: shared knowledge (the pipeline)
 

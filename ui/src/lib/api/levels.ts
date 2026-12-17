@@ -71,6 +71,49 @@ export interface Someone {
 	name: string;
 }
 
+/** The kinds of field (kb_api/fields.py Kind). */
+export type FieldKind =
+	| 'text'
+	| 'number'
+	| 'date'
+	| 'choice'
+	| 'yes_no'
+	| 'link'
+	| 'web'
+	| 'email'
+	| 'phone'
+	| 'money'
+	| 'tags'
+	| 'file';
+
+/** Who sees a field: the owner alone (only in private spaces), everyone, or agents too. */
+export type ShownTo = 'owner' | 'colleagues' | 'agents';
+
+/** The ways a list of entries is shown (kb_api/fields.py View). */
+export type View = 'table' | 'cards' | 'board' | 'calendar' | 'timeline' | 'glossary' | 'graph';
+
+/** One field of a type (kb_api/fields.py FieldDef). */
+export interface EntryField {
+	key: string;
+	label: string;
+	kind: FieldKind;
+	required: boolean;
+	shown_to: ShownTo;
+	/** Lists show it; if none of a type's is, they show the first few. */
+	in_lists: boolean;
+	/** No longer used; what entries hold in it is kept. */
+	hidden: boolean;
+	hint: string;
+	/** Text: several lines. */
+	long: boolean;
+	/** Choice: what there is to choose from. */
+	choices: string[];
+	/** Link: the types' keys it may lead to; none: any. */
+	to: string[];
+	/** Web: the page is looked at every day, for what is new on it. */
+	watched: boolean;
+}
+
 /** A type of entry (kb_api/types.py shown, with the count GET /v1/spaces/{id}/types adds). */
 export interface EntryType {
 	id: string;
@@ -85,8 +128,9 @@ export interface EntryType {
 	icon: string;
 	people: boolean;
 	title_label: string;
-	fields: unknown[];
-	views: string[];
+	fields: EntryField[];
+	/** The first is shown at first. */
+	views: View[];
 	board_by: string;
 	starts: string;
 	ends: string;
@@ -115,9 +159,57 @@ export interface EntryRow extends EntryBrief {
 	changed_by: Someone;
 }
 
-/** GET /v1/spaces/{id}/entries */
+/** GET /v1/spaces/{id}/entries: a page of them, and how many there are in all. */
 export interface EntryList {
 	entries: EntryRow[];
+	total: number;
+}
+
+/** One of an entry's web pages that is looked at for news (kb_api/watching.py of_entry). */
+export interface Watched {
+	field: string;
+	label: string;
+	url: string;
+	looked_at: string;
+	error: string;
+	news: string[];
+	news_at: string;
+}
+
+/** GET /v1/entries/{id} (kb_api/shown.py entry). */
+export interface EntryDetail extends EntryRow {
+	type: EntryType;
+	/** Its files, as documents of its space. */
+	files: DocumentRow[];
+	/** The entries that lead here, and by which field. */
+	linked_from: (EntryBrief & { by: string })[];
+	/** The documents of its space it was made or completed from. */
+	sources: { document: string; name: string; path: string; what: string; at: string }[];
+	may_write: boolean;
+	copies: EntryBrief[];
+	originals: EntryBrief[];
+	/** Where it can be proposed, and how that stands (Phase 3). */
+	sharing: unknown[];
+	watched: Watched[];
+	/** Documents whose reading left something about it to a person. */
+	waiting: { document: string; name: string; count: number }[];
+	may_publish: boolean;
+	publications: unknown[];
+}
+
+/** A save of an entry, with what it changed of what the person sees (entries.history). */
+export interface EntryVersion {
+	version: number;
+	title: string;
+	at: string;
+	by: Someone;
+	changes: { field: string; before: string; after: string }[];
+}
+
+/** POST /v1/spaces/{id}/entries/erase */
+export interface ErasedMany {
+	erased: { id: string; title: string }[];
+	refused: { id: string; code: string; message: string }[];
 }
 
 export type ExtractionStatus = 'waiting' | 'asking' | 'done' | 'failed';
