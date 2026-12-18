@@ -154,6 +154,14 @@ describe('routePath', () => {
 		expect(needOf('POST', routePath('/(app)/pipeline/query'))).toBe('viewer');
 		expect(needOf('POST', routePath('/(app)/pipeline/query/elsewhere'))).toBe('editor');
 	});
+
+	it('holds Ingest open to anyone, its shared forms to an editor, a space’s to kb-api', () => {
+		expect(needOf('GET', routePath('/(app)/pipeline/ingest'))).toBe('person');
+		expect(needOf('POST', routePath('/(app)/pipeline/ingest'))).toBe('editor');
+		for (const route of ['/(app)/spaces/[space_id=id]/files', '/(app)/spaces/[space_id=id]/pages'])
+			for (const method of ['GET', 'POST'] as const)
+				expect(needOf(method, routePath(route)), route).toBe('person');
+	});
 });
 
 describe('refusalOf', () => {
