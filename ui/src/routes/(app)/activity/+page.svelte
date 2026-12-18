@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Messages from '#lib/components/Messages.svelte';
+	import { keeping } from '#lib/forms.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
 
@@ -54,31 +55,36 @@
 					administrators see them. Erasing a document, an entry or a space blanks what any run kept
 					of it.
 				</p>
-				<form class="row" method="post" action="?/retention" use:enhance>
-					<label for="activity-days">Days</label>
-					<input
-						id="activity-days"
-						class="w-xs"
-						type="number"
-						name="days"
-						min="1"
-						max="3650"
-						value={retention.days}
-						required
-					/>
-					<button class="btn btn-sm" type="submit">Save</button>
-					{#if retention.console}
-						<button
-							class="btn btn-sm btn-quiet"
-							type="submit"
-							name="deployment"
-							value="1"
-							formnovalidate
-						>
-							Use the deployment's {retention.deploymentDays}
-						</button>
-					{/if}
-				</form>
+				<!-- Made again for each load, keyed on the load's own (a refusal brings its own
+				     `retention` and keeps what was typed). `keeping`: Kit's reset would empty the
+				     box, and the reload set it again only if the days changed. -->
+				{#key data.retention}
+					<form class="row" method="post" action="?/retention" use:enhance={keeping}>
+						<label for="activity-days">Days</label>
+						<input
+							id="activity-days"
+							class="w-xs"
+							type="number"
+							name="days"
+							min="1"
+							max="3650"
+							value={retention.days}
+							required
+						/>
+						<button class="btn btn-sm" type="submit">Save</button>
+						{#if retention.console}
+							<button
+								class="btn btn-sm btn-quiet"
+								type="submit"
+								name="deployment"
+								value="1"
+								formnovalidate
+							>
+								Use the deployment's {retention.deploymentDays}
+							</button>
+						{/if}
+					</form>
+				{/key}
 			{:else}
 				<p class="small muted">How long runs are kept cannot be read now.</p>
 			{/if}

@@ -7,6 +7,7 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import SourceBadge from '#lib/components/ai/SourceBadge.svelte';
 	import { connectionOf, probeOf, type Said } from '#lib/broker/broker.ts';
+	import { keeping } from '#lib/forms.ts';
 	import Notice from './Notice.svelte';
 
 	let { config, said }: { config: unknown; said: Said | null } = $props();
@@ -53,10 +54,11 @@
 				</Notice>
 			{/if}
 
-			<!-- Made again for each connection read: a form reset after a save would otherwise put
-			     back the values the page was first drawn with. -->
+			<!-- Made again for each connection read, so a save leaves it showing what is in force
+			     (no token, Keep chosen). `keeping`: Kit's reset would empty the boxes, and the
+			     reload set again only the values that changed. -->
 			{#key config}
-				<form method="post" action="?/config" class="stack" use:enhance>
+				<form method="post" action="?/config" class="stack" use:enhance={keeping}>
 					<input type="hidden" name="url_current" value={cfg.url.value} />
 					<input type="hidden" name="timeout_current" value={cfg.timeout.value} />
 					<div class="grid-2">

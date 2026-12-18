@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Messages from '#lib/components/Messages.svelte';
+	import { keeping } from '#lib/forms.ts';
 	import { at } from '#lib/paths.ts';
 	import { modelsOf, type ModelSelect, type Said } from '#lib/pipeline/ai.ts';
 
@@ -56,99 +57,104 @@
 		{#if view.brokerError !== null}<p class="hint">
 				Broker models unavailable: {view.brokerError}
 			</p>{/if}
-		<form method="post" action="?/models" class="stack" use:enhance>
-			<div class="grid-2">
-				<div class="field">
-					<label for="converter_model">Document conversion</label>
-					{@render select(view.conversion)}
-					<p class="hint break">
-						Default <code>{view.defaults.converter}</code> (<code>LLM_CONVERTER_MODEL</code>)
-					</p>
+		<!-- Made again for each state read, so a save leaves it showing what is in force.
+		     `keeping`: Kit's reset would empty the boxes and untick Send temperature, and the
+		     reload set again only the values that changed. A refused save loads nothing again and
+		     keeps what was typed. -->
+		{#key llm}
+			<form method="post" action="?/models" class="stack" use:enhance={keeping}>
+				<div class="grid-2">
+					<div class="field">
+						<label for="converter_model">Document conversion</label>
+						{@render select(view.conversion)}
+						<p class="hint break">
+							Default <code>{view.defaults.converter}</code> (<code>LLM_CONVERTER_MODEL</code>)
+						</p>
+					</div>
+					<div class="field">
+						<label for="security_model">Content-security second opinion</label>
+						{@render select(view.security)}
+						<p class="hint break">
+							Default <code>{view.defaults.security}</code>; used when
+							<code>CONTENT_SECURITY_LLM_ENABLED=true</code>
+						</p>
+					</div>
 				</div>
-				<div class="field">
-					<label for="security_model">Content-security second opinion</label>
-					{@render select(view.security)}
-					<p class="hint break">
-						Default <code>{view.defaults.security}</code>; used when
-						<code>CONTENT_SECURITY_LLM_ENABLED=true</code>
-					</p>
-				</div>
-			</div>
-			<div class="grid-2">
-				<div class="field">
-					<label for="extract_model">Advanced reading (finding entries in documents)</label>
-					{@render select(view.extract)}
-					<p class="hint break">
-						Default <code>{view.defaults.extract}</code> (<code>LLM_EXTRACT_MODEL</code>); used for
-						files added in Advanced mode
-					</p>
-					{#if view.managed.extract}{@render byAgent()}{/if}
-				</div>
-				<div class="field">
-					<label for="extract_max_tokens">Advanced reading max output tokens</label>
-					<input
-						id="extract_max_tokens"
-						class="sm"
-						name="extract_max_tokens"
-						inputmode="numeric"
-						value={view.extractTokens}
-						disabled={view.managed.extractTokens}
-					/>
-					{#if view.managed.extractTokens}{@render byAgent()}{/if}
-				</div>
-			</div>
-			<div class="grid-2">
-				<div class="field">
-					<label for="assist_model">Agent editor's assistant</label>
-					{@render select(view.assist)}
-					<p class="hint break">
-						Writes a step's texts in the <a href={at('/agents/reader')}>Agent editor</a> when asked.
-						Default: {#if view.defaults.assist !== null}<code>{view.defaults.assist}</code> (<code>
-								LLM_ASSIST_MODEL
-							</code>){:else}the reading's model{/if}
-					</p>
-				</div>
-			</div>
-			<div class="grid-2">
-				<div class="field">
-					<label for="converter_max_tokens">Conversion max output tokens</label>
-					<input
-						id="converter_max_tokens"
-						class="sm"
-						name="converter_max_tokens"
-						inputmode="numeric"
-						value={view.converterTokens}
-					/>
-				</div>
-				<div class="field">
-					<label for="converter_temperature">Conversion temperature</label>
-					<input
-						id="converter_temperature"
-						class="sm"
-						name="converter_temperature"
-						inputmode="decimal"
-						value={view.temperature}
-					/>
-					<label class="check">
+				<div class="grid-2">
+					<div class="field">
+						<label for="extract_model">Advanced reading (finding entries in documents)</label>
+						{@render select(view.extract)}
+						<p class="hint break">
+							Default <code>{view.defaults.extract}</code> (<code>LLM_EXTRACT_MODEL</code>); used
+							for files added in Advanced mode
+						</p>
+						{#if view.managed.extract}{@render byAgent()}{/if}
+					</div>
+					<div class="field">
+						<label for="extract_max_tokens">Advanced reading max output tokens</label>
 						<input
-							type="checkbox"
-							id="converter_temperature_enabled"
-							name="converter_temperature_enabled"
-							checked={view.temperatureOn}
+							id="extract_max_tokens"
+							class="sm"
+							name="extract_max_tokens"
+							inputmode="numeric"
+							value={view.extractTokens}
+							disabled={view.managed.extractTokens}
 						/>
-						<span>
-							Send temperature
-							<span class="hint">
-								Off by default: conversion uses the model's own sampling, and the gateway drops a
-								temperature a model does not accept.
-							</span>
-						</span>
-					</label>
+						{#if view.managed.extractTokens}{@render byAgent()}{/if}
+					</div>
 				</div>
-			</div>
-			<div class="row end">
-				<button class="btn btn-sm btn-primary" type="submit">Save</button>
-			</div>
-		</form>
+				<div class="grid-2">
+					<div class="field">
+						<label for="assist_model">Agent editor's assistant</label>
+						{@render select(view.assist)}
+						<p class="hint break">
+							Writes a step's texts in the <a href={at('/agents/reader')}>Agent editor</a> when
+							asked. Default: {#if view.defaults.assist !== null}<code>{view.defaults.assist}</code>
+								(<code> LLM_ASSIST_MODEL </code>){:else}the reading's model{/if}
+						</p>
+					</div>
+				</div>
+				<div class="grid-2">
+					<div class="field">
+						<label for="converter_max_tokens">Conversion max output tokens</label>
+						<input
+							id="converter_max_tokens"
+							class="sm"
+							name="converter_max_tokens"
+							inputmode="numeric"
+							value={view.converterTokens}
+						/>
+					</div>
+					<div class="field">
+						<label for="converter_temperature">Conversion temperature</label>
+						<input
+							id="converter_temperature"
+							class="sm"
+							name="converter_temperature"
+							inputmode="decimal"
+							value={view.temperature}
+						/>
+						<label class="check">
+							<input
+								type="checkbox"
+								id="converter_temperature_enabled"
+								name="converter_temperature_enabled"
+								checked={view.temperatureOn}
+							/>
+							<span>
+								Send temperature
+								<span class="hint">
+									Off by default: conversion uses the model's own sampling, and the gateway drops a
+									temperature a model does not accept.
+								</span>
+							</span>
+						</label>
+					</div>
+				</div>
+				<div class="row end">
+					<button class="btn btn-sm btn-primary" type="submit">Save</button>
+				</div>
+			</form>
+		{/key}
 	</div>
 </section>
