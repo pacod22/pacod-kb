@@ -56,11 +56,16 @@
 	/** The form's issues as last checked; null: the stored draft's. */
 	let checked: AgentIssue[] | null = $state(null);
 	let hydrated = $state(false);
-	let dismissed: Answer | null = $state(null);
+	/** The answer whose banner was dismissed (raw: compared as the very object). */
+	let dismissed: Answer | null = $state.raw(null);
 	let form: HTMLFormElement | undefined = $state();
 	let menu: HTMLDetailsElement | undefined = $state();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let asking: AbortController | null = null;
+	/** A change on its way: the address waits for it (`owed`), since moving it then would drop the
+	 * page's reading again, and a change after that would be refused as made on an old draft. */
+	let busy = false;
+	let owed = false;
 
 	const issues = $derived(checked ?? editor.reader.issues ?? []);
 	const counts = $derived(countsOf(issues));
@@ -100,23 +105,27 @@
 	});
 
 	/** The step and tab in the address, so that a reload shows them. */
-	function remember() {
+	async function remember() {
+		if (busy) {
+			owed = true;
+			return;
+		}
 		const url = new URL(location.href);
 		url.searchParams.set('tab', view.tab);
 		if (view.step) url.searchParams.set('step', view.step);
 		else url.searchParams.delete('step');
-		void goto(url, { shallow: true, replace: true, state: {} });
+		await goto(url, { shallow: true, replace: true, state: {} });
 	}
 
 	function select(step: string) {
 		view = { step, tab: 'step' };
-		remember();
+		void remember();
 	}
 
 	function showTab(event: MouseEvent, open: Tab) {
 		event.preventDefault();
 		view = { step: view.step, tab: open };
-		remember();
+		void remember();
 	}
 
 	/** The form changed: unsaved, and checked as it is now once typing pauses. */
@@ -166,18 +175,29 @@
 	}
 
 	/** What a change answered: the step and tab it names; a draft changed meanwhile is read again
-	 * (drawn anew as it is now); a form that saved nothing is as stored. */
+	 * (drawn anew as it is now); a form that saved nothing is as stored. The answer is applied on
+	 * this page as it is: its address (the step and tab) is not the form's, whose `?/save` has no
+	 * query, and Kit would otherwise go there, to the editor without them. */
 	const answering: SubmitFunction = () => {
+		busy = true;
 		return async ({ result, update }) => {
 			const said =
 				result.type === 'success' || result.type === 'failure' ? (result.data as Answer) : null;
 			if (said?.view) view = { step: said.view.step, tab: said.view.tab as Tab };
-			await update({ reset: false });
-			if (result.type === 'success') {
-				dirty = false;
-				checked = null;
+			try {
+				await update({ reset: false, navigate: false });
+				if (result.type === 'success') {
+					dirty = false;
+					checked = null;
+				}
+				if (said?.stale) await refreshAll();
+			} finally {
+				busy = false;
 			}
-			if (said?.stale) await refreshAll();
+			if (said?.view || owed) {
+				owed = false;
+				await remember();
+			}
 		};
 	};
 

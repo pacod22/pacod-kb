@@ -188,6 +188,12 @@ describe('routePath', () => {
 				expect(needOf(method, routePath(route)), route).toBe('admin');
 	});
 
+	it('holds the Agent editor to admins, its forms and its live check too', () => {
+		for (const route of ['/(app)/agents', '/(app)/agents/reader', '/(app)/agents/reader/check'])
+			for (const method of ['GET', 'POST'] as const)
+				expect(needOf(method, routePath(route)), route).toBe('admin');
+	});
+
 	it('holds Activity to admins: its runs hold what private spaces say', () => {
 		for (const route of [
 			'/(app)/activity',
