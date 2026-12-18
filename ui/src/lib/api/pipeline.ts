@@ -390,6 +390,28 @@ export interface AgentVersion {
 	retired: boolean;
 }
 
+/** `GET /agents/reader/versions`: every version, newest first. */
+export interface AgentVersions {
+	versions: AgentVersion[];
+}
+
+/** One line of the deployment log (`store.deployments`): what was done, to which version. */
+export interface AgentDeployment {
+	id: number;
+	action: string;
+	variant: string;
+	version_id: number | null;
+	number: number | null;
+	at: string;
+	by: string | null;
+	note: string | null;
+}
+
+/** `GET /agents/reader/deployments`: the log, newest first. */
+export interface AgentDeployments {
+	deployments: AgentDeployment[];
+}
+
 /** `GET /agents/reader`: the draft, its revision and issues, the published and dev versions. */
 export interface AgentReader {
 	id: string;

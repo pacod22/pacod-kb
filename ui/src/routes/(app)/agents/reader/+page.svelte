@@ -36,6 +36,12 @@
 	</div>
 {:else}
 	{#key data.editor.revision}
-		<Editor editor={data.editor} typeKeys={data.typeKeys} {answer} bind:view />
+		<Editor
+			editor={data.editor}
+			versions={data.versions}
+			typeKeys={data.typeKeys}
+			{answer}
+			bind:view
+		/>
 	{/key}
 {/if}

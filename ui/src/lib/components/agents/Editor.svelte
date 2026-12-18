@@ -1,10 +1,11 @@
-<!-- The Agent editor (_editor.html, agent-editor.js), laid out as pacod-ap's: a header with Save
-     and its menu; the capabilities as a palette and as cards on a canvas around the agent; a side
-     panel with the chosen capability's settings ("step" in the code and the address) or the
-     agent's own. Every setting is in one form (#agent-draft), kept in the page until Save; each
-     change marks it unsaved and has it checked as it is, after a pause. The page draws the editor
-     anew for each revision of the draft (`{#key}`), so the form starts from what is stored; the
-     step and tab shown are the page's, kept in the address. -->
+<!-- The Agent editor (_editor.html, agent-editor.js), laid out as pacod-ap's: a header with Save,
+     Deploy to dev, Publish and a menu; the capabilities as a palette and as cards on a canvas
+     around the agent; a side panel with the chosen capability's settings ("step" in the code and
+     the address), the agent's own or its versions. Every setting is in one form (#agent-draft),
+     kept in the page until Save; each change marks it unsaved and has it checked as it is, after a
+     pause. Deploy to dev and Publish send that form too, and save it first when it differs. The
+     page draws the editor anew for each revision of the draft (`{#key}`), so the form starts from
+     what is stored; the step and tab shown are the page's, kept in the address. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
@@ -20,6 +21,7 @@
 		type Editor,
 		type Tab
 	} from '#lib/agents/editor.ts';
+	import { NOTE_LONGEST, headerOf, type Versions } from '#lib/agents/versions.ts';
 	import type { AgentIssue } from '#lib/api/pipeline.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { urlencode } from '#lib/jinja.ts';
@@ -29,14 +31,17 @@
 	import Canvas, { type CanvasStep } from './Canvas.svelte';
 	import IssueCount from './IssueCount.svelte';
 	import StepPane from './StepPane.svelte';
+	import VersionsPane from './VersionsPane.svelte';
 
 	let {
 		editor,
+		versions,
 		typeKeys,
 		answer,
 		view = $bindable()
 	}: {
 		editor: Editor;
+		versions: Versions;
 		typeKeys: { key: string; name: string }[];
 		/** What the last change said. */
 		answer: Answer | null;
@@ -44,7 +49,7 @@
 	} = $props();
 
 	/** The tabs this console draws so far; another asked for shows the agent's. */
-	const DRAWN: Tab[] = ['step', 'agent'];
+	const DRAWN: Tab[] = ['step', 'agent', 'versions'];
 	const CHECK_AFTER_MS = 600;
 	const ADOPT =
 		'Make the draft set nothing of its own? Every setting is then inherited, and changes not ' +
@@ -60,6 +65,10 @@
 	let dismissed: Answer | null = $state.raw(null);
 	let form: HTMLFormElement | undefined = $state();
 	let menu: HTMLDetailsElement | undefined = $state();
+	let publishing: HTMLDialogElement | undefined = $state();
+	let publish: HTMLButtonElement | undefined = $state();
+	/** The release note, kept until a publish is done. */
+	let note = $state('');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let asking: AbortController | null = null;
 	/** A change on its way: the address waits for it (`owed`), since moving it then would drop the
@@ -69,6 +78,7 @@
 
 	const issues = $derived(checked ?? editor.reader.issues ?? []);
 	const counts = $derived(countsOf(issues));
+	const head = $derived(headerOf(editor.reader.published, editor.reader.dev));
 	const tab = $derived(DRAWN.includes(view.tab) ? view.tab : 'agent');
 	const here = $derived(at('/agents/reader'));
 	const labels = $derived(new Map(editor.steps.map((s) => [s.id, s.nt.label])));
@@ -174,32 +184,58 @@
 		if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
 	}
 
-	/** What a change answered: the step and tab it names; a draft changed meanwhile is read again
-	 * (drawn anew as it is now); a form that saved nothing is as stored. The answer is applied on
-	 * this page as it is: its address (the step and tab) is not the form's, whose `?/save` has no
-	 * query, and Kit would otherwise go there, to the editor without them. */
-	const answering: SubmitFunction = () => {
-		busy = true;
-		return async ({ result, update }) => {
-			const said =
-				result.type === 'success' || result.type === 'failure' ? (result.data as Answer) : null;
-			if (said?.view) view = { step: said.view.step, tab: said.view.tab as Tab };
-			try {
-				await update({ reset: false, navigate: false });
-				if (result.type === 'success') {
-					dirty = false;
-					checked = null;
+	/** What a change answered: the step and tab it names; a draft changed meanwhile, or saved
+	 * before what was asked was refused, is read again (drawn anew as it is now); a form that saved
+	 * nothing, or was saved, is as stored, unless the change left the draft alone (`keepsForm`).
+	 * The answer is applied on this page as it is: its address (the step and tab) is not the
+	 * form's, whose `?/save` has no query, and Kit would otherwise go there, to the editor without
+	 * them. */
+	function answerOf(keepsForm: boolean): SubmitFunction {
+		return ({ submitter }) => {
+			busy = true;
+			const published = submitter !== null && submitter === publish;
+			if (published) publishing?.close();
+			return async ({ result, update }) => {
+				const said =
+					result.type === 'success' || result.type === 'failure' ? (result.data as Answer) : null;
+				if (said?.view) view = { step: said.view.step, tab: said.view.tab as Tab };
+				try {
+					await update({ reset: false, navigate: false });
+					if ((result.type === 'success' && !keepsForm) || said?.saved) {
+						dirty = false;
+						checked = null;
+					}
+					if (result.type === 'success' && published) note = '';
+					if (said?.stale || said?.saved) await refreshAll();
+				} finally {
+					busy = false;
 				}
-				if (said?.stale) await refreshAll();
-			} finally {
-				busy = false;
-			}
-			if (said?.view || owed) {
-				owed = false;
-				await remember();
-			}
+				if (said?.view || owed) {
+					owed = false;
+					await remember();
+				}
+			};
 		};
-	};
+	}
+	const answering = answerOf(false);
+
+	/** The dialog's buttons open and close it by `command` (no script needed); a browser that
+	 * knows no invoker commands (Safari before 26.2) does it here. */
+	const invokers = () => 'commandForElement' in HTMLButtonElement.prototype;
+	function openPublishing() {
+		if (!invokers()) publishing?.showModal();
+	}
+	function closePublishing() {
+		if (!invokers()) publishing?.close();
+	}
+
+	/** Enter in the release note publishes, as the dialog's one field (the form's first button,
+	 * Save, would take it otherwise). */
+	function noteKey(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || event.isComposing) return;
+		event.preventDefault();
+		if (form && publish) form.requestSubmit(publish);
+	}
 
 	const adopting: SubmitFunction = (submitted) => {
 		if (!confirm(ADOPT)) {
@@ -241,13 +277,13 @@
 			<p class="agent-sub">
 				<span class="mono">reader</span>
 				<span aria-hidden="true">·</span>
-				{#if editor.reader.published}<span class="agent-state good">Production</span>{:else}<span
+				{#if head.published}<span class="agent-state good">Production</span>{:else}<span
 						class="agent-state"
 					>
 						Not published
 					</span>{/if}
-				<span>prod {editor.reader.published ? `v${editor.reader.published.number}` : '—'}</span>
-				<span>dev {editor.reader.dev ? `v${editor.reader.dev.number}` : '—'}</span>
+				<span>prod {head.prod}</span>
+				<span>dev {head.dev}</span>
 				<span class="agent-dirty" hidden={!dirty}>● unsaved changes</span>
 			</p>
 		</div>
@@ -262,6 +298,26 @@
 		>
 			<Icon name="save" size={13} />Save
 		</button>
+		<button
+			class="btn btn-sm"
+			type="submit"
+			form="agent-draft"
+			formaction="?/deploy"
+			title="Make the draft the dev version, which test readings run (saved first)"
+			disabled={counts.errors > 0}
+		>
+			<Icon name="flask-conical" size={13} />Deploy to dev
+		</button>
+		<button
+			class="btn btn-sm btn-primary"
+			type="button"
+			command="show-modal"
+			commandfor="agent-publish"
+			disabled={counts.errors > 0}
+			onclick={openPublishing}
+		>
+			<Icon name="rocket" size={13} />Publish
+		</button>
 		<details class="agent-menu" bind:this={menu}>
 			<summary class="icon-button sm" aria-label="More"><Icon name="ellipsis" size={16} /></summary>
 			<div class="agent-menu-panel">
@@ -271,7 +327,8 @@
 						<Icon name="rotate-ccw" size={14} /> Inherit everything
 					</button>
 				</form>
-				<a class="panel-item" href={here} onclick={discard}>
+				<!-- Never followed with scripts: its data is not preloaded on hover. -->
+				<a class="panel-item" href={here} onclick={discard} data-sveltekit-preload-data="off">
 					<Icon name="x" size={14} /> Discard unsaved changes
 				</a>
 				<a class="panel-item" href={at('/pipeline/ai-management')}>
@@ -328,7 +385,14 @@
 		<Canvas steps={cards} current={view.step || null} onselect={select} ontoggle={toggle} />
 
 		<section class="agent-panel" aria-label="Settings">
-			<div class="tabs line agent-tabs" role="tablist" aria-label="The side panel">
+			<!-- The tabs switch in place with scripts: their data is not preloaded on hover (the
+			     whole editor's, read for nothing). -->
+			<div
+				class="tabs line agent-tabs"
+				role="tablist"
+				aria-label="The side panel"
+				data-sveltekit-preload-data="off"
+			>
 				{#each DRAWN as key (key)}
 					<a
 						class="tab"
@@ -382,6 +446,12 @@
 					{/each}
 					<AgentPane {editor} bind:model shown={tab === 'agent'} />
 				</form>
+				<VersionsPane
+					{versions}
+					revision={editor.revision}
+					shown={tab === 'versions'}
+					answer={answerOf}
+				/>
 			</div>
 		</section>
 	</div>
@@ -389,4 +459,48 @@
 	<datalist id="agent-type-keys">
 		{#each typeKeys as type, i (i)}<option value={type.key}>{type.name}</option>{/each}
 	</datalist>
+
+	<!-- The note and Publish belong to the draft's form: Publish sends the form as it is. -->
+	<dialog id="agent-publish" aria-labelledby="agent-publish-title" bind:this={publishing}>
+		<div class="dialog-head"><h2 id="agent-publish-title">Publish the draft</h2></div>
+		<div class="dialog-body">
+			<p class="small muted">
+				Readings from now on run it; the version it replaces stays in the list, to roll back to.
+				Changes not saved yet are saved first.
+			</p>
+			<div class="field">
+				<label for="agent-publish-note">Release note</label>
+				<input
+					id="agent-publish-note"
+					class="sm"
+					name="note"
+					form="agent-draft"
+					maxlength={NOTE_LONGEST}
+					placeholder="What changed, for the list of versions"
+					bind:value={note}
+					onkeydown={noteKey}
+				/>
+			</div>
+		</div>
+		<div class="dialog-foot">
+			<button
+				class="btn btn-sm btn-quiet"
+				type="button"
+				command="close"
+				commandfor="agent-publish"
+				onclick={closePublishing}
+			>
+				Cancel
+			</button>
+			<button
+				class="btn btn-sm btn-primary"
+				type="submit"
+				form="agent-draft"
+				formaction="?/publish"
+				bind:this={publish}
+			>
+				<Icon name="rocket" size={13} />Publish
+			</button>
+		</div>
+	</dialog>
 </div>

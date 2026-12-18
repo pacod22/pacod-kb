@@ -1,12 +1,15 @@
 // The Agent editor against a stub pipeline (web/routers/agents.py; tests/test_agent_editor_ui.py):
 // an admin's alone (the gate refuses anyone else, who then has no clients), what the page asks,
-// what Save, "Inherit everything" and the check send, and what each answers.
+// what Save, "Inherit everything", the check, Deploy to dev, Publish, Roll back and Load into
+// draft send, and what each answers.
 import { describe, expect, it } from 'vitest';
 import * as home from '../../routes/(app)/agents/+page.server.ts';
 import * as page from '../../routes/(app)/agents/reader/+page.server.ts';
 import * as check from '../../routes/(app)/agents/reader/check/+server.ts';
+import * as versionsPage from '../../routes/(app)/agents/reader/versions/+page.server.ts';
 import { STALE, UNAVAILABLE } from '#lib/agents/editor.ts';
-import { NO_REVISION, UNREADABLE } from './agents.ts';
+import type { Versions } from '#lib/agents/versions.ts';
+import { NO_REVISION, NO_VERSION, UNREAD, UNREADABLE } from './agents.ts';
 import { event, formOf, garbled, ok, stubKbApi, viewing } from './stub-kb-api.ts';
 
 const stub = stubKbApi();
@@ -130,6 +133,52 @@ const BASE = {
 	values: { 'runtime.extract_model': 'azure/gpt-5.4', 'runtime.extract_max_tokens': 128000 }
 };
 const EFFECTIVE = { source: 'draft', version: null, values: {}, diff_vs_prod: [] };
+const version = (id: number, number: number, kind: string, more: Record<string, unknown> = {}) => ({
+	id,
+	number,
+	kind,
+	revision: number,
+	note: null,
+	created_at: '2026-12-18T09:15:42.123456+00:00',
+	created_by: 'usr_me',
+	retired: false,
+	...more
+});
+const V1 = version(11, 1, 'release', { note: 'First.' });
+const V2 = version(12, 2, 'dev_snapshot', { created_by: null });
+const V3 = version(13, 3, 'release');
+const DEPLOYMENTS = [
+	{
+		id: 3,
+		action: 'rollback',
+		variant: 'prod',
+		version_id: 11,
+		number: 1,
+		at: '2026-12-18T10:00:00+00:00',
+		by: 'usr_me',
+		note: null
+	},
+	{
+		id: 2,
+		action: 'deploy_dev',
+		variant: 'dev',
+		version_id: 12,
+		number: 2,
+		at: '2026-12-18T09:30:00+00:00',
+		by: null,
+		note: null
+	},
+	{
+		id: 1,
+		action: 'retire',
+		variant: 'prod',
+		version_id: null,
+		number: null,
+		at: '2026-12-17T08:00:00+00:00',
+		by: 'usr_me',
+		note: 'Was <b>fixed</b>.'
+	}
+];
 const ISSUE = {
 	code: 'too_many',
 	message: 'Budget: Turns of the model, at most: Input should be less than or equal to 200',
@@ -148,6 +197,12 @@ function thePipeline() {
 	stub.answers['POST /agents/reader/adopt'] = ok({ revision: 2 });
 	stub.answers['POST /agents/reader/validate'] = ok({ issues: [ISSUE] });
 	stub.answers['GET /v1/types'] = ok({ types: [{ key: 'tenders', plural: 'Tenders' }] });
+	stub.answers['GET /agents/reader/versions'] = ok({ versions: [V3, V2, V1] });
+	stub.answers['GET /agents/reader/deployments'] = ok({ deployments: DEPLOYMENTS });
+	stub.answers['POST /agents/reader/publish'] = ok({ ...READER, published: V3 });
+	stub.answers['POST /agents/reader/deploy-dev'] = ok({ ...READER, dev: V2 });
+	stub.answers['POST /agents/reader/rollback'] = ok({ ...READER, published: V1 });
+	stub.answers['POST /agents/reader/draft/reset'] = ok({ ...READER, revision: 2 });
 }
 
 type Role = 'admin' | 'editor' | 'viewer';
@@ -167,6 +222,7 @@ type Loaded = {
 		changes: string[] | null;
 		steps: { id: string; fields: { name: string; inherited: string }[] }[];
 	};
+	versions: Versions;
 	typeKeys: { key: string; name: string }[];
 };
 
@@ -218,9 +274,24 @@ describe('an admin’s alone', () => {
 			await expect(load('/agents/reader', role), `the page as ${role}`).rejects.toMatchObject({
 				status: 403
 			});
-			for (const name of ['save', 'adopt'])
+			await expect(
+				(async () =>
+					versionsPage.load({
+						...(viewing('/agents/reader/versions') as object),
+						locals: refusedAs(role)
+					} as never))(),
+				`/agents/reader/versions as ${role}`
+			).rejects.toMatchObject({ status: 403 });
+			for (const name of ['save', 'adopt', 'deploy', 'publish', 'rollback', 'load'])
 				await expect(
-					act(name, [['revision', '1']], role),
+					act(
+						name,
+						[
+							['revision', '1'],
+							['version_id', '11']
+						],
+						role
+					),
 					`${name} as ${role}`
 				).rejects.toMatchObject({ status: 403 });
 			await expect(
@@ -237,6 +308,14 @@ describe('an admin’s alone', () => {
 			(async () =>
 				home.load({ ...at, locals: { ...at.locals, person: person('admin') } } as never))()
 		).rejects.toMatchObject({ status: 303, location: '/kb/agents/reader' });
+	});
+
+	it('sends an admin from the Versions tab’s own address to the editor with the tab open', async () => {
+		const at = viewing('/agents/reader/versions') as { locals: object };
+		await expect(
+			(async () =>
+				versionsPage.load({ ...at, locals: { ...at.locals, person: person('admin') } } as never))()
+		).rejects.toMatchObject({ status: 303, location: '/kb/agents/reader?tab=versions' });
 	});
 });
 
@@ -262,7 +341,9 @@ describe('the page', () => {
 			'/agents/reader?',
 			'/agents/reader/effective?source=base',
 			'/agents/reader/effective?source=draft',
-			'/v1/types?'
+			'/v1/types?',
+			'/agents/reader/versions?',
+			'/agents/reader/deployments?'
 		]);
 		const agent = loaded.editor.steps.find((s) => s.id === 'agent');
 		expect(agent?.fields.find((f) => f.name === 'max_tokens')?.inherited).toBe(
@@ -615,6 +696,384 @@ describe('Inherit everything', () => {
 		expect(await act('adopt', [['revision', '1']])).toMatchObject({
 			status: 503,
 			body: { message: UNAVAILABLE }
+		});
+	});
+});
+
+describe('the Versions tab', () => {
+	it('shows every version, the published and the dev one marked, and the deployment log', async () => {
+		thePipeline();
+		stub.answers['GET /agents/reader'] = ok({ ...READER, published: V3, dev: V2 });
+		const { versions } = await load('/agents/reader?tab=versions');
+		expect(versions.versions).toEqual([
+			{
+				id: '13',
+				number: '3',
+				kind: 'release',
+				prod: true,
+				dev: false,
+				when: '2026-12-18 09:15',
+				by: 'usr_me',
+				note: null,
+				mayRollBack: false
+			},
+			{
+				id: '12',
+				number: '2',
+				kind: 'dev snapshot',
+				prod: false,
+				dev: true,
+				when: '2026-12-18 09:15',
+				by: null,
+				note: null,
+				mayRollBack: false
+			},
+			{
+				id: '11',
+				number: '1',
+				kind: 'release',
+				prod: false,
+				dev: false,
+				when: '2026-12-18 09:15',
+				by: 'usr_me',
+				note: 'First.',
+				mayRollBack: true
+			}
+		]);
+		expect(versions.log).toEqual([
+			{ action: 'Rolled back', number: '1', when: '2026-12-18 10:00', by: 'usr_me', note: null },
+			{ action: 'Deployed to dev', number: '2', when: '2026-12-18 09:30', by: null, note: null },
+			{
+				action: 'retire',
+				number: null,
+				when: '2026-12-17 08:00',
+				by: 'usr_me',
+				note: 'Was <b>fixed</b>.'
+			}
+		]);
+	});
+
+	it('shows none when the pipeline cannot list them, and the editor still', async () => {
+		for (const [listed, log] of [
+			[ok({ detail: 'no' }, 500), garbled()],
+			[ok({ other: [] }), ok({ deployments: null })],
+			[ok(['not', 'a', 'dict']), ok({ deployments: { id: 1 } })]
+		] as const) {
+			thePipeline();
+			stub.answers['GET /agents/reader/versions'] = listed as never;
+			stub.answers['GET /agents/reader/deployments'] = log as never;
+			const loaded = await load();
+			expect([loaded.unavailable, loaded.versions]).toEqual([false, { versions: [], log: [] }]);
+		}
+	});
+});
+
+/** The form as the page drew it: nothing changed from the stored draft. */
+const UNCHANGED: [string, string][] = [
+	['revision', '4'],
+	['view.step', 'find'],
+	['view.tab', 'step']
+];
+
+describe('Deploy to dev and Publish', () => {
+	it('send a form that changes nothing with the revision the page showed, saving nothing', async () => {
+		thePipeline();
+		expect(await act('deploy', UNCHANGED)).toEqual({
+			status: 200,
+			body: {
+				tone: 'good',
+				message: 'Deployed to dev as v2.',
+				refused: [],
+				view: { step: 'find', tab: 'step' }
+			}
+		});
+		expect(await act('publish', [...UNCHANGED, ['note', ' Tenders. ']])).toEqual({
+			status: 200,
+			body: {
+				tone: 'good',
+				message: 'Published as v3: readings from now on run it.',
+				refused: [],
+				view: { step: 'find', tab: 'step' }
+			}
+		});
+		expect(sent('PUT')).toEqual([]);
+		expect(sent('POST').map((s) => [s.path, s.json])).toEqual([
+			['/agents/reader/deploy-dev', { revision: 4 }],
+			['/agents/reader/publish', { revision: 4, note: ' Tenders. ' }]
+		]);
+	});
+
+	it('save a changed form first, then act on the revision the save made', async () => {
+		thePipeline();
+		stub.answers['PUT /agents/reader/draft'] = ok({ revision: 7, issues: [] });
+		expect((await act('deploy', EDITED)).body.message).toBe('Saved and deployed to dev as v2.');
+		expect((await act('publish', EDITED)).body.message).toBe(
+			'Saved and published as v3: readings from now on run it.'
+		);
+		expect(stub.sent.filter((s) => s.method !== 'GET').map((s) => [s.method, s.path])).toEqual([
+			['PUT', '/agents/reader/draft'],
+			['POST', '/agents/reader/deploy-dev'],
+			['PUT', '/agents/reader/draft'],
+			['POST', '/agents/reader/publish']
+		]);
+		const [put] = sent('PUT');
+		const saved = put.json as { graph: typeof DRAFT; revision: number };
+		expect(saved.revision).toBe(1);
+		expect(nodeOf(saved.graph, 'agent')?.config).toMatchObject({ max_tokens: 9000 });
+		expect(nodeOf(saved.graph, 'read')?.enabled).toBe(false);
+		expect(sent('POST').map((s) => s.json)).toEqual([{ revision: 7 }, { revision: 7, note: '' }]);
+	});
+
+	it('send the last release note, its first 500 characters', async () => {
+		thePipeline();
+		const long = '😀'.repeat(499) + 'ab';
+		await act('publish', [...UNCHANGED, ['note', 'first'], ['note', long]]);
+		await act('publish', [...UNCHANGED, ['note', '']]);
+		expect(sent('POST', '/agents/reader/publish').map((s) => s.json)).toEqual([
+			{ revision: 4, note: '😀'.repeat(499) + 'a' },
+			{ revision: 4, note: '' }
+		]);
+	});
+
+	it('say "vNone" when the pipeline’s answer names no version, as Python wrote it', async () => {
+		for (const answer of [{ ...READER }, { dev: { id: 1 } }, ['a list'], { dev: [1] }]) {
+			thePipeline();
+			stub.answers['POST /agents/reader/deploy-dev'] = ok(answer);
+			expect((await act('deploy', UNCHANGED)).body.message, JSON.stringify(answer)).toBe(
+				'Deployed to dev as vNone.'
+			);
+		}
+		thePipeline();
+		stub.answers['POST /agents/reader/publish'] = ok({ published: { number: null } });
+		expect((await act('publish', UNCHANGED)).body.message).toBe(
+			'Published as vNone: readings from now on run it.'
+		);
+	});
+
+	it('send nothing more when the save is refused, and say why', async () => {
+		thePipeline();
+		stub.answers['PUT /agents/reader/draft'] = ok(
+			{ detail: { code: 'invalid', message: 'The draft cannot be read.', issues: [ISSUE] } },
+			422
+		);
+		expect(await act('publish', EDITED)).toEqual({
+			status: 422,
+			body: {
+				tone: 'bad',
+				message: 'The draft cannot be read.',
+				refused: [ISSUE],
+				view: { step: 'agent', tab: 'step' }
+			}
+		});
+		stub.answers['PUT /agents/reader/draft'] = ok(
+			{ detail: { code: 'stale_revision', message: 'old' } },
+			409
+		);
+		expect(await act('deploy', EDITED)).toMatchObject({
+			status: 409,
+			body: { message: STALE, stale: true }
+		});
+		stub.answers['PUT /agents/reader/draft'] = ok({ revision: 7, issues: [] }, 201);
+		expect(await act('publish', EDITED)).toMatchObject({
+			status: 502,
+			body: { message: 'The pipeline refused it (201).' }
+		});
+		delete stub.answers['PUT /agents/reader/draft'];
+		expect(await act('deploy', EDITED)).toMatchObject({
+			status: 503,
+			body: { message: UNAVAILABLE }
+		});
+		expect(sent('POST')).toEqual([]);
+		for (const name of ['publish', 'deploy'])
+			expect((await act(name, EDITED)).body.saved, name).toBeUndefined();
+	});
+
+	it('say the form was saved when what was asked is refused after the save', async () => {
+		thePipeline();
+		stub.answers['POST /agents/reader/publish'] = ok(
+			{ detail: { code: 'invalid', message: 'Fix the errors first.', issues: [ISSUE] } },
+			422
+		);
+		expect(await act('publish', EDITED)).toEqual({
+			status: 422,
+			body: {
+				tone: 'bad',
+				message: 'Fix the errors first.',
+				refused: [ISSUE],
+				view: { step: 'agent', tab: 'step' },
+				saved: true
+			}
+		});
+		delete stub.answers['POST /agents/reader/deploy-dev'];
+		expect(await act('deploy', EDITED)).toMatchObject({
+			status: 503,
+			body: { message: UNAVAILABLE, saved: true }
+		});
+		stub.answers['POST /agents/reader/publish'] = garbled() as never;
+		expect(await act('publish', EDITED)).toMatchObject({
+			status: 502,
+			body: { message: UNREAD, saved: true }
+		});
+		// Not saved first: nothing to say of a save.
+		expect((await act('deploy', UNCHANGED)).body.saved).toBeUndefined();
+		expect(await act('publish', UNCHANGED)).toEqual({
+			status: 502,
+			body: { tone: 'bad', message: UNREAD, refused: [], view: { step: 'find', tab: 'step' } }
+		});
+	});
+
+	it('send nothing more when the save’s answer does not say the revision it made', async () => {
+		for (const answer of [
+			ok({ issues: [] }),
+			ok({ revision: '7' }),
+			garbled(),
+			ok({ revision: 1.5 })
+		]) {
+			thePipeline();
+			stub.answers['PUT /agents/reader/draft'] = answer as never;
+			expect(await act('publish', EDITED)).toMatchObject({
+				status: 502,
+				body: { message: UNREAD, saved: true }
+			});
+			expect(sent('POST')).toEqual([]);
+		}
+	});
+
+	it('send nothing when the pipeline cannot read the draft', async () => {
+		thePipeline();
+		stub.answers['GET /agents/registry'] = ok({ detail: 'no' }, 500);
+		for (const name of ['deploy', 'publish'])
+			expect(await act(name, EDITED)).toMatchObject({
+				status: 503,
+				body: { message: UNAVAILABLE, view: { step: 'agent', tab: 'step' } }
+			});
+		expect(stub.sent.filter((s) => s.method !== 'GET')).toEqual([]);
+	});
+});
+
+describe('Roll back and Load into draft', () => {
+	const VERSIONS = { step: '', tab: 'versions' };
+
+	it('roll back to the version the form names, then show the versions', async () => {
+		thePipeline();
+		expect(
+			await act('rollback', [
+				['version_id', '12'],
+				['version_id', ' 011 '],
+				['view.step', 'find']
+			])
+		).toEqual({
+			status: 200,
+			body: {
+				tone: 'good',
+				message: 'Rolled back: readings from now on run v1.',
+				refused: [],
+				view: VERSIONS
+			}
+		});
+		expect(sent('POST', '/agents/reader/rollback').map((s) => s.json)).toEqual([
+			{ version_id: 11 }
+		]);
+		expect(sent('PUT')).toEqual([]);
+	});
+
+	it('load a version into the draft over the revision the page showed', async () => {
+		thePipeline();
+		expect(
+			await act('load', [
+				['version_id', '11'],
+				['revision', '4.0']
+			])
+		).toEqual({
+			status: 200,
+			body: {
+				tone: 'good',
+				message: 'The draft is now a copy of that version.',
+				refused: [],
+				view: VERSIONS
+			}
+		});
+		expect(sent('POST', '/agents/reader/draft/reset').map((s) => s.json)).toEqual([
+			{ version_id: 11, revision: 4 }
+		]);
+	});
+
+	it('refuse a form that does not say its version, or the load its revision, before anything is sent', async () => {
+		thePipeline();
+		for (const pairs of [
+			[],
+			[['version_id', '']],
+			[['version_id', 'v1']],
+			[['version_id', '1e3']]
+		] as [string, string][][]) {
+			for (const name of ['rollback', 'load'])
+				expect(
+					await act(name, [...pairs, ['revision', '1']]),
+					`${name} ${JSON.stringify(pairs)}`
+				).toMatchObject({
+					status: 400,
+					body: { message: NO_VERSION, view: VERSIONS }
+				});
+		}
+		for (const revision of [[], [['revision', 'x']]] as [string, string][][])
+			expect(await act('load', [['version_id', '11'], ...revision])).toMatchObject({
+				status: 400,
+				body: { message: NO_REVISION, view: VERSIONS }
+			});
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('say the pipeline’s refusals, and a draft changed meanwhile', async () => {
+		thePipeline();
+		stub.answers['POST /agents/reader/rollback'] = ok(
+			{
+				detail: {
+					code: 'not_a_release',
+					message: 'Only a published version can be rolled back to.'
+				}
+			},
+			422
+		);
+		expect(await act('rollback', [['version_id', '12']])).toEqual({
+			status: 422,
+			body: {
+				tone: 'bad',
+				message: 'Only a published version can be rolled back to.',
+				refused: [],
+				view: VERSIONS
+			}
+		});
+		stub.answers['POST /agents/reader/draft/reset'] = ok(
+			{ detail: { code: 'stale_revision', message: 'old' } },
+			409
+		);
+		expect(
+			await act('load', [
+				['version_id', '11'],
+				['revision', '1']
+			])
+		).toMatchObject({ status: 409, body: { message: STALE, stale: true } });
+		delete stub.answers['POST /agents/reader/rollback'];
+		expect(await act('rollback', [['version_id', '11']])).toMatchObject({
+			status: 503,
+			body: { message: UNAVAILABLE }
+		});
+		stub.answers['POST /agents/reader/rollback'] = garbled() as never;
+		expect(await act('rollback', [['version_id', '11']])).toMatchObject({
+			status: 502,
+			body: { message: UNREAD }
+		});
+		stub.answers['POST /agents/reader/draft/reset'] = garbled() as never;
+		expect(
+			await act('load', [
+				['version_id', '11'],
+				['revision', '1']
+			])
+		).toMatchObject({ status: 502, body: { message: UNREAD } });
+		stub.answers['POST /agents/reader/rollback'] = ok({ published: { number: 5 } }, 201);
+		expect(await act('rollback', [['version_id', '11']])).toMatchObject({
+			status: 502,
+			body: { message: 'The pipeline refused it (201).' }
 		});
 	});
 });
