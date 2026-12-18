@@ -219,6 +219,16 @@
 	}
 	const answering = answerOf(false);
 
+	/** The dialog's buttons open and close it by `command` (no script needed); a browser that
+	 * knows no invoker commands (Safari before 26.2) does it here. */
+	const invokers = () => 'commandForElement' in HTMLButtonElement.prototype;
+	function openPublishing() {
+		if (!invokers()) publishing?.showModal();
+	}
+	function closePublishing() {
+		if (!invokers()) publishing?.close();
+	}
+
 	/** Enter in the release note publishes, as the dialog's one field (the form's first button,
 	 * Save, would take it otherwise). */
 	function noteKey(event: KeyboardEvent) {
@@ -304,6 +314,7 @@
 			command="show-modal"
 			commandfor="agent-publish"
 			disabled={counts.errors > 0}
+			onclick={openPublishing}
 		>
 			<Icon name="rocket" size={13} />Publish
 		</button>
@@ -472,7 +483,13 @@
 			</div>
 		</div>
 		<div class="dialog-foot">
-			<button class="btn btn-sm btn-quiet" type="button" command="close" commandfor="agent-publish">
+			<button
+				class="btn btn-sm btn-quiet"
+				type="button"
+				command="close"
+				commandfor="agent-publish"
+				onclick={closePublishing}
+			>
 				Cancel
 			</button>
 			<button
