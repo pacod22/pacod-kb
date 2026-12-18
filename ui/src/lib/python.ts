@@ -66,6 +66,22 @@ export function upper(text: string): string {
 	return out;
 }
 
+// What Python 3.13's str.lower() (Unicode 15.1) leaves as it is, though JavaScript's (Unicode 16
+// on) gives it a small letter: letters Python does not know yet.
+const NO_SMALL =
+	/([\u1C89\uA7CB\uA7CC\uA7CE\uA7D2\uA7D4\uA7DA\uA7DC\u{10D50}-\u{10D65}\u{16EA0}-\u{16EB8}])/u;
+
+/** str.lower() as Python 3.13 has it: Σ is ς at a word's end, as in Python. (Checked against it
+ * for every character, and for Σ among letters, marks and spaces.) */
+export function lower(text: string): string {
+	// Lowered a run at a time, so that Σ sees its neighbours: a letter Python does not know is no
+	// letter to it, as the end of a run is none to JavaScript.
+	return text
+		.split(NO_SMALL)
+		.map((part, i) => (i % 2 ? part : part.toLowerCase()))
+		.join('');
+}
+
 // The decimal digits Python 3.13 (Unicode 15.1) reads beyond ASCII, as runs of whole tens from a
 // zero (JavaScript's \p{Nd} knows digits Python does not yet); and the spaces int() and float()
 // allow around a number: ASCII's six, and those beyond ASCII (not \x1c to \x1f, as strip() does).

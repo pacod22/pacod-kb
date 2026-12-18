@@ -38,13 +38,13 @@ export function subscript(container: unknown, key: unknown): unknown {
 }
 
 /** `d.get(key, otherwise)`. */
-function getOr(d: unknown, key: string, otherwise: unknown): unknown {
+export function getOr(d: unknown, key: string, otherwise: unknown): unknown {
 	const value = got(d, key);
 	return value === undefined ? otherwise : value;
 }
 
 /** `a or b`. */
-const or = (a: unknown, b: unknown) => (jinja.truthy(a) ? a : b);
+export const or = (a: unknown, b: unknown) => (jinja.truthy(a) ? a : b);
 
 /** `{{ value }}` of a value the pipeline sends as a float: `120.0`, as Python wrote it. */
 export function floatShown(value: unknown): string {
@@ -53,7 +53,7 @@ export function floatShown(value: unknown): string {
 
 /** `d.get(key, otherwise)` of a float the pipeline sends: the template's own default (an int)
  * when it sends none. */
-function floatOr(d: unknown, key: string, otherwise: string): string {
+export function floatOr(d: unknown, key: string, otherwise: string): string {
 	const value = got(d, key);
 	return value === undefined ? otherwise : floatShown(value);
 }

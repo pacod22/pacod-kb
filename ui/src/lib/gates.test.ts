@@ -177,6 +177,17 @@ describe('routePath', () => {
 		}
 	});
 
+	it('holds the Broker page and its old addresses to admins, its forms too', () => {
+		for (const route of [
+			'/(app)/broker/(page)',
+			'/(app)/broker/overview',
+			'/(app)/broker/catalogue',
+			'/(app)/broker/search'
+		])
+			for (const method of ['GET', 'POST'] as const)
+				expect(needOf(method, routePath(route)), route).toBe('admin');
+	});
+
 	it('holds Activity to admins: its runs hold what private spaces say', () => {
 		for (const route of [
 			'/(app)/activity',

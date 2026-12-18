@@ -244,3 +244,74 @@ export interface Interactions {
 	purpose_options?: string[];
 	provider_options?: string[];
 }
+
+// ---- the broker (pipeline/api_routes/broker.py) --------------------------------------------------
+
+/** A broker resource cut to what the Broker page shows (`compact_hit`). */
+export interface BrokerFacts {
+	id?: string;
+	kind?: string;
+	name?: string;
+	summary?: string;
+	provider?: string;
+	price?: string;
+	reputation?: { score?: number; label?: string; of?: 'resource' | 'provider' } | null;
+	status?: string;
+	interfaces?: { protocol?: string; url?: string }[];
+	tags?: string[];
+	upstream_id?: string;
+}
+
+/** `GET /broker`: the models kb uses and the gateway's models linked to the broker. */
+export interface BrokerOverview {
+	configured?: boolean;
+	url?: string;
+	in_use?: {
+		role?: string;
+		name?: string;
+		enabled?: boolean;
+		uses?: string | null;
+		listed?: boolean;
+		broker_resource_id?: string | null;
+		facts?: BrokerFacts | null;
+	}[];
+	linked?: {
+		id?: string;
+		broker_resource_id?: string;
+		facts?: BrokerFacts | null;
+		used_as?: string[];
+	}[];
+	broker_error?: string | null;
+	gateway_error?: string | null;
+}
+
+/** `GET /broker/config`: kb's connection to the broker, its sources and defaults; no token. */
+export interface BrokerConnection {
+	configured?: boolean;
+	url?: { value?: string; source?: Source; default?: string };
+	/** Seconds, a float. */
+	timeout_seconds?: { value?: number; source?: Source; default?: number };
+	token?: {
+		configured?: boolean;
+		source?: Source;
+		last4?: string | null;
+		deployment_configured?: boolean;
+		unreadable?: boolean;
+	};
+	editable?: boolean;
+	bounds?: { timeout_seconds?: { min?: number; max?: number } };
+}
+
+/** `GET /broker/catalogue`: the broker's models and embeddings, each marked by the gateway. */
+export interface BrokerCatalogue {
+	items?: (BrokerFacts & { usage?: { state?: string; call?: string } })[];
+	truncated?: boolean;
+	broker_error?: string | null;
+	gateway_error?: string | null;
+}
+
+/** `GET /broker/search`. */
+export interface BrokerSearch {
+	hits?: BrokerFacts[];
+	broker_error?: string | null;
+}
