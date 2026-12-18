@@ -55,9 +55,10 @@
 					administrators see them. Erasing a document, an entry or a space blanks what any run kept
 					of it.
 				</p>
-				<!-- Made again for each load, keyed on the load's own (a refusal brings its own
-				     `retention` and keeps what was typed). `keeping`: Kit's reset would empty the
-				     box, and the reload set it again only if the days changed. -->
+				<!-- `keeping`: Kit's reset would empty the box, and the reload set it again only if the
+				     days changed. Made again for each load: "Use the deployment's" saves without the box,
+				     which would keep days typed there. Keyed on the load's own `retention`: a refusal
+				     brings its own, and keeps what was typed. -->
 				{#key data.retention}
 					<form class="row" method="post" action="?/retention" use:enhance={keeping}>
 						<label for="activity-days">Days</label>
