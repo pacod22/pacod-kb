@@ -189,7 +189,12 @@ describe('routePath', () => {
 	});
 
 	it('holds the Agent editor to admins, its forms and its live check too', () => {
-		for (const route of ['/(app)/agents', '/(app)/agents/reader', '/(app)/agents/reader/check'])
+		for (const route of [
+			'/(app)/agents',
+			'/(app)/agents/reader',
+			'/(app)/agents/reader/check',
+			'/(app)/agents/reader/versions'
+		])
 			for (const method of ['GET', 'POST'] as const)
 				expect(needOf(method, routePath(route)), route).toBe('admin');
 	});

@@ -1,8 +1,10 @@
 /**
  * The Agent editor (web/routers/agents.py): the reading agent's draft, laid out, its settings in
  * one form; Save keeps the form as the draft, the live check says what is wrong with it unsaved,
- * "Inherit everything" empties it. An admin's area: the gate refuses anyone else before a load,
- * an action or the check runs, and the refused get no clients.
+ * "Inherit everything" empties it; Deploy to dev and Publish freeze it as a version (saved first
+ * when the form differs), and the Versions tab rolls back to a release or loads a version into
+ * the draft. An admin's area: the gate refuses anyone else before a load, an action or the check
+ * runs, and the refused get no clients.
  *
  * Each change is sent with the draft's revision the page showed: a change to a draft changed
  * meanwhile is refused (409), and the page shows the draft as it is now.
@@ -10,13 +12,16 @@
 import { error, fail } from '@sveltejs/kit';
 import * as agents from '#lib/agents/editor.ts';
 import type { Tab } from '#lib/agents/editor.ts';
+import * as versions from '#lib/agents/versions.ts';
 import type {
+	AgentDeployments,
 	AgentEffective,
 	AgentGraph,
 	AgentIssue,
 	AgentReader,
 	AgentRegistry,
-	AgentSaved
+	AgentSaved,
+	AgentVersions
 } from '#lib/api/pipeline.ts';
 import type { TypeList } from '#lib/api/levels.ts';
 import { problemCode } from '#lib/problem.ts';
@@ -36,6 +41,9 @@ const QUERY: [string, number][] = [
 /** A query FastAPI refused (its bare 422): said before the pipeline is asked. */
 export const UNREADABLE = 'This address cannot be read.';
 export const NO_REVISION = 'The form did not say which revision of the draft it was made from.';
+export const NO_VERSION = 'The form did not say which version it is about.';
+/** A change answered with no JSON, or a save without the revision it made (Python: a 500). */
+export const UNREAD = "The pipeline's answer cannot be read.";
 
 /** One of the installation's types, for the type map's key suggestions (and the assistant). */
 export interface TypeKey {
@@ -53,6 +61,8 @@ export interface Answer {
 	view: { step: string; tab: string };
 	/** The draft was changed meanwhile: the page reads it again. */
 	stale?: boolean;
+	/** The form was saved before what was asked was refused: the page reads the draft again. */
+	saved?: boolean;
 }
 
 const isDict = (x: unknown): x is Record<string, unknown> =>
@@ -100,18 +110,23 @@ export async function editorPage(locals: Locals, url: URL) {
 		got<AgentReader>(pipeline.GET('/agents/reader'))
 	]);
 	if (registry === null || reader === null) return { unavailable: true as const };
-	const [base, draft, keys] = await Promise.all([
+	const [base, draft, keys, listed, log] = await Promise.all([
 		got<AgentEffective>(
 			pipeline.GET('/agents/reader/effective', { params: { query: { source: 'base' } } })
 		),
 		got<AgentEffective>(
 			pipeline.GET('/agents/reader/effective', { params: { query: { source: 'draft' } } })
 		),
-		typeKeys(locals)
+		typeKeys(locals),
+		// Read with every page, where Python read them when the tab was first opened: switching to
+		// it then reads nothing.
+		got<AgentVersions>(pipeline.GET('/agents/reader/versions')),
+		got<AgentDeployments>(pipeline.GET('/agents/reader/deployments'))
 	]);
 	return {
 		unavailable: false as const,
 		editor: agents.editorOf(registry, reader, base, draft, asked.step, asked.tab),
+		versions: versions.versionsOf(reader.published, reader.dev, listed?.versions, log?.deployments),
 		typeKeys: keys.map(({ key, name }) => ({ key, name }))
 	};
 }
@@ -138,13 +153,20 @@ function revisionOf(form: agents.Form): number {
 	return read === null ? 0 : Number(read);
 }
 
-const said = (status: number, message: string, view: Answer['view'], refused: AgentIssue[] = []) =>
+const said = (
+	status: number,
+	message: string,
+	view: Answer['view'],
+	refused: AgentIssue[] = [],
+	saved = false
+) =>
 	fail(status >= 400 ? status : 502, {
 		tone: 'bad',
 		message,
 		refused,
 		view,
-		...(message === agents.STALE ? { stale: true } : {})
+		...(message === agents.STALE ? { stale: true } : {}),
+		...(saved ? { saved: true } : {})
 	} satisfies Answer);
 
 /** A change the pipeline answered: done (said as `done`), or its refusal. */
@@ -153,13 +175,148 @@ function answered(
 	response: Response,
 	view: Answer['view'],
 	done: (data: unknown) => string,
-	data: unknown
+	data: unknown,
+	saved = false
 ) {
-	if (problemCode(e) === 'unreachable') return said(503, agents.UNAVAILABLE, view);
+	if (problemCode(e) === 'unreachable') return said(503, agents.UNAVAILABLE, view, [], saved);
 	if (response.status === 200)
 		return { tone: 'good', message: done(data), refused: [], view } satisfies Answer;
 	const [message, issues] = agents.problemOf(response.status, e);
-	return said(response.status, message, view, issues);
+	return said(response.status, message, view, issues, saved);
+}
+
+/** A change sent: null when its answer, a 2xx, is no JSON (openapi-fetch's reading of it
+ * throws). */
+async function sending<T>(call: Promise<T>): Promise<T | null> {
+	try {
+		return await call;
+	} catch {
+		return null;
+	}
+}
+
+/** A whole number a form gives as FastAPI read `Form(...)` (pydantic's lax int, the last of it),
+ * or null: none, one it could not read, or one JSON cannot carry. */
+function laxField(data: FormData, name: string): number | null {
+	const given = data.getAll(name);
+	const last = given.length ? given[given.length - 1] : null;
+	const read = typeof last === 'string' ? py.laxInt(last) : null;
+	return read === null ||
+		read > BigInt(Number.MAX_SAFE_INTEGER) ||
+		read < -BigInt(Number.MAX_SAFE_INTEGER)
+		? null
+		: Number(read);
+}
+
+/** The form saved first when it differs from the stored draft, as pacod-ap's Deploy and Publish
+ * do (`_saved_first`): the revision to act on and whether it was saved, or what to answer. */
+async function savedFirst(
+	pipeline: PipelineApi,
+	form: agents.Form,
+	view: Answer['view']
+): Promise<{ revision: number; saved: boolean } | { answer: ReturnType<typeof said> }> {
+	const drafted = await draftAndForm(pipeline, form);
+	if (drafted === null) return { answer: said(503, agents.UNAVAILABLE, view) };
+	const revision = revisionOf(form);
+	if (agents.isUnchanged(drafted.graph, drafted.stored)) return { revision, saved: false };
+	const put = await sending(
+		pipeline.PUT('/agents/reader/draft', { body: { graph: asDict(drafted.graph), revision } })
+	);
+	if (put === null) return { answer: said(502, UNREAD, view, [], true) };
+	const { data, error: e, response } = put;
+	if (problemCode(e) === 'unreachable') return { answer: said(503, agents.UNAVAILABLE, view) };
+	if (response.status !== 200) {
+		const [message, issues] = agents.problemOf(response.status, e);
+		return { answer: said(response.status, message, view, issues) };
+	}
+	const made = isDict(data) ? data.revision : undefined;
+	if (typeof made !== 'number' || !Number.isSafeInteger(made))
+		return { answer: said(502, UNREAD, view, [], true) };
+	return { revision: made, saved: true };
+}
+
+/** Publish the draft as the form has it (saved first when it differs): readings from now on run
+ * it. The release note is the form's, its first 500 characters. */
+export async function publishDraft(locals: Locals, data: FormData) {
+	const pipeline = pipelineOf(locals);
+	const form = agents.formOf(data);
+	const view = agents.viewOf(form.get);
+	const first = await savedFirst(pipeline, form, view);
+	if ('answer' in first) return first.answer;
+	const note = py.head(form.get('note') ?? '', versions.NOTE_LONGEST);
+	const posted = await sending(
+		pipeline.POST('/agents/reader/publish', { body: { revision: first.revision, note } })
+	);
+	if (posted === null) return said(502, UNREAD, view, [], first.saved);
+	const { data: done, error: e, response } = posted;
+	return answered(
+		e,
+		response,
+		view,
+		(answer) => versions.publishedSaid(first.saved, versions.numberOf(answer, 'published')),
+		done,
+		first.saved
+	);
+}
+
+/** Make the draft as the form has it (saved first when it differs) the dev version, which test
+ * readings run. */
+export async function deployDraft(locals: Locals, data: FormData) {
+	const pipeline = pipelineOf(locals);
+	const form = agents.formOf(data);
+	const view = agents.viewOf(form.get);
+	const first = await savedFirst(pipeline, form, view);
+	if ('answer' in first) return first.answer;
+	const posted = await sending(
+		pipeline.POST('/agents/reader/deploy-dev', { body: { revision: first.revision } })
+	);
+	if (posted === null) return said(502, UNREAD, view, [], first.saved);
+	const { data: done, error: e, response } = posted;
+	return answered(
+		e,
+		response,
+		view,
+		(answer) => versions.deployedSaid(first.saved, versions.numberOf(answer, 'dev')),
+		done,
+		first.saved
+	);
+}
+
+/** The Versions tab, where rolling back and loading leave the page. */
+const VERSIONS = { step: '', tab: 'versions' satisfies Tab };
+
+/** Readings from now on run an earlier release. */
+export async function rollBack(locals: Locals, data: FormData) {
+	const pipeline = pipelineOf(locals);
+	const id = laxField(data, 'version_id');
+	if (id === null) return said(400, NO_VERSION, VERSIONS);
+	const posted = await sending(
+		pipeline.POST('/agents/reader/rollback', { body: { version_id: id } })
+	);
+	if (posted === null) return said(502, UNREAD, VERSIONS);
+	const { data: done, error: e, response } = posted;
+	return answered(
+		e,
+		response,
+		VERSIONS,
+		(answer) => versions.ROLLED_BACK(versions.numberOf(answer, 'published')),
+		done
+	);
+}
+
+/** The draft becomes a copy of a version (`load_version`). */
+export async function loadVersion(locals: Locals, data: FormData) {
+	const pipeline = pipelineOf(locals);
+	const id = laxField(data, 'version_id');
+	if (id === null) return said(400, NO_VERSION, VERSIONS);
+	const revision = laxField(data, 'revision');
+	if (revision === null) return said(400, NO_REVISION, VERSIONS);
+	const posted = await sending(
+		pipeline.POST('/agents/reader/draft/reset', { body: { version_id: id, revision } })
+	);
+	if (posted === null) return said(502, UNREAD, VERSIONS);
+	const { data: done, error: e, response } = posted;
+	return answered(e, response, VERSIONS, () => versions.LOADED, done);
 }
 
 /** Save the draft as the form has it, over the revision the page showed. A form that changes
@@ -201,21 +358,14 @@ export async function saveDraft(locals: Locals, data: FormData) {
 export async function adoptDraft(locals: Locals, data: FormData) {
 	const pipeline = pipelineOf(locals);
 	const view = { step: '', tab: 'agent' satisfies Tab };
-	const given = data.getAll('revision');
-	const last = given.length ? given[given.length - 1] : null;
-	const revision = typeof last === 'string' ? py.laxInt(last) : null;
-	if (
-		revision === null ||
-		revision > BigInt(Number.MAX_SAFE_INTEGER) ||
-		revision < -BigInt(Number.MAX_SAFE_INTEGER)
-	)
-		return said(400, NO_REVISION, view);
+	const revision = laxField(data, 'revision');
+	if (revision === null) return said(400, NO_REVISION, view);
 	const {
 		data: done,
 		error: e,
 		response
 	} = await pipeline.POST('/agents/reader/adopt', {
-		body: { revision: Number(revision) }
+		body: { revision }
 	});
 	return answered(e, response, view, () => 'The draft sets nothing of its own any more.', done);
 }
