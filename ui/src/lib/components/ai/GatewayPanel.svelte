@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
+	import { keeping } from '#lib/forms.ts';
 	import { connOf, gatewayOf, pingOf, type Said } from '#lib/pipeline/ai.ts';
 	import SourceBadge from './SourceBadge.svelte';
 
@@ -182,142 +183,153 @@
 					</div>
 				{/if}
 
-				<form method="post" action="?/gateway" class="stack" use:enhance>
-					<input type="hidden" name="url_current" value={connection.url.value} />
-					<input type="hidden" name="agent_id_current" value={connection.agent.value} />
-					<input type="hidden" name="idle_timeout_current" value={connection.idle.value} />
-					<div class="grid-2">
-						<div class="field">
-							<label for="gateway_url">
-								Address <SourceBadge source={connection.url.source} />
-							</label>
-							<input
-								id="gateway_url"
-								name="url"
-								class="sm mono"
-								value={connection.url.value}
-								placeholder="http://pacod-gw:8080"
-								maxlength="500"
-							/>
-							<p class="hint break">
-								Deployment <code>{connection.url.deployment}</code> (<code>PACOD_GW_URL</code>).
-								Blank turns AI off.
-							</p>
-							<label class="check">
+				<!-- Made again for each connection read, so a save leaves it showing what is in
+				     force (no key, Keep chosen). `keeping`: Kit's reset would empty the boxes, and
+				     the reload set again only the values that changed, so the next save would send
+				     a blank address. -->
+				{#key conn}
+					<form method="post" action="?/gateway" class="stack" use:enhance={keeping}>
+						<input type="hidden" name="url_current" value={connection.url.value} />
+						<input type="hidden" name="agent_id_current" value={connection.agent.value} />
+						<input type="hidden" name="idle_timeout_current" value={connection.idle.value} />
+						<div class="grid-2">
+							<div class="field">
+								<label for="gateway_url">
+									Address <SourceBadge source={connection.url.source} />
+								</label>
 								<input
-									type="checkbox"
-									name="url_deployment"
-									value="1"
-									disabled={!connection.url.ownSet}
-								/> <span>Use the deployment's</span>
-							</label>
-						</div>
-						<div class="field">
-							<label for="gateway_agent_id">
-								Agent id <SourceBadge source={connection.agent.source} />
-							</label>
-							<input
-								id="gateway_agent_id"
-								name="agent_id"
-								class="sm mono"
-								value={connection.agent.value}
-								placeholder="none"
-								maxlength="200"
-							/>
-							<p class="hint">
-								The agent the key is bound to, or blank. Deployment <code>
-									{connection.agent.deployment}
-								</code>
-								(<code>PACOD_GW_AGENT_ID</code>).
-							</p>
-							<label class="check">
+									id="gateway_url"
+									name="url"
+									class="sm mono"
+									value={connection.url.value}
+									placeholder="http://pacod-gw:8080"
+									maxlength="500"
+								/>
+								<p class="hint break">
+									Deployment <code>{connection.url.deployment}</code> (<code>PACOD_GW_URL</code>).
+									Blank turns AI off.
+								</p>
+								<label class="check">
+									<input
+										type="checkbox"
+										name="url_deployment"
+										value="1"
+										disabled={!connection.url.ownSet}
+									/> <span>Use the deployment's</span>
+								</label>
+							</div>
+							<div class="field">
+								<label for="gateway_agent_id">
+									Agent id <SourceBadge source={connection.agent.source} />
+								</label>
 								<input
-									type="checkbox"
-									name="agent_id_deployment"
-									value="1"
-									disabled={!connection.agent.ownSet}
-								/> <span>Use the deployment's</span>
-							</label>
-						</div>
-						<div class="field">
-							<label for="gateway_idle">
-								Idle timeout, seconds <SourceBadge source={connection.idle.source} />
-							</label>
-							<input
-								id="gateway_idle"
-								name="idle_timeout_seconds"
-								class="sm"
-								inputmode="decimal"
-								value={connection.idle.value}
-							/>
-							<p class="hint">
-								The longest silence between bytes of an answer, {connection.idle.min} to {connection
-									.idle.max} s. Deployment {connection.idle.deployment} s (<code>
-									PACOD_GW_IDLE_TIMEOUT_SECS
-								</code>).
-							</p>
-							<label class="check">
+									id="gateway_agent_id"
+									name="agent_id"
+									class="sm mono"
+									value={connection.agent.value}
+									placeholder="none"
+									maxlength="200"
+								/>
+								<p class="hint">
+									The agent the key is bound to, or blank. Deployment <code>
+										{connection.agent.deployment}
+									</code>
+									(<code>PACOD_GW_AGENT_ID</code>).
+								</p>
+								<label class="check">
+									<input
+										type="checkbox"
+										name="agent_id_deployment"
+										value="1"
+										disabled={!connection.agent.ownSet}
+									/> <span>Use the deployment's</span>
+								</label>
+							</div>
+							<div class="field">
+								<label for="gateway_idle">
+									Idle timeout, seconds <SourceBadge source={connection.idle.source} />
+								</label>
 								<input
-									type="checkbox"
-									name="idle_timeout_deployment"
-									value="1"
-									disabled={!connection.idle.ownSet}
-								/> <span>Use the deployment's</span>
-							</label>
+									id="gateway_idle"
+									name="idle_timeout_seconds"
+									class="sm"
+									inputmode="decimal"
+									value={connection.idle.value}
+								/>
+								<p class="hint">
+									The longest silence between bytes of an answer, {connection.idle.min} to {connection
+										.idle.max} s. Deployment {connection.idle.deployment} s (<code>
+										PACOD_GW_IDLE_TIMEOUT_SECS
+									</code>).
+								</p>
+								<label class="check">
+									<input
+										type="checkbox"
+										name="idle_timeout_deployment"
+										value="1"
+										disabled={!connection.idle.ownSet}
+									/> <span>Use the deployment's</span>
+								</label>
+							</div>
 						</div>
-					</div>
 
-					<fieldset class="stack-sm">
-						<legend>Key <SourceBadge source={connection.key.source} /></legend>
-						<p class="hint">
-							{#if connection.key.configured}
-								A key is in use{#if connection.key.last4 !== null}{' '}(ending
-									<code>{connection.key.last4}</code>){/if}, {connection.key.whose}.
-							{:else if !connection.key.unreadable}
-								No key for this address.
+						<fieldset class="stack-sm">
+							<legend>Key <SourceBadge source={connection.key.source} /></legend>
+							<p class="hint">
+								{#if connection.key.configured}
+									A key is in use{#if connection.key.last4 !== null}{' '}(ending
+										<code>{connection.key.last4}</code>){/if}, {connection.key.whose}.
+								{:else if !connection.key.unreadable}
+									No key for this address.
+								{/if}
+								The gateway's <code>pgw_…</code> key for kb. A key and an agent id go only to the address
+								they were given for: another address needs its own key, and has no agent id until one
+								is given.
+							</p>
+							<div class="row loose">
+								<label class="check">
+									<input type="radio" name="key_action" value="keep" checked /> <span>Keep</span>
+								</label>
+								<label class="check">
+									<input
+										type="radio"
+										name="key_action"
+										value="set"
+										disabled={!connection.editable}
+									/>
+									<span>New key</span>
+								</label>
+								<label class="check">
+									<input
+										type="radio"
+										name="key_action"
+										value="deployment"
+										disabled={!connection.key.ownSet}
+									/> <span>The deployment's</span>
+								</label>
+							</div>
+							<input
+								type="password"
+								name="api_key"
+								class="sm mono"
+								autocomplete="off"
+								spellcheck="false"
+								placeholder="pgw_…"
+								aria-label="New key"
+								disabled={!connection.editable}
+							/>
+							{#if !connection.editable}
+								<p class="hint">
+									A key cannot be stored here: the pipeline has no <code>PIPELINE_API_SECRET</code>.
+								</p>
 							{/if}
-							The gateway's <code>pgw_…</code> key for kb. A key and an agent id go only to the address
-							they were given for: another address needs its own key, and has no agent id until one is
-							given.
-						</p>
-						<div class="row loose">
-							<label class="check">
-								<input type="radio" name="key_action" value="keep" checked /> <span>Keep</span>
-							</label>
-							<label class="check">
-								<input type="radio" name="key_action" value="set" disabled={!connection.editable} />
-								<span>New key</span>
-							</label>
-							<label class="check">
-								<input
-									type="radio"
-									name="key_action"
-									value="deployment"
-									disabled={!connection.key.ownSet}
-								/> <span>The deployment's</span>
-							</label>
-						</div>
-						<input
-							type="password"
-							name="api_key"
-							class="sm mono"
-							autocomplete="off"
-							spellcheck="false"
-							placeholder="pgw_…"
-							aria-label="New key"
-							disabled={!connection.editable}
-						/>
-						{#if !connection.editable}
-							<p class="hint">
-								A key cannot be stored here: the pipeline has no <code>PIPELINE_API_SECRET</code>.
-							</p>
-						{/if}
-					</fieldset>
+						</fieldset>
 
-					<div class="row end">
-						<button class="btn btn-sm btn-primary" type="submit">Save</button>
-					</div>
-				</form>
+						<div class="row end">
+							<button class="btn btn-sm btn-primary" type="submit">Save</button>
+						</div>
+					</form>
+				{/key}
 
 				<div class="row end">
 					<form method="post" action="?/reset" use:enhance={reset}>

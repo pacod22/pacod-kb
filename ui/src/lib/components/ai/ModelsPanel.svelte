@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Messages from '#lib/components/Messages.svelte';
+	import { keeping } from '#lib/forms.ts';
 	import { at } from '#lib/paths.ts';
 	import { modelsOf, type ModelSelect, type Said } from '#lib/pipeline/ai.ts';
 
@@ -56,7 +57,13 @@
 		{#if view.brokerError !== null}<p class="hint">
 				Broker models unavailable: {view.brokerError}
 			</p>{/if}
-		<form method="post" action="?/models" class="stack" use:enhance>
+		<!-- Every box here is drawn from the state, and one Save sends them all: `keeping` holds
+		     what was typed while the page is read again, and the reload sets what changed (Kit's
+		     reset would empty the boxes and untick Send temperature, and the reload set again only
+		     what changed). Not made again for each load: a gateway test reads the page again, and
+		     Models changes not saved yet stay, as in Python (not at a loaded page's first reading:
+		     hydration leaves Svelte's record of what it wrote empty, so it writes every box again). A refused save keeps what was typed. -->
+		<form method="post" action="?/models" class="stack" use:enhance={keeping}>
 			<div class="grid-2">
 				<div class="field">
 					<label for="converter_model">Document conversion</label>
@@ -103,9 +110,8 @@
 					{@render select(view.assist)}
 					<p class="hint break">
 						Writes a step's texts in the <a href={at('/agents/reader')}>Agent editor</a> when asked.
-						Default: {#if view.defaults.assist !== null}<code>{view.defaults.assist}</code> (<code>
-								LLM_ASSIST_MODEL
-							</code>){:else}the reading's model{/if}
+						Default: {#if view.defaults.assist !== null}<code>{view.defaults.assist}</code>
+							(<code> LLM_ASSIST_MODEL </code>){:else}the reading's model{/if}
 					</p>
 				</div>
 			</div>
