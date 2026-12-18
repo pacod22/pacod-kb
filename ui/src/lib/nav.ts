@@ -9,6 +9,13 @@
  */
 import { at, under } from './paths.ts';
 
+/** AI Management's tabs: each a page of its own (5b), all of them the sidebar's AI Management. */
+const AI_TABS = [
+	'/pipeline/ai-management',
+	'/pipeline/usage/summary',
+	'/pipeline/ai-interactions',
+	'/pipeline/settings/llm-prompts'
+];
 export type Role = 'admin' | 'editor' | 'viewer';
 
 /** What the sidebar needs to know about the person: kb-api's /v1/session. */
@@ -138,7 +145,7 @@ export function navFor(person: Person, qdrant: boolean, path: string): NavGroup[
 									'AI Management',
 									at('/pipeline/ai-management'),
 									'sparkles',
-									under(path, at('/pipeline/ai-management'))
+									AI_TABS.some((tab) => under(path, at(tab)))
 								),
 								item('Agent editor', at('/agents/reader'), 'waypoints', under(path, at('/agents'))),
 								item('Activity', at('/activity'), 'activity', under(path, at('/activity'))),

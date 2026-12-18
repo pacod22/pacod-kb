@@ -86,3 +86,161 @@ export interface DocumentView {
 export interface Started {
 	job_id: string;
 }
+
+/** `GET /ai/gateway` (`gateway_status`): whether AI is set up, where, and the models in use. */
+export interface GatewayState {
+	configured?: boolean;
+	url?: string;
+	/** The models in use the gateway does not offer; null when its list cannot be read. */
+	models_missing?: string[] | null;
+	converter_model?: string;
+	converter_model_uses?: string | null;
+	security_model?: string;
+	security_model_uses?: string | null;
+	extract_model?: string;
+	extract_model_uses?: string | null;
+	converter_enabled?: boolean;
+	security_llm_enabled?: boolean;
+}
+
+/** Where a gateway setting comes from: set here, the deployment's, or none. */
+export type Source = 'console' | 'deployment' | 'none';
+
+/** `GET /ai/gateway/config` (`gateway_config.describe`): the connection, never its key. */
+export interface GatewayConnection {
+	configured?: boolean;
+	url?: { value?: string; source?: Source; default?: string };
+	api_key?: {
+		configured?: boolean;
+		source?: Source;
+		last4?: string | null;
+		deployment_configured?: boolean;
+		unreadable?: boolean;
+	};
+	agent_id?: { value?: string; source?: Source; default?: string };
+	/** Seconds, a float. */
+	idle_timeout_seconds?: { value?: number; source?: Source; default?: number };
+	/** A key can be stored here: the pipeline has a PIPELINE_API_SECRET. */
+	editable?: boolean;
+	bounds?: { idle_timeout_seconds?: { min?: number; max?: number } };
+}
+
+/** `POST /ai/gateway/ping`: the gateway's list, or one tiny completion (billed). */
+export interface Ping {
+	ok?: boolean;
+	mode?: string;
+	models?: string[];
+	templates?: string[];
+	latency_ms?: number;
+	model?: string;
+	model_served?: string | null;
+	request_id?: string | null;
+	cost?: number | null;
+	currency?: string | null;
+	reply?: string;
+	error?: string;
+	code?: string;
+}
+
+/** `GET /llm-config` (`_llm_state`): the models' settings in force, the deployment's, and the
+ * names to offer. */
+export interface LlmState {
+	effective?: Record<string, unknown>;
+	env_default?: Record<string, unknown>;
+	available_models?: string[];
+	/** Each `@template` and the model it uses. */
+	templates?: Record<string, string>;
+	/** Settings the reading agent's published version sets itself. */
+	managed?: string[];
+	broker_models?: { name?: string; provider?: string; price?: string; usable?: boolean }[];
+	broker_error?: string | null;
+}
+
+/** `GET /llm-prompts` (`_prompt_state`). */
+export interface Prompts {
+	prompts?: {
+		id?: string;
+		label?: string;
+		description?: string;
+		value?: string;
+		overridden?: boolean;
+		/** Set by the reading agent's published version. */
+		managed?: boolean;
+	}[];
+}
+
+/** A window of `GET /usage-events/overview`, or a table's row of the summary. */
+export interface Usage {
+	cost_usd?: number;
+	input_tokens?: number;
+	output_tokens?: number;
+	cached_tokens?: number;
+	event_count?: number;
+}
+
+/** `GET /usage-events/overview`: the hour, day, week and month so far. */
+export type UsageOverview = Partial<Record<'hour' | 'day' | 'week' | 'month', Usage>>;
+
+/** `GET /usage-events/summary`: one range, by bucket, model, provider, purpose and person. */
+export interface UsageSummary {
+	bucket?: string;
+	range_start?: string;
+	range_end?: string;
+	totals?: Usage;
+	timeseries?: (Usage & { bucket?: string; tokens?: number })[];
+	/** The top 8 models, then `Other`: a value for each bucket. */
+	model_series?: { model?: string; cost_usd?: number[]; tokens?: number[] }[];
+	by_model?: (Usage & { model?: string })[];
+	by_provider?: (Usage & { provider?: string })[];
+	by_purpose?: (Usage & { purpose?: string })[];
+	by_user?: (Usage & { user_id?: string })[];
+	provider_options?: string[];
+	model_options?: string[];
+}
+
+/** An AI call, as `GET /ai-interactions` lists it (`_ai_interaction_summary`). */
+export interface Interaction {
+	id?: number;
+	created_at?: string;
+	provider?: string;
+	model?: string;
+	purpose?: string;
+	model_role?: string | null;
+	status?: string;
+	input_tokens?: number;
+	output_tokens?: number;
+	cached_tokens?: number;
+	cost_usd?: number;
+	currency?: string | null;
+	cost_source?: string;
+	model_served?: string | null;
+	request_id?: string | null;
+	turn_id?: string | null;
+	doc_id?: string | null;
+	user_id?: string | null;
+	/** Made for a space: its texts are Activity's. */
+	level?: boolean;
+	duration_ms?: number;
+	finish_reason?: string | null;
+	error?: string | null;
+}
+
+/** `GET /ai-interactions/{id}` (`_ai_interaction_detail`): with what it was sent and answered. */
+export interface InteractionDetail extends Interaction {
+	request_system?: string | null;
+	request_user?: string | null;
+	response_text?: string | null;
+	temperature?: number | null;
+	max_tokens?: number | null;
+	meta_json?: string | null;
+}
+
+/** `GET /ai-interactions`: a page of calls, newest first, and the filters' choices. */
+export interface Interactions {
+	interactions?: Interaction[];
+	total?: number;
+	limit?: number;
+	offset?: number;
+	purpose_options?: string[];
+	provider_options?: string[];
+}

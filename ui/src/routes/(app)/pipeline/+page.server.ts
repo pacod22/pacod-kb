@@ -6,6 +6,7 @@ import type { Collections, Projects, Settings } from '#lib/api/pipeline.ts';
 import { lastText } from '#lib/levels/publishing.ts';
 import { countsOf, yes } from '#lib/pipeline/dashboard.ts';
 import { pipelineOf } from '#lib/server/clients.ts';
+import { soft } from '#lib/server/read.ts';
 import {
 	convertWithoutIndex,
 	rebuild,
@@ -16,27 +17,6 @@ import {
 	switchTo
 } from '#lib/server/maintenance.ts';
 import type { Actions, PageServerLoad } from './$types';
-
-/** An answer read as the Python UI read it: its JSON when it is a 200 with an object, else what
- * the page shows instead. The dashboard never fails for one of them. */
-async function soft<T extends object>(
-	call: Promise<{ data?: unknown; response: Response }>,
-	instead: T
-): Promise<T> {
-	try {
-		const { data, response } = await call;
-		if (
-			response.status === 200 &&
-			data !== null &&
-			typeof data === 'object' &&
-			!Array.isArray(data)
-		)
-			return data as T;
-	} catch {
-		// Not JSON: as a refusal.
-	}
-	return instead;
-}
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const pipeline = pipelineOf(locals);

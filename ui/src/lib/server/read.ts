@@ -23,3 +23,24 @@ export async function act(
 		return fail(response.status, { message: problemText(e, response.status, service) });
 	return { done };
 }
+
+/** An answer read as the Python UI's `_get_json` read it: its JSON when it is a 200 with an
+ * object, else what the page shows instead. A page never fails for one of them. */
+export async function soft<T extends object>(
+	call: Promise<{ data?: unknown; response: Response }>,
+	instead: T
+): Promise<T> {
+	try {
+		const { data, response } = await call;
+		if (
+			response.status === 200 &&
+			data !== null &&
+			typeof data === 'object' &&
+			!Array.isArray(data)
+		)
+			return data as T;
+	} catch {
+		// Not JSON: as a refusal.
+	}
+	return instead;
+}
