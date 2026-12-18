@@ -163,6 +163,20 @@ describe('routePath', () => {
 				expect(needOf(method, routePath(route)), route).toBe('person');
 	});
 
+	it('lets AI Management through the pipeline’s gate (its group left out); each load and action asks for an admin itself', () => {
+		for (const route of [
+			'/(app)/pipeline/(ai)/ai-management',
+			'/(app)/pipeline/(ai)/usage/summary',
+			'/(app)/pipeline/(ai)/ai-interactions',
+			'/(app)/pipeline/(ai)/ai-interactions/detail/[interaction_id]',
+			'/(app)/pipeline/(ai)/settings/llm-prompts',
+			'/(app)/pipeline/(ai)/settings/llm-config'
+		]) {
+			expect(needOf('GET', routePath(route)), route).toBe('viewer');
+			expect(needOf('POST', routePath(route)), route).toBe('editor');
+		}
+	});
+
 	it('holds Activity to admins: its runs hold what private spaces say', () => {
 		for (const route of [
 			'/(app)/activity',

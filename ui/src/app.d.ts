@@ -26,6 +26,11 @@ declare global {
 			 */
 			refused: Refusal | null;
 		}
+
+		interface PageState {
+			/** An AI call opened over the calls' list (shallow routing): its page's data. */
+			call?: Record<string, unknown>;
+		}
 	}
 }
 
