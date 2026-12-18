@@ -24,6 +24,19 @@ export function got(d: unknown, key: string): unknown {
 	return isDict(d) && Object.hasOwn(d, key) ? d[key] : undefined;
 }
 
+/** `container[key]` in a template (Jinja's `getitem`): a dict's item, or a list's item or a
+ * string's character by an int index (True is 1; from the end when negative); undefined where
+ * Jinja gave Undefined. */
+export function subscript(container: unknown, key: unknown): unknown {
+	const indexed =
+		typeof container === 'string' ? [...container] : Array.isArray(container) ? container : null;
+	if (indexed !== null)
+		return typeof key === 'boolean' || (typeof key === 'number' && Number.isInteger(key))
+			? indexed.at(Number(key))
+			: undefined;
+	return typeof key === 'string' ? got(container, key) : undefined;
+}
+
 /** `d.get(key, otherwise)`. */
 function getOr(d: unknown, key: string, otherwise: unknown): unknown {
 	const value = got(d, key);
@@ -54,7 +67,7 @@ export function percent(value: unknown, digits: number): string | null {
 
 /** `str(value)` of what a pipeline's refusal named: None when it named nothing. */
 function str(value: unknown): string {
-	return value === undefined || value === null ? 'None' : jinja.shown(value);
+	return value === undefined ? 'None' : jinja.shown(value);
 }
 
 /** `for x in value`: a list's items, a string's characters, a dict's keys; null where Python
@@ -109,8 +122,6 @@ export function lastOf(form: FormData): Map<string, string> {
 	return out;
 }
 
-const KEY_ACTIONS = new Set(['keep', 'set', 'deployment']);
-
 /** What a gateway field becomes: a value, or null for the deployment's. */
 export type GatewayBody = {
 	url?: string | null;
@@ -153,8 +164,8 @@ export function gatewayBody(form: Map<string, string>): {
 			if (idle !== current) body.idle_timeout_seconds = idle;
 		}
 	}
-	let action = form.get('key_action') ?? 'keep';
-	if (!KEY_ACTIONS.has(action)) action = 'keep';
+	// An action not known is Keep (`_KEY_ACTIONS`): only these two change the key.
+	const action = form.get('key_action');
 	if (action === 'set') {
 		const key = py.strip(get('api_key'));
 		if (!key) return { body, error: 'Enter the key, or choose Keep.' };
@@ -334,7 +345,7 @@ export function gatewayOf(state: unknown, conn: unknown): GatewayView {
 		name: jinja.shown(or(got(state, key), '—')),
 		uses: jinja.truthy(got(state, `${key}_uses`)) ? jinja.shown(got(state, `${key}_uses`)) : null
 	});
-	const missing = or(got(state, 'models_missing'), []);
+	const missing = got(state, 'models_missing');
 	return {
 		configured: jinja.truthy(got(state, 'configured')),
 		address: jinja.shown(or(got(state, 'url'), '—')),
@@ -536,9 +547,7 @@ export function modelsOf(state: unknown, typed?: Dict): ModelsView {
 			blank: blank === null ? null : { value: '', label: blank, selected: !jinja.truthy(current) },
 			templates: listed
 				.filter((m) => contains(templates, m))
-				.map((m) =>
-					option(m, `${jinja.shown(m)} — uses ${jinja.shown(got(templates, m as string))}`)
-				),
+				.map((m) => option(m, `${jinja.shown(m)} — uses ${jinja.shown(subscript(templates, m))}`)),
 			models: listed.filter((m) => !contains(templates, m)).map((m) => option(m, jinja.shown(m))),
 			broker: missing.map((b) => {
 				const price = got(b, 'price');
@@ -783,7 +792,7 @@ export function callRowOf(r: unknown): CallRow {
 }
 
 export function callsOf(state: unknown): unknown[] {
-	return items(getOr(or(state, {}), 'interactions', [])) ?? [];
+	return items(got(state, 'interactions')) ?? [];
 }
 
 export interface CallsPaging {

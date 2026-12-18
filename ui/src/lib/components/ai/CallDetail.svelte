@@ -5,7 +5,6 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { at } from '#lib/paths.ts';
 	import { callOf } from '#lib/pipeline/ai.ts';
-	import * as py from '#lib/python.ts';
 
 	interface Props {
 		call: unknown;
@@ -43,7 +42,7 @@
 	</dl>
 
 	<p class="small">
-		<a href={at(`/activity/of-call/${py.quote(x.id, '')}`)}>
+		<a href={at(`/activity/of-call/${encodeURIComponent(x.id)}`)}>
 			<Icon name="activity" size={14} /> The run it was made in, in Activity
 		</a>
 	</p>
