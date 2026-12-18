@@ -148,6 +148,12 @@ describe('routePath', () => {
 		for (const route of ['/(app)/pipeline/documents', '/(app)/pipeline/documents/[doc_id]'])
 			expect(needOf('POST', routePath(route)), route).toBe('editor');
 	});
+
+	it('lets a viewer search: the Search page and its POST are a read', () => {
+		expect(needOf('GET', routePath('/(app)/pipeline/query'))).toBe('viewer');
+		expect(needOf('POST', routePath('/(app)/pipeline/query'))).toBe('viewer');
+		expect(needOf('POST', routePath('/(app)/pipeline/query/elsewhere'))).toBe('editor');
+	});
 });
 
 describe('refusalOf', () => {

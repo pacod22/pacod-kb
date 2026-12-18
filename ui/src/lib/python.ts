@@ -137,6 +137,23 @@ export function int(value: unknown): bigint | null {
 	return read !== null && INTEGER.test(read) ? BigInt(read.replaceAll('_', '')) : null;
 }
 
+const WHITE_SPACE =
+	/^[\t\n\v\f\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
+const LAX_INTEGER = /^[+-]?\d(?:_?\d)*(?:\.0+)?$/;
+
+/**
+ * pydantic's int of a string (lax mode: what FastAPI made of a form field typed `int`): Unicode's
+ * White_Space trimmed (not Python's \x1c to \x1f), a sign, ASCII digits with an underscore only
+ * between two, and a fraction of zeros allowed ("5.0", not "5."). Null where pydantic refused it,
+ * and also where it read a run of leading zeros leniently ("0-5" as -5, "0__5" as 5): no form
+ * sends such text (a number field sends a number or nothing).
+ */
+export function laxInt(text: string): bigint | null {
+	const read = text.replace(WHITE_SPACE, '');
+	if (!LAX_INTEGER.test(read)) return null;
+	return BigInt(read.replace(/\.0+$/, '').replaceAll('_', ''));
+}
+
 /** text[:n]: the first n characters, as Python counts them (code points, not UTF-16 units). */
 export function head(text: string, n: number): string {
 	let out = '';
@@ -191,6 +208,31 @@ export function round(x: number, digits: number): number {
 	const twice = 2n * (scaled % unit);
 	if (twice > unit || (twice === unit && whole % 2n === 1n)) whole += 1n;
 	return Number(`${negative ? '-' : ''}${whole}e-${digits}`);
+}
+
+/**
+ * '%.Nf' % x (Jinja's `"%.2f"|format(x)`): x's exact binary value to `digits` decimals, a tie to
+ * the even one (0.125 is "0.12", where toFixed() gives "0.13"), every digit written (toFixed()
+ * turns to an exponent from 1e21), a negative zero's sign kept ("-0.00").
+ */
+export function fixed(x: number, digits: number): string {
+	if (Number.isNaN(x)) return 'nan';
+	if (!Number.isFinite(x)) return x > 0 ? 'inf' : '-inf';
+	const { negative, mantissa, exponent } = exactly(x);
+	const scale = 10n ** BigInt(digits);
+	let whole: bigint;
+	if (exponent >= 0) whole = (mantissa << BigInt(exponent)) * scale;
+	else {
+		const scaled = mantissa * scale;
+		const unit = 1n << BigInt(-exponent);
+		whole = scaled / unit;
+		const twice = 2n * (scaled % unit);
+		if (twice > unit || (twice === unit && whole % 2n === 1n)) whole += 1n;
+	}
+	const written = whole.toString().padStart(digits + 1, '0');
+	const point = written.length - digits;
+	const fraction = digits > 0 ? `.${written.slice(point)}` : '';
+	return `${negative ? '-' : ''}${written.slice(0, point)}${fraction}`;
 }
 
 /**

@@ -2084,6 +2084,25 @@ main.content > div:empty,
 	font-size: var(--text-xs);
 }
 
+/* Search results. */
+.q-result-breadcrumb {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
+.q-result-text {
+	max-height: 4.5rem;
+	overflow: hidden;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.q-result-meta,
+.q-result-rank {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
 /* A document's Markdown body. */
 .doc-body-pre {
 	max-height: 32rem;

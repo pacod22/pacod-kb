@@ -1,7 +1,7 @@
 // Jinja's own answers (generated from the Python UI's template environment): what a template
 // made of a JSON value with {% if %}, {{ }}, ==, | int and tojson(indent=2).
 import { describe, expect, it } from 'vitest';
-import { equal, int, shown, tojson, truthy } from './jinja.ts';
+import { equal, int, joined, shown, tojson, truthy } from './jinja.ts';
 
 describe('Jinja, for JSON values', () => {
 	it('is true and false as Python is', () => {
@@ -213,5 +213,30 @@ describe('Jinja, for JSON values', () => {
 		expect(int({ a: 1 })).toBe(0n);
 		// A key the dict does not have: Jinja raised UndefinedError, the Python UI answered 500.
 		expect(int(undefined)).toBe(0n);
+	});
+
+	it('shows a number with a fraction as Python’s repr, and joins as | join does', () => {
+		expect(shown(0.1)).toBe('0.1');
+		expect(shown(1.5)).toBe('1.5');
+		expect(shown(1e-5)).toBe('1e-05');
+		expect(shown(1.5e-7)).toBe('1.5e-07');
+		expect(shown(0.0001)).toBe('0.0001');
+		expect(shown(0.00012)).toBe('0.00012');
+		expect(shown(123.456)).toBe('123.456');
+		expect(shown(-2.5e-10)).toBe('-2.5e-10');
+		expect(shown(3.14159)).toBe('3.14159');
+		expect(shown(1.2345678901234567)).toBe('1.2345678901234567');
+		expect(shown(1e-300)).toBe('1e-300');
+		expect(shown(2.5e300)).toBe('2.5e+300');
+		expect(joined(['a', 'b'], ' › ')).toBe('a \u203a b');
+		expect(joined('abc', ' › ')).toBe('a \u203a b \u203a c');
+		expect(joined('', ' › ')).toBe('');
+		expect(joined([], ' › ')).toBe('');
+		expect(joined({ x: 1, y: 2 }, ' › ')).toBe('x \u203a y');
+		expect(joined([null, true, false, 1, 2.5, 1e-5, '\u00e9', '<b>'], ' › ')).toBe(
+			'None \u203a True \u203a False \u203a 1 \u203a 2.5 \u203a 1e-05 \u203a \u00e9 \u203a <b>'
+		);
+		expect(joined('\ud83d\ude00x', ' › ')).toBe('\ud83d\ude00 \u203a x');
+		expect(joined(undefined, ' › ')).toBe('');
 	});
 });

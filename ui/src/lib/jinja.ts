@@ -20,8 +20,10 @@ export function truthy(value: unknown): boolean {
 
 /**
  * `{{ value }}`: Python's str of it. A key the dict does not have is Jinja's Undefined, shown as
- * nothing; None, True and False are spelt as Python spells them. A list or dict, which Python shows
- * in its own notation, is shown as JSON: the pipeline puts none where a page shows one.
+ * nothing; None, True and False are spelt as Python spells them; a number with a fraction as
+ * Python's repr ("1e-05"). A whole number is written as an int (JSON.parse cannot tell 1 from
+ * 1.0). A list or dict, which Python shows in its own notation, is shown as JSON: the pipeline
+ * puts none where a page shows one.
  */
 export function shown(value: unknown): string {
 	if (value === undefined) return '';
@@ -29,8 +31,26 @@ export function shown(value: unknown): string {
 	if (value === true) return 'True';
 	if (value === false) return 'False';
 	if (typeof value === 'string') return value;
-	if (typeof value === 'number') return String(value);
+	if (typeof value === 'number')
+		return Number.isInteger(value) ? String(value) : py.floatRepr(value);
 	return JSON.stringify(value);
+}
+
+/**
+ * `{{ value | join(sep) }}`: what iterating it gives (a list's items, a string's characters, a
+ * dict's keys; a missing key nothing), each shown as `{{ }}` shows it, between `sep`. Anything else
+ * (None, a number) is nothing here, where Python raised.
+ */
+export function joined(value: unknown, sep: string): string {
+	const items =
+		typeof value === 'string'
+			? [...value]
+			: Array.isArray(value)
+				? value
+				: value !== null && typeof value === 'object'
+					? Object.keys(value)
+					: [];
+	return items.map(shown).join(sep);
 }
 
 /**
