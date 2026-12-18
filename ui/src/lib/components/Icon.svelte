@@ -26,8 +26,10 @@
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import Database from '@lucide/svelte/icons/database';
 	import Download from '@lucide/svelte/icons/download';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import FileDown from '@lucide/svelte/icons/file-down';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import FlaskConical from '@lucide/svelte/icons/flask-conical';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
@@ -36,6 +38,7 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import GraduationCap from '@lucide/svelte/icons/graduation-cap';
 	import Handshake from '@lucide/svelte/icons/handshake';
+	import History from '@lucide/svelte/icons/rotate-ccw-clock';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import Info from '@lucide/svelte/icons/info';
 	import Landmark from '@lucide/svelte/icons/landmark';
@@ -56,10 +59,14 @@
 	import Newspaper from '@lucide/svelte/icons/newspaper';
 	import PackageIcon from '@lucide/svelte/icons/package';
 	import Paperclip from '@lucide/svelte/icons/paperclip';
+	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import Rocket from '@lucide/svelte/icons/rocket';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import Save from '@lucide/svelte/icons/save';
+	import Scan from '@lucide/svelte/icons/scan';
 	import Search from '@lucide/svelte/icons/search';
 	import Shapes from '@lucide/svelte/icons/shapes';
 	import Share2 from '@lucide/svelte/icons/share-2';
@@ -108,8 +115,10 @@
 		cpu: Cpu,
 		database: Database,
 		download: Download,
+		ellipsis: Ellipsis,
 		'external-link': ExternalLink,
 		'eye-off': EyeOff,
+		'file-down': FileDown,
 		'file-text': FileText,
 		'flask-conical': FlaskConical,
 		'folder-kanban': FolderKanban,
@@ -118,6 +127,7 @@
 		globe: Globe,
 		'graduation-cap': GraduationCap,
 		handshake: Handshake,
+		history: History,
 		inbox: Inbox,
 		info: Info,
 		landmark: Landmark,
@@ -138,10 +148,14 @@
 		newspaper: Newspaper,
 		package: PackageIcon,
 		paperclip: Paperclip,
+		'pen-line': PenLine,
 		pencil: Pencil,
 		plus: Plus,
 		'refresh-cw': RefreshCw,
 		rocket: Rocket,
+		'rotate-ccw': RotateCcw,
+		save: Save,
+		scan: Scan,
 		search: Search,
 		shapes: Shapes,
 		'share-2': Share2,

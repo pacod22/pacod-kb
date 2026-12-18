@@ -315,3 +315,118 @@ export interface BrokerSearch {
 	hits?: BrokerFacts[];
 	broker_error?: string | null;
 }
+
+/** A setting of a step, as the registry gives it: pydantic's JSON schema of it (an optional
+ * one's type and limits in `anyOf`), with kb's `x-widget` and `x-target` (the value it sets, as
+ * `group.name`). */
+export interface AgentSetting {
+	title?: string;
+	type?: string;
+	anyOf?: AgentSetting[];
+	minimum?: number;
+	maximum?: number;
+	enum?: unknown[];
+	'x-widget'?: string;
+	'x-target'?: string;
+}
+
+/** A kind of step (`pipeline/agents/registry.py` `NodeType`, as `registry_payload` gives it). */
+export interface AgentNodeType {
+	type: string;
+	label: string;
+	description: string;
+	category: string;
+	/** May be switched off. */
+	toggleable: boolean;
+	/** Where it runs: `pipeline` or `kb-api`. */
+	where: string;
+	config_schema: { properties?: Record<string, AgentSetting> };
+}
+
+/** `GET /agents/registry`: the steps, the prompts they set (`value`: AI Management's text now,
+ * which a step that sets none inherits) and the gateway's models. */
+export interface AgentRegistry {
+	template: string;
+	node_types: AgentNodeType[];
+	prompts?: Record<string, { label: string; description: string; default: string; value: string }>;
+	models?: { id: string; kind: string }[];
+}
+
+/** A step of the draft (`pipeline/agents/graph.py`). */
+export interface AgentNode {
+	id: string;
+	type: string;
+	enabled: boolean;
+	config?: Record<string, unknown>;
+}
+
+/** The reading agent's definition: its steps and what it is shown by. */
+export interface AgentGraph {
+	schema_version: number;
+	template: string;
+	meta?: { name?: string; description?: string };
+	nodes: AgentNode[];
+}
+
+/** What is wrong with a definition (`pipeline/agents/validate.py` `GraphIssue`). */
+export interface AgentIssue {
+	code: string;
+	message: string;
+	node_id: string | null;
+	field: string | null;
+	/** error or warning. */
+	severity: string;
+}
+
+/** A version of the reading agent (`pipeline/agents/store.py`). */
+export interface AgentVersion {
+	id: number;
+	number: number;
+	kind: string;
+	revision: number;
+	note: string | null;
+	created_at: string;
+	created_by: string | null;
+	retired: boolean;
+}
+
+/** `GET /agents/reader`: the draft, its revision and issues, the published and dev versions. */
+export interface AgentReader {
+	id: string;
+	template: string;
+	draft: AgentGraph;
+	revision: number;
+	published: AgentVersion | null;
+	dev: AgentVersion | null;
+	updated_at: string | null;
+	updated_by: string | null;
+	issues?: AgentIssue[];
+}
+
+/** One way the draft differs from the published version (`_differences`): its name or
+ * description (`meta`), a prompt by name alone (`text`), another value, or a step on or off. */
+export interface AgentDifference {
+	meta?: string;
+	step?: string;
+	on?: boolean;
+	target?: string;
+	text?: boolean;
+	value?: unknown;
+	prod?: unknown;
+}
+
+/** `GET /agents/reader/effective?source=…`: every setting as a reading by that source runs with
+ * it (`base`: what a blank setting inherits), and how that differs from the published version. */
+export interface AgentEffective {
+	source: string;
+	version: number | null;
+	values?: Record<string, unknown>;
+	diff_vs_prod?: AgentDifference[];
+}
+
+/** `PUT /agents/reader/draft` and the draft's other changes: the new revision, and the issues of
+ * what was saved. */
+export interface AgentSaved {
+	revision: number;
+	issues?: AgentIssue[];
+}

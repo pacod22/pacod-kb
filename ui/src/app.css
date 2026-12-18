@@ -2814,6 +2814,992 @@ svg.graph.moving {
 	opacity: 0.25;
 }
 
+/* ── The Agent editor (web/static/style.css's) ──────────────────────── */
+
+/* The editor fills the page below the top bar, the whole width, as pacod-ap's does: a header,
+   then the steps' palette, the canvas and the side panel side by side. */
+main.content:has(> .agent-editor) {
+	max-width: none;
+	height: calc(100dvh - var(--topbar-height));
+	padding: var(--space-4) var(--space-5);
+	gap: 0;
+}
+
+.agent-editor {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-height: 0;
+}
+
+.agent-editor .mono {
+	font-family: var(--font-mono);
+}
+
+/* Each kind of step by its colour (registry.NodeType.category). */
+/* kb's categories (pipeline/agents/registry.py); web/static/style.css named pacod-ap's
+   (route, context, check, loop), so it coloured the agent's card alone. */
+.agent-editor [data-category] {
+	--agent-hue: var(--text-muted);
+}
+.agent-editor [data-category='input'] {
+	--agent-hue: var(--series-1);
+}
+.agent-editor [data-category='generate'] {
+	--agent-hue: var(--accent);
+}
+.agent-editor [data-category='tool'] {
+	--agent-hue: var(--series-6);
+}
+.agent-editor [data-category='policy'] {
+	--agent-hue: var(--series-3);
+}
+.agent-editor [data-category='output'] {
+	--agent-hue: var(--series-5);
+}
+
+/* The header: the agent's name and state, its issues, then Save, Deploy to dev, Publish. */
+.agent-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.agent-title {
+	min-width: 0;
+}
+
+.agent-title h1 {
+	overflow: hidden;
+	font-size: 1rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.agent-sub {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.375rem;
+	color: var(--text-muted);
+	font-size: var(--caption-size);
+}
+
+.agent-state {
+	padding: 0 0.375rem;
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-muted);
+	font-weight: 600;
+}
+
+.agent-state.good {
+	background: var(--success-soft);
+	color: var(--success);
+}
+
+.agent-state.warn {
+	background: var(--warning-soft);
+	color: var(--warning);
+}
+
+.agent-dirty {
+	color: var(--warning);
+}
+
+.agent-count {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--text-xs);
+}
+
+.agent-count:empty {
+	display: none;
+}
+
+.agent-count.bad {
+	color: var(--danger);
+}
+.agent-count.warn {
+	color: var(--warning);
+}
+
+.agent-menu {
+	position: relative;
+}
+
+.agent-menu > summary {
+	list-style: none;
+}
+
+.agent-menu > summary::-webkit-details-marker {
+	display: none;
+}
+
+.agent-menu-panel {
+	position: absolute;
+	top: calc(100% + var(--space-1));
+	right: 0;
+	z-index: 30;
+	width: 15rem;
+	padding: var(--space-1);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow-sm);
+}
+
+.agent-menu-panel .panel-item {
+	font-size: var(--text-xs);
+}
+
+/* Inherit everything is a form of its own: its button stands in the list as the others do. */
+.agent-menu-panel form {
+	display: contents;
+}
+
+/* What the last change said, until dismissed. */
+.agent-banner {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: 0.375rem var(--space-3);
+	border-radius: var(--radius-sm);
+	background: var(--tone-soft);
+	color: var(--tone);
+	font-size: var(--text-xs);
+}
+
+.agent-banner-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.agent-banner .btn-link {
+	color: inherit;
+	font-size: var(--caption-size);
+	text-decoration: underline;
+}
+
+/* The three columns. */
+.agent-body {
+	display: flex;
+	flex: 1;
+	gap: var(--space-2);
+	min-height: 0;
+}
+
+.agent-palette,
+.agent-panel {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+
+.agent-palette {
+	width: 14rem;
+}
+
+.agent-panel {
+	width: 23.75rem;
+}
+
+/* The palette: the steps by kind. */
+.agent-palette-head {
+	padding: var(--space-2) var(--space-3);
+	border-bottom: 1px solid var(--border);
+	color: var(--text-muted);
+	font-family: var(--font);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.agent-palette-body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--space-3);
+	overflow-y: auto;
+	padding: var(--space-2);
+}
+
+.agent-caption {
+	margin: 0 0 var(--space-1);
+	padding: 0 var(--space-1);
+	color: var(--agent-hue);
+	font-family: var(--font);
+	font-size: 0.625rem;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.agent-palette-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: 0;
+	list-style: none;
+}
+
+.agent-palette-item {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	width: 100%;
+	padding: 0.375rem var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+	color: var(--text);
+	font-size: var(--text-xs);
+	text-align: left;
+	cursor: pointer;
+	transition:
+		border-color 0.15s,
+		background-color 0.15s;
+}
+
+.agent-palette-item:hover {
+	border-color: var(--border-strong);
+}
+
+.agent-palette-item[aria-current='true'] {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+}
+
+.agent-palette-item .truncate {
+	flex: 1;
+}
+
+.agent-on {
+	display: inline-flex;
+	color: var(--accent);
+}
+
+.agent-off {
+	color: var(--text-faint);
+	font-size: 0.625rem;
+}
+
+[data-enabled='true'] .agent-off,
+[data-enabled='false'] .agent-on {
+	display: none;
+}
+
+.agent-palette-foot {
+	padding: var(--space-2) var(--space-3);
+	border-top: 1px solid var(--border);
+	color: var(--text-faint);
+	font-size: var(--caption-size);
+}
+
+/* The canvas: Svelte Flow over a dotted ground that pans and zooms (Canvas.svelte), the cards
+   on it where `layOut` puts them. */
+.agent-canvas {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background-color: var(--bg);
+	/* Svelte Flow's colours in kb's tokens: the ground (its own is near black in the dark
+	   theme), its dots, the edges and where they meet a card. */
+	--xy-background-color: transparent;
+	--xy-background-pattern-color: var(--border-strong);
+	--xy-edge-stroke: var(--text-faint);
+	--xy-handle-background-color: var(--text-muted);
+	--xy-handle-border-color: var(--surface);
+}
+
+/* A tool or a policy the agent uses as it sees fit: dashed. */
+.agent-canvas .svelte-flow__edge.uses .svelte-flow__edge-path {
+	stroke-dasharray: 4 3;
+}
+
+.agent-canvas .svelte-flow__node .agent-node {
+	position: relative;
+}
+
+.agent-node {
+	position: absolute;
+	width: 200px;
+	border: 1px solid var(--border-strong);
+	border-top: 3px solid var(--agent-hue);
+	border-radius: 0.5rem;
+	background: var(--surface);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+	cursor: default;
+	transition:
+		box-shadow 0.15s,
+		opacity 0.15s;
+}
+
+.agent-node[aria-current='true'] {
+	border-color: var(--accent);
+	border-top-color: var(--agent-hue);
+	box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.agent-node[data-enabled='false'] {
+	opacity: 0.5;
+}
+
+.agent-node-main {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	min-height: 56px;
+	padding: var(--space-2) 3.25rem var(--space-2) var(--space-3);
+	border: 0;
+	border-radius: 0 0 0.5rem 0.5rem;
+	background: transparent;
+	color: var(--text);
+	text-align: left;
+	cursor: pointer;
+}
+
+.agent-node-label,
+.agent-node-chip {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.agent-node-label {
+	font-size: var(--text-xs);
+	font-weight: 600;
+}
+
+.agent-node-chip {
+	color: var(--text-muted);
+	font-family: var(--font-mono);
+	font-size: 0.625rem;
+}
+
+.agent-node-cat {
+	margin-top: 0.125rem;
+	color: var(--agent-hue);
+	font-size: 0.625rem;
+	letter-spacing: 0.025em;
+	text-transform: uppercase;
+}
+
+.agent-node-side {
+	position: absolute;
+	top: var(--space-2);
+	right: var(--space-3);
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--space-1);
+}
+
+.agent-node-count {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.125rem;
+	font-size: 0.625rem;
+	font-weight: 600;
+}
+
+.agent-node-count > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.125rem;
+}
+
+.agent-node-count:empty {
+	display: none;
+}
+
+.agent-node-count.bad {
+	color: var(--danger);
+}
+.agent-node-count.warn {
+	color: var(--warning);
+}
+
+/* A step's on/off switch, on its card. */
+.agent-switch {
+	position: relative;
+	width: 1.75rem;
+	height: 1rem;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: var(--border-strong);
+	cursor: pointer;
+	transition: background-color 0.15s;
+}
+
+.agent-switch::after {
+	content: '';
+	position: absolute;
+	top: 0.125rem;
+	left: 0.125rem;
+	width: 0.75rem;
+	height: 0.75rem;
+	border-radius: 50%;
+	background: var(--surface);
+	transition: left 0.15s;
+}
+
+.agent-switch[aria-pressed='true'] {
+	background: var(--accent);
+}
+
+.agent-switch[aria-pressed='true']::after {
+	left: 0.875rem;
+	background: var(--on-accent);
+}
+
+/* Where an edge meets a card. */
+.agent-handle {
+	width: 6px;
+	height: 6px;
+	min-width: 0;
+	min-height: 0;
+	border: 1px solid var(--surface);
+	border-radius: 50%;
+	background: var(--text-muted);
+	pointer-events: none;
+}
+
+.agent-controls {
+	position: absolute;
+	bottom: var(--space-3);
+	left: var(--space-3);
+	z-index: 5;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.agent-controls button {
+	display: grid;
+	place-items: center;
+	width: 1.625rem;
+	height: 1.625rem;
+	padding: 0;
+	border: 0;
+	border-bottom: 1px solid var(--border);
+	background: transparent;
+	color: var(--text);
+	cursor: pointer;
+}
+
+.agent-controls button:last-child {
+	border-bottom: 0;
+}
+
+.agent-controls button:hover {
+	background: var(--surface-2);
+}
+
+/* The side panel: Step, Agent, Versions and Test. */
+.agent-tabs {
+	flex: none;
+}
+
+.agent-tabs .tab {
+	flex: 1;
+	padding: var(--space-2) var(--space-1);
+	font-family: var(--font);
+	font-size: var(--caption-size);
+	font-weight: 500;
+	letter-spacing: 0;
+	text-align: center;
+}
+
+.agent-panel-body {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--space-3);
+}
+
+.agent-pane,
+.agent-versions,
+.agent-test {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.agent-panel :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), select, textarea) {
+	font-size: var(--text-xs);
+}
+
+.agent-panel :is(input.sm, select.sm) {
+	min-height: 2rem;
+}
+
+.agent-panel textarea.mono {
+	font-size: var(--caption-size);
+}
+
+.agent-panel .field > label {
+	font-size: 0.625rem;
+}
+
+.agent-faint {
+	color: var(--text-faint);
+	font-size: var(--caption-size);
+}
+
+.agent-pane-title {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	font-family: var(--font);
+	font-size: var(--text-sm);
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.agent-sub-title {
+	color: var(--text-muted);
+	font-family: var(--font);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.agent-step-head {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+}
+
+.agent-step-head .agent-caption {
+	margin: 0;
+	padding: 0;
+	color: var(--text-faint);
+}
+
+.agent-step-title {
+	font-family: var(--font);
+	font-size: var(--text-sm);
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.agent-step-about {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
+.agent-step-head .agent-faint:first-of-type,
+.agent-enabled {
+	margin-top: var(--space-2);
+}
+
+.agent-enabled {
+	font-size: var(--text-xs);
+}
+
+.agent-step-issues {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.agent-step-issues:empty {
+	display: none;
+}
+
+.agent-issue {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.375rem;
+	color: var(--tone);
+	font-size: var(--caption-size);
+}
+
+.agent-issue svg {
+	flex: none;
+	margin-top: 0.125rem;
+}
+
+/* The AI assistant: it writes a step's texts, as suggestions to apply. */
+.agent-assist {
+	display: flex;
+	flex-direction: column;
+	gap: 0.375rem;
+	padding: 0.625rem;
+	border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+	border-radius: var(--radius-sm);
+	background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.agent-assist-head {
+	display: flex;
+	align-items: center;
+	gap: 0.375rem;
+	font-size: var(--text-xs);
+	font-weight: 600;
+}
+
+.agent-assist-head > svg {
+	color: var(--accent);
+}
+
+.agent-assist-head > span {
+	flex: 1;
+}
+
+.agent-assist-foot {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.agent-assist-foot .agent-faint {
+	flex: 1;
+	font-size: 0.625rem;
+}
+
+.agent-assist-result {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.agent-assist-result > .btn {
+	align-self: flex-start;
+}
+
+.agent-assist-notes {
+	color: var(--text-muted);
+	font-size: var(--caption-size);
+	font-style: italic;
+}
+
+.agent-assist-error {
+	color: var(--danger);
+	font-size: var(--caption-size);
+}
+
+.agent-suggestion {
+	padding: var(--space-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+}
+
+.agent-suggestion-head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-bottom: var(--space-1);
+	font-size: var(--caption-size);
+	font-weight: 500;
+}
+
+.agent-suggestion-head > span:first-child {
+	flex: 1;
+}
+
+.agent-applied {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	color: var(--success);
+}
+
+.agent-suggestion-text {
+	max-height: 12rem;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	border: 0;
+	background: none;
+	color: var(--text-muted);
+	font-family: var(--font-mono);
+	font-size: 0.625rem;
+	list-style: none;
+	white-space: pre-wrap;
+}
+
+ul.agent-suggestion-text {
+	white-space: normal;
+}
+
+/* A setting: inherited or set here, with Override and Inherit. */
+.agent-field {
+	padding: 0.625rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+}
+
+.agent-field-head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-bottom: 0.375rem;
+}
+
+.agent-field-title {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--text-xs);
+	font-weight: 500;
+}
+
+.agent-pill {
+	padding: 0.125rem 0.375rem;
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-faint);
+	font-size: 0.625rem;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.agent-pill.own {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+
+.agent-link,
+.agent-icon-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: 0 var(--space-1);
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--accent);
+	font-size: var(--caption-size);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.agent-icon-btn {
+	padding: 0.125rem;
+}
+
+.agent-link:hover,
+.agent-icon-btn:hover {
+	background: var(--surface-2);
+	text-decoration: none;
+}
+
+.agent-link.quiet,
+.agent-assist-head .agent-icon-btn {
+	color: var(--text-muted);
+}
+
+.agent-field[data-own='true'] :is(.agent-pill.inherited, [data-agent-override], .agent-inherited),
+.agent-field[data-own='false'] :is(.agent-pill.own, [data-agent-inherit], .agent-own) {
+	display: none;
+}
+
+.agent-inherited-value {
+	overflow: hidden;
+	color: var(--text-faint);
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.agent-reveal {
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text-muted);
+	font-size: var(--caption-size);
+	text-align: left;
+	cursor: pointer;
+}
+
+.agent-reveal[aria-expanded='true'] .when-closed,
+.agent-reveal[aria-expanded='false'] .when-open {
+	display: none;
+}
+
+.agent-inherited-text {
+	max-height: 16rem;
+	margin-top: var(--space-1);
+	padding: var(--space-2);
+	overflow: auto;
+	border: 0;
+	border-radius: 4px;
+	color: var(--text-muted);
+	font-size: var(--caption-size);
+}
+
+.agent-own {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.agent-own > .agent-link {
+	align-self: flex-start;
+}
+
+.agent-map {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.agent-map-row {
+	display: grid;
+	gap: var(--space-1);
+}
+
+.agent-field-issue {
+	margin-top: var(--space-1);
+	color: var(--danger);
+	font-size: var(--caption-size);
+}
+
+.agent-field-issue:empty {
+	display: none;
+}
+
+/* The Agent tab. */
+.agent-rule {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--text-muted);
+	font-family: var(--font-mono);
+	font-size: 0.625rem;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.agent-rule::after {
+	content: '';
+	flex: 1;
+	border-top: 1px solid var(--border);
+}
+
+.agent-changes {
+	color: var(--text-muted);
+	font-size: var(--text-xs);
+}
+
+/* The Versions tab. */
+.agent-versions {
+	gap: var(--space-2);
+}
+
+.agent-version {
+	padding: var(--space-2) 0.625rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	font-size: var(--text-xs);
+}
+
+.agent-version-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.agent-version-head .agent-state {
+	font-size: 0.625rem;
+}
+
+.agent-version-when,
+.agent-version-note {
+	margin-top: 0.125rem;
+	color: var(--text-muted);
+}
+
+.agent-version-note {
+	font-style: italic;
+}
+
+.agent-version-actions {
+	display: flex;
+	gap: var(--space-1);
+	margin-top: 0.375rem;
+}
+
+.agent-versions .agent-sub-title {
+	margin-top: var(--space-2);
+}
+
+.agent-log {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: 0;
+	color: var(--text-muted);
+	font-size: var(--caption-size);
+	list-style: none;
+}
+
+.agent-log strong {
+	color: var(--text);
+	font-weight: 500;
+}
+
+/* The Test tab. */
+.agent-test-pick {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.agent-test #test-result {
+	font-size: var(--text-xs);
+}
+
+/* Narrower: no palette (as pacod-ap's below lg); narrow: the canvas above the panel. */
+@media (max-width: 64rem) {
+	.agent-palette {
+		display: none;
+	}
+}
+
+@media (max-width: 48rem) {
+	main.content:has(> .agent-editor) {
+		height: auto;
+	}
+	.agent-body {
+		flex-direction: column;
+	}
+	.agent-canvas {
+		flex: none;
+		height: 26rem;
+	}
+	.agent-panel {
+		width: auto;
+		overflow: visible;
+	}
+	.agent-panel-body {
+		overflow: visible;
+	}
+}
+
 /* ── Responsive ───────────────────────────────────────────────────── */
 
 @media (max-width: 48rem) {

@@ -188,6 +188,56 @@ export function quote(text: string, safe = '/'): string {
 	return out;
 }
 
+// What Python 3.13's str.isprintable() (Unicode 15.1) says no to: the categories it escapes in a
+// repr (other, separator but the space), and the characters it does not know yet, which
+// JavaScript (Unicode 16 on) prints.
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u;
+const NOT_YET =
+	/[\u088F\u0897\u0C5C\u0CDC\u1ACF-\u1ADD\u1AE0-\u1AEB\u1B4E-\u1B4F\u1B7F\u1C89-\u1C8A\u20C1\u2427-\u2429\u2B96\u31E4-\u31E5\uA7CB-\uA7CF\uA7D2\uA7D4\uA7DA-\uA7DC\uA7F1\uFBC3-\uFBD2\uFD90-\uFD91\uFDC8-\uFDCE\u{105C0}-\u{105F3}\u{10940}-\u{10959}\u{10D40}-\u{10D65}\u{10D69}-\u{10D85}\u{10D8E}-\u{10D8F}\u{10EC2}-\u{10EC7}\u{10ED0}-\u{10ED8}\u{10EFA}-\u{10EFC}\u{11380}-\u{11389}\u{1138B}\u{1138E}\u{11390}-\u{113B5}\u{113B7}-\u{113C0}\u{113C2}\u{113C5}\u{113C7}-\u{113CA}\u{113CC}-\u{113D5}\u{113D7}-\u{113D8}\u{113E1}-\u{113E2}\u{116D0}-\u{116E3}\u{11B60}-\u{11B67}\u{11BC0}-\u{11BE1}\u{11BF0}-\u{11BF9}\u{11DB0}-\u{11DDB}\u{11DE0}-\u{11DE9}\u{11F5A}\u{13460}-\u{143FA}\u{16100}-\u{16139}\u{16D40}-\u{16D79}\u{16EA0}-\u{16EB8}\u{16EBB}-\u{16ED3}\u{16FF2}-\u{16FF6}\u{187F8}-\u{187FF}\u{18CFF}\u{18D09}-\u{18D1E}\u{18D80}-\u{18DF2}\u{1CC00}-\u{1CCFC}\u{1CD00}-\u{1CEB3}\u{1CEBA}-\u{1CED0}\u{1CEE0}-\u{1CEF0}\u{1E5D0}-\u{1E5FA}\u{1E5FF}\u{1E6C0}-\u{1E6DE}\u{1E6E0}-\u{1E6F5}\u{1E6FE}-\u{1E6FF}\u{1F6D8}\u{1F777}-\u{1F77A}\u{1F8B2}-\u{1F8BB}\u{1F8C0}-\u{1F8C1}\u{1F8D0}-\u{1F8D8}\u{1FA54}-\u{1FA57}\u{1FA89}-\u{1FA8A}\u{1FA8E}-\u{1FA8F}\u{1FABE}\u{1FAC6}\u{1FAC8}\u{1FACD}\u{1FADC}\u{1FADF}\u{1FAE9}-\u{1FAEA}\u{1FAEF}\u{1FBCB}-\u{1FBEF}\u{1FBFA}\u{2B73A}-\u{2B73F}\u{2CEA2}-\u{2CEAD}\u{323B0}-\u{33479}]/u;
+
+/** repr() of a string: in single quotes, or double ones when it has a single quote and no double
+ * one; backslashes, the quote, tabs and line ends escaped, and what Python does not print as
+ * \xNN, \uNNNN or \UNNNNNNNN. (Checked against it for every character.) */
+export function reprText(text: string): string {
+	const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
+	let out = quote;
+	for (const c of text) {
+		if (c === quote || c === '\\') out += '\\' + c;
+		else if (c === '\t') out += '\\t';
+		else if (c === '\n') out += '\\n';
+		else if (c === '\r') out += '\\r';
+		else if (c !== ' ' && (UNPRINTABLE.test(c) || NOT_YET.test(c))) {
+			const code = c.codePointAt(0)!;
+			const [mark, width] = code < 0x100 ? ['x', 2] : code < 0x10000 ? ['u', 4] : ['U', 8];
+			out += '\\' + mark + code.toString(16).padStart(width, '0');
+		} else out += c;
+	}
+	return out + quote;
+}
+
+/** repr() of a JSON value: None, True and False; a whole number as an int (JSON.parse cannot tell
+ * 1 from 1.0); a list or dict in Python's notation. */
+export function repr(value: unknown): string {
+	if (value === null || value === undefined) return 'None';
+	if (value === true) return 'True';
+	if (value === false) return 'False';
+	if (typeof value === 'string') return reprText(value);
+	if (typeof value === 'number') return Number.isInteger(value) ? String(value) : floatRepr(value);
+	if (Array.isArray(value)) return '[' + value.map(repr).join(', ') + ']';
+	return (
+		'{' +
+		Object.entries(value as Record<string, unknown>)
+			.map(([key, item]) => reprText(key) + ': ' + repr(item))
+			.join(', ') +
+		'}'
+	);
+}
+
+/** str() of a JSON value: a string as it is, anything else as repr() writes it. */
+export function str(value: unknown): string {
+	return typeof value === 'string' ? value : repr(value);
+}
+
 /** text[:n]: the first n characters, as Python counts them (code points, not UTF-16 units). */
 export function head(text: string, n: number): string {
 	let out = '';
