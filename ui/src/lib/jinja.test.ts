@@ -1,7 +1,7 @@
 // Jinja's own answers (generated from the Python UI's template environment): what a template
 // made of a JSON value with {% if %}, {{ }}, ==, | int and tojson(indent=2).
 import { describe, expect, it } from 'vitest';
-import { equal, int, joined, shown, tojson, truthy } from './jinja.ts';
+import { equal, int, joined, shown, tojson, truthy, urlencode } from './jinja.ts';
 
 describe('Jinja, for JSON values', () => {
 	it('is true and false as Python is', () => {
@@ -238,5 +238,33 @@ describe('Jinja, for JSON values', () => {
 		);
 		expect(joined('\ud83d\ude00x', ' › ')).toBe('\ud83d\ude00 \u203a x');
 		expect(joined(undefined, ' › ')).toBe('');
+	});
+});
+
+describe('| urlencode', () => {
+	it('quotes a string with / kept, a dict or pairs as a query, anything else as {{ }} writes it', () => {
+		const cases: [unknown, string][] = [
+			['', ''],
+			['a/b c?&=#%', 'a/b%20c%3F%26%3D%23%25'],
+			['\u00e9\ud83d\ude00\u4e2d', '%C3%A9%F0%9F%98%80%E4%B8%AD'],
+			["~_.-!*()'", '~_.-%21%2A%28%29%27'],
+			['+;,:@$[]', '%2B%3B%2C%3A%40%24%5B%5D'],
+			['\u0000\u007f', '%00%7F'],
+			['usr_ann:1.2-3', 'usr_ann%3A1.2-3'],
+			['%2F', '%252F'],
+			[null, 'None'],
+			[5, '5'],
+			[1.5, '1.5'],
+			[true, 'True'],
+			[false, 'False'],
+			[{ 'a b': 'c/d', x: 1, n: null }, 'a+b=c%2Fd&x=1&n=None'],
+			[[['k', 'v w'], 'xy'], 'k=v+w&x=y'],
+			[{}, ''],
+			[[], '']
+		];
+		for (const [value, quoted] of cases)
+			expect(urlencode(value), JSON.stringify(value)).toBe(quoted);
+		expect(urlencode(undefined)).toBe('');
+		expect(() => urlencode(['abc'])).toThrow();
 	});
 });

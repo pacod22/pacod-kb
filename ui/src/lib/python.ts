@@ -154,6 +154,24 @@ export function laxInt(text: string): bigint | null {
 	return BigInt(read.replace(/\.0+$/, '').replaceAll('_', ''));
 }
 
+/**
+ * urllib.parse.quote(text, safe): UTF-8, percent-encoded but for letters, digits, `_.-~` and the
+ * ASCII characters of `safe` (Python leaves out the others; encodeURIComponent() also spares
+ * `!'()*`), a code point at a time. It throws where Python raised: a lone surrogate.
+ */
+export function quote(text: string, safe = '/'): string {
+	let out = '';
+	for (const c of text)
+		out +=
+			c < '\x80' && safe.includes(c)
+				? c
+				: encodeURIComponent(c).replace(
+						/[!'()*]/g,
+						(x) => `%${x.charCodeAt(0).toString(16).toUpperCase()}`
+					);
+	return out;
+}
+
 /** text[:n]: the first n characters, as Python counts them (code points, not UTF-16 units). */
 export function head(text: string, n: number): string {
 	let out = '';

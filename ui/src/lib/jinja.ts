@@ -37,6 +37,28 @@ export function shown(value: unknown): string {
 }
 
 /**
+ * `{{ value | urlencode }}`: a string quoted with `/` kept; a dict as a query (`k=v&…`, each part
+ * quoted whole, a space as `+`); a list as one of its pairs; None, a bool or a number as `{{ }}`
+ * writes it, quoted; a missing key nothing. It throws where Jinja raised (a list of no pairs).
+ */
+export function urlencode(value: unknown): string {
+	if (value === undefined) return '';
+	if (typeof value === 'string') return py.quote(value);
+	const part = (x: unknown) =>
+		py.quote(typeof x === 'string' ? x : shown(x), '').replaceAll('%20', '+');
+	let pairs: [unknown, unknown][];
+	if (Array.isArray(value)) {
+		pairs = value.map((pair) => {
+			const items = typeof pair === 'string' ? [...pair] : Array.isArray(pair) ? pair : [];
+			if (items.length !== 2) throw new TypeError('not a pair');
+			return [items[0], items[1]];
+		});
+	} else if (value !== null && typeof value === 'object') pairs = Object.entries(value);
+	else return py.quote(shown(value));
+	return pairs.map(([k, v]) => `${part(k)}=${part(v)}`).join('&');
+}
+
+/**
  * `{{ value | join(sep) }}`: what iterating it gives (a list's items, a string's characters, a
  * dict's keys; a missing key nothing), each shown as `{{ }}` shows it, between `sep`. Anything else
  * (None, a number) is nothing here, where Python raised.
