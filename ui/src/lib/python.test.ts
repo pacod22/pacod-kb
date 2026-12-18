@@ -2,7 +2,18 @@
 // and len(str.splitlines()) of a text, round() and repr() of a float, '%.Nf' % x; and pydantic's
 // int of a string.
 import { describe, expect, it } from 'vitest';
-import { fixed, float, floatRepr, int, laxInt, length, lineCount, quote, round } from './python.ts';
+import {
+	fixed,
+	float,
+	floatRepr,
+	int,
+	laxInt,
+	length,
+	lineCount,
+	lower,
+	quote,
+	round
+} from './python.ts';
 
 // Every character int() reads as a digit: runs from a first, whose value is given.
 const DIGITS: [number, number, number][] = [
@@ -2560,6 +2571,37 @@ describe("'%.Nf' % x and pydantic's int of a string, as Python 3.13 and pydantic
 		// What pydantic read these as: '0-5' as -5, '0__5' as 5, '0_-5' as -5, '0-_5' as -5, '00-0' as 0, '+0-5' as -5.
 		for (const text of ['0-5', '0__5', '0_-5', '0-_5', '00-0', '+0-5', '0-1_0', '0-0'])
 			expect(laxInt(text), JSON.stringify(text)).toBeNull();
+	});
+});
+
+describe('str.lower(), as Python 3.13 has it', () => {
+	it('lowers as Python does: Σ at a word’s end, and letters Python does not know yet left as they are', () => {
+		// Python's answers. JavaScript gives U+A7CB and the others a small letter, and so would
+		// take them for letters beside a Σ.
+		const cases: [string, string][] = [
+			['ABC xyz', 'abc xyz'],
+			[
+				'\u039f\u0394\u03a5\u03a3\u03a3\u0395\u03a5\u03a3',
+				'\u03bf\u03b4\u03c5\u03c3\u03c3\u03b5\u03c5\u03c2'
+			],
+			['\u0391\u03a3 \u03a3 \u03a3\u0391', '\u03b1\u03c2 \u03c3 \u03c3\u03b1'],
+			['\u0130stanbul', 'i\u0307stanbul'],
+			['\u1e9e', '\u00df'],
+			['\u01c5', '\u01c6'],
+			['\u{10400}\u{10401}', '\u{10428}\u{10429}'],
+			['\u1c89', '\u1c89'],
+			['\ua7cb\ua7cc\ua7ce\ua7d2\ua7d4\ua7da\ua7dc', '\ua7cb\ua7cc\ua7ce\ua7d2\ua7d4\ua7da\ua7dc'],
+			['\u{10d50}x\u{10d65}', '\u{10d50}x\u{10d65}'],
+			['\u{16ea0}\u{16eb8}', '\u{16ea0}\u{16eb8}'],
+			['\u216b \u24b6', '\u217b \u24d0'],
+			['K \u00c5 \u03a9', 'k \u00e5 \u03c9'],
+			['MiXeD \u{1f600} Case', 'mixed \u{1f600} case'],
+			['\u0391\u03a3\ua7cb', '\u03b1\u03c2\ua7cb'],
+			['\ua7cb\u03a3', '\ua7cb\u03c3'],
+			['\u0391\u03a3\u{10d50}', '\u03b1\u03c2\u{10d50}'],
+			['\u0391\u03a3\u0301 x', '\u03b1\u03c2\u0301 x']
+		];
+		for (const [text, lowered] of cases) expect(lower(text), text).toBe(lowered);
 	});
 });
 
