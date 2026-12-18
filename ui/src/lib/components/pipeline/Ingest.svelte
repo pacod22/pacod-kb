@@ -169,6 +169,10 @@
 	</div>
 {/snippet}
 
+<svelte:head>
+	<title>Ingest · pacod-kb</title>
+</svelte:head>
+
 <header class="page-header">
 	<div>
 		<h1 class="page-title">Ingest document</h1>
