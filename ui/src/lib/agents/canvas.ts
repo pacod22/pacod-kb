@@ -38,20 +38,16 @@ export interface Layout {
 	height: number;
 }
 
-/** Python's `//` on integers. */
-const floorDiv = (a: number, b: number) => Math.floor(a / b);
-
 export function layOut(nodes: Placed[]): Layout {
+	// sort() is stable, as Python's sorted().
 	const middle = nodes
 		.filter((n) => MIDDLE.includes(n.category))
-		.map((n, i) => ({ n, i }))
-		.sort((a, b) => MIDDLE.indexOf(a.n.category) - MIDDLE.indexOf(b.n.category) || a.i - b.i)
-		.map(({ n }) => n);
+		.sort((a, b) => MIDDLE.indexOf(a.category) - MIDDLE.indexOf(b.category));
 	const others = nodes.filter((n) => !MIDDLE.includes(n.category));
 	const left = others.filter((n) => n.toggleable);
 	const right = others.filter((n) => !n.toggleable);
 	const rows = Math.max(left.length, right.length, 3);
-	const centre = floorDiv((rows - 1) * ROW, 2);
+	const centre = ((rows - 1) * ROW) / 2; // ROW is even: Python's // the same
 	const xMid = CARD_W + GAP;
 	const xRight = 2 * (CARD_W + GAP);
 	const at: Record<string, [number, number]> = {};
@@ -75,7 +71,7 @@ export function layOut(nodes: Placed[]): Layout {
 		['left', 0, left],
 		['right', xRight, right]
 	] as const) {
-		const top = centre - floorDiv((cards.length - 1) * ROW, 2);
+		const top = centre - ((cards.length - 1) * ROW) / 2;
 		cards.forEach((n, i) => {
 			at[n.id] = [x, top + i * ROW];
 			handles[n.id] = [side === 'left' ? 'right' : 'left'];
@@ -94,7 +90,7 @@ export function layOut(nodes: Placed[]): Layout {
 		if (right.length) handles[agent.id].push('right');
 	}
 	const places = Object.values(at);
-	const most = (values: number[]) => (values.length ? Math.max(...values) : 0);
+	const most = (values: number[]) => Math.max(0, ...values); // places are not negative
 	const width = most(places.map(([x]) => x)) + CARD_W;
 	const height = most(places.map(([, y]) => y)) + CARD_H;
 	return { at, handles, edges, width, height };

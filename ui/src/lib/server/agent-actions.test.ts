@@ -270,6 +270,14 @@ describe('the page', () => {
 		);
 	});
 
+	it('takes kb-api’s first 200 types, then leaves out those without a key, as _types did', async () => {
+		thePipeline();
+		const types = Array.from({ length: 201 }, (_, i) => ({ key: `t${i}`, name: `T${i}` }));
+		stub.answers['GET /v1/types'] = ok({ types: [{ key: '', name: 'Nameless' }, ...types] });
+		const loaded = await load();
+		expect(loaded.typeKeys.map((t) => t.key)).toEqual(types.slice(0, 199).map((t) => t.key));
+	});
+
 	it('opens the last step and tab the address names, and the agent’s pane with none', async () => {
 		thePipeline();
 		const last = await load('/agents/reader?step=agent&step=find&tab=agent&tab=step');
@@ -562,6 +570,27 @@ describe('Inherit everything', () => {
 		expect(sent('POST', '/agents/reader/adopt').map((s) => s.json)).toEqual([{ revision: 3 }]);
 	});
 
+	it('reads the revision as FastAPI did: pydantic’s int, not Python’s', async () => {
+		for (const [given, revision] of [
+			['4.0', 4],
+			[' 04 ', 4],
+			['1_0', 10]
+		] as const) {
+			thePipeline();
+			await act('adopt', [['revision', given]]);
+			expect(
+				sent('POST', '/agents/reader/adopt').map((s) => s.json),
+				given
+			).toEqual([{ revision }]);
+		}
+		thePipeline();
+		expect(await act('adopt', [['revision', '٤']])).toMatchObject({
+			status: 400,
+			body: { message: NO_REVISION }
+		});
+		expect(stub.sent).toEqual([]);
+	});
+
 	it('refuses a form that does not say its revision, before anything is sent', async () => {
 		thePipeline();
 		for (const pairs of [[], [['revision', 'x']], [['revision', '']]] as [string, string][][])
@@ -613,6 +642,7 @@ describe('the live check', () => {
 			['POST /agents/reader/validate', ok({ detail: 'no' }, 500)],
 			['POST /agents/reader/validate', garbled()],
 			['POST /agents/reader/validate', ok({ issues: 'none' })],
+			['POST /agents/reader/validate', ok({ issues: [ISSUE] }, 201)],
 			['POST /agents/reader/validate', undefined],
 			['GET /agents/registry', ok({ detail: 'no' }, 500)]
 		] as const) {

@@ -16,17 +16,25 @@
 		warnings: number;
 		current: boolean;
 		handles: { side: Side; type: 'source' | 'target' }[];
-		onselect: (id: string) => void;
-		ontoggle: (id: string) => void;
 	};
 	export type CardNode = Node<CardData, 'card'>;
+
+	/** What a card's buttons do, given by the canvas (not in a card's data: Svelte Flow's data is
+	 * kept cloneable, and its development build warns of a function there). */
+	export interface CardActions {
+		onselect: (id: string) => void;
+		ontoggle: (id: string) => void;
+	}
+	export const ACTIONS = Symbol('agent-card-actions');
 </script>
 
 <script lang="ts">
+	import { getContext } from 'svelte';
 	import { Handle, Position, type NodeProps } from '@xyflow/svelte';
 	import NodeCount from './NodeCount.svelte';
 
 	let { id, data }: NodeProps<CardNode> = $props();
+	const actions = getContext<CardActions>(ACTIONS);
 
 	const POSITION = {
 		top: Position.Top,
@@ -42,7 +50,7 @@
 	data-enabled={data.enabled ? 'true' : 'false'}
 	aria-current={data.current ? 'true' : undefined}
 >
-	<button class="agent-node-main" type="button" onclick={() => data.onselect(id)}>
+	<button class="agent-node-main" type="button" onclick={() => actions.onselect(id)}>
 		<span class="agent-node-label">{data.label}</span>
 		{#if data.chip}<span class="agent-node-chip">{data.chip}</span>{/if}
 		<span class="agent-node-cat">{data.kind}</span>
@@ -56,7 +64,7 @@
 				aria-label="{data.label} runs"
 				onclick={(event) => {
 					event.stopPropagation();
-					data.ontoggle(id);
+					actions.ontoggle(id);
 				}}
 			></button>
 		{/if}

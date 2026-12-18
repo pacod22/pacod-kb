@@ -22,6 +22,7 @@
 
 <script lang="ts">
 	import '@xyflow/svelte/dist/base.css';
+	import { setContext } from 'svelte';
 	import {
 		Background,
 		BackgroundVariant,
@@ -32,7 +33,7 @@
 		type Viewport
 	} from '@xyflow/svelte';
 	import { CARD_H, CARD_W, layOut, type Side } from '#lib/agents/canvas.ts';
-	import NodeCard, { type CardNode } from './NodeCard.svelte';
+	import NodeCard, { ACTIONS, type CardActions, type CardNode } from './NodeCard.svelte';
 	import Zoom from './Zoom.svelte';
 
 	let {
@@ -66,6 +67,10 @@
 		right: [CARD_W - HANDLE / 2, CARD_H / 2 - HANDLE / 2]
 	};
 	const nodeTypes = { card: NodeCard };
+	setContext<CardActions>(ACTIONS, {
+		onselect: (id) => onselect(id),
+		ontoggle: (id) => ontoggle(id)
+	});
 
 	const layout = $derived(layOut(steps));
 
@@ -98,7 +103,7 @@
 					width: HANDLE,
 					height: HANDLE
 				})),
-				data: { ...s, current: s.id === current, handles, onselect, ontoggle }
+				data: { ...s, current: s.id === current, handles }
 			};
 		})
 	);

@@ -365,7 +365,8 @@ export function editorOf(
 		if (s.chip === null) s.chip = chipOf(s.fields);
 	}
 	const selected = steps.find((s) => s.id === step) ?? null;
-	let open = tab === 'steps' ? 'step' : tab;
+	// Python read `steps` as `step` first: the same tab, as `steps` is none.
+	let open = tab;
 	if (!has(TABS, open) || (open === 'step' && selected === null))
 		open = selected !== null ? 'step' : 'agent';
 	const groups: Editor['groups'] = [];
@@ -455,8 +456,8 @@ export function configOf(nodeType: AgentNodeType, form: Form, prefix: string) {
 			const keys = form.getAll(`${prefix}k_${name}`).map(py.strip);
 			const texts = form.getAll(`${prefix}t_${name}`).map((t) => py.strip(plain(t)));
 			const rows: Record<string, string> = {};
-			for (let i = 0; i < Math.min(keys.length, texts.length); i++)
-				if (keys[i] && texts[i]) rows[keys[i]] = texts[i];
+			// zip()'s pairs: a key past the last text has none, and is left out as an empty one is.
+			for (let i = 0; i < keys.length; i++) if (keys[i] && texts[i]) rows[keys[i]] = texts[i];
 			config[name] = rows;
 		} else if (kind === 'boolean') {
 			config[name] = form.get(`${prefix}v_${name}`) !== null;
@@ -616,7 +617,8 @@ export function revisionLine(reader: AgentReader): {
 	return {
 		revision: py.str(reader.revision),
 		saved,
-		by: saved !== null && truthy(reader.updated_by) ? py.str(reader.updated_by) : null
+		/** Said after `saved` alone. */
+		by: truthy(reader.updated_by) ? py.str(reader.updated_by) : null
 	};
 }
 
@@ -627,7 +629,7 @@ export function viewIn(
 	tab: string
 ): { step: string; tab: Tab } {
 	const selected = steps.some((s) => s.id === step) ? step : '';
-	let open = tab === 'steps' ? 'step' : tab;
+	let open = tab;
 	if (!has(TABS, open) || (open === 'step' && !selected)) open = selected ? 'step' : 'agent';
 	return { step: selected, tab: open as Tab };
 }
