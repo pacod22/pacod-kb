@@ -5,9 +5,10 @@
      `broker-changed`). -->
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
+	import { page } from '$app/state';
 	import SourceBadge from '#lib/components/ai/SourceBadge.svelte';
 	import { connectionOf, probeOf, type Said } from '#lib/broker/broker.ts';
-	import { keeping } from '#lib/forms.ts';
+	import { actionHere, keeping } from '#lib/forms.ts';
 	import Notice from './Notice.svelte';
 
 	let { config, said }: { config: unknown; said: Said | null } = $props();
@@ -58,7 +59,12 @@
 			     (no token, Keep chosen). `keeping`: Kit's reset would empty the boxes, and the
 			     reload set again only the values that changed. -->
 			{#key config}
-				<form method="post" action="?/config" class="stack" use:enhance={keeping}>
+				<form
+					method="post"
+					action={actionHere(page.url, 'config')}
+					class="stack"
+					use:enhance={keeping}
+				>
 					<input type="hidden" name="url_current" value={cfg.url.value} />
 					<input type="hidden" name="timeout_current" value={cfg.timeout.value} />
 					<div class="grid-2">
@@ -165,7 +171,7 @@
 			{/key}
 
 			<div class="row spread">
-				<form method="post" action="?/test" use:enhance={test}>
+				<form method="post" action={actionHere(page.url, 'test')} use:enhance={test}>
 					<button
 						class="btn btn-sm"
 						type="submit"
@@ -175,7 +181,7 @@
 						Test connection
 					</button>
 				</form>
-				<form method="post" action="?/reset" use:enhance={reset}>
+				<form method="post" action={actionHere(page.url, 'reset')} use:enhance={reset}>
 					<button class="btn btn-sm btn-quiet" type="submit">Reset to the deployment's</button>
 				</form>
 			</div>

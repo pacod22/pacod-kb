@@ -4,8 +4,9 @@
      `?/retention`, said in its own section. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import Messages from '#lib/components/Messages.svelte';
-	import { keeping } from '#lib/forms.ts';
+	import { actionHere, keeping } from '#lib/forms.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
 
@@ -55,12 +56,18 @@
 					administrators see them. Erasing a document, an entry or a space blanks what any run kept
 					of it.
 				</p>
-				<!-- `keeping`: Kit's reset would empty the box, and the reload set it again only if the
+				<!-- Posted with the address's filters (`actionHere`), so the runs shown stay as they
+				     are after a save. `keeping`: Kit's reset would empty the box, and the reload set it again only if the
 				     days changed. Made again for each load: "Use the deployment's" saves without the box,
 				     which would keep days typed there. Keyed on the load's own `retention`: a refusal
 				     brings its own, and keeps what was typed. -->
 				{#key data.retention}
-					<form class="row" method="post" action="?/retention" use:enhance={keeping}>
+					<form
+						class="row"
+						method="post"
+						action={actionHere(page.url, 'retention')}
+						use:enhance={keeping}
+					>
 						<label for="activity-days">Days</label>
 						<input
 							id="activity-days"
