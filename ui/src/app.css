@@ -2065,6 +2065,25 @@ main.content > div:empty,
 	min-width: 10rem;
 }
 
+/* A group of options inside a form, under a caption head (Ingest's). */
+.opts-group {
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+}
+
+.opts-header {
+	padding: var(--space-2) var(--space-4);
+	border-bottom: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--text-muted);
+	font-family: var(--font-mono);
+	font-size: var(--caption-size);
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
 /* Search results. */
 .q-result-breadcrumb {
 	color: var(--text-muted);
