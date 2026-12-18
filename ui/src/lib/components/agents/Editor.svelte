@@ -282,7 +282,7 @@
 	</header>
 
 	{#if answer && answer !== dismissed && (answer.message || answer.refused.length)}
-		<div class="agent-banner {answer.message ? answer.tone : 'bad'}" data-agent-banner>
+		<div class="agent-banner {answer.tone}" data-agent-banner>
 			<div class="agent-banner-text">
 				{#if answer.message}<p>{answer.message}</p>{/if}
 				{#each answer.refused as issue, i (i)}<p>{issue.message}</p>{/each}
