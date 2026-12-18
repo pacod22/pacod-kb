@@ -162,6 +162,17 @@ describe('routePath', () => {
 			for (const method of ['GET', 'POST'] as const)
 				expect(needOf(method, routePath(route)), route).toBe('person');
 	});
+
+	it('holds Activity to admins: its runs hold what private spaces say', () => {
+		for (const route of [
+			'/(app)/activity',
+			'/(app)/activity/of-call/[interaction_id]',
+			'/(app)/activity/runs/[run_id]',
+			'/(app)/activity/runs/[run_id]/steps/[step_id]'
+		])
+			for (const method of ['GET', 'POST'] as const)
+				expect(needOf(method, routePath(route)), route).toBe('admin');
+	});
 });
 
 describe('refusalOf', () => {

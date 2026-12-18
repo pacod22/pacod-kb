@@ -7,7 +7,7 @@ import type { Place } from '#lib/levels/places.ts';
 import { shown, truthy as jinjaTruthy } from '#lib/jinja.ts';
 import { got, headOf } from '#lib/pipeline/documents.ts';
 import type { Dict } from '#lib/pipeline/projects.ts';
-import { LINE_END, strip } from '#lib/python.ts';
+import { LINE_END, quote, strip } from '#lib/python.ts';
 
 const TRUTHY = new Set(['on', 'true', '1', 'yes']);
 
@@ -47,10 +47,7 @@ export function formBool(value: string): boolean | null {
  * `Закон.pdf` is stored as `%D0%97%D0%B0%D0%BA%D0%BE%D0%BD.pdf`.
  */
 export function uploadName(name: string): string {
-	return encodeURIComponent((name || 'upload').normalize('NFC')).replace(
-		/[!'()*]/g,
-		(c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
-	);
+	return quote((name || 'upload').normalize('NFC'), '');
 }
 
 /** The bulk form's addresses: one a line, its spaces taken off, the empty lines left out. */

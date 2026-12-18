@@ -2,7 +2,7 @@
 // and len(str.splitlines()) of a text, round() and repr() of a float, '%.Nf' % x; and pydantic's
 // int of a string.
 import { describe, expect, it } from 'vitest';
-import { fixed, float, floatRepr, int, laxInt, length, lineCount, round } from './python.ts';
+import { fixed, float, floatRepr, int, laxInt, length, lineCount, quote, round } from './python.ts';
 
 // Every character int() reads as a digit: runs from a first, whose value is given.
 const DIGITS: [number, number, number][] = [
@@ -2560,5 +2560,41 @@ describe("'%.Nf' % x and pydantic's int of a string, as Python 3.13 and pydantic
 		// What pydantic read these as: '0-5' as -5, '0__5' as 5, '0_-5' as -5, '0-_5' as -5, '00-0' as 0, '+0-5' as -5.
 		for (const text of ['0-5', '0__5', '0_-5', '0-_5', '00-0', '+0-5', '0-1_0', '0-0'])
 			expect(laxInt(text), JSON.stringify(text)).toBeNull();
+	});
+});
+
+describe('urllib.parse.quote', () => {
+	it('spares letters, digits, _.-~ and what is safe (ASCII), as Python did', () => {
+		const cases: [string, string, string][] = [
+			['', '/', ''],
+			['', '', ''],
+			['a/b c?&=#%', '/', 'a/b%20c%3F%26%3D%23%25'],
+			['a/b c?&=#%', '', 'a%2Fb%20c%3F%26%3D%23%25'],
+			['\u00e9\ud83d\ude00\u4e2d', '/', '%C3%A9%F0%9F%98%80%E4%B8%AD'],
+			['\u00e9\ud83d\ude00\u4e2d', '', '%C3%A9%F0%9F%98%80%E4%B8%AD'],
+			["~_.-!*()'", '/', '~_.-%21%2A%28%29%27'],
+			["~_.-!*()'", '', '~_.-%21%2A%28%29%27'],
+			['+;,:@$[]', '/', '%2B%3B%2C%3A%40%24%5B%5D'],
+			['+;,:@$[]', '', '%2B%3B%2C%3A%40%24%5B%5D'],
+			// Odd safe sets: a letter, a character encodeURIComponent spares, non-ASCII (left out), '%'.
+			['ABCabc', 'a', 'ABCabc'],
+			['a!b', '!', 'a!b'],
+			['\u00e9!', '\u00e9!', '%C3%A9!'],
+			['%41 x', '%', '%41%20x'],
+			['a:b@c/d', ':@', 'a:b@c%2Fd'],
+			["x'y(z)*!~", "'()*", "x'y(z)*%21~"],
+			['a%20b', '%2', 'a%20b'],
+			['%3A', '%:', '%3A'],
+			['\u0080\u007fa', '\u0080\u007f', '%C2%80\u007fa'],
+			['\ud83d\ude00/x', '/\ud83d\ude00', '%F0%9F%98%80/x'],
+			['\u0000\u007f', '/', '%00%7F'],
+			['\u0000\u007f', '', '%00%7F'],
+			['usr_ann:1.2-3', '/', 'usr_ann%3A1.2-3'],
+			['usr_ann:1.2-3', '', 'usr_ann%3A1.2-3'],
+			['%2F', '/', '%252F'],
+			['%2F', '', '%252F']
+		];
+		for (const [text, safe, quoted] of cases) expect(quote(text, safe), text).toBe(quoted);
+		expect(() => quote('\ud800')).toThrow();
 	});
 });
