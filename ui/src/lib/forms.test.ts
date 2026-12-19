@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { actionHere, keeping } from './forms.ts';
+import { actionHere, keeping, whatCame } from './forms.ts';
 
 describe('actionHere', () => {
 	const at = (address: string) => new URL(address, 'http://kb.test');
@@ -40,5 +40,38 @@ describe('keeping', () => {
 		await (after as (input: unknown) => Promise<void>)({ update });
 		expect(update).toHaveBeenCalledTimes(1);
 		expect(update).toHaveBeenCalledWith({ reset: false });
+	});
+});
+
+describe('whatCame', () => {
+	it('is no answer when none of the server’s came (no status), whatever the error says', () => {
+		expect(whatCame(undefined, { message: 'Internal Error' })).toBe('No answer came.');
+		expect(whatCame(undefined, { message: 'Bad Gateway' })).toBe('No answer came.');
+		expect(whatCame(undefined, undefined)).toBe('No answer came.');
+	});
+
+	it('is the server’s sentence when it failed with one (the gate’s refusal), trimmed', () => {
+		expect(whatCame(403, { message: 'You may not do this.' })).toBe('You may not do this.');
+		expect(whatCame(503, { message: '  kb-api cannot be reached.\n' })).toBe(
+			'kb-api cannot be reached.'
+		);
+	});
+
+	it('says the server failed, with its status, where its sentence says nothing', () => {
+		for (const error of [
+			{ message: 'Internal Error' },
+			{ message: ' Internal Error ' },
+			{ message: '' },
+			{ message: '  ' },
+			{ message: 7 },
+			{ message: null },
+			{},
+			null,
+			undefined,
+			'Internal Error',
+			['x']
+		])
+			expect(whatCame(500, error)).toBe('The server failed (500).');
+		expect(whatCame(502, { message: 'internal error' })).toBe('internal error');
 	});
 });

@@ -41,3 +41,16 @@ export const keeping: SubmitFunction =
 	() =>
 	({ update }) =>
 		update({ reset: false });
+
+/**
+ * What an enhanced form's `error` result says, as a sentence. Kit gives one when no answer of the
+ * server's came (the connection dropped, a proxy answered with a page of its own: no status), or
+ * when the server failed: an `error()` thrown (the gate's refusal: its status and sentence), or
+ * anything else (Kit's own "Internal Error", which says nothing to the person).
+ */
+export function whatCame(status: number | undefined, error: unknown): string {
+	if (status === undefined) return 'No answer came.';
+	const message = (error as { message?: unknown } | null | undefined)?.message;
+	const said = typeof message === 'string' ? message.trim() : '';
+	return said && said !== 'Internal Error' ? said : `The server failed (${status}).`;
+}

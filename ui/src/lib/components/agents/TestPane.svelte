@@ -12,6 +12,7 @@
 	import * as testing from '#lib/agents/testing.ts';
 	import type { TestView } from '#lib/agents/testing.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import { whatCame } from '#lib/forms.ts';
 	import type { TestAnswer } from '#lib/server/agent-test.ts';
 	import TestResult from './TestResult.svelte';
 
@@ -99,7 +100,10 @@
 				return;
 			}
 			if (result.type === 'error') {
-				said = { tone: 'bad', message: testing.NO_ANSWER };
+				said = {
+					tone: 'bad',
+					message: `${whatCame(result.status, result.error)} ${testing.READ_AGAIN}`
+				};
 				if (test) void ask(new URLSearchParams({ space: test.space, document: test.document }));
 				return;
 			}
