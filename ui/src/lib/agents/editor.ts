@@ -19,7 +19,7 @@ import type {
 	AgentRegistry,
 	AgentSetting
 } from '#lib/api/pipeline.ts';
-import { whatCame } from '#lib/forms.ts';
+import { mayHaveActed, whatCame } from '#lib/forms.ts';
 import { equal, truthy } from '#lib/jinja.ts';
 import * as py from '#lib/python.ts';
 
@@ -71,20 +71,11 @@ export const KEPT =
 	'not saved. Try again in a moment.';
 
 /**
- * Whether a change that got no answer of its own may have been made, so that reading the page
- * again would show it: no answer came (no status), or the server failed (5xx). A 4xx is the gate's
- * refusal (`pipelineOf`), thrown before any call (the editor's actions throw nothing else):
- * nothing was made, and reading the page again would be refused the same way, Kit's error page in
- * the editor's place.
- */
-export const mayHaveChanged = (status: number | undefined) =>
-	status === undefined || status < 400 || status >= 500;
-
-/**
  * A change that got no answer of its own (Kit's `error` result: the connection dropped, a proxy
  * answered, the server failed), as a refusal for the banner. Kit's default would draw the error
  * page in the editor's place, its changes not saved lost; htmx kept the page and said nothing.
- * What came, then that nothing was changed (`mayHaveChanged`), or whether the page is read again
+ * What came, then that nothing was changed (#lib/forms.ts `mayHaveActed`: refused before any call,
+ * and reading the page again would meet the same refusal, Kit's error page), or whether it is read again
  * (`again`: only when it can be, #lib/health.ts `canReadAgain`) to show whether the change was
  * made. `here`: the address shown, the result's
  * location (Kit 3's results carry one; applied in place, it is not followed).
@@ -103,7 +94,7 @@ export function unanswered(
 		data: {
 			tone: 'bad' as const,
 			message: `${whatCame(result.status, result.error)} ${
-				!mayHaveChanged(result.status) ? NOT_CHANGED : again ? READ_AGAIN : NOT_READ_AGAIN
+				!mayHaveActed(result.status) ? NOT_CHANGED : again ? READ_AGAIN : NOT_READ_AGAIN
 			}`,
 			refused: [] as AgentIssue[],
 			view: { step: view.step, tab: view.tab }

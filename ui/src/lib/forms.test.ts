@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { actionHere, keeping, whatCame } from './forms.ts';
+import { actionHere, keeping, mayHaveActed, whatCame } from './forms.ts';
 
 describe('actionHere', () => {
 	const at = (address: string) => new URL(address, 'http://kb.test');
@@ -73,5 +73,17 @@ describe('whatCame', () => {
 		])
 			expect(whatCame(500, error)).toBe('The server failed (500).');
 		expect(whatCame(502, { message: 'internal error' })).toBe('internal error');
+	});
+});
+
+describe('mayHaveActed', () => {
+	it('is so when no answer came, or after Kit’s own unexpected failure (500)', () => {
+		expect(mayHaveActed(undefined)).toBe(true);
+		expect(mayHaveActed(500)).toBe(true);
+	});
+
+	it('is not after a refusal before any call: the gate’s, Kit’s checks, a form not read', () => {
+		for (const status of [400, 403, 404, 405, 413, 499, 501, 502, 503, 504, 599, 0, 200])
+			expect(mayHaveActed(status)).toBe(false);
 	});
 });

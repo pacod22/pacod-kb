@@ -20,7 +20,6 @@
 		modelOf,
 		titleOf,
 		KEPT,
-		mayHaveChanged,
 		unanswered,
 		type Editor,
 		type Tab
@@ -29,6 +28,7 @@
 	import { NOTE_LONGEST, headerOf, type Versions } from '#lib/agents/versions.ts';
 	import type { AgentIssue } from '#lib/api/pipeline.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import { mayHaveActed } from '#lib/forms.ts';
 	import { canReadAgain } from '#lib/health.ts';
 	import { urlencode } from '#lib/jinja.ts';
 	import { at } from '#lib/paths.ts';
@@ -234,7 +234,7 @@
 				try {
 					if (result.type === 'error') {
 						const again =
-							mayHaveChanged(result.status) && (await canReadAgain(fetch, at('/healthz')));
+							mayHaveActed(result.status) && (await canReadAgain(fetch, at('/healthz')));
 						await applyAction(unanswered(result, view, again, location.pathname + location.search));
 						if (again) await refreshAll();
 					} else {
