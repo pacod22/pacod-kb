@@ -33,7 +33,7 @@ import {
 	type SnapshotRow
 } from '#lib/qdrant/qdrant.ts';
 import { lastText } from '#lib/levels/publishing.ts';
-import { fetchOrExplain, NODE_WAITS_MS } from './api.ts';
+import { fetchOrExplain, NODE_WAITS_MS, whenRead } from './api.ts';
 import { needRole, pipelineOf } from './clients.ts';
 
 type Locals = App.Locals;
@@ -48,12 +48,13 @@ const UNREAD = 'The pipeline’s answer could not be read.';
 export const LONG_MS = NODE_WAITS_MS;
 
 /** A fetch for such a change, which says, when either wait runs out, that it may still be under
- * way. */
-const long = (what: string, where: string) =>
+ * way; `from`, an upload's body read whole (`whenRead`), else the call. */
+const long = (what: string, where: string, from?: Promise<unknown>) =>
 	fetchOrExplain(
 		PIPELINE,
 		LONG_MS,
-		`No answer came within ${LONG_MS / 60_000} minutes: ${what} may still be under way. Look at ${where} before trying again.`
+		`No answer came within ${LONG_MS / 60_000} minutes: ${what} may still be under way. Look at ${where} before trying again.`,
+		from
 	);
 
 /** A refusal's status for `fail()`, which carries no 2xx. */
@@ -305,10 +306,10 @@ export async function managePage(locals: Locals, collection: string, url: URL) {
  * form is passed on to the pipeline as it arrives, never whole in memory (`redirect: 'error'`,
  * below): its one field is the file, as the pipeline wants it, and its length and boundary are the
  * browser's. A form that is no file upload, that does not say its length, or that is larger than
- * `RESTORE_MOST` is refused
- * before anything reads it (the first hook lets this one action past `UPLOAD_MOST`). The answer
- * waits as long as Node's fetch waits once the file has gone (`LONG_MS`): Qdrant may still be
- * restoring after that.
+ * `RESTORE_MOST` is refused before anything reads it (the first hook lets this one action past
+ * `UPLOAD_MOST`). The file takes as long as it takes to come (Node's server gives it `ARRIVAL_MS`);
+ * once it has all been read, the answer is waited for as long as Node's fetch waits (`LONG_MS`):
+ * Qdrant may still be restoring after that.
  */
 export async function restoreSnapshot(locals: Locals, collection: string, request: Request) {
 	needRole(locals, 'admin');
@@ -325,11 +326,12 @@ export async function restoreSnapshot(locals: Locals, collection: string, reques
 			413,
 			`A snapshot of at most ${RESTORE_MOST / 1024 ** 3} GB can be restored here.`
 		);
+	const file = whenRead(request.body);
 	return change(
 		'restore',
 		pipelineOf(locals).POST('/qdrant/collections/{collection}/snapshots/restore', {
 			params: { path: { collection } },
-			body: request.body as never,
+			body: file.body as never,
 			bodySerializer: (body: unknown) => body as BodyInit,
 			headers: { 'content-type': type, 'content-length': String(length) },
 			duplex: 'half',
@@ -338,7 +340,7 @@ export async function restoreSnapshot(locals: Locals, collection: string, reques
 			// body stays in memory until the answer comes (measured: 598 MiB for 600 MB, 11 MiB
 			// with 'error'; undici 7.29 and 8.2). The pipeline answers this path itself.
 			redirect: 'error',
-			fetch: long('the restore', 'the collection’s points')
+			fetch: long('the restore', 'the collection’s points', file.whole)
 		} as never),
 		`Snapshot restored to ${collection}.`
 	);

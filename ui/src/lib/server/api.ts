@@ -31,14 +31,27 @@ const nodeGaveUp = (e: unknown) =>
  * `timeoutMs` (at most `NODE_WAITS_MS`). Once it has, its body comes as slowly as it comes: a large
  * download is not cut off. `lateSaid`, when given, is what the 502 says when the wait ran out, or
  * the service answered that its own did (504), in place of "did not answer" or its refusal: a long
- * change that may still be under way.
+ * change that may still be under way. `from`, when given, is when the wait begins, once it settles
+ * (an upload's body read whole, `whenRead`), else the call: an upload takes as long as it takes to
+ * come, and Node's own wait does not run meanwhile either.
  */
-export function fetchOrExplain(service: string, timeoutMs = TIMEOUT_MS, lateSaid?: string) {
+export function fetchOrExplain(
+	service: string,
+	timeoutMs = TIMEOUT_MS,
+	lateSaid?: string,
+	from?: Promise<unknown>
+) {
 	const unreachable = (message: string) =>
 		Response.json({ error: { code: 'unreachable', message } }, { status: 502 });
 	return async (request: Request): Promise<Response> => {
 		const late = new AbortController();
-		const timer = setTimeout(() => late.abort(), timeoutMs);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let over = false;
+		const wait = () => {
+			if (!over) timer = setTimeout(() => late.abort(), timeoutMs);
+		};
+		if (from) from.then(wait, wait);
+		else wait();
 		try {
 			const response = await fetch(request, {
 				signal: AbortSignal.any([request.signal, late.signal])
@@ -50,9 +63,18 @@ export function fetchOrExplain(service: string, timeoutMs = TIMEOUT_MS, lateSaid
 			const ranOut = late.signal.aborted || nodeGaveUp(e);
 			return unreachable(ranOut && lateSaid ? lateSaid : `${service} did not answer`);
 		} finally {
+			over = true;
 			clearTimeout(timer);
 		}
 	};
+}
+
+/** `body` as it is passed on, and a promise kept once all of it has been read (none if it fails):
+ * `fetchOrExplain`'s `from` for an upload. */
+export function whenRead(body: ReadableStream<Uint8Array>) {
+	let read!: () => void;
+	const whole = new Promise<void>((resolve) => (read = resolve));
+	return { body: body.pipeThrough(new TransformStream({ flush: () => read() })), whole };
 }
 
 export function kbApi(origin: string, token: string | null): KbApi {

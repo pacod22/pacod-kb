@@ -24,7 +24,8 @@ describe('the request limits', () => {
 
 	it('give a restore’s body an hour to arrive, through the image’s entry', () => {
 		expect(GIVEN).toBe(ARRIVAL_MS);
-		// 2 GiB at 5 Mbit/s.
+		// 2 GiB at 5 Mbit/s reaches Node's server; the answer's wait begins once it has all come
+		// (qdrant-actions.test.ts, a restore).
 		expect((RESTORE_MOST * 8) / 5e6).toBeLessThan(ARRIVAL_MS / 1000);
 		expect(dockerfile).toMatch(/^CMD \["node", "serve\.js"\]$/m);
 		expect(dockerfile).toMatch(/^COPY [^\n]*\bserve\.js request-timeout\.js \.\/$/m);

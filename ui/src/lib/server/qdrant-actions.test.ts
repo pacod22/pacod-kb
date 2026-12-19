@@ -676,19 +676,19 @@ describe('the Manage tab', () => {
 	});
 });
 
-/** What a change answers when the pipeline never does: it must still be waiting a second before
- * `LONG_MS`, as long as Node's `fetch` waits at all (and the pipeline for each call to Qdrant). */
+/** What a change answers when the pipeline reads what it is sent and never answers: it must still
+ * be waiting a second before `LONG_MS`, as long as Node's `fetch` waits at all (and the pipeline for
+ * each call to Qdrant). */
 async function waitsLong(run: () => Promise<unknown>): Promise<unknown> {
 	expect(LONG_MS).toBe(NODE_WAITS_MS);
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	try {
-		vi.stubGlobal(
-			'fetch',
-			(_request: Request, init: RequestInit) =>
-				new Promise((_, reject) =>
-					init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))
-				)
-		);
+		vi.stubGlobal('fetch', async (request: Request, init: RequestInit) => {
+			await request.arrayBuffer();
+			return new Promise((_, reject) =>
+				init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))
+			);
+		});
 		let done: unknown = null;
 		const asked = run().then((r) => (done = r));
 		await vi.advanceTimersByTimeAsync(LONG_MS - 1000);
@@ -930,8 +930,8 @@ describe('a restore', () => {
 		'No answer came within 5 minutes: the restore may still be under way. Look at the collection’s points before trying again.';
 
 	/** The browser's form for `file`, as a stream that counts what was read of it; `headers`
-	 * replace the browser's own. */
-	function upload(headers: Record<string, string | null> = {}, file = FILE) {
+	 * replace the browser's own; `held`, when given, stops it halfway until it is kept. */
+	function upload(headers: Record<string, string | null> = {}, file = FILE, held?: Promise<void>) {
 		const head = new TextEncoder().encode(
 			`--${B}\r\nContent-Disposition: form-data; name="file"; filename="old.snapshot"\r\nContent-Type: application/octet-stream\r\n\r\n`
 		);
@@ -943,7 +943,8 @@ describe('a restore', () => {
 		let read = 0;
 		const body = new ReadableStream<Uint8Array>(
 			{
-				pull(controller) {
+				async pull(controller) {
+					if (held && read >= bytes.length / 2) await held;
 					if (read >= bytes.length) return controller.close();
 					const chunk = bytes.slice(read, read + 65_536);
 					read += chunk.length;
@@ -1029,6 +1030,42 @@ describe('a restore', () => {
 		expect(fetched).toHaveBeenCalledOnce();
 		const [input, init] = fetched.mock.calls[0];
 		expect(init?.redirect ?? (input as Request).redirect).toBe('error');
+	});
+
+	it('waits for the answer once the file has all come, however long it takes to come', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			// The pipeline reads the form as it comes and answers once it has it all; an aborted
+			// request ends, as with Node's fetch.
+			vi.stubGlobal(
+				'fetch',
+				(request: Request, init: RequestInit) =>
+					new Promise((resolve, reject) => {
+						init.signal?.addEventListener('abort', () =>
+							reject(new DOMException('', 'AbortError'))
+						);
+						void request.arrayBuffer().then(() => resolve(Response.json({ restored: 'kb_extra' })));
+					})
+			);
+			let release!: () => void;
+			const held = new Promise<void>((resolve) => (release = resolve));
+			const { request, read, size } = upload({}, FILE, held);
+			let done: unknown = null;
+			const asked = restore(request).then((r) => (done = r));
+			await vi.advanceTimersByTimeAsync(3 * LONG_MS);
+			expect(done).toBeNull();
+			expect(read()).toBeLessThan(size);
+			release();
+			await asked;
+			expect(done).toEqual({
+				status: 200,
+				which: 'restore',
+				tone: 'good',
+				message: 'Snapshot restored to kb_extra.'
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('refuses, before reading it, what is no upload, does not say its length or is too large', async () => {
