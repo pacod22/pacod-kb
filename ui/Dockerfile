@@ -44,9 +44,14 @@ LABEL org.opencontainers.image.title="kb-ui" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}"
+# Node refuses a request whose line and headers pass 16 KiB, the stack's Caddy only past 16 KiB and
+# Go's 4 KiB of slack, so a long address (the Qdrant page's Export selected) could pass the proxy
+# and get Node's bare 431: Node's limit stays above the proxy's (export-limit.test.ts). A compose
+# NODE_OPTIONS would replace this one.
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
-    PORT=3000
+    PORT=3000 \
+    NODE_OPTIONS=--max-http-header-size=32768
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/build ./build
 COPY --chown=node:node package.json ./

@@ -71,6 +71,23 @@ describe('routePath', () => {
 		expect(needOf('GET', routePath('/(app)/broker/[...rest]'))).toBe('admin');
 	});
 
+	it('holds the Qdrant pages as built: a viewer reads and searches, an editor changes', () => {
+		const route = (id: string) => routePath(`/(app)/qdrant${id}`);
+		for (const id of [
+			'',
+			'/[collection]/(tabs)',
+			'/[collection]/(tabs)/search',
+			'/[collection]/browse',
+			'/[collection]/export',
+			'/[collection]/points/[point_id]'
+		])
+			expect(needOf('GET', route(id))).toBe('viewer');
+		// The search page's one action is a read; every other page's are changes.
+		expect(needOf('POST', route('/[collection]/(tabs)/search'))).toBe('viewer');
+		for (const id of ['', '/[collection]/(tabs)', '/[collection]/points/[point_id]'])
+			expect(needOf('POST', route(id))).toBe('editor');
+	});
+
 	it('holds the members pages as built: the platform’s to admins, a space’s to anyone', () => {
 		for (const method of ['GET', 'POST'] as const) {
 			expect(needOf(method, routePath('/(app)/users'))).toBe('admin');

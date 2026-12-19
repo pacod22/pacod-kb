@@ -463,3 +463,53 @@ export interface AgentSaved {
 	revision: number;
 	issues?: AgentIssue[];
 }
+
+/** `GET /qdrant/collections` (pipeline/api_routes/qdrant.py): kb's collections by name, the
+ * project that owns each (null: none), and whether snapshots can be taken (a Qdrant server). */
+export interface QdrantCollections {
+	mode: string;
+	snapshots: boolean;
+	prefix: string;
+	collections: { name: string; points: number; indexed_vectors: number; project: string | null }[];
+}
+
+/** `GET /qdrant/collections/{collection}`: one collection's figures and aliases. */
+export interface QdrantCollection {
+	name: string;
+	/** green, yellow, grey or red. */
+	status: string;
+	points: number;
+	indexed_vectors: number;
+	vector_size: number;
+	distance: string;
+	aliases: string[];
+	project: string | null;
+	active: boolean;
+}
+
+/** One point of `GET …/points` (`_point`): the payload's parts the list shows, as stored (any
+ * JSON: a payload is what whoever wrote the point put there). */
+export interface QdrantPoint {
+	id: string;
+	chunk_id: unknown;
+	source_id: unknown;
+	title: unknown;
+	heading_path: unknown;
+	heading_level: unknown;
+	sequence: unknown;
+	valid_until: unknown;
+	extraction_method: unknown;
+	confidence: unknown;
+}
+
+/** `GET …/points`: a page of points; `next_offset` continues (blank: no more). */
+export interface QdrantPoints {
+	points: QdrantPoint[];
+	next_offset: string;
+}
+
+/** `GET …/points/{point_id}`: one point's whole payload. */
+export interface QdrantPointDetail {
+	id: string;
+	payload: Record<string, unknown>;
+}
