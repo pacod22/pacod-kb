@@ -204,6 +204,11 @@ describe('bodies', () => {
 		expect(resolved).toBeNull();
 		expect(asked).toEqual([]);
 		expect(lines.map((l) => l.message)).toEqual(['POST /kb/pipeline/ingest 413']);
+		const off = await run(
+			build(false),
+			posted(`${ORIGIN}/kb/pipeline/ingest?/ingest`, length(UPLOAD_MOST + 1))
+		);
+		expect(off.response?.status).toBe(413);
 	});
 
 	it('says so to an enhanced form as an action’s error, which the form’s page says', async () => {
@@ -279,6 +284,7 @@ describe('bodies', () => {
 		expect(name('?a=1&/restore=&/rename')).toBe('restore');
 		expect(name('?%2Frestore')).toBe('restore');
 		expect(name('?x=/restore')).toBe('default');
+		expect(name('?a/b=1&/restore')).toBe('restore');
 	});
 });
 

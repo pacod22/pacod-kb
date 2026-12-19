@@ -68,7 +68,7 @@ export function actionName(url: URL): string {
  * plain one a page of text. */
 function unread(request: Request, status: 411 | 413, message: string): Response {
 	const headers = { 'cache-control': 'no-store' };
-	if (request.headers.get('x-sveltekit-action') === 'true')
+	if (request.headers.has('x-sveltekit-action'))
 		return Response.json({ type: 'error', error: { message } }, { status, headers });
 	return new Response(message, {
 		status,
@@ -121,10 +121,10 @@ export function handles({
 		const restore =
 			route.id === RESTORE_ROUTE && request.method === 'POST' && actionName(url) === 'restore';
 		if (restore) return resolve(event);
-		const length = request.headers.get('content-length');
-		if (length === null && request.headers.get('transfer-encoding') !== null)
+		// Node refuses a request that has both a length and chunks.
+		if (request.headers.has('transfer-encoding'))
 			return unread(request, 411, 'The request did not say how large it is.');
-		if (Number(length) > UPLOAD_MOST)
+		if (Number(request.headers.get('content-length')) > UPLOAD_MOST)
 			return unread(request, 413, `At most ${UPLOAD_MOST / 1024 ** 2} MB can be sent at once.`);
 		return resolve(event);
 	};
