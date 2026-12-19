@@ -237,7 +237,7 @@
 								<a
 									title="Filter to this document ({p.titleFull})"
 									href={browse([
-										['doc_title', p.filter],
+										['doc_title', p.titleFull],
 										['active_only', b.activeOnly]
 									])}
 								>

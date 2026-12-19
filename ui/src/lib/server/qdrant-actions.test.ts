@@ -485,6 +485,96 @@ describe('a collection’s search', () => {
 	});
 });
 
+describe('the pipeline’s limits and answers that cannot be read', () => {
+	const PAGE = { points: [POINT], next_offset: '' };
+	const params = { collection: 'kb_extra' };
+	const browseLoad = (query: string) =>
+		outcome(() => browse.load(given(`/qdrant/kb_extra${query}`, params, 'viewer')));
+	const ask = (pairs: [string, string][]) =>
+		act(search.actions, 'default', '/qdrant/kb_extra/search', params, pairs, 'viewer');
+
+	it('counts an offset and a title in characters, as the pipeline does, refusing past 100 and 1000', async () => {
+		stub.answers['GET /qdrant/collections/kb_extra/points'] = ok(PAGE);
+		const smile = '\u{1F600}';
+		expect(await browseLoad(`?offset=${smile.repeat(100)}`)).toMatchObject({ points: [POINT] });
+		expect(await browseLoad(`?doc_title=${smile.repeat(1000)}`)).toMatchObject({ points: [POINT] });
+		expect(stub.sent).toHaveLength(2);
+		expect(await browseLoad(`?offset=${smile.repeat(101)}`)).toMatchObject({ error: 400 });
+		expect(await browseLoad(`?doc_title=${smile.repeat(1001)}`)).toMatchObject({ error: 400 });
+		expect(stub.sent).toHaveLength(2);
+	});
+
+	it('sends the title as given, and loads the points for any tab but the search', async () => {
+		stub.answers['GET /qdrant/collections/kb_extra/points'] = ok(PAGE);
+		expect(await browseLoad('?tab=browse&doc_title=+Doc+a+')).toMatchObject({ points: [POINT] });
+		expect(stub.sent[0].query.get('doc_title')).toBe(' Doc a ');
+	});
+
+	it('refuses a number past what JSON carries, either side, before anything is sent', async () => {
+		for (const n of ['9007199254740992', '-9007199254740992']) {
+			expect(
+				await ask([
+					['query', 'a'],
+					['top_k', n]
+				])
+			).toMatchObject({ status: 400 });
+			expect(
+				await act(list.actions, 'create', '/qdrant', {}, [
+					['name', 'kb_x'],
+					['vector_size', n]
+				])
+			).toMatchObject({ status: 400 });
+		}
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('sends the query as typed and keeps a box ticked whatever it sent', async () => {
+		stub.answers['POST /qdrant/collections/kb_extra/search'] = ok({ results: [] });
+		expect(
+			await ask([
+				['query', '  hello '],
+				['include_historical', '1']
+			])
+		).toMatchObject({ status: 200, query: '  hello ', historical: true });
+		expect(changes().map((s) => s.json)).toEqual([
+			{ query: '  hello ', top_k: 10, include_historical: true }
+		]);
+	});
+
+	it('refuses a deletion that names no collection, sending nothing', async () => {
+		expect(await act(list.actions, 'delete', '/qdrant', {}, [], 'admin')).toMatchObject({
+			status: 400,
+			which: 'delete'
+		});
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('cannot read a list, a page, a point or results with what is no dict in them', async () => {
+		stub.answers['GET /qdrant/collections'] = ok({ ...LISTING, collections: ['kb_x'] });
+		expect(await outcome(() => list.load(given('/qdrant', {}, 'viewer')))).toMatchObject({
+			error: 502
+		});
+		stub.answers['GET /qdrant/collections/kb_extra/points'] = ok({
+			points: ['x'],
+			next_offset: ''
+		});
+		expect(await browseLoad('')).toMatchObject({ error: 502 });
+		stub.answers[`GET /qdrant/collections/kb_extra/points/${POINT.id}`] = ok({
+			id: POINT.id,
+			payload: null
+		});
+		expect(
+			await outcome(() =>
+				point.load(
+					given(`/qdrant/kb_extra/points/${POINT.id}`, { ...params, point_id: POINT.id }, 'viewer')
+				)
+			)
+		).toMatchObject({ error: 502 });
+		stub.answers['POST /qdrant/collections/kb_extra/search'] = ok({ results: ['x'] });
+		expect(await ask([['query', 'a']])).toMatchObject({ status: 502 });
+	});
+});
+
 describe('the export', () => {
 	const GET = (query: string) =>
 		outcome(() =>

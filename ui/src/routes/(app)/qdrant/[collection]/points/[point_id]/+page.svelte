@@ -82,7 +82,7 @@
 
 			<dt class="mono">parent_chunk</dt>
 			<dd>
-				{#if facts.parent !== null}
+				{#if facts.parent}
 					<code>{facts.parent}</code>
 				{:else}
 					<span class="muted small">(none)</span>

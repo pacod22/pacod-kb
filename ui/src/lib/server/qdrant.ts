@@ -230,7 +230,7 @@ export async function searchCollection(locals: Locals, collection: string, form:
 	const sent = {
 		query: lastText(form, 'query'),
 		topK: lastText(form, 'top_k'),
-		historical: form.getAll('include_historical').length > 0
+		historical: form.has('include_historical')
 	};
 	const asked = searchOf(form);
 	if ('refused' in asked) return fail(400, { ...sent, error: asked.refused } satisfies Searched);

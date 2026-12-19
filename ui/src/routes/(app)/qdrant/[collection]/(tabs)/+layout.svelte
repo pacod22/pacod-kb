@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import { at } from '#lib/paths.ts';
-	import { statusTone } from '#lib/qdrant/qdrant.ts';
+	import { statusBadge } from '#lib/qdrant/qdrant.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -14,7 +14,7 @@
 		['Browse', base],
 		['Search', `${base}/search`]
 	] as const);
-	const tone = $derived(statusTone(data.info.status));
+	const status = $derived(statusBadge(data.info.status));
 </script>
 
 <svelte:head>
@@ -51,9 +51,7 @@
 		<div class="stat-card">
 			<span class="stat-label">Status</span>
 			<span class="stat-value">
-				<span class="badge {tone}">
-					{tone === 'neutral' ? data.info.status : tone === 'good' ? 'green' : 'yellow'}
-				</span>
+				<span class="badge {status.tone}">{status.text}</span>
 			</span>
 		</div>
 	</li>

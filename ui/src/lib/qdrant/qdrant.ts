@@ -54,15 +54,14 @@ export function browseQuery(parts: [string, string][]): string {
 	return new URLSearchParams(parts).toString();
 }
 
-/** `x[:n]` (Jinja): a string's first n characters, a list's first n items; anything else
- * nothing (Jinja's getitem gives an undefined where Python raised). */
+/** `x[:n]` (Jinja slices as Python does): a string's first n characters. Anything else is shown
+ * whole: Python failed there, or (a list's first n items) showed what `jinja.shown` writes as JSON,
+ * its known gap. */
 function sliced(value: unknown, n: number): string {
-	if (typeof value === 'string') return py.head(value, n);
-	return Array.isArray(value) ? jinja.shown(value.slice(0, n)) : '';
+	return typeof value === 'string' ? py.head(value, n) : jinja.shown(value);
 }
 
-/** `x[:n]` with `…` after when `x | length` is over n, as the partials cut a part. A number or a
- * bool has no length (Python failed there): drawn empty. */
+/** `x[:n]` with `…` after when `x | length` is over n, as the partials cut a part. */
 function cut(value: unknown, n: number): string {
 	return sliced(value, n) + (lengthOf(value) > n ? '…' : '');
 }
@@ -92,24 +91,13 @@ export interface Row {
 	chunk: string;
 	chunkTitle: string;
 	title: string;
+	/** The whole title, which the row's link also filters by (Python's link wrote `p.title |
+	 * urlencode`: the same for a string). */
 	titleFull: string;
-	/** What the row's title link filters by: what a browser reads back from Python's
-	 * `doc_title={{ p.title | urlencode }}` (a dict's first pair, the rest left out). */
-	filter: string;
 	trail: string;
 	sequence: string;
 	method: Badge;
 	valid: Badge;
-}
-
-function filterOf(title: unknown): string {
-	let encoded: string;
-	try {
-		encoded = jinja.urlencode(title);
-	} catch {
-		return jinja.shown(title); // a list of no pairs: Python failed
-	}
-	return new URLSearchParams(`t=${encoded}`).get('t') ?? '';
 }
 
 export function rowOf(p: QdrantPoint): Row {
@@ -119,7 +107,6 @@ export function rowOf(p: QdrantPoint): Row {
 		chunkTitle: jinja.shown(p.chunk_id),
 		title: cut(p.title, 40),
 		titleFull: jinja.shown(p.title),
-		filter: filterOf(p.title),
 		trail: jinja.joined(p.heading_path, ' › '),
 		sequence: jinja.shown(p.sequence),
 		method: methodBadge(p.extraction_method, () => 'det.'),
@@ -366,8 +353,12 @@ export function bulkDone(bulk: { mode: 'doc_id'; docId: string } | { mode: 'supe
 	return `Deleted points matching ${label}.`;
 }
 
-/** The status badge's tone (collection.html: by the status's name). */
-export function statusTone(status: string): 'good' | 'warn' | 'neutral' {
-	const named = py.lower(status);
-	return named.includes('green') ? 'good' : named.includes('yellow') ? 'warn' : 'neutral';
+/** The status badge (collection.html: by the status's name, "green" or "yellow" for any that
+ * names one). */
+export function statusBadge(status: string): Badge {
+	const named = status.toLowerCase();
+	if (named.includes('green')) return { tone: 'good', text: 'green' };
+	return named.includes('yellow')
+		? { tone: 'warn', text: 'yellow' }
+		: { tone: 'neutral', text: status };
 }
