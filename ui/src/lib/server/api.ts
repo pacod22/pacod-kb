@@ -28,10 +28,10 @@ export const NODE_WAITS_MS = 300_000;
  * Fetch spec's step for following a redirect): a `tee()` whose second branch is never read, so a
  * copy of the whole body stays in memory until the answer comes. Measured on Node 24.21: a 199 MiB
  * file sent as a form held 597 MiB while its answer was pending, 199 MiB (the file) with `error`.
- * This does not lower an upload's peak: Kit's parse of the browser's form already takes about three
- * times the file (a 199 MiB Ingest file: about 640 MiB in kb-ui, before and after). kb-api and the
- * pipeline answer these paths themselves, never with a redirect. The restore, which streams its
- * body, sets the same (`restoreSnapshot`).
+ * This does not lower an upload's peak (a 199 MiB Ingest file: about 640 MiB in kb-ui, before and
+ * after), which comes before the call, most likely from Kit's parse of the browser's form. kb-api
+ * and the pipeline answer these paths themselves, never with a redirect. The restore, which streams
+ * its body, sets the same (`restoreSnapshot`).
  */
 export const UPLOAD = { redirect: 'error' } as const satisfies RequestInit;
 
