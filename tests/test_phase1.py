@@ -289,6 +289,13 @@ class TestPassthroughParser:
         assert result.title  # some title extracted
         assert "## " in result.body  # headings preserved
 
+    def test_text_without_words_is_of_no_known_language(self, tmp_path: Path) -> None:
+        from pipeline.parsers.passthrough import PassthroughParser
+
+        source = tmp_path / "numbers.txt"
+        source.write_text("1234 5678\n", encoding="utf-8")
+        assert PassthroughParser().parse(source).language == "unknown"
+
     def test_txt_roundtrip_within_2pct(self) -> None:
         from pipeline.normalize import char_count_normalized
         from pipeline.parsers.passthrough import PassthroughParser

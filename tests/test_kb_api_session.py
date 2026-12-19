@@ -16,8 +16,7 @@ from kb_api.db import Person as Known
 from kb_api.identity import Identity
 from kb_api.settings import Settings
 from tests.fake_id import INTERNAL_URL, ISSUER, SERVICE_CLIENT, FakeId
-from tests.levels_support import Levels
-from tests.web_support import wait_until
+from tests.levels_support import Levels, wait_until
 
 ALL = list(PLATFORM_PERMISSIONS)
 READ = ["kb.docs.read"]
@@ -158,6 +157,16 @@ def test_asking_who_one_is_leaves_no_trace(levels: Levels) -> None:
     assert {row.sub for row in levels.rows(Known)} & {nobody.sub, viewer.sub} == set()
     viewer.ok("GET", "/v1/spaces")
     assert viewer.sub in {row.sub for row in levels.rows(Known)}
+
+
+@on_files
+def test_a_new_name_or_address_at_pacod_id_is_kept_at_the_next_call(levels: Levels) -> None:
+    viewer = levels.person("reader", "kb.viewer")
+    viewer.ok("GET", "/v1/spaces")
+    levels.fake.accounts[viewer.sub].update(name="Ada Reader", email="ada@example.test")
+    viewer.ok("GET", "/v1/spaces")
+    (row,) = [r for r in levels.rows(Known) if r.sub == viewer.sub]
+    assert (row.name, row.email) == ("Ada Reader", "ada@example.test")
 
 
 def _refused(r: Any, status: int, code: str) -> None:

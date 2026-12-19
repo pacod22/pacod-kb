@@ -11,7 +11,7 @@ import pytest
 from kb_api.announcing import Announcer, resources
 from kb_api.repeating import Repeating
 from kb_api.settings import Broker, Settings
-from tests.levels_support import ORG, Levels, Person, Screens
+from tests.levels_support import ORG, Levels, Person
 from tests.test_kb_api_entries import CITY, DOUBTFUL, PHONE
 
 pytestmark = pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
@@ -335,23 +335,28 @@ def test_every_text_fits_the_broker(
 # ---- on screen, and the settings ---------------------------------------------------------------
 
 
-def test_the_screen_says_how_it_stands(
-    levels: Levels, broker: FakeBroker, announcer: Announcer, screens: Screens, curator: Person,
-    acme: str, monkeypatch: pytest.MonkeyPatch,
+def test_the_publications_say_how_they_stand(
+    levels: Levels, broker: FakeBroker, announcer: Announcer, curator: Person, acme: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
+    """What the published page shows: no broker line, "not on the broker yet", "on the broker",
+    the broker's refusal."""
     soon: list[bool] = []
     monkeypatch.setattr(Repeating, "soon", lambda _self: soon.append(True))
     curator.publishes(acme, "Bad")
     assert soon == [True]
-    screens.sign_in(curator)
-    assert "on the broker" not in screens.page(f"/{acme}/published")
+
+    def standing() -> dict[str, Any]:
+        return curator.ok("GET", f"/v1/spaces/{acme}/publications")
+
+    assert standing()["announced"] == "off"
     levels.service.announcer = announcer
-    assert "not on the broker yet" in screens.page(f"/{acme}/published")
+    assert standing()["announced"] == "waiting"
     _round(levels, announcer)
-    shown = screens.page(f"/{acme}/published")
-    assert 'good">on the broker' in shown
+    assert standing()["announced"] == "announced"
+    assert [p["refused"] for p in standing()["publications"]] == [""]
     announcer.refused = {announcer_id(curator, acme): "not this"}
-    assert "It says: not this" in screens.page(f"/{acme}/published")
+    assert [p["refused"] for p in standing()["publications"]] == ["not this"]
 
 
 def announcer_id(person: Person, space: str) -> str:

@@ -166,6 +166,9 @@ describe('a table of entries', () => {
 			['do', 'import']
 		];
 		const look = await sendTable(chosen);
+		expect(posted().map((s) => s.redirect)).toEqual(['error']);
+		// What the page reads first is no upload.
+		expect(stub.sent.find((s) => s.method === 'GET')?.redirect).toBe('follow');
 		expect(posted()[0].json).toEqual({
 			type: 'typ_person',
 			existing: 'update',
@@ -379,6 +382,7 @@ describe('a space as one file', () => {
 			['existing', 'update'],
 			['do', 'import']
 		]);
+		expect(posted(TAKE).map((s) => s.redirect)).toEqual(['error']);
 		expect(posted(TAKE)[0].json).toEqual({ file: FILE, existing: 'update', dry: false });
 		expect(look).toMatchObject({ real: true, existing: 'update', counts: { add: 3 } });
 	});

@@ -1,4 +1,4 @@
-"""Who acts reaches the pipeline (X-KB-Actor), and deletions are erased and confirmed."""
+"""Who acts reaches the pipeline (X-KB-Actor), and a deleted person is erased."""
 
 from __future__ import annotations
 
@@ -6,14 +6,11 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from pipeline import api
 from pipeline.ledger import ledger_session_factory
-from tests.fake_id import FakeId
-from tests.web_support import login_as, wait_for_seq, wait_until, web_client
 
 KEY = {"X-API-Key": "test-secret"}
 
@@ -162,70 +159,3 @@ def test_erase_anonymises_a_person(pipeline_client: TestClient, config: Any) -> 
         assert [u.user_id for u in s.execute(select(UsageEvent)).scalars()] == ["deleted-user"]
     assert api._jobs[job_id]["params"]["actor"] == "deleted-user"
     assert pipeline_client.post("/people/bad id/erase", headers=KEY).status_code in (400, 404)
-
-
-# ---- the UI ------------------------------------------------------------------------------------
-
-
-class _Pipeline:
-    """A stand-in pipeline API recording what the UI sends."""
-
-    def __init__(self, erase_status: int = 200) -> None:
-        self.requests: list[httpx.Request] = []
-        self.erase_status = erase_status
-
-    async def handle(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        if request.url.path.endswith("/erase"):
-            return httpx.Response(self.erase_status, json={"usage_events": 0})
-        return httpx.Response(200, json={})
-
-
-def test_ui_calls_to_the_pipeline_say_who_acts() -> None:
-    fake, pipe = FakeId(), _Pipeline()
-    with web_client(fake, httpx.MockTransport(pipe.handle)) as client:
-        sub = login_as(client, fake, "admin")
-        pipe.requests.clear()
-        assert client.get("/kb/pipeline/").status_code == 200
-    # The dashboard's own calls (the sidebar middleware reads anonymously, before sign-in
-    # is resolved, and only /settings and /projects).
-    calls = [r for r in pipe.requests if r.url.path in ("/documents", "/collections")]
-    assert calls
-    assert {r.headers.get("x-kb-actor") for r in calls} == {sub}
-
-
-def test_a_deleted_account_is_erased_then_confirmed() -> None:
-    fake, pipe = FakeId(), _Pipeline()
-    with web_client(fake, httpx.MockTransport(pipe.handle)) as client:
-        sub = login_as(client, fake, "viewer")
-        fake.delete(sub)
-        wait_until(lambda: fake.deletions_done == [sub])
-        assert client.get("/kb", follow_redirects=False).status_code == 303  # signed out
-    erases = [r for r in pipe.requests if r.url.path == f"/people/{sub}/erase"]
-    assert erases and erases[0].method == "POST"
-
-
-def test_where_kb_api_runs_a_deletion_is_not_the_uis_to_confirm(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("KB_API_URL", "http://kb-api:8000")
-    fake, pipe = FakeId(), _Pipeline()
-    with web_client(fake, httpx.MockTransport(pipe.handle)) as client:
-        sub = login_as(client, fake, "viewer")
-        wait_for_seq(client, fake.delete(sub))
-        assert client.get("/kb", follow_redirects=False).status_code == 303  # signed out
-    assert not [r for r in pipe.requests if r.url.path.endswith("/erase")]
-    assert fake.deletions_done == []
-
-
-def test_a_failed_erase_is_not_confirmed(monkeypatch: pytest.MonkeyPatch) -> None:
-    from web import app as web_app
-
-    monkeypatch.setattr(web_app, "ERASE_ATTEMPTS", 2)
-    monkeypatch.setattr(web_app, "ERASE_FIRST_WAIT_SECS", 0.01)
-    fake, pipe = FakeId(), _Pipeline(erase_status=500)
-    with web_client(fake, httpx.MockTransport(pipe.handle)) as client:
-        sub = login_as(client, fake, "viewer")
-        fake.delete(sub)
-        wait_until(lambda: len([r for r in pipe.requests if r.url.path.endswith("/erase")]) >= 2)
-    assert fake.deletions_done == []

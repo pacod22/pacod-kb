@@ -1,6 +1,6 @@
 """The agent editor's routes: the reading agent's draft, its versions and their deployments.
 
-kb-ui's Agent editor calls them for kb's admins (web/routers/agents.py); kb-api has no use for
+kb-ui's Agent editor calls them for kb's admins (ui/src/lib/server/agents.ts); kb-api has no use for
 them. The store is pipeline/agents/store.py, which says what a draft, a version and a pointer
 are; these routes add the gateway's model list, by which the models a step names are checked.
 """

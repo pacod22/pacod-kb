@@ -34,12 +34,11 @@ def _routes(app: Any) -> list[list[Any]]:
 def _apps() -> dict[str, Any]:
     from kb_api.app import app as api_app
     from pipeline.api import app as pipeline_app
-    from web.app import app as web_app
 
-    return {"pipeline": pipeline_app, "web": web_app, "api": api_app}
+    return {"pipeline": pipeline_app, "api": api_app}
 
 
-@pytest.mark.parametrize("name", ["pipeline", "web", "api"])
+@pytest.mark.parametrize("name", ["pipeline", "api"])
 def test_route_table_and_openapi_unchanged(name: str) -> None:
     app = _apps()[name]
     current = {"routes": _routes(app), "openapi": app.openapi()}

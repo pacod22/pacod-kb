@@ -27,12 +27,11 @@ jobs:
       - name: Type-check (mypy --strict)
         run: |
           uv run mypy --strict pipeline/
-          uv run mypy --strict web/
           uv run mypy --strict kblog/
           uv run mypy --strict kb_api/
 
       - name: Unit tests with coverage
-        run: uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
+        run: uv run pytest tests/ -q --cov=pipeline --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
 
       - name: Eval harness smoke test
         run: |
@@ -94,7 +93,7 @@ jobs:
         env:
           KB_TEST_PG_URL: postgresql+psycopg2://kb:kb@localhost:5432/kb
 
-  # The SvelteKit UI in ui/ (the port of web/): its generated types and permissions are what the
+  # The UI in ui/ (SvelteKit): its generated types and permissions are what the
   # OpenAPI documents and authz/kb.yaml say, then format, svelte-check, unit tests and the build.
   ui:
     runs-on: ubuntu-latest
@@ -133,19 +132,19 @@ jobs:
       - name: Build UI image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile.ui
+          context: ui
+          file: ui/Dockerfile
           push: false
           load: true
           tags: kb-ui:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - name: Smoke-test UI container (starts as non-root, answers its health check)
+      - name: Smoke-test UI container (starts as non-root, read-only, answers its health check)
         run: |
           # No pacod-id here: the UI still starts, /kb/healthz says identity "off", and the
-          # login page answers 503 "sign-in is not set up".
-          docker run -d --name kb-ui-ci -p 8080:8080 \
-            -e UI_SESSION_SECRET=ci-secret -e PIPELINE_API_URL=http://127.0.0.1:9 kb-ui:ci
+          # login page answers 503 "sign-in is not set up". Locked down as compose runs it.
+          docker run -d --name kb-ui-ci -p 8080:3000 --read-only --tmpfs /tmp:size=16m \
+            --cap-drop ALL --security-opt no-new-privileges:true kb-ui:ci
           for i in $(seq 1 30); do
             curl -sf http://127.0.0.1:8080/kb/healthz >/dev/null && break
             sleep 1
@@ -153,7 +152,7 @@ jobs:
           docker logs kb-ui-ci
           curl -sf http://127.0.0.1:8080/kb/healthz | grep -q '"identity":"off"'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/kb/login)" = "503"
-          test "$(docker top kb-ui-ci -o uid | tail -1 | tr -d ' ')" = "10001"
+          test "$(docker top kb-ui-ci -o pid,uid | tail -1 | awk '{print $2}')" = "1000"
       - name: Build kb-api image
         uses: docker/build-push-action@v6
         with:
@@ -174,7 +173,7 @@ jobs:
           done
           docker logs kb-api-ci
           curl -sf http://127.0.0.1:8001/health | grep -q '"ready":false'
-          test "$(docker top kb-api-ci -o uid | tail -1 | tr -d ' ')" = "10001"
+          test "$(docker top kb-api-ci -o pid,uid | tail -1 | awk '{print $2}')" = "10001"
       - name: Build pipeline image
         uses: docker/build-push-action@v6
         with:

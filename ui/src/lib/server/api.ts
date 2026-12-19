@@ -22,6 +22,19 @@ const TIMEOUT_MS = 120_000;
  * own. */
 export const NODE_WAITS_MS = 300_000;
 
+/**
+ * Spread into the options of a call that sends what a person uploaded (a file, or what a file was
+ * read into). With any redirect mode but `error`, Node's `fetch` clones the request it sends (the
+ * Fetch spec's step for following a redirect): a `tee()` whose second branch is never read, so a
+ * copy of the whole body stays in memory until the answer comes. Measured on Node 24.21: a 199 MiB
+ * file sent as a form held 597 MiB while its answer was pending, 199 MiB (the file) with `error`.
+ * This does not lower an upload's peak (a 199 MiB Ingest file: about 640 MiB in kb-ui, before and
+ * after), which comes before the call, most likely from Kit's parse of the browser's form. kb-api
+ * and the pipeline answer these paths themselves, never with a redirect. The restore, which streams
+ * its body, sets the same (`restoreSnapshot`).
+ */
+export const UPLOAD = { redirect: 'error' } as const satisfies RequestInit;
+
 /** Node's `fetch` gave up waiting by itself (`NODE_WAITS_MS`). */
 const nodeGaveUp = (e: unknown) =>
 	(e as { cause?: { code?: unknown } } | null)?.cause?.code === 'UND_ERR_HEADERS_TIMEOUT';

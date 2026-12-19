@@ -45,7 +45,7 @@ def test_dev_has_the_dependencies_of_kb_api_too() -> None:
     project = tomllib.loads((_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     groups = project["dependency-groups"]
     everything = set(project["project"]["dependencies"]) | {
-        x for group in ("dev", "ui") for x in groups[group] if isinstance(x, str)
+        x for x in groups["dev"] if isinstance(x, str)
     }
     everything |= set(project["project"]["optional-dependencies"]["postgres"])
     assert set(groups["kb-api"]) <= everything

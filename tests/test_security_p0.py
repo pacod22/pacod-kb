@@ -217,23 +217,6 @@ def test_api_key_constant_time_check(monkeypatch: pytest.MonkeyPatch) -> None:
             api._caller_of(bad)
 
 
-@pytest.mark.parametrize("value", ["", "change-me-session-secret"])
-def test_session_secret_never_uses_placeholder(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    from web import app as web_app
-
-    monkeypatch.setenv("UI_SESSION_SECRET", value)
-    first, second = web_app._session_secret(), web_app._session_secret()
-    assert first not in ("", "change-me-session-secret")
-    assert first != second  # random per call
-
-
-def test_session_secret_uses_configured(monkeypatch: pytest.MonkeyPatch) -> None:
-    from web import app as web_app
-
-    monkeypatch.setenv("UI_SESSION_SECRET", "a-real-secret-value")
-    assert web_app._session_secret() == "a-real-secret-value"
-
-
 # ---------------------------------------------------------------------------
 # DELETE /documents/{prefix} — wildcard and ambiguity handling over HTTP
 # ---------------------------------------------------------------------------

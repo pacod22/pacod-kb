@@ -31,7 +31,7 @@ describe('needOf', () => {
 	it('leaves alone only what is answered before it', () => {
 		const open = rows.filter((row) => row.needs === 'open').map((row) => row.path);
 		// Signing in and out (pacod-id's handle, /kb/auth/*, in the new UI), the health check, and
-		// the redirects at / and /favicon.ico (Caddy's at the switch).
+		// the redirects at / and /favicon.ico (platform/caddy/kb.caddy's now).
 		expect(new Set(open)).toEqual(
 			new Set(['/kb/login', '/kb/auth/callback', '/kb/logout', '/kb/healthz', '/', '/favicon.ico'])
 		);

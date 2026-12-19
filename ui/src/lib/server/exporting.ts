@@ -7,7 +7,7 @@ import { error } from '@sveltejs/kit';
 import type { SpaceTaken } from '#lib/api/levels.ts';
 import { isObject, readSpaceFile } from '#lib/levels/space-file.ts';
 import { leftOut, type LeftOut } from '#lib/levels/taken.ts';
-import type { KbApi } from './api.ts';
+import { UPLOAD, type KbApi } from './api.ts';
 import { existingOf, type Existing } from './importing.ts';
 import { attempt, lastOf } from './levels.ts';
 
@@ -42,6 +42,7 @@ export async function lookAtSpaceFile(
 	const real = lastOf(form, 'do') === 'import';
 	const answer = await attempt<SpaceTaken>(
 		kb.POST('/v1/spaces/{space_id}/import/space', {
+			...UPLOAD,
 			params: { path: { space_id: spaceId } },
 			body: { file, existing, dry: !real }
 		})

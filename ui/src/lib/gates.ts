@@ -1,8 +1,8 @@
 /**
  * Who may use a path at all, before any page, form action or endpoint of it runs: the Python
  * UI's rules, which its FastAPI dependencies applied (web/auth.py's require_person, require_write
- * and require_role). scripts/web_routes.py writes them out, route by route, to web-routes.json,
- * and gates.test.ts holds this module to that file.
+ * and require_role). scripts/web_routes.py wrote them out, route by route, to web-routes.json
+ * before the Python UI went (commit 69a6a33), and gates.test.ts holds this module to that file.
  *
  * The rules go by area, so a form action (`?/name`) or an endpoint is held to the same as its
  * page. They are asked of the route SvelteKit chose (`routePath`), never of the URL as sent:

@@ -180,18 +180,21 @@ services:
         condition: service_healthy
         required: false
 
+  # The UI (ui/: SvelteKit on Node). It reads and changes everything through kb-api, as the person
+  # signed in, and the pipeline's API, and keeps nothing itself: a session is its sealed cookie.
   kb-ui:
     build:
-      context: .
-      dockerfile: Dockerfile.ui
+      context: ui
     image: kb-ui
     container_name: kb-ui
     logging: *logging
     restart: unless-stopped
-    # The UI never reads KB_ROOT (it goes through the pipeline API), so the
-    # archive is not mounted here.
-    volumes:
-      - kb-ui-data:/data/kb-ui
+    # It writes nothing but Node's temporary files.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     networks:
       - pacod-net
       # pacod-id's internal listener is there alone.
@@ -199,24 +202,18 @@ services:
     ports:
       # Loopback by default; a server behind a proxy, or a LAN install, sets UI_BIND. The full
       # stack publishes nothing (its edge, pacod-caddy, serves platform/caddy/kb.caddy).
-      - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8080}:8080"
+      - "${UI_BIND:-127.0.0.1}:${UI_PORT:-8080}:3000"
+    # What Node and adapter-node need is the image's (ui/Dockerfile): PORT, BODY_SIZE_LIMIT (for a
+    # Qdrant snapshot's restore: the UI holds every other request to 200 MiB), NODE_OPTIONS, and
+    # PROTOCOL_HEADER (a proxy's X-Forwarded-Proto). Set one here only to change it, and keep
+    # NODE_OPTIONS' flag. Behind a proxy, ADDRESS_HEADER=x-forwarded-for logs people's addresses.
     environment:
-      - QDRANT_MODE=${QDRANT_MODE:-embedded}
-      - QDRANT_URL=${QDRANT_URL:-http://pacod-qdrant:6333}
-      - QDRANT_API_KEY=${QDRANT_API_KEY:-}
-      # The Qdrant pages show and touch only collections with this prefix (or a kb project's):
-      # Qdrant may be shared with other products.
-      - KB_QDRANT_COLLECTION_PREFIX=${KB_QDRANT_COLLECTION_PREFIX:-kb_}
       - PIPELINE_API_URL=${PIPELINE_API_URL:-http://kb-pipeline:8000}
       - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
-      # kb-api, where the levels are (docs/levels.md).
+      # kb-api: the levels (docs/levels.md), and who is signed in.
       - KB_API_URL=${KB_API_URL:-http://kb-api:8000}
+      # Seals the session cookie: 32 characters at least (make setup writes 64).
       - UI_SESSION_SECRET=${UI_SESSION_SECRET:-}
-      - UI_SESSION_HTTPS_ONLY=${UI_SESSION_HTTPS_ONLY:-false}
-      - UI_SESSION_MAX_AGE_SECS=${UI_SESSION_MAX_AGE_SECS:-43200}
-      - UI_DB_PATH=${UI_DB_PATH:-/data/kb-ui/users.db}
-      # Proxies whose X-Forwarded-* the UI believes (behind pacod-caddy: its address, or *)
-      - FORWARDED_ALLOW_IPS=${UI_FORWARDED_ALLOW_IPS:-127.0.0.1}
       # Sign-in: pacod-id. The browser goes to the issuer; the UI calls the internal listener.
       # KB_UI_ORIGIN is the UI's address as browsers use it.
       - KB_UI_ORIGIN=${KB_UI_ORIGIN:-http://localhost:8080}
@@ -224,12 +221,18 @@ services:
       - PACOD_ID_INTERNAL_URL=${PACOD_ID_INTERNAL_URL:-http://pacod-id-internal:8071}
       - PACOD_ID_UI_CLIENT_ID=pacod-kb-ui
       - PACOD_ID_UI_SECRET=${KB_ID_UI_SECRET:-}
-      - PACOD_ID_SERVICE_CLIENT_ID=pacod-kb-service
-      - PACOD_ID_SERVICE_SECRET=${KB_ID_SERVICE_SECRET:-}
       - SERVICE_NAME=kb-ui
       - LOG_LEVEL=${LOG_LEVEL:-info}
       - LOG_FORMAT=${LOG_FORMAT:-json}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/kb/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     depends_on:
+      kb-api:
+        condition: service_healthy
       kb-pipeline:
         condition: service_healthy
         required: false
@@ -300,7 +303,6 @@ services:
         required: false
 
 volumes:
-  kb-ui-data:
   kb-api-data:
   kb-types:
   # Used only when KB_DATA / KB_ROOT or KB_MODEL_CACHE name them instead of a host directory.

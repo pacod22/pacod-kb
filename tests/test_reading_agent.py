@@ -6,12 +6,10 @@ first turn was given."""
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
 from typing import Any
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from kb_api.db import Extraction
@@ -39,12 +37,10 @@ from pipeline.agents.store import AgentEditorError, RetiredVersionError
 from pipeline.agents.validate import validate_graph
 from tests import test_kb_api_extracting as readings
 from tests import test_reading_turn as turns
-from tests.fake_id import FakeId
 from tests.levels_support import Levels, Person
 from tests.pipeline_support import Kb
 from tests.reading_support import FakeGateway, answer, call, turn
 from tests.test_kb_api_extracting import FINISH, JANE, TENDER, _model, _read, _report
-from tests.web_support import login_as, web_client
 
 # kb-api's fixtures: an organisation, its curator, a workspace, people and tenders.
 acme, curator, sales, kinds = readings.acme, readings.curator, readings.sales, readings.kinds
@@ -548,66 +544,6 @@ def test_ai_management_cannot_change_what_the_published_version_sets(kb: Kb) -> 
     assert patch("/llm-config", {"extract_model": "a/other"}).status_code == 200
 
 
-class _Pipeline:
-    """AI Management's pipeline, a version setting the reading's model and prompt."""
-
-    def __init__(self) -> None:
-        self.patches: list[tuple[str, Any]] = []
-
-    def handle(self, request: httpx.Request) -> httpx.Response:
-        path = request.url.path
-        if request.method == "PATCH":
-            self.patches.append((path, json.loads(request.content)))
-            detail = {"code": "managed_by_agent_editor", "message": "Set by the agent: x"}
-            return httpx.Response(409, json={"detail": detail})
-        if path == "/llm-config":
-            return httpx.Response(
-                200,
-                json={
-                    "effective": {"extract_model": "b/model-b", "extract_max_tokens": 9000},
-                    "env_default": {},
-                    "available_models": ["b/model-b"],
-                    "managed": ["extract_model"],
-                },
-            )
-        if path == "/llm-prompts":
-            prompts = [
-                {"id": "reader_agent_system", "label": "Reading", "description": "",
-                 "value": "Own.", "default": "", "overridden": False, "managed": True},
-                {"id": "converter_system", "label": "Converting", "description": "",
-                 "value": "Conv.", "default": "Conv.", "overridden": False, "managed": False},
-            ]  # fmt: skip
-            return httpx.Response(200, json={"prompts": prompts})
-        return httpx.Response(200, json={})
-
-
-@pytest.fixture()
-def ui() -> Iterator[tuple[TestClient, FakeId, _Pipeline]]:
-    fake, pipe = FakeId(), _Pipeline()
-    with web_client(fake, httpx.MockTransport(pipe.handle)) as client:
-        yield client, fake, pipe
-
-
-def test_ai_management_shows_what_the_reading_agent_sets(
-    ui: tuple[TestClient, FakeId, _Pipeline],
-) -> None:
-    client, fake, pipe = ui
-    login_as(client, fake, "admin")
-    html = client.get("/kb/pipeline/ai-management").text
-    assert '<select id="extract_model" class="sm mono" name="extract_model" disabled>' in html
-    assert '<select id="converter_model" class="sm mono" name="converter_model" >' in html
-    assert "Set by the reading agent's published version" in html
-    assert 'change it in the <a href="/kb/agents/reader">Agent editor</a>' in html
-    assert 'name="value" readonly>Own.</textarea>' in html
-    assert 'name="value" >Conv.</textarea>' in html
-
-    told = client.post("/kb/pipeline/settings/llm-prompts/reader_agent_system", data={"value": "x"})
-    assert "Set by the agent: x" in told.text and "Saved." not in told.text
-    told = client.post("/kb/pipeline/settings/llm-config", data={"extract_model": "a/other"})
-    assert "Set by the agent: x" in told.text
-    assert [p for p, _ in pipe.patches] == ["/llm-prompts/reader_agent_system", "/llm-config"]
-
-
 # ---- kb-api --------------------------------------------------------------------------------
 
 
@@ -711,6 +647,32 @@ def test_a_draft_named_anew_differs_from_the_published_version(kb: Kb) -> None:
     assert diff("draft") == [{"meta": "name", "value": "Reader of tenders", "prod": "Reader"}]
     assert diff("prod") == [] and diff("version:1") == []
     assert not [d for d in diff("base") if "meta" in d]  # a version that sets nothing
+
+
+def test_a_draft_with_errors_is_kept_and_said_but_does_not_go_out(
+    kb: Kb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the editor's form sends it: a browser's line ends, and a setting that is not valid."""
+    from pipeline.api_routes import agents
+
+    monkeypatch.setattr(agents, "_known_models", lambda _request: ["b/model-b"])
+    admin = {**kb.key, "X-KB-Actor": "usr_admin1"}
+
+    def call(method: str, path: str, body: Any = None, **params: Any) -> httpx.Response:
+        return kb.client.request(method, path, json=body, params=params, headers=admin)
+
+    told = {"tender": "Read the deadline.\r\nThen the value."}
+    sent = _graph(agent={"type_instructions": told}, budget={"max_turns": "lots"})
+    saved = call("PUT", "/agents/reader/draft", {"graph": sent, "revision": 1})
+    assert saved.status_code == 200, saved.text
+    kept = _node(saved.json()["graph"], "agent")["config"]["type_instructions"]
+    assert kept == {"tender": "Read the deadline.\nThen the value."}
+    shown = call("GET", "/agents/reader/effective", source="draft")
+    assert shown.status_code == 422 and shown.json()["detail"]["code"] == "invalid_draft"
+    refused = call("POST", "/agents/reader/publish", {"revision": 2})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"]["code"] == "invalid_graph"
+    assert [i["code"] for i in refused.json()["detail"]["issues"]] == ["invalid_config"]
 
 
 def test_the_editor_changes_the_reader_in_the_name_of_its_admin(

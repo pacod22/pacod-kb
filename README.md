@@ -33,7 +33,7 @@ AI gateway **[pacod-gw](https://github.com/pacod22/pacod-gw)**.
   (isolated collections), with point-in-time queries over superseded versions. An optional
   cross-encoder reranker gives a calibrated 0–1 relevance score. Searches stay responsive while
   documents are being ingested, on CPU alone.
-- **Operate** from a web UI (FastAPI + HTMX) or a CLI: documents, projects, jobs, AI usage and
+- **Operate** from a web UI (SvelteKit) or a CLI: documents, projects, jobs, AI usage and
   cost as the gateway priced it, members and roles (viewer, editor, admin, granted in pacod-id).
 
 ## Layout
@@ -41,10 +41,11 @@ AI gateway **[pacod-gw](https://github.com/pacod22/pacod-gw)**.
 ```text
 pacod-kb/
 ├── pipeline/            # the pipeline API (:8000): ingest, index, search, jobs, the gateway client
-├── web/                 # the UI (:8080): sign-in through pacod-id, sessions, members, the pages
+├── kb_api/              # kb-api: the levels (organisations, workspaces, private spaces), who is signed in
+├── ui/                  # the UI (SvelteKit, :8080): sign-in through pacod-id, every page
 ├── eval/                # retrieval evaluation: multilingual corpus, golden queries, latency
-├── tests/               # pytest; a fake pacod-id (tests/fake_id.py) for the UI
-├── docker/              # the bundled pacod-id's realm, clients and database script, the UI entrypoint
+├── tests/               # pytest; a fake pacod-id (tests/fake_id.py) for kb-api
+├── docker/              # the bundled pacod-id's realm, clients and database script
 ├── platform/            # kb's share of the shared configuration: postgres/ (kb-db.sh + SQL), caddy/
 ├── vendor/wheels/       # pacod-id's Python package, vendored (scripts/vendor-pacod-id.sh)
 ├── scripts/             # make setup's secret generator, the vendoring script
@@ -70,8 +71,8 @@ kb follows the pacod network and naming convention,
 Docker network `pacod-net`, kb's own services are `kb-pipeline` and `kb-ui`, and the components
 other products share keep their shared names (`pacod-qdrant`, `pacod-postgres`, `pacod-id`,
 `pacod-gw`, `pacod-mailpit`). pacod-id's internal listener is on a second shared network,
-`pacod-admin-net`, internal (no route out), at `pacod-id-internal:8071`; kb-ui joins it to call
-that address, and the rest of `pacod-net` cannot reach it. `make network` creates both.
+`pacod-admin-net`, internal (no route out), at `pacod-id-internal:8071`; kb-ui and kb-api join it
+to call that address, and the rest of `pacod-net` cannot reach it. `make network` creates both.
 
 - `docker-compose.yml` is the app file: kb-pipeline, kb-ui and kb-api
   ([docs/levels.md](docs/levels.md)), which also lets AI agents read what is published

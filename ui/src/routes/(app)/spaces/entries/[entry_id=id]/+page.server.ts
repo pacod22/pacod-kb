@@ -3,7 +3,7 @@
 // erase_everywhere). While one of its files is on its way the page asks for it again (`kb:entry`).
 import { error, fail } from '@sveltejs/kit';
 import { here } from '#lib/entries/fields.ts';
-import { kbOf } from '#lib/server/clients.ts';
+import { kbOf, UPLOAD } from '#lib/server/clients.ts';
 import { entryOf, placeAndNames } from '#lib/server/entries.ts';
 import { attempt, back, got, textOf } from '#lib/server/levels.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -40,6 +40,7 @@ export const actions: Actions = {
 			sent.append('replace', String(replace));
 			const answer = await attempt(
 				kb.POST('/v1/entries/{entry_id}/files', {
+					...UPLOAD,
 					params: { path: { entry_id: params.entry_id } },
 					body: { file: '', field, replace },
 					bodySerializer: () => sent

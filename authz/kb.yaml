@@ -1,10 +1,10 @@
 # pacod-kb's roles and permissions, for pacod-id's rules engine.
 #
-# kb-api pushes this manifest to pacod-id at every start (kb_api/identity.py), and so does the
-# UI (web/identity.py) until the new one replaces it. A person's kb role comes from it: admin
-# when kb.settings.manage is allowed at the platform, editor when kb.docs.write is, viewer when
-# kb.docs.read is (kb_api/access.py, web/identity.py). tests/authz/kb_vectors.yaml pins what
-# each role may do.
+# kb-api pushes this manifest to pacod-id at every start (kb_api/identity.py); the UI's
+# permissions are generated from it (ui/src/lib/authz.generated.ts, make authz). A person's kb
+# role comes from it: admin when kb.settings.manage is allowed at the platform, editor when
+# kb.docs.write is, viewer when kb.docs.read is (kb_api/access.py).
+# tests/authz/kb_vectors.yaml pins what each role may do.
 #
 # Permissions:
 #   docs.read         see documents, search, jobs

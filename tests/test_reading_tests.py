@@ -4,21 +4,16 @@ is saved and nothing put to anyone (kb_api/extracting.py, the pipeline's /readin
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterator
 from typing import Any
 
-import httpx
-import pytest
 from sqlalchemy import select
 
 from kb_api.db import Document, Entry, EntrySource, Extraction, Suggestion
 from pipeline import api
 from pipeline.agents import store
 from tests import test_kb_api_extracting as readings
-from tests.levels_support import Levels, Person, Screens, Through
-from tests.pipeline_support import KEY
-from tests.reading_support import answer, turn
+from tests.levels_support import Levels, Person
+from tests.reading_support import turn
 from tests.test_kb_api_extracting import (
     CONTACT,
     FINISH,
@@ -32,7 +27,6 @@ from tests.test_kb_api_extracting import (
     _read,
 )
 from tests.test_reading_agent import SONNET, _graph
-from tests.web_support import web_client
 
 acme, curator, sales, kinds = readings.acme, readings.curator, readings.sales, readings.kinds
 
@@ -185,84 +179,3 @@ def test_a_private_file_added_in_basic_mode_is_not_tested(
     levels.settle()
     refused = _test(curator, str(r.json()["id"]))
     assert refused.status_code == 422 and "private_basic" in refused.text
-
-
-# ---- the Agent editor's Test tab ---------------------------------------------------------
-
-
-@pytest.fixture()
-def editor(levels: Levels, monkeypatch: pytest.MonkeyPatch) -> Iterator[Screens]:
-    """kb-ui over kb-api and the pipeline both."""
-    from pipeline.api_routes import agents
-    from web.app import app as web_app
-
-    # The fake model behind the pipeline lists no models: the editor checks none.
-    monkeypatch.setattr(agents, "_gateway_model_rows", lambda _gateway: [])
-    monkeypatch.setenv("KB_API_URL", "http://kb-api.test")
-    monkeypatch.setenv("PIPELINE_API_SECRET", KEY["X-API-Key"])
-    web_app.state.kb_api_transport = Through(levels.client)
-    try:
-        with web_client(levels.fake, httpx.ASGITransport(app=api.app)) as browser:
-            yield Screens(levels, browser)
-    finally:
-        del web_app.state.kb_api_transport
-
-
-def test_an_admin_tests_the_dev_version_from_the_editor(
-    editor: Screens, levels: Levels, curator: Person, sales: str, kinds: dict[str, str]
-) -> None:
-    _model(turn(TENDER), turn(FINISH))
-    doc = _read(curator, sales, levels)
-    levels.give(curator.sub, "kb.admin")
-    editor.sign_in(curator)
-    browser = editor.browser
-
-    page = browser.get("/kb/agents/reader", params={"tab": "test"}).text
-    assert f'<option value="{sales}" >Acme / Sales</option>' in page
-    assert "There is no dev version to test yet" in page
-    _dev("b/model-b")
-    chosen = {"tab": "test", "space": sales, "document": doc}
-    page = browser.get("/kb/agents/reader", params=chosen).text
-    assert f'<option value="{doc}" selected>tender.md</option>' in page
-    assert "This document has not been tested yet." in page
-    (run,) = re.findall(r'<button class="btn btn-sm btn-primary" type="submit" >.*?</button>', page)
-    assert run.endswith("Run a test reading</button>")
-
-    gw = _model(turn(OTHER_VALUE, JANE, CONTACT), turn(FINISH))
-    form = {"space": sales, "document": doc}
-    started = browser.post("/kb/agents/reader/test", data=form, headers={"HX-Request": "true"})
-    assert "The test reading has begun" in started.text
-    assert started.text.lstrip().startswith('<div id="agent-test"')  # the tab alone: edits stay
-    (polling,) = re.findall(r'<div id="test-result"[^>]*>', started.text)
-    assert 'hx-target="this"' in polling and "/kb/agents/reader/test/result?" in polling
-    levels.settle()
-    assert [c["model"] for c in gw.turns()] == ["b/model-b"] * 2
-
-    result = browser.get("/kb/agents/reader/test/result", params=form).text
-    assert "hx-trigger" not in result  # done: no more asking
-    assert "nothing was saved and nothing put to anyone; this is what would have been" in result
-    assert '<td data-label="Entry" class="break">Jane Doe</td>' in result
-    assert '<td data-label="What became of it">would be made</td>' in result
-    assert "<strong>Value</strong>: “120000 USD” would wait for a decision" in result
-    assert "Website relaunch › <strong>Contacts</strong> → Jane Doe: would be linked" in result
-    assert "1 decision would be left to a person." in result
-    assert "2 turns, 4 tool calls, " in result
-    assert "Jane Doe" not in {e.title for e in levels.rows(Entry)}
-
-
-def test_the_assistant_is_told_the_installations_types(editor: Screens, levels: Levels) -> None:
-    root = levels.person("root", "id.admin")
-    about = "Where a finding comes from."
-    source = {"name": "Source", "plural": "Sources", "about": about}
-    made = root.ok("POST", "/v1/types", json=source)
-    admin = levels.person("kbadmin", "kb.admin")  # kb's administrator, not pacod-id's
-    editor.sign_in(admin)
-
-    gw = _model(answer({"fields": {"prompt": None, "type_instructions": []}, "notes": "Nothing."}))
-    form = {"revision": "1", "assist_instruction": "Mind the sources."}
-    told = editor.browser.post(
-        "/kb/agents/reader/assist/agent", data=form, headers={"HX-Request": "true"}
-    )
-    assert told.status_code == 200, told.text
-    (call,) = gw.calls
-    assert f"- `{made['key']}`: Sources. {about}" in call["user"]

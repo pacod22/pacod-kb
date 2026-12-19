@@ -153,6 +153,16 @@ def test_what_cannot_be_read(levels: Levels, curator: Person, sales: str) -> Non
     assert curator.add(sales, "Now right.", "broken.pdf", replace="true").status_code == 202
 
 
+def test_a_file_with_no_text(levels: Levels, curator: Person, sales: str) -> None:
+    """Read, but with nothing in it to find: a page with a title alone."""
+    page = b"<html><head><title>Blank</title></head><body></body></html>"
+    r = curator.call("POST", f"/v1/spaces/{sales}/documents", files={"file": ("blank.html", page)})
+    assert r.status_code == 202, r.text
+    levels.settle()
+    doc = curator.get(f"/v1/documents/{r.json()['id']}").json()
+    assert (doc["status"], doc["error"]) == ("failed", "No text was found in it.")
+
+
 @filesystem_only
 def test_what_the_pipeline_does_not_take_leaves_nothing(
     levels: Levels, curator: Person, sales: str, monkeypatch: pytest.MonkeyPatch

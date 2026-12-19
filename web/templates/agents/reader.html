@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% block title %}Agent editor{% endblock %}
-{% block head %}<script src="/kb/static/agent-editor.js" defer></script>{% endblock %}
-{# The reading agent: how a document added in Advanced mode is read for the entries it holds.
-   Readings run its published version; a change is made in the draft, then published as a new
-   version. The editor fills the page below the top bar, as pacod-ap's does. #}
-{% block content %}
-{% include "agents/_editor.html" %}
-{% endblock %}

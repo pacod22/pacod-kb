@@ -17,7 +17,7 @@ For working on your own fork: Python 3.13 and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync          # dependencies, dev tools included
-make check       # ruff, mypy --strict (pipeline/ and web/), pytest
+make check       # ruff, mypy --strict (pipeline/, kblog/, kb_api/), pytest, and the UI's checks
 ```
 
 Tests need no network, no model download, and no running pacod-id or gateway. CLAUDE.md holds

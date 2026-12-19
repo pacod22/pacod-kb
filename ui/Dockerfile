@@ -1,12 +1,9 @@
 # syntax=docker/dockerfile:1
 #
-# Image for kb's SvelteKit UI (SvelteKit 3, adapter-node 6), from pacod-aggregator's
-# deploy/docker/ui.Dockerfile. Build from this directory:
+# Image for kb's UI, compose's kb-ui (SvelteKit 3, adapter-node 6), from pacod-aggregator's
+# deploy/docker/ui.Dockerfile. Its build context is this directory:
 #
-#   docker build -t kb-ui-next ui/
-#
-# Until the switch (the port's Phase 7) compose's kb-ui is the Python UI, built from
-# Dockerfile.ui at the repository root; this image then takes that name and service.
+#   docker build -t kb-ui ui/
 #
 # SvelteKit 3 needs Node 22.17 or newer. Node 24 is the long-term-support line.
 
@@ -51,17 +48,22 @@ LABEL org.opencontainers.image.title="kb-ui" \
 # BODY_SIZE_LIMIT is one for the whole app: a snapshot's restore may be up to 2 GiB, and the first
 # hook holds every other request to 200 MiB (src/lib/limits.ts, limits.test.ts). A compose value
 # would replace it: keep it at least this.
+# PROTOCOL_HEADER: behind a proxy, the scheme is its X-Forwarded-Proto. A request with none, which
+# came straight to the container (Docker's healthcheck, a standalone install on http), is given its
+# own connection's (own-scheme.js), where adapter-node would take https.
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
     NODE_OPTIONS=--max-http-header-size=32768 \
-    BODY_SIZE_LIMIT=2G
+    BODY_SIZE_LIMIT=2G \
+    PROTOCOL_HEADER=x-forwarded-proto
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/build ./build
-COPY --chown=node:node package.json serve.js request-timeout.js ./
+COPY --chown=node:node package.json serve.js request-timeout.js own-scheme.js ./
 USER node
 EXPOSE 3000
 STOPSIGNAL SIGTERM
 # Exec form: node is PID 1 and receives SIGTERM, so adapter-node shuts down gracefully. serve.js
-# runs adapter-node's build/index.js with a longer time for a request's body (request-timeout.js).
+# runs adapter-node's build/index.js with a longer time for a request's body (request-timeout.js)
+# and a request's own scheme where no proxy names one (own-scheme.js).
 CMD ["node", "serve.js"]

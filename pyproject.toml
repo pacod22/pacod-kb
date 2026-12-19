@@ -53,9 +53,10 @@ postgres = ["psycopg2-binary>=2.9"]
 kb = "pipeline.cli:app"
 
 [dependency-groups]
-# Tests import web.*, so dev carries the UI group too.
+# Tests import kb_api.*, which needs pacod-id (vendored wheel, see [tool.uv.sources]); the rest
+# of kb-api's group is in the project's own dependencies, but psycopg2.
 dev = [
-    { include-group = "ui" },
+    "pacod-id",
     "pytest>=9.1",
     "ruff>=0.17",
     "mypy>=2.4",
@@ -65,25 +66,6 @@ dev = [
     "types-jsonschema>=4.26.0.20260518",
     "pytest-cov>=7.1",
     "pip-audit>=2.10",
-]
-# Runtime dependencies of the web UI container only (Dockerfile.ui installs this
-# group from uv.lock; the UI must not pull in docling/torch).
-ui = [
-    "fastapi>=0.143",
-    "uvicorn[standard]>=0.54",
-    "jinja2>=3.1",
-    "python-multipart>=0.0.32",
-    "httpx>=0.28",
-    "qdrant-client>=1.19",
-    "python-dotenv>=1.2",
-    "sqlalchemy>=2.1",
-    "markupsafe>=3.0",
-    # Signs the session cookie (Starlette's SessionMiddleware).
-    "itsdangerous>=2.2",
-    # pacod-id's Python package (vendored wheel, see [tool.uv.sources]) and what the UI's
-    # server-side sessions encrypt tokens with.
-    "pacod-id",
-    "cryptography>=50.0",
 ]
 # Runtime dependencies of kb-api's container only (Dockerfile.api). dev has them all through
 # the others, but for psycopg2, which only a PostgreSQL database needs.

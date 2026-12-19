@@ -3,20 +3,14 @@
 from __future__ import annotations
 
 import os
-import tempfile
 from pathlib import Path
 
 import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
-# Point the UI's session store at a throwaway SQLite DB so importing `web.*` never
-# touches the production default (/data/kb-ui). Set before any web import.
-_UI_TEST_DIR = Path(tempfile.mkdtemp(prefix="kb-ui-test-"))
-os.environ.setdefault("UI_DB_PATH", str(_UI_TEST_DIR / "users.db"))
-os.environ.setdefault("UI_SESSION_SECRET", "test-session-secret")
-# Unresolvable default host (kb-pipeline) costs a ~5 s DNS timeout per UI
-# request; a closed local port fails immediately instead.
+# kb-api's unresolvable default host (kb-pipeline) costs a ~5 s DNS timeout per call; a
+# closed local port fails immediately instead.
 os.environ.setdefault("PIPELINE_API_URL", "http://127.0.0.1:9")
 # Never load a cross-encoder in tests (stubs stand in for it).
 os.environ.setdefault("RERANKER_ENABLED", "false")
@@ -153,12 +147,3 @@ def levels(kb, tmp_path, monkeypatch):  # type: ignore[no-untyped-def]
     with levels_database(kb.storage, tmp_path) as database:
         with levels_running(kb, database, monkeypatch) as levels_:
             yield levels_
-
-
-@pytest.fixture()
-def screens(levels, monkeypatch):  # type: ignore[no-untyped-def]
-    """The UI over the kb-api of ``levels`` (levels_support.Screens)."""
-    from tests.levels_support import screens_running
-
-    with screens_running(levels, monkeypatch) as screens_:
-        yield screens_

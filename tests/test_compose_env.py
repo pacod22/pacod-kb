@@ -88,6 +88,28 @@ def test_the_ui_never_sees_the_gateway_or_identity_server_secrets() -> None:
     assert not {n for n in names if n.startswith(("PGW_", "PID_"))}
 
 
+def test_the_ui_receives_exactly_the_variables_it_declares() -> None:
+    # ui/src/env.ts declares what the UI reads; what Node and adapter-node read is the image's.
+    text = (_ROOT / "ui" / "src" / "env.ts").read_text(encoding="utf-8")
+    declared = set(re.findall(r"^\t([A-Z][A-Z0-9_]+): \{$", text, re.M))
+    assert len(declared) >= 10
+    assert _env_names("kb-ui") == declared
+
+
+def test_the_ui_keeps_nothing_and_runs_locked_down() -> None:
+    ui = _APP["kb-ui"]
+    assert "volumes" not in ui and ui["read_only"] is True
+    assert ui["cap_drop"] == ["ALL"] and ui["security_opt"] == ["no-new-privileges:true"]
+    assert ui["tmpfs"] == ["/tmp:size=16m"]
+    assert "kb-ui-data" not in _COMPOSE["docker-compose.yml"]["volumes"]
+    # The image's port (ui/Dockerfile PORT), published and asked by the healthcheck.
+    dockerfile = (_ROOT / "ui" / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^\s*PORT=3000\s*\\?$", dockerfile, re.M)
+    assert ui["ports"] == ["${UI_BIND:-127.0.0.1}:${UI_PORT:-8080}:3000"]
+    assert "http://127.0.0.1:3000/kb/healthz" in ui["healthcheck"]["test"]
+    assert ui["build"] == {"context": "ui"}
+
+
 def test_only_the_pipeline_and_kb_api_receive_the_levels_key() -> None:
     # With it a service reads every organisation's, workspace's and person's documents.
     holders = {name for name in _SERVICES if "PIPELINE_LEVELS_SECRET" in _env_names(name)}
