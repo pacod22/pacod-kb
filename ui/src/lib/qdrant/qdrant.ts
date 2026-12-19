@@ -13,6 +13,16 @@ import { field, isDict } from '#lib/pipeline/projects.ts';
 import * as py from '#lib/python.ts';
 
 export const PAGE_SIZES = ['50', '100', '1000', '2000', '5000', 'all'] as const;
+
+/**
+ * How many points one export may name. Each is 47 bytes of the export's address (`point_ids=`, a
+ * UUID, `&`), and the proxy in front refuses a request whose line and headers pass its limit (the
+ * stack's Caddy: 16 KiB). The rest of the budget is the page's address as the Referer (Chromium
+ * cuts it at 4 KiB; a form's `rel="noreferrer"` does not drop it), the session cookie (the admin's
+ * 1,709 bytes) and the browser's other headers (Chromium's about 690). `export-limit.test.ts`
+ * holds the sum to the proxy's limit, and Node's (`ui/Dockerfile`) above what the proxy lets by.
+ */
+export const EXPORT_MOST = 150;
 export type PageSize = (typeof PAGE_SIZES)[number];
 
 const lastOf = (query: URLSearchParams, name: string, fallback: string) => {

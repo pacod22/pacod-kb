@@ -11,15 +11,18 @@
 	import Notice from '#lib/components/broker/Notice.svelte';
 	import { actionHere, asking } from '#lib/forms.ts';
 	import { at } from '#lib/paths.ts';
-	import { PAGE_SIZES, browseQuery, rowOf, titlesOf } from '#lib/qdrant/qdrant.ts';
+	import {
+		EXPORT_MOST as MOST,
+		PAGE_SIZES,
+		browseQuery,
+		rowOf,
+		titlesOf
+	} from '#lib/qdrant/qdrant.ts';
 	import type { Said } from '#lib/server/qdrant.ts';
 	import { stays } from '#lib/stays.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-
-	/** How many points one export may name: each is a part of its address, which has a limit. */
-	const MOST = 300;
 
 	const base = $derived(at(`/qdrant/${encodeURIComponent(page.params.collection ?? '')}`));
 	const b = $derived(data.browse);
