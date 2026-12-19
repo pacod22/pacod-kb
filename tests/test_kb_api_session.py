@@ -16,8 +16,7 @@ from kb_api.db import Person as Known
 from kb_api.identity import Identity
 from kb_api.settings import Settings
 from tests.fake_id import INTERNAL_URL, ISSUER, SERVICE_CLIENT, FakeId
-from tests.levels_support import Levels
-from tests.web_support import wait_until
+from tests.levels_support import Levels, wait_until
 
 ALL = list(PLATFORM_PERMISSIONS)
 READ = ["kb.docs.read"]

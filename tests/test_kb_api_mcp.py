@@ -13,8 +13,7 @@ import pytest
 
 from kb_api import identity as identity_module
 from kb_api import mcp, mcp_tools
-from tests.levels_support import Agent, Levels, Person
-from tests.web_support import wait_until
+from tests.levels_support import Agent, Levels, Person, wait_until
 
 pytestmark = pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
 
