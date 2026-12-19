@@ -17,8 +17,9 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 kb-ui is now a SvelteKit app (`ui/`, Node) in place of the Python UI (`web/`): the same pages at
 the same addresses under `/kb`, the same client at pacod-id. It keeps nothing of its own and asks
-kb-api who is signed in on every page. Rebuild and restart it (`make upgrade`, or the stack's
-redeploy, which also reloads pacod-caddy for `platform/caddy/kb.caddy`). Then:
+kb-api who is signed in on every page. Rebuild and restart it: `make upgrade`; in pacod-stack,
+`make redeploy S=kb-ui`, then `make restart S=pacod-caddy`, which reads
+`platform/caddy/kb.caddy` again (a redeploy leaves the edge as it is). Then:
 
 - **Everyone signs in again.** A session is now a cookie sealed with `UI_SESSION_SECRET`
   (`kb_session`, `__Host-kb_session` over https), no longer a row in the UI's SQLite file. It

@@ -169,6 +169,6 @@ for AI agents is announced by kb-api, with an account of its own ([agents.md](ag
 The UI adds `X-KB-Actor` (the person's `usr_` id) to every pipeline call. The pipeline trusts it
 only with the API key, captures it into each job's parameters when the job is queued, records it
 on settings changes and usage rows, and passes it to the gateway. When pacod-id deletes an
-account, kb-api ends its sessions, asks the pipeline to replace the id by `deleted-user`
-everywhere (`POST /people/{sub}/erase`), and only then confirms the deletion to pacod-id, which
-keeps announcing it until confirmed.
+account, kb-api refuses its sessions from then on, asks the pipeline to replace the id by
+`deleted-user` everywhere (`POST /people/{sub}/erase`), and only then confirms the deletion to
+pacod-id, which keeps announcing it until confirmed.
