@@ -7,6 +7,7 @@
 	import SpaceHeading from '#lib/components/levels/SpaceHeading.svelte';
 	import { doneText } from '#lib/levels/done.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data }: PageProps = $props();
 	const seen = $derived(data.seen);
@@ -54,7 +55,7 @@
 			</li>
 		</ul>
 		<p>You can switch it off at any time. That does not take back what agents have read before.</p>
-		<form method="post" action="?/switch" use:enhance>
+		<form method="post" action="?/switch" use:enhance={stays()}>
 			<input type="hidden" name="on" value={seen.on ? '' : 'yes'} />
 			{#if seen.on}
 				<button class="btn btn-sm" type="submit">Switch off</button>

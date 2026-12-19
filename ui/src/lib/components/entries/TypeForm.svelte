@@ -18,6 +18,7 @@
 	} from '#lib/entries/types.ts';
 	import { TYPE_ICONS } from '#lib/levels/icons.ts';
 	import type { View } from '#lib/api/levels.ts';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		shown,
@@ -82,7 +83,7 @@
 	}
 </script>
 
-<form method="post" class="stack type-form" use:enhance>
+<form method="post" class="stack type-form" use:enhance={stays()}>
 	<!-- Enter in a field presses the form's first button. -->
 	<button
 		class="visually-hidden"

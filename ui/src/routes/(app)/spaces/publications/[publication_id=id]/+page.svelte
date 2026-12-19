@@ -11,6 +11,7 @@
 	import { laterToo, partOf } from '#lib/levels/publishing.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data }: PageProps = $props();
 	const place = $derived(data.place);
@@ -40,7 +41,9 @@
 			<form
 				method="post"
 				action="?/end"
-				use:enhance={asking('Unpublish this? Agents cannot read it any more. Nothing is erased.')}
+				use:enhance={stays(
+					asking('Unpublish this? Agents cannot read it any more. Nothing is erased.')
+				)}
 			>
 				<button class="btn btn-sm btn-quiet danger" type="submit">
 					<Icon name="eye-off" size={14} /> Unpublish

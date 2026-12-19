@@ -9,6 +9,7 @@
 	import { actionHere, keeping } from '#lib/forms.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -66,7 +67,7 @@
 						class="row"
 						method="post"
 						action={actionHere(page.url, 'retention')}
-						use:enhance={keeping}
+						use:enhance={stays(keeping)}
 					>
 						<label for="activity-days">Days</label>
 						<input

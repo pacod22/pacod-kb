@@ -3,7 +3,7 @@
      above (in its place: `answers`). Deleting asks twice: its button is in a fold, so a browser without scripts (where the
      Python UI's button did nothing) cannot delete with one click, and the browser asks first. -->
 <script lang="ts">
-	import { applyAction, enhance } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import JobStatus from '#lib/components/pipeline/JobStatus.svelte';
@@ -20,6 +20,7 @@
 	} from '#lib/pipeline/projects.ts';
 	import { answers, startsJob, type Running } from '#lib/pipeline/started.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -36,7 +37,7 @@
 
 	const running: Running = $state({ busy: null, started: null });
 	const result = $derived(running.started ?? (answered?.which ? (answered as Outcome) : null));
-	const job = (which: 'regenerate' | 'convert') => startsJob(running, which, applyAction);
+	const job = (which: 'regenerate' | 'convert') => startsJob(running, which);
 
 	const question = () =>
 		`Delete project "${shown(project.name)}" and ALL its documents?\n\n` +
@@ -129,7 +130,7 @@
 				{#if editor}
 					{#if !active}
 						<div class="stack-xs">
-							<form method="post" action="?/activate" use:enhance={answers(running)}>
+							<form method="post" action="?/activate" use:enhance={stays(answers(running))}>
 								<button type="submit" class="btn btn-sm btn-wide">Activate Project</button>
 							</form>
 							<p class="hint">Make this the active project for document management.</p>
@@ -140,7 +141,7 @@
 					<hr />
 
 					<div class="stack-xs">
-						<form method="post" action="?/regenerate" use:enhance={job('regenerate')}>
+						<form method="post" action="?/regenerate" use:enhance={stays(job('regenerate'))}>
 							<button type="submit" class="btn btn-sm btn-wide">
 								<Icon name="refresh-cw" /> Regenerate from Vector DB
 								{#if running.busy === 'regenerate'}<span class="spinner" aria-hidden="true"
@@ -152,7 +153,7 @@
 					<hr />
 
 					<div class="stack-xs">
-						<form method="post" action="?/convert" use:enhance={job('convert')}>
+						<form method="post" action="?/convert" use:enhance={stays(job('convert'))}>
 							<button type="submit" class="btn btn-sm btn-wide">
 								<Icon name="file-text" /> Convert Without Index
 								{#if running.busy === 'convert'}<span class="spinner" aria-hidden="true"
@@ -189,7 +190,11 @@
 								<summary class="btn btn-sm btn-wide danger">
 									<Icon name="trash" /> Delete Project
 								</summary>
-								<form method="post" action="?/delete" use:enhance={answers(running, question)}>
+								<form
+									method="post"
+									action="?/delete"
+									use:enhance={stays(answers(running, question))}
+								>
 									<button type="submit" class="btn btn-sm danger">Delete it for good</button>
 								</form>
 							</details>

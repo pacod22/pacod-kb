@@ -5,6 +5,7 @@
 	import type { EntryBrief, Suggestion } from '#lib/api/levels.ts';
 	import { at } from '#lib/paths.ts';
 	import Icon from '../Icon.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let { waiting }: { waiting: Suggestion[] } = $props();
 </script>
@@ -55,14 +56,14 @@
 					</p>
 					{#if s.may_decide}
 						<div class="row tight">
-							<form method="post" action="?/decide" use:enhance>
+							<form method="post" action="?/decide" use:enhance={stays()}>
 								<input type="hidden" name="suggestion" value={s.id} />
 								<button class="btn btn-sm" type="submit" name="decision" value="accept">
 									<Icon name="check" size={14} />
 									{s.kind === 'same_as' ? 'The same' : 'Accept'}
 								</button>
 							</form>
-							<form method="post" action="?/decide" use:enhance>
+							<form method="post" action="?/decide" use:enhance={stays()}>
 								<input type="hidden" name="suggestion" value={s.id} />
 								<button class="btn btn-sm btn-quiet" type="submit" name="decision" value="decline">
 									<Icon name="x" size={14} />

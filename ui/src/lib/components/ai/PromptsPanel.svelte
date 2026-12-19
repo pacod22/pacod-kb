@@ -6,6 +6,7 @@
 	import Messages from '#lib/components/Messages.svelte';
 	import { at } from '#lib/paths.ts';
 	import { promptsOf, type Said } from '#lib/pipeline/ai.ts';
+	import { stays } from '#lib/stays.ts';
 
 	let { listed, said }: { listed: unknown; said: Said | null } = $props();
 
@@ -35,9 +36,11 @@
 						class="stack-sm"
 						method="post"
 						action="?/prompt"
-						use:enhance={() =>
-							({ update }) =>
-								update({ reset: false })}
+						use:enhance={stays(
+							() =>
+								({ update }) =>
+									update({ reset: false })
+						)}
 					>
 						<input type="hidden" name="prompt" value={p.id} />
 						<label for="prompt-{p.id}">Template</label>

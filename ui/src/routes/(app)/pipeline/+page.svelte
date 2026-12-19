@@ -3,7 +3,7 @@
      until another is started (kept in the page, so a switch pressed meanwhile does not hide it).
      A viewer sees every form disabled, as an editor sees the admins' switches. -->
 <script lang="ts">
-	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
@@ -24,6 +24,7 @@
 	import { startsJob, type Running } from '#lib/pipeline/started.ts';
 	import { shown, truthy } from '#lib/jinja.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -46,8 +47,7 @@
 	const running: Running = $state({ busy: null, started: null });
 	const result = $derived(running.started ?? (said && MAINTENANCE.has(said.which) ? said : null));
 	const busy = $derived(running.busy);
-	const maintenance = (which: Which, question?: string) =>
-		startsJob(running, which, applyAction, question);
+	const maintenance = (which: Which, question?: string) => startsJob(running, which, question);
 
 	/** A picker whose switch was refused shows the project or collection still active again. */
 	const picker =
@@ -136,13 +136,13 @@
 		<fieldset disabled={!editor} title={editorsOnly ?? undefined}>
 			<div class="sc-body">
 				<div class="row">
-					<form method="post" action="?/scan" use:enhance={maintenance('scan')}>
+					<form method="post" action="?/scan" use:enhance={stays(maintenance('scan'))}>
 						<button class="btn" type="submit">
 							Scan dropzone
 							{#if busy === 'scan'}<span class="spinner" aria-hidden="true"></span>{/if}
 						</button>
 					</form>
-					<form method="post" action="?/watch" use:enhance={maintenance('watch')}>
+					<form method="post" action="?/watch" use:enhance={stays(maintenance('watch'))}>
 						<button class="btn" type="submit">
 							Run watch
 							{#if busy === 'watch'}<span class="spinner" aria-hidden="true"></span>{/if}
@@ -156,7 +156,11 @@
 				<hr />
 				{#if truthy(activeProject)}
 					<div class="row">
-						<form method="post" action="?/regenerate" use:enhance={maintenance('regenerate')}>
+						<form
+							method="post"
+							action="?/regenerate"
+							use:enhance={stays(maintenance('regenerate'))}
+						>
 							<input type="hidden" name="project" value={shown(activeProject)} />
 							<button
 								class="btn"
@@ -167,7 +171,7 @@
 								{#if busy === 'regenerate'}<span class="spinner" aria-hidden="true"></span>{/if}
 							</button>
 						</form>
-						<form method="post" action="?/convert" use:enhance={maintenance('convert')}>
+						<form method="post" action="?/convert" use:enhance={stays(maintenance('convert'))}>
 							<input type="hidden" name="project" value={shown(activeProject)} />
 							<button class="btn" type="submit" title="Convert documents without indexing">
 								Convert no-index
@@ -187,9 +191,11 @@
 					<form
 						method="post"
 						action="?/rebuild"
-						use:enhance={maintenance(
-							'rebuild',
-							'Rebuild the full index from scratch? This clears all existing vector embeddings and keyword index, then re-indexes every document. It may take a while.'
+						use:enhance={stays(
+							maintenance(
+								'rebuild',
+								'Rebuild the full index from scratch? This clears all existing vector embeddings and keyword index, then re-indexes every document. It may take a while.'
+							)
 						)}
 					>
 						<button class="btn danger" type="submit">
@@ -287,9 +293,11 @@
 			<form
 				method="post"
 				action="?/project"
-				use:enhance={picker(
-					() => projectSelect,
-					() => projects
+				use:enhance={stays(
+					picker(
+						() => projectSelect,
+						() => projects
+					)
 				)}
 			>
 				<select name="project" class="sm" aria-label="Active project" bind:this={projectSelect}>
@@ -315,9 +323,11 @@
 			<form
 				method="post"
 				action="?/collection"
-				use:enhance={picker(
-					() => collectionSelect,
-					() => collections
+				use:enhance={stays(
+					picker(
+						() => collectionSelect,
+						() => collections
+					)
 				)}
 			>
 				<select

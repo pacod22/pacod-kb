@@ -9,6 +9,7 @@
 	import { holds } from '#lib/entries/fields.ts';
 	import { at } from '#lib/paths.ts';
 	import Held from './Held.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		entries,
@@ -133,7 +134,7 @@
 							method="post"
 							action={moveTo}
 							data-entry={e.id}
-							use:enhance={moved}
+							use:enhance={stays(moved)}
 						>
 							<input type="hidden" name="entry" value={e.id} />
 							<select

@@ -26,6 +26,7 @@
 	import { doneText } from '#lib/levels/done.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const place = $derived(data.place);
@@ -199,10 +200,12 @@
 			method="post"
 			action={action('erase')}
 			class="row tight"
-			use:enhance={asking(() =>
-				chosen.length
-					? `Erase ${chosen.length === 1 ? 'this entry' : `these ${chosen.length} entries`} for good, with their files? It cannot be undone.`
-					: null
+			use:enhance={stays(
+				asking(() =>
+					chosen.length
+						? `Erase ${chosen.length === 1 ? 'this entry' : `these ${chosen.length} entries`} for good, with their files? It cannot be undone.`
+						: null
+				)
 			)}
 		>
 			<button class="btn btn-sm btn-quiet danger" type="submit" disabled={!chosen.length}>

@@ -5,7 +5,7 @@
      Python UI's buttons needed them). With scripts, the filter, Select all and the counts work on
      the table as the Python UI's script did, and a row opens its document. -->
 <script lang="ts">
-	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -30,6 +30,7 @@
 	import { field } from '#lib/pipeline/projects.ts';
 	import type { Refusal } from '#lib/server/documents.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -145,7 +146,8 @@
 		goto(href);
 	}
 
-	/** Delete asks first. Refused, some may be gone all the same: the list is loaded again. */
+	/** Delete asks first. Refused, some may be gone all the same: the list is loaded again. A
+	 * redirect (done, or signed out) is followed; an answer that never came is said by `stays`. */
 	const deleting: SubmitFunction = ({ cancel }) => {
 		if (
 			!confirm(
@@ -159,7 +161,7 @@
 			if (result.type === 'failure') {
 				await update({ reset: false });
 				await invalidateAll();
-			} else await applyAction(result);
+			} else await update();
 		};
 	};
 </script>
@@ -213,7 +215,7 @@
 		method="post"
 		action="{keep}/delete"
 		data-sveltekit-reload
-		use:enhance={deleting}
+		use:enhance={stays(deleting)}
 	></form>
 {/if}
 

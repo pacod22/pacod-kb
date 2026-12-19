@@ -10,6 +10,7 @@
 	import { settled } from '#lib/pipeline/jobs.ts';
 	import { head } from '#lib/python.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const job = $derived(data.job);
@@ -33,12 +34,12 @@
 			<Icon name="arrow-left" size={14} /> Back to jobs
 		</a>
 		{#if may && settled(job)}
-			<form method="post" action="?/restart" use:enhance>
+			<form method="post" action="?/restart" use:enhance={stays()}>
 				<button class="btn btn-sm" type="submit">
 					<Icon name="refresh-cw" size={14} /> Restart
 				</button>
 			</form>
-			<form method="post" action="?/delete" use:enhance>
+			<form method="post" action="?/delete" use:enhance={stays()}>
 				<button class="btn btn-sm danger" type="submit">
 					<Icon name="trash" size={14} /> Delete
 				</button>

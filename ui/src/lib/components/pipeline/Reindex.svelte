@@ -2,12 +2,13 @@
      row its own, as the Python UI's `#ri-N`. `action`: the form's address (the list's tab kept);
      `outcome`: the page's form answer for this document, without scripts. -->
 <script lang="ts">
-	import { applyAction, enhance } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import type { Outcome } from '#lib/pipeline/dashboard.ts';
 	import { startsJob, type Running } from '#lib/pipeline/started.ts';
 	import JobStatus from './JobStatus.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		doc,
@@ -19,7 +20,7 @@
 	const result = $derived(running.started ?? outcome);
 </script>
 
-<form method="post" {action} use:enhance={startsJob(running, 'reindex', applyAction)}>
+<form method="post" {action} use:enhance={stays(startsJob(running, 'reindex'))}>
 	<input type="hidden" name="doc_id" value={doc} />
 	<button type="submit" class="btn btn-xs" title="Re-index" aria-label="Re-index">
 		<Icon name="refresh-cw" size={12} />

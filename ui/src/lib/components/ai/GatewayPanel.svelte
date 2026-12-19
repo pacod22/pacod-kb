@@ -8,6 +8,7 @@
 	import { keeping } from '#lib/forms.ts';
 	import { connOf, gatewayOf, pingOf, type Said } from '#lib/pipeline/ai.ts';
 	import SourceBadge from './SourceBadge.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	interface Props {
 		status: unknown;
@@ -88,7 +89,7 @@
 	<div class="config-row">
 		<div class="stack-sm grow">
 			<div class="row end">
-				<form method="post" action="?/ping" use:enhance={test}>
+				<form method="post" action="?/ping" use:enhance={stays(test)}>
 					<input type="hidden" name="mode" value="models" />
 					<button
 						class="btn btn-sm"
@@ -99,7 +100,7 @@
 						Test connection
 					</button>
 				</form>
-				<form method="post" action="?/ping" use:enhance={test}>
+				<form method="post" action="?/ping" use:enhance={stays(test)}>
 					<input type="hidden" name="mode" value="completion" />
 					<button
 						class="btn btn-sm"
@@ -188,7 +189,7 @@
 				     the reload set again only the values that changed, so the next save would send
 				     a blank address. -->
 				{#key conn}
-					<form method="post" action="?/gateway" class="stack" use:enhance={keeping}>
+					<form method="post" action="?/gateway" class="stack" use:enhance={stays(keeping)}>
 						<input type="hidden" name="url_current" value={connection.url.value} />
 						<input type="hidden" name="agent_id_current" value={connection.agent.value} />
 						<input type="hidden" name="idle_timeout_current" value={connection.idle.value} />
@@ -332,7 +333,7 @@
 				{/key}
 
 				<div class="row end">
-					<form method="post" action="?/reset" use:enhance={reset}>
+					<form method="post" action="?/reset" use:enhance={stays(reset)}>
 						<button class="btn btn-sm btn-quiet" type="submit">Reset to the deployment's</button>
 					</form>
 				</div>

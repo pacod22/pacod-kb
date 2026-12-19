@@ -3,6 +3,7 @@
 	import Messages from '#lib/components/Messages.svelte';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 </script>
@@ -29,7 +30,7 @@
 	<div class="sc-header"><h2>One that another product uses</h2></div>
 	<div class="sc-body">
 		{#if data.available.length}
-			<form method="post" class="row" use:enhance>
+			<form method="post" class="row" use:enhance={stays()}>
 				<select class="sm w-lg" name="organisation" aria-label="Organisation">
 					{#each data.available as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
 				</select>
@@ -44,7 +45,7 @@
 <section class="section-card">
 	<div class="sc-header"><h2>A new one</h2></div>
 	<div class="sc-body">
-		<form method="post" class="grid-form" use:enhance>
+		<form method="post" class="grid-form" use:enhance={stays()}>
 			<div class="field">
 				<label for="org-name">Name</label>
 				<input

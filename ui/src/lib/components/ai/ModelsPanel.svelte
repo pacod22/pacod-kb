@@ -8,6 +8,7 @@
 	import { keeping } from '#lib/forms.ts';
 	import { at } from '#lib/paths.ts';
 	import { modelsOf, type ModelSelect, type Said } from '#lib/pipeline/ai.ts';
+	import { stays } from '#lib/stays.ts';
 
 	let { llm, said }: { llm: unknown; said: Said | null } = $props();
 
@@ -63,7 +64,7 @@
 		     what changed). Not made again for each load: a gateway test reads the page again, and
 		     Models changes not saved yet stay, as in Python (not at a loaded page's first reading:
 		     hydration leaves Svelte's record of what it wrote empty, so it writes every box again). A refused save keeps what was typed. -->
-		<form method="post" action="?/models" class="stack" use:enhance={keeping}>
+		<form method="post" action="?/models" class="stack" use:enhance={stays(keeping)}>
 			<div class="grid-2">
 				<div class="field">
 					<label for="converter_model">Document conversion</label>

@@ -11,16 +11,15 @@ afterEach(() => vi.unstubAllGlobals());
 async function submitted(running: Running, answer: ActionResult, question?: string) {
 	const applied: ActionResult[] = [];
 	const cancel = vi.fn();
-	const after = startsJob(
-		running,
-		'regenerate',
-		async (result) => {
-			applied.push(result);
-		},
-		question
-	)({ cancel } as never);
+	const after = startsJob(running, 'regenerate', question)({ cancel } as never);
 	const busy = running.busy;
-	if (typeof after === 'function') await after({ result: answer } as never);
+	if (typeof after === 'function')
+		await after({
+			result: answer,
+			update: async () => {
+				applied.push(answer);
+			}
+		} as never);
 	return { applied, cancelled: cancel.mock.calls.length > 0, busy };
 }
 
@@ -56,12 +55,16 @@ describe('a form that starts a job', () => {
 		expect(running.started).toEqual({ which: 'regenerate', message: 'It was refused.' });
 	});
 
-	it('leaves an error or a redirect to SvelteKit, and what it showed as it was', async () => {
-		const running: Running = { busy: null, started: { which: 'scan', job: 'j0' } };
-		const redirect: ActionResult = { type: 'redirect', status: 303, location: '/kb/login' };
-		const done = await submitted(running, redirect);
-		expect(done.applied).toEqual([redirect]);
-		expect(running).toEqual({ busy: null, started: { which: 'scan', job: 'j0' } });
+	it('leaves an error or a redirect to SvelteKit’s update, and what it showed as it was', async () => {
+		for (const answer of [
+			{ type: 'redirect', status: 303, location: '/kb/login' },
+			{ type: 'error', error: { message: 'Internal Error' } }
+		] as ActionResult[]) {
+			const running: Running = { busy: null, started: { which: 'scan', job: 'j0' } };
+			const done = await submitted(running, answer);
+			expect(done.applied).toEqual([answer]);
+			expect(running).toEqual({ busy: null, started: { which: 'scan', job: 'j0' } });
+		}
 	});
 
 	it('sends nothing when the person does not agree to what it asks', async () => {

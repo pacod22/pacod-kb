@@ -5,7 +5,7 @@
      first (the Python UI's button needed scripts). A refused deletion is said in place of what the
      re-index said (`answers`). -->
 <script lang="ts">
-	import { applyAction, enhance } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import JobStatus from '#lib/components/pipeline/JobStatus.svelte';
@@ -29,6 +29,7 @@
 	import { answers, startsJob, type Running } from '#lib/pipeline/started.ts';
 	import type { Refusal } from '#lib/server/documents.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -96,11 +97,7 @@
 			<Icon name="download" size={14} /> MD
 		</a>
 		{#if editor}
-			<form
-				method="post"
-				action="?/reindex"
-				use:enhance={startsJob(running, 'reindex', applyAction)}
-			>
+			<form method="post" action="?/reindex" use:enhance={stays(startsJob(running, 'reindex'))}>
 				<input type="hidden" name="doc_id" value={shown(id)} />
 				<button type="submit" class="btn btn-sm">
 					<Icon name="refresh-cw" size={14} /> Re-index
@@ -115,7 +112,7 @@
 			</a>
 			<details>
 				<summary class="btn btn-sm danger"><Icon name="trash" size={14} /> Delete</summary>
-				<form method="post" action="?/delete" use:enhance={answers(running, question)}>
+				<form method="post" action="?/delete" use:enhance={stays(answers(running, question))}>
 					<input type="hidden" name="doc_id" value={shown(id)} />
 					<button type="submit" class="btn btn-sm danger">Delete it for good</button>
 				</form>

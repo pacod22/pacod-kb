@@ -8,6 +8,7 @@
 	import type { Place } from '#lib/levels/places.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -74,7 +75,7 @@
 				{n === 1 ? 'An entry' : `${n} entries`} you kept for yourself {n === 1 ? 'was' : 'were'} erased,
 				on {days}: the person it was about asked for that.
 			</p>
-			<form method="post" action="?/noticesRead" use:enhance>
+			<form method="post" action="?/noticesRead" use:enhance={stays()}>
 				<input type="hidden" name="up_to" value={lastNotice} />
 				<button class="btn btn-sm" type="submit">I have read this</button>
 			</form>
@@ -144,7 +145,7 @@
 				</p>
 			{/if}
 			{#if organisation.space.may.curate}
-				<form method="post" action="?/workspace" class="row" use:enhance>
+				<form method="post" action="?/workspace" class="row" use:enhance={stays()}>
 					<input type="hidden" name="organisation" value={organisation.id} />
 					<input
 						class="sm w-md"

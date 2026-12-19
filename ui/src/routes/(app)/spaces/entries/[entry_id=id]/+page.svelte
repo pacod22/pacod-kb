@@ -18,6 +18,7 @@
 	import { doneText } from '#lib/levels/done.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const entry = $derived(data.entry);
@@ -79,7 +80,9 @@
 				<form
 					method="post"
 					action="?/erase"
-					use:enhance={asking('Erase this entry for good, with its files? It cannot be undone.')}
+					use:enhance={stays(
+						asking('Erase this entry for good, with its files? It cannot be undone.')
+					)}
 				>
 					<button class="btn btn-sm btn-quiet danger" type="submit">
 						<Icon name="trash" size={14} /> Erase
@@ -147,7 +150,7 @@
 				</ul>
 				<div class="row">
 					{#if entry.may_write}
-						<form method="post" action="?/seen" use:enhance>
+						<form method="post" action="?/seen" use:enhance={stays()}>
 							<input type="hidden" name="field" value={w.field} />
 							<input type="hidden" name="looked_at" value={w.looked_at} />
 							<button class="btn btn-sm" type="submit"><Icon name="check" size={14} /> Seen</button>
@@ -202,7 +205,7 @@
 								action="?/files"
 								enctype="multipart/form-data"
 								class="row"
-								use:enhance
+								use:enhance={stays()}
 							>
 								<input type="hidden" name="field" value={f.key} />
 								<input
@@ -285,8 +288,10 @@
 			method="post"
 			action="?/erase-everywhere"
 			class="stack-sm"
-			use:enhance={asking(
-				'Erase this entry and every copy of it, in every space, for good? It cannot be undone.'
+			use:enhance={stays(
+				asking(
+					'Erase this entry and every copy of it, in every space, for good? It cannot be undone.'
+				)
 			)}
 		>
 			<p class="config-hint">

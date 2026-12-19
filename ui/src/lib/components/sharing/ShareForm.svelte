@@ -12,6 +12,7 @@ those who decide. A refused proposal comes back to it as it was sent (`typed`). 
 	import Messages from '../Messages.svelte';
 	import TypeIcon from '../levels/TypeIcon.svelte';
 	import ProposedFiles from './ProposedFiles.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		kind,
@@ -63,7 +64,12 @@ those who decide. A refused proposal comes back to it as it was sent (`typed`). 
 <Messages done={doneText(page.url)} error={form?.error} />
 
 {#key form}
-	<form method="post" action={at(`/spaces/${kind}/${source.id}/share`)} class="stack" use:enhance>
+	<form
+		method="post"
+		action={at(`/spaces/${kind}/${source.id}/share`)}
+		class="stack"
+		use:enhance={stays()}
+	>
 		<section class="section-card">
 			<div class="sc-header"><h2 id="to">With whom</h2></div>
 			<div class="sc-body">

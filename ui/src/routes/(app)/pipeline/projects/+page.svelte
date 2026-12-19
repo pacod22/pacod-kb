@@ -18,6 +18,7 @@
 		type Refusal
 	} from '#lib/pipeline/projects.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -94,7 +95,7 @@
 								<div class="row tight end nowrap">
 									{#if editor}
 										{#if !active}
-											<form method="post" action="?/activate" use:enhance>
+											<form method="post" action="?/activate" use:enhance={stays()}>
 												<input type="hidden" name="project" value={shown(slug)} />
 												<button type="submit" class="btn btn-xs" title="Make this project active">
 													Activate

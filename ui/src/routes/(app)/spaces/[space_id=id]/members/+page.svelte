@@ -8,6 +8,7 @@
 	import { asking } from '#lib/forms.ts';
 	import { doneText } from '#lib/levels/done.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const place = $derived(data.place);
@@ -44,7 +45,7 @@
 				You administer the accounts, but you are not a curator here. Invite one, or become one
 				yourself.
 			</p>
-			<form method="post" action="?/becomeCurator" use:enhance>
+			<form method="post" action="?/becomeCurator" use:enhance={stays()}>
 				<button class="btn btn-sm" type="submit">Become a curator</button>
 			</form>
 		</div>
@@ -55,7 +56,7 @@
 	<section class="section-card">
 		<div class="sc-header"><h2>Invite someone</h2></div>
 		<div class="sc-body">
-			<form method="post" action="?/invite" class="grid-form" use:enhance>
+			<form method="post" action="?/invite" class="grid-form" use:enhance={stays()}>
 				<div class="field">
 					<label for="invite-email">Email</label>
 					<input class="sm" type="email" id="invite-email" name="email" required />
@@ -96,7 +97,12 @@
 								{#if own}
 									{#if m.label}<span class="fmt-badge">{m.label}</span>{/if}
 								{:else}
-									<form method="post" action="?/role" class="row tight nowrap" use:enhance>
+									<form
+										method="post"
+										action="?/role"
+										class="row tight nowrap"
+										use:enhance={stays()}
+									>
 										<input type="hidden" name="principal" value={m.principal} />
 										<select class="sm w-auto" name="role" aria-label="Role">
 											{#if !m.role}<option value="" selected>none here</option>{/if}
@@ -114,7 +120,7 @@
 							</td>
 							<td class="num">
 								{#if !own && (m.role || m.below)}
-									<form method="post" action="?/remove" use:enhance={asking(leaving)}>
+									<form method="post" action="?/remove" use:enhance={stays(asking(leaving))}>
 										<input type="hidden" name="principal" value={m.principal} />
 										<button class="btn btn-sm btn-quiet danger" type="submit">Remove</button>
 									</form>
@@ -147,11 +153,11 @@
 								</td>
 								<td class="num">
 									<div class="row tight nowrap end">
-										<form method="post" action="?/resend" use:enhance>
+										<form method="post" action="?/resend" use:enhance={stays()}>
 											<input type="hidden" name="invitation" value={i.id} />
 											<button class="btn btn-sm" type="submit">Resend</button>
 										</form>
-										<form method="post" action="?/revoke" use:enhance>
+										<form method="post" action="?/revoke" use:enhance={stays()}>
 											<input type="hidden" name="invitation" value={i.id} />
 											<button class="btn btn-sm btn-quiet danger" type="submit">Revoke</button>
 										</form>

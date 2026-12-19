@@ -5,6 +5,7 @@ at it, and approving it, in place of one of its name when there is one. -->
 	import type { ProposedDocument } from '#lib/api/levels.ts';
 	import { at } from '#lib/paths.ts';
 	import Icon from '../Icon.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let { proposal: p }: { proposal: ProposedDocument } = $props();
 </script>
@@ -40,7 +41,7 @@ at it, and approving it, in place of one of its name when there is one. -->
 		</div>
 	</div>
 {:else}
-	<form method="post" action="?/approve" class="stack" use:enhance>
+	<form method="post" action="?/approve" class="stack" use:enhance={stays()}>
 		<input type="hidden" name="revision" value={p.revision} />
 		{#if p.copied}
 			<p class="config-hint">It is there already: this one takes its place.</p>

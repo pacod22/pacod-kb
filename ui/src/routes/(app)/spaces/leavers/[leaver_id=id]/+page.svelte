@@ -9,6 +9,7 @@
 	import { placeName } from '#lib/levels/places.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const left = $derived(data.left);
@@ -47,7 +48,12 @@
 
 {#if left.entries.length || left.documents.length}
 	{#key form}
-		<form method="post" action={at(`/spaces/leavers/${left.id}`)} class="stack" use:enhance>
+		<form
+			method="post"
+			action={at(`/spaces/leavers/${left.id}`)}
+			class="stack"
+			use:enhance={stays()}
+		>
 			{#if left.entries.length}
 				<section class="section-card">
 					<div class="sc-header"><h2>Entries</h2></div>

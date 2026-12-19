@@ -9,6 +9,7 @@
 	import { doneText } from '#lib/levels/done.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data }: PageProps = $props();
 	const question = $derived(
@@ -58,7 +59,7 @@
 								{t.key} · {t.on_screen ? 'kept here' : 'follows its file'}
 							</span>
 						</div>
-						<form method="post" action="?/remove" use:enhance={asking(() => question)}>
+						<form method="post" action="?/remove" use:enhance={stays(asking(() => question))}>
 							<input type="hidden" name="type" value={t.id} />
 							<button class="btn btn-sm btn-quiet danger" type="submit">
 								<Icon name="trash" size={14} /> Remove

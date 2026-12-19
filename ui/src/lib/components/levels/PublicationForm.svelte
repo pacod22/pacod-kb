@@ -14,6 +14,7 @@ scripts, it is what the page came with. The page makes it again ({#key}) for ano
 	import Contents from './Contents.svelte';
 	import PublishedCrumbs from './PublishedCrumbs.svelte';
 	import TypeIcon from './TypeIcon.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		place,
@@ -63,7 +64,7 @@ scripts, it is what the page came with. The page makes it again ({#key}) for ano
 	action="?/save"
 	class="stack"
 	id="publication"
-	use:enhance
+	use:enhance={stays()}
 	onchange={previewing.changed}
 >
 	<input type="hidden" name="version" value={publication.version} />
