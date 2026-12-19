@@ -3,7 +3,7 @@
 import { collectionsPage, createCollection, deleteCollection } from '#lib/server/qdrant.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => collectionsPage(locals);
+export const load: PageServerLoad = ({ locals, url }) => collectionsPage(locals, url);
 
 export const actions = {
 	create: async ({ locals, request }) => createCollection(locals, await request.formData()),

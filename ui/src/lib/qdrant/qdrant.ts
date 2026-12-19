@@ -372,3 +372,41 @@ export function statusBadge(status: string): Badge {
 		? { tone: 'warn', text: 'yellow' }
 		: { tone: 'neutral', text: status };
 }
+
+/** The new name, as FastAPI read the rename's form (`new_name`, required: none or an empty one
+ * was its 422); the pipeline strips it and decides the rest (kb's prefix, no level's, none taken). */
+export function renameOf(form: FormData): { new_name: string } | { refused: string } {
+	return given(form, 'new_name')
+		? { new_name: lastText(form, 'new_name') }
+		: { refused: 'Name the new collection.' };
+}
+
+/** A snapshot's size as collection.html wrote it, `(s.size / 1048576) | round(1)` MB: Python's
+ * `round`, then the float as Python writes it. A size that is no number (Qdrant gives one) is "—". */
+export function snapshotSize(size: unknown): string {
+	if (typeof size !== 'number' && typeof size !== 'boolean') return '—';
+	return `${py.floatRepr(py.round(Number(size) / 1048576, 1))} MB`;
+}
+
+/** One of the collection's snapshots: `name` when it can be named in an address (a download, a
+ * delete), its text as Jinja wrote it either way. */
+export interface SnapshotRow {
+	name: string | null;
+	shown: string;
+	size: string;
+}
+
+/** The pipeline's snapshots (newest first, as it sorts them; Python showed Qdrant's order), or
+ * null for an answer that cannot be read. */
+export function snapshotsOf(answer: unknown): SnapshotRow[] | null {
+	if (!isDict(answer) || !Array.isArray(answer.snapshots) || !answer.snapshots.every(isDict))
+		return null;
+	return answer.snapshots.map((s) => {
+		const name = field(s, 'name');
+		return {
+			name: typeof name === 'string' && name !== '' ? name : null,
+			shown: jinja.shown(name),
+			size: snapshotSize(field(s, 'size'))
+		};
+	});
+}

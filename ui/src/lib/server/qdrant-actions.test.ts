@@ -2,15 +2,18 @@
 // /qdrant/collections): what the pipeline is asked and sent, what each form answers, and who may:
 // an editor's changes by the gate, an admin's here (nothing sent for anyone else).
 import { isHttpError, isRedirect } from '@sveltejs/kit';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as list from '../../routes/(app)/qdrant/+page.server.ts';
 import * as head from '../../routes/(app)/qdrant/[collection]/(tabs)/+layout.server.ts';
 import * as browse from '../../routes/(app)/qdrant/[collection]/(tabs)/+page.server.ts';
+import * as manage from '../../routes/(app)/qdrant/[collection]/(tabs)/manage/+page.server.ts';
 import * as search from '../../routes/(app)/qdrant/[collection]/(tabs)/search/+page.server.ts';
 import * as fragment from '../../routes/(app)/qdrant/[collection]/browse/+page.server.ts';
 import * as exported from '../../routes/(app)/qdrant/[collection]/export/+server.ts';
 import * as point from '../../routes/(app)/qdrant/[collection]/points/[point_id]/+page.server.ts';
+import * as snapshotFile from '../../routes/(app)/qdrant/[collection]/snapshots/[name]/download/+server.ts';
 import { pipelineApi } from './api.ts';
+import { LONG_MS } from './qdrant.ts';
 import { formOf, garbled, ok, stubKbApi } from './stub-kb-api.ts';
 
 const stub = stubKbApi();
@@ -107,9 +110,24 @@ describe('the collections', () => {
 
 	it('are the pipeline’s, with what the person may do', async () => {
 		stub.answers['GET /qdrant/collections'] = ok(LISTING);
-		expect(await load('viewer')).toEqual({ listing: LISTING, editor: false, admin: false });
-		expect(await load('editor')).toEqual({ listing: LISTING, editor: true, admin: false });
-		expect(await load('admin')).toEqual({ listing: LISTING, editor: true, admin: true });
+		expect(await load('viewer')).toEqual({
+			listing: LISTING,
+			deleted: null,
+			editor: false,
+			admin: false
+		});
+		expect(await load('editor')).toEqual({
+			listing: LISTING,
+			deleted: null,
+			editor: true,
+			admin: false
+		});
+		expect(await load('admin')).toEqual({
+			listing: LISTING,
+			deleted: null,
+			editor: true,
+			admin: true
+		});
 	});
 
 	it('end with the pipeline’s reason, or that its answer cannot be read', async () => {
@@ -596,5 +614,307 @@ describe('the export', () => {
 	it('ends with the pipeline’s reason', async () => {
 		stub.answers['GET /qdrant/collections/kb_extra/export'] = ok(NOT_FOUND, 404);
 		expect(await GET('')).toEqual({ error: 404, message: 'Collection not found' });
+	});
+});
+
+describe('the Manage tab', () => {
+	const SNAPSHOTS = 'GET /qdrant/collections/kb_extra/snapshots';
+	const load = (query = '', role: Role = 'viewer') =>
+		outcome(() =>
+			manage.load(given(`/qdrant/kb_extra/manage${query}`, { collection: 'kb_extra' }, role))
+		);
+
+	it('lists the snapshots as the pipeline gives them, their sizes as Python wrote them', async () => {
+		stub.answers[SNAPSHOTS] = ok({
+			snapshots: [
+				{ name: 'kb_extra-2.snapshot', size: 1572864, created_at: '2026-12-19T10:00:00' },
+				{ name: 'kb_extra-1.snapshot', size: 0, created_at: null },
+				{ name: null, size: null, created_at: null }
+			]
+		});
+		expect(await load('?renamed=kb_old')).toEqual({
+			snapshots: [
+				{ name: 'kb_extra-2.snapshot', shown: 'kb_extra-2.snapshot', size: '1.5 MB' },
+				{ name: 'kb_extra-1.snapshot', shown: 'kb_extra-1.snapshot', size: '0.0 MB' },
+				{ name: null, shown: 'None', size: '—' }
+			],
+			unlisted: null,
+			renamed: 'kb_old',
+			editor: false,
+			admin: false
+		});
+	});
+
+	it('says why the snapshots cannot be listed, and draws the rest of the tab', async () => {
+		stub.answers[SNAPSHOTS] = ok(
+			{ detail: 'Snapshots need a Qdrant server (QDRANT_MODE=server).' },
+			409
+		);
+		expect(await load()).toMatchObject({
+			snapshots: null,
+			unlisted: 'Snapshots need a Qdrant server (QDRANT_MODE=server).'
+		});
+		for (const answer of [garbled(), ok({ snapshots: 'none' }), ok({ snapshots: [1] })]) {
+			stub.answers[SNAPSHOTS] = answer;
+			expect(await load()).toMatchObject({
+				snapshots: null,
+				unlisted: 'The pipeline’s answer could not be read.'
+			});
+		}
+	});
+
+	it('is where the Python UI’s ?tab=manage led', async () => {
+		stub.answers['GET /qdrant/collections/kb_a%20b/points'] = ok({ points: [], next_offset: null });
+		expect(
+			await outcome(() =>
+				browse.load(given('/qdrant/kb_a%20b?tab=manage', { collection: 'kb_a b' }, 'viewer'))
+			)
+		).toEqual({ redirect: 303, location: '/kb/qdrant/kb_a%20b/manage' });
+	});
+});
+
+/** What a change answers when the pipeline never does: it must still be waiting a second before
+ * `LONG_MS`, which outlasts the pipeline's own 300 s for each call to Qdrant. */
+async function waitsLong(run: () => Promise<unknown>): Promise<unknown> {
+	expect(LONG_MS).toBeGreaterThan(300_000);
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	try {
+		vi.stubGlobal(
+			'fetch',
+			(_request: Request, init: RequestInit) =>
+				new Promise((_, reject) =>
+					init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))
+				)
+		);
+		let done: unknown = null;
+		const asked = run().then((r) => (done = r));
+		await vi.advanceTimersByTimeAsync(LONG_MS - 1000);
+		expect(done).toBeNull();
+		await vi.advanceTimersByTimeAsync(2000);
+		await asked;
+		return done;
+	} finally {
+		vi.useRealTimers();
+	}
+}
+
+describe('a rename', () => {
+	const rename = (pairs: [string, string][], role: Role = 'admin', collection = 'kb_extra') =>
+		act(
+			manage.actions,
+			'rename',
+			`/qdrant/${encodeURIComponent(collection)}/manage`,
+			{ collection },
+			pairs,
+			role
+		);
+
+	it('is an admin’s: anyone else is refused with nothing sent', async () => {
+		for (const role of ['editor', 'viewer'] as const)
+			expect(await rename([['new_name', 'kb_new']], role)).toMatchObject({ error: 403 });
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('sends the name as typed (the pipeline strips it), then goes to the new collection', async () => {
+		stub.answers['POST /qdrant/collections/kb_a%20b/rename'] = ok({
+			name: 'kb_x&y',
+			was: 'kb_a b'
+		});
+		expect(
+			await rename(
+				[
+					['new_name', 'kb_first'],
+					['new_name', ' kb_x&y ']
+				],
+				'admin',
+				'kb_a b'
+			)
+		).toEqual({ redirect: 303, location: '/kb/qdrant/kb_x%26y/manage?renamed=kb_a%20b' });
+		expect(changes().map((s) => s.json)).toEqual([{ new_name: ' kb_x&y ' }]);
+	});
+
+	it('refuses no name before anything is sent, and says the pipeline’s refusals', async () => {
+		expect(await rename([])).toEqual({
+			status: 400,
+			which: 'rename',
+			tone: 'bad',
+			message: 'Name the new collection.'
+		});
+		expect(await rename([['new_name', '']])).toMatchObject({ status: 400 });
+		expect(stub.sent).toEqual([]);
+		stub.answers['POST /qdrant/collections/kb_extra/rename'] = ok(
+			{ detail: 'There is a collection kb_chunks already.' },
+			409
+		);
+		expect(await rename([['new_name', 'kb_chunks']])).toEqual({
+			status: 409,
+			which: 'rename',
+			tone: 'bad',
+			message: 'There is a collection kb_chunks already.'
+		});
+	});
+
+	it('waits for the copy as long as it takes, then says it may still be under way', async () => {
+		expect(await waitsLong(() => rename([['new_name', 'kb_new']]))).toEqual({
+			status: 502,
+			which: 'rename',
+			tone: 'bad',
+			message:
+				'The pipeline did not answer within 15 minutes: the rename may still be under way. Look at the collections before trying again.'
+		});
+	});
+});
+
+describe('the collection deleted from its Manage tab', () => {
+	const remove = (role: Role = 'admin', collection = 'kb_a b') =>
+		act(
+			manage.actions,
+			'delete',
+			`/qdrant/${encodeURIComponent(collection)}/manage`,
+			{ collection },
+			[],
+			role
+		);
+
+	it('is an admin’s, and done goes to the collections, which say so', async () => {
+		expect(await remove('editor')).toMatchObject({ error: 403 });
+		expect(stub.sent).toEqual([]);
+		stub.answers['DELETE /qdrant/collections/kb_a%20b'] = ok({ deleted: 'kb_a b' });
+		expect(await remove()).toEqual({ redirect: 303, location: '/kb/qdrant?deleted=kb_a%20b' });
+		stub.answers['GET /qdrant/collections'] = ok(LISTING);
+		expect(
+			await outcome(() => list.load(given('/qdrant?deleted=kb_a%20b', {}, 'admin')))
+		).toMatchObject({ deleted: 'kb_a b' });
+	});
+
+	it('says the pipeline’s refusal on the tab', async () => {
+		stub.answers['DELETE /qdrant/collections/kb_a%20b'] = ok(
+			{ detail: 'The project default keeps its documents here: change or delete the project.' },
+			409
+		);
+		expect(await remove()).toEqual({
+			status: 409,
+			which: 'delete',
+			tone: 'bad',
+			message: 'The project default keeps its documents here: change or delete the project.'
+		});
+	});
+});
+
+describe('the snapshots', () => {
+	const MADE = 'POST /qdrant/collections/kb_extra/snapshots';
+	const make = (role: Role = 'editor') =>
+		act(
+			manage.actions,
+			'snapshot',
+			'/qdrant/kb_extra/manage',
+			{ collection: 'kb_extra' },
+			[],
+			role
+		);
+	const remove = (pairs: [string, string][], role: Role = 'admin') =>
+		act(
+			manage.actions,
+			'deleteSnapshot',
+			'/qdrant/kb_extra/manage',
+			{ collection: 'kb_extra' },
+			pairs,
+			role
+		);
+
+	it('are made by an editor, named by Qdrant', async () => {
+		stub.answers[MADE] = ok({ name: 'kb_extra-3.snapshot', size: 10 }, 201);
+		expect(await make()).toEqual({
+			status: 200,
+			which: 'snapshot',
+			tone: 'good',
+			message: 'Snapshot kb_extra-3.snapshot created.'
+		});
+		expect(changes().map((s) => [s.method, s.path])).toEqual([
+			['POST', '/qdrant/collections/kb_extra/snapshots']
+		]);
+	});
+
+	it('say a snapshot made without a name failed, as Python did, and the pipeline’s refusals', async () => {
+		for (const name of [null, '', 7]) {
+			stub.answers[MADE] = ok({ name, size: null }, 201);
+			expect(await make()).toEqual({
+				status: 502,
+				which: 'snapshot',
+				tone: 'bad',
+				message: 'Snapshot creation failed.'
+			});
+		}
+		stub.answers[MADE] = ok({ detail: 'Qdrant cannot be reached.' }, 503);
+		expect(await make()).toMatchObject({ status: 503, message: 'Qdrant cannot be reached.' });
+		stub.answers[MADE] = garbled(201);
+		expect(await make()).toMatchObject({
+			status: 502,
+			message: 'The pipeline’s answer could not be read.'
+		});
+	});
+
+	it('are deleted by an admin, named in one segment of the pipeline’s path', async () => {
+		expect(await remove([['name', 'a/b.snapshot']], 'editor')).toMatchObject({ error: 403 });
+		expect(await remove([])).toMatchObject({ status: 400, message: 'Name the snapshot.' });
+		expect(stub.sent).toEqual([]);
+		stub.answers['DELETE /qdrant/collections/kb_extra/snapshots/a%2Fb.snapshot'] = ok({
+			deleted: 'a/b.snapshot'
+		});
+		expect(await remove([['name', 'a/b.snapshot']])).toEqual({
+			status: 200,
+			which: 'deleteSnapshot',
+			tone: 'good',
+			message: 'Snapshot a/b.snapshot deleted.'
+		});
+		stub.answers['DELETE /qdrant/collections/kb_extra/snapshots/gone.snapshot'] = ok(
+			{ detail: 'Snapshot not found' },
+			404
+		);
+		expect(await remove([['name', 'gone.snapshot']])).toMatchObject({
+			status: 404,
+			message: 'Snapshot not found'
+		});
+	});
+
+	it('are made and deleted with Qdrant’s wait, then said to be perhaps under way', async () => {
+		const LATE = (what: string) =>
+			`The pipeline did not answer within 15 minutes: ${what} may still be under way. Look at the snapshots before trying again.`;
+		expect(await waitsLong(() => make())).toMatchObject({
+			status: 502,
+			message: LATE('the snapshot')
+		});
+		expect(await waitsLong(() => remove([['name', 's1']]))).toMatchObject({
+			status: 502,
+			message: LATE('the deletion')
+		});
+	});
+
+	it('are downloaded as the pipeline passes them on, or end with its reason', async () => {
+		const GET = (name: string) =>
+			outcome(() =>
+				snapshotFile.GET(
+					given(
+						`/qdrant/kb_extra/snapshots/${encodeURIComponent(name)}/download`,
+						{
+							collection: 'kb_extra',
+							name
+						},
+						'viewer'
+					)
+				)
+			);
+		stub.answers['GET /qdrant/collections/kb_extra/snapshots/a%2Fb.snapshot'] = [
+			{ status: 200, body: null, text: 'the bytes' }
+		];
+		const answer = (await GET('a/b.snapshot')) as Response;
+		expect(answer.headers.get('content-type')).toBe('application/octet-stream');
+		expect(answer.headers.get('content-disposition')).toBe('attachment');
+		expect(await answer.text()).toBe('the bytes');
+		stub.answers['GET /qdrant/collections/kb_extra/snapshots/gone.snapshot'] = ok(
+			{ detail: 'Snapshot not found' },
+			404
+		);
+		expect(await GET('gone.snapshot')).toEqual({ error: 404, message: 'Snapshot not found' });
 	});
 });

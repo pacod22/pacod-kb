@@ -36,6 +36,21 @@ describe('fetchOrExplain', () => {
 		});
 	});
 
+	it('says a long change may still be under way when its wait runs out, and only then', async () => {
+		const LATE = 'It may still be under way.';
+		slow(200, 0);
+		const late = await fetchOrExplain('The pipeline', 20, LATE)(new Request('http://p.test/x'));
+		expect(await late.json()).toEqual({ error: { code: 'unreachable', message: LATE } });
+		vi.stubGlobal('fetch', async () => {
+			throw new TypeError('fetch failed');
+		});
+		const down = await fetchOrExplain('The pipeline', 20, LATE)(new Request('http://p.test/x'));
+		expect(down.status).toBe(502);
+		expect(await down.json()).toEqual({
+			error: { code: 'unreachable', message: 'The pipeline did not answer' }
+		});
+	});
+
 	it('lets a body take longer than that, once the answer has begun', async () => {
 		slow(5, 80);
 		const response = await fetchOrExplain('kb-api', 30)(new Request('http://kb-api.test/x'));

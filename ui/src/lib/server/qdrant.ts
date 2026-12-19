@@ -2,9 +2,10 @@
  * The Qdrant pages' loads and actions (web/routers/qdrant.py), through the pipeline's
  * /qdrant/collections routes alone: never Qdrant itself, and a search never through /query, which
  * reaches any collection. The pipeline knows no one's role, so who may do what is decided here and
- * by the gate (`gates.ts`): a viewer reads, exports and searches; an editor creates collections
- * and deletes points, one or a document's; an admin deletes a collection and every superseded
- * point (`needRole`, each with its test).
+ * by the gate (`gates.ts`): a viewer reads, exports, searches and downloads snapshots; an editor
+ * creates collections and snapshots and deletes points, one or a document's; an admin renames or
+ * deletes a collection, deletes every superseded point and deletes snapshots (`needRole`, each
+ * with its test).
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import type {
@@ -17,22 +18,40 @@ import { atLeast } from '#lib/nav.ts';
 import { at } from '#lib/paths.ts';
 import { isDict } from '#lib/pipeline/projects.ts';
 import { problemText } from '#lib/problem.ts';
+import * as py from '#lib/python.ts';
 import {
 	browseOf,
 	browseRefusal,
 	bulkDone,
 	bulkOf,
 	newCollectionOf,
+	renameOf,
 	searchOf,
-	type Browse
+	snapshotsOf,
+	type Browse,
+	type SnapshotRow
 } from '#lib/qdrant/qdrant.ts';
 import { lastText } from '#lib/levels/publishing.ts';
+import { fetchOrExplain } from './api.ts';
 import { needRole, pipelineOf } from './clients.ts';
 
 type Locals = App.Locals;
 
 const PIPELINE = 'The pipeline';
 const UNREAD = 'The pipeline’s answer could not be read.';
+
+/** How long a change that waits on Qdrant may take before it is said not to have answered: a
+ * rename copies every point, and a snapshot is made or deleted before the pipeline answers (it
+ * gives Qdrant 300 s a call). */
+export const LONG_MS = 15 * 60_000;
+
+/** A fetch for such a change, which says, when the wait runs out, that it may still be under way. */
+const long = (what: string, where: string) =>
+	fetchOrExplain(
+		PIPELINE,
+		LONG_MS,
+		`The pipeline did not answer within ${LONG_MS / 60_000} minutes: ${what} may still be under way. Look at ${where} before trying again.`
+	);
 
 /** A refusal's status for `fail()`, which carries no 2xx. */
 const failing = (status: number) => (status >= 400 && status <= 599 ? status : 502);
@@ -87,13 +106,13 @@ const roles = (locals: Locals) => {
 const listed = (data: unknown) =>
 	isDict(data) && Array.isArray(data.collections) && data.collections.every(isDict);
 
-/** The collections (collections.html). */
-export async function collectionsPage(locals: Locals) {
+/** The collections (collections.html); `deleted`, a collection Manage has just deleted. */
+export async function collectionsPage(locals: Locals, url: URL) {
 	const listing = await needed<QdrantCollections>(
 		pipelineOf(locals).GET('/qdrant/collections'),
 		listed
 	);
-	return { listing, ...roles(locals) };
+	return { listing, deleted: url.searchParams.get('deleted'), ...roles(locals) };
 }
 
 /** A new collection (`create_collection`): an editor's, by the gate. */
@@ -134,10 +153,11 @@ export async function collectionHead(locals: Locals, collection: string) {
 	return { info };
 }
 
-/** Where `?tab=` sent the Python UI's collection page (search: its own page here). */
+/** Where `?tab=` sent the Python UI's collection page: search and manage are pages here. */
 export function tabOf(url: URL, collection: string): void {
-	if (url.searchParams.get('tab') === 'search')
-		redirect(303, at(`/qdrant/${encodeURIComponent(collection)}/search`));
+	const tab = url.searchParams.get('tab');
+	if (tab === 'search' || tab === 'manage')
+		redirect(303, at(`/qdrant/${encodeURIComponent(collection)}/${tab}`));
 }
 
 /** The browse view (_browse.html): a page of points, as the address asks. */
@@ -252,4 +272,101 @@ export async function searchCollection(locals: Locals, collection: string, form:
 	if (!Array.isArray(results) || !results.every(isDict))
 		return fail(502, { ...sent, error: UNREAD } satisfies Searched);
 	return { ...sent, results } satisfies Searched;
+}
+
+/** The Manage tab (collection.html): the collection's snapshots, or why they cannot be listed
+ * (the pipeline's reason: in embedded mode there are none; Python showed "No snapshots." for any
+ * failure); `renamed`, the name the collection had before a rename brought it here. Its aliases
+ * come with the header. */
+export async function managePage(locals: Locals, collection: string, url: URL) {
+	let snapshots: SnapshotRow[] | null = null;
+	let unlisted: string | null = null;
+	try {
+		const {
+			data,
+			error: e,
+			response
+		} = await pipelineOf(locals).GET('/qdrant/collections/{collection}/snapshots', {
+			params: { path: { collection } }
+		});
+		if (!response.ok) unlisted = problemText(e, response.status, PIPELINE);
+		else snapshots = snapshotsOf(data) ?? ((unlisted = UNREAD), null);
+	} catch {
+		unlisted = UNREAD;
+	}
+	return { snapshots, unlisted, renamed: url.searchParams.get('renamed'), ...roles(locals) };
+}
+
+/** A rename (`rename_collection`): an admin's. The pipeline copies every point into the new
+ * collection, moves its aliases and deletes this one; done, the new one's Manage tab (Python
+ * stayed on the page of the collection it had deleted). */
+export async function renameCollection(locals: Locals, collection: string, form: FormData) {
+	needRole(locals, 'admin');
+	const asked = renameOf(form);
+	if ('refused' in asked) return refused('rename', 400, asked.refused);
+	const said = await change(
+		'rename',
+		pipelineOf(locals).POST('/qdrant/collections/{collection}/rename', {
+			params: { path: { collection } },
+			body: asked,
+			fetch: long('the rename', 'the collections')
+		}),
+		''
+	);
+	if ('status' in said) return said;
+	const now = py.strip(asked.new_name);
+	redirect(
+		303,
+		at(`/qdrant/${encodeURIComponent(now)}/manage?renamed=${encodeURIComponent(collection)}`)
+	);
+}
+
+/** Manage's delete (`delete_collection`): an admin's; done, the collections, which say so. */
+export async function deleteHere(locals: Locals, collection: string) {
+	needRole(locals, 'admin');
+	const said = await change(
+		'delete',
+		pipelineOf(locals).DELETE('/qdrant/collections/{collection}', {
+			params: { path: { collection } }
+		}),
+		''
+	);
+	if ('status' in said) return said;
+	redirect(303, at(`/qdrant?deleted=${encodeURIComponent(collection)}`));
+}
+
+/** A snapshot made now (`create_snapshot`): an editor's, by the gate. Qdrant names it; an answer
+ * without its name is Python's "Snapshot creation failed.". */
+export async function createSnapshot(locals: Locals, collection: string) {
+	let answer;
+	try {
+		answer = await pipelineOf(locals).POST('/qdrant/collections/{collection}/snapshots', {
+			params: { path: { collection } },
+			fetch: long('the snapshot', 'the snapshots')
+		});
+	} catch {
+		return refused('snapshot', 502, UNREAD);
+	}
+	const { data, error: e, response } = answer;
+	if (!response.ok)
+		return refused('snapshot', failing(response.status), problemText(e, response.status, PIPELINE));
+	const name = isDict(data) ? data.name : null;
+	if (typeof name !== 'string' || !name)
+		return refused('snapshot', 502, 'Snapshot creation failed.');
+	return { which: 'snapshot', tone: 'good', message: `Snapshot ${name} created.` } satisfies Said;
+}
+
+/** A snapshot deleted (`delete_snapshot`): an admin's, named by the form. */
+export async function deleteSnapshot(locals: Locals, collection: string, form: FormData) {
+	needRole(locals, 'admin');
+	const name = lastText(form, 'name');
+	if (!name) return refused('deleteSnapshot', 400, 'Name the snapshot.');
+	return change(
+		'deleteSnapshot',
+		pipelineOf(locals).DELETE('/qdrant/collections/{collection}/snapshots/{name}', {
+			params: { path: { collection, name } },
+			fetch: long('the deletion', 'the snapshots')
+		}),
+		`Snapshot ${name} deleted.`
+	);
 }

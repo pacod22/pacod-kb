@@ -1,6 +1,7 @@
 <!-- kb's Qdrant collections (qdrant/collections.html): a new one (an editor's), and each with its
      points, its export and, for an admin, its deletion. A collection a project owns goes with its
-     project (the pipeline refuses it here), so it offers none. -->
+     project (the pipeline refuses it here), so it offers none. `?deleted=`: a collection Manage
+     has just deleted. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Notice from '#lib/components/broker/Notice.svelte';
@@ -64,6 +65,10 @@
 			{/if}
 		</div>
 	</section>
+{/if}
+
+{#if data.deleted}
+	<Notice tone="warn"><span>Collection {data.deleted} deleted.</span></Notice>
 {/if}
 
 {#if saidBy('delete')}

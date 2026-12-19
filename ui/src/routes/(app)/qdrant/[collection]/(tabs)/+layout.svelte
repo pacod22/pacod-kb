@@ -12,7 +12,8 @@
 	const base = $derived(at(`/qdrant/${encodeURIComponent(page.params.collection ?? '')}`));
 	const tabs = $derived([
 		['Browse', base],
-		['Search', `${base}/search`]
+		['Search', `${base}/search`],
+		['Manage', `${base}/manage`]
 	] as const);
 	const status = $derived(statusBadge(data.info.status));
 </script>
