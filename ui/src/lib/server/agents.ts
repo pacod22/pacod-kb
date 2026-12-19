@@ -4,12 +4,14 @@
  * "Inherit everything" empties it; Deploy to dev and Publish freeze it as a version (saved first
  * when the form differs), and the Versions tab rolls back to a release or loads a version into
  * the draft. An admin's area: the gate refuses anyone else before a load, an action or the check
- * runs, and the refused get no clients.
+ * runs, and the refused get no clients. The Test tab's reads and test readings are
+ * `agent-test.ts`'s; the AI assistant's texts for a step are asked here (`assistStep`).
  *
  * Each change is sent with the draft's revision the page showed: a change to a draft changed
  * meanwhile is refused (409), and the page shows the draft as it is now.
  */
 import { error, fail } from '@sveltejs/kit';
+import * as assist from '#lib/agents/assist.ts';
 import * as agents from '#lib/agents/editor.ts';
 import type { Tab } from '#lib/agents/editor.ts';
 import * as versions from '#lib/agents/versions.ts';
@@ -26,8 +28,11 @@ import type {
 import type { TypeList } from '#lib/api/levels.ts';
 import { problemCode } from '#lib/problem.ts';
 import * as py from '#lib/python.ts';
+import { UNREADABLE, testView } from './agent-test.ts';
 import type { PipelineApi } from './api.ts';
 import { kbOf, pipelineOf } from './clients.ts';
+
+export { UNREADABLE };
 
 type Locals = Pick<App.Locals, 'kb' | 'pipeline' | 'person' | 'refused'>;
 
@@ -38,8 +43,6 @@ const QUERY: [string, number][] = [
 	['space', 64],
 	['document', 64]
 ];
-/** A query FastAPI refused (its bare 422): said before the pipeline is asked. */
-export const UNREADABLE = 'This address cannot be read.';
 export const NO_REVISION = 'The form did not say which revision of the draft it was made from.';
 export const NO_VERSION = 'The form did not say which version it is about.';
 /** A change answered with no JSON, or a save without the revision it made (Python: a 500). */
@@ -110,7 +113,7 @@ export async function editorPage(locals: Locals, url: URL) {
 		got<AgentReader>(pipeline.GET('/agents/reader'))
 	]);
 	if (registry === null || reader === null) return { unavailable: true as const };
-	const [base, draft, keys, listed, log] = await Promise.all([
+	const [base, draft, keys, listed, log, test] = await Promise.all([
 		got<AgentEffective>(
 			pipeline.GET('/agents/reader/effective', { params: { query: { source: 'base' } } })
 		),
@@ -121,13 +124,16 @@ export async function editorPage(locals: Locals, url: URL) {
 		// Read with every page, where Python read them when the tab was first opened: switching to
 		// it then reads nothing.
 		got<AgentVersions>(pipeline.GET('/agents/reader/versions')),
-		got<AgentDeployments>(pipeline.GET('/agents/reader/deployments'))
+		got<AgentDeployments>(pipeline.GET('/agents/reader/deployments')),
+		// The Test tab's, when the address asks for it (as Python): else the tab asks itself.
+		asked.tab === 'test' ? testView(locals, asked.space, asked.document) : null
 	]);
 	return {
 		unavailable: false as const,
 		editor: agents.editorOf(registry, reader, base, draft, asked.step, asked.tab),
 		versions: versions.versionsOf(reader.published, reader.dev, listed?.versions, log?.deployments),
-		typeKeys: keys.map(({ key, name }) => ({ key, name }))
+		typeKeys: keys.map(({ key, name }) => ({ key, name })),
+		test
 	};
 }
 
@@ -388,4 +394,44 @@ export async function checkDraft(
 	} catch {
 		return { issues: [] };
 	}
+}
+
+/** What the assistant answers the page (`assist`, _assist.html's context): its suggestion (the
+ * pipeline's answer as it came), or why there is none; and the step's settings' titles and widgets,
+ * by which the suggestion's texts are named and applied. */
+export interface Assisted {
+	error: string | null;
+	suggestion: unknown;
+	titles: Record<string, unknown>;
+	widgets: Record<string, unknown>;
+}
+
+/** The assistant's texts for a step of the draft as the form has it, unsaved, as the admin asks
+ * (`assist`): a suggestion, which Apply puts in the form; saved only with it. It calls a model,
+ * which is billed. */
+export async function assistStep(locals: Locals, step: string, data: FormData): Promise<Assisted> {
+	const pipeline = pipelineOf(locals);
+	const form = agents.formOf(data);
+	const { instruction, field } = assist.askedOf(form, step);
+	const out: Assisted = { error: null, suggestion: null, titles: {}, widgets: {} };
+	const drafted = await draftAndForm(pipeline, form);
+	if (drafted === null) return { ...out, error: agents.UNAVAILABLE };
+	const node = drafted.graph.nodes.find((n) => n.id === step);
+	if (!node) return { ...out, error: assist.NO_STEP };
+	const labelled = { ...out, ...assist.labelsOf(drafted.types.get(node.type)) };
+	if (!instruction) return { ...labelled, error: assist.NO_INSTRUCTION };
+	const body = {
+		graph: asDict(drafted.graph),
+		node_id: step,
+		instruction: py.head(instruction, assist.INSTRUCTION_LONGEST),
+		types: await typeKeys(locals),
+		...(field === null ? {} : { field })
+	};
+	const posted = await sending(pipeline.POST('/agents/reader/assist', { body }));
+	if (posted === null) return { ...labelled, error: UNREAD };
+	const { data: answer, error: e, response } = posted;
+	if (problemCode(e) === 'unreachable') return { ...labelled, error: agents.UNAVAILABLE };
+	if (response.status !== 200)
+		return { ...labelled, error: agents.problemOf(response.status, e)[0] };
+	return { ...labelled, suggestion: answer };
 }

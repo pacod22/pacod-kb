@@ -1,7 +1,8 @@
 <!-- One setting of a step (_editor.html's .agent-field): inherited (where from, or a prompt's
      text to reveal) or set here (Override starts from the inherited value; Inherit gives it up),
      its control by widget, and what is wrong with it. Its value is sent whether set here or not;
-     the ticked `o_` box says which (web/routers/agents.py `_config`). -->
+     the ticked `o_` box says which (web/routers/agents.py `_config`). A text the AI assistant
+     writes has a sparkle, which aims the step's assistant at it. -->
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { choosing, modelChoices, type Field, type Setting } from '#lib/agents/editor.ts';
@@ -13,7 +14,8 @@
 		setting = $bindable(),
 		models,
 		issue,
-		onchange
+		onchange,
+		onaim
 	}: {
 		step: string;
 		field: Field;
@@ -22,6 +24,8 @@
 		issue: string | null;
 		/** A change made by a button, not typed: unsaved, and checked. */
 		onchange: () => void;
+		/** The step's assistant is to write this text (one it writes). */
+		onaim?: () => void;
 	} = $props();
 
 	const fid = $derived(`agent-${step}-${field.name}`);
@@ -58,6 +62,18 @@
 >
 	<div class="agent-field-head">
 		<span class="agent-field-title" id="{fid}-title">{field.title}</span>
+		{#if field.text}
+			<button
+				class="agent-icon-btn"
+				type="button"
+				data-agent-aim={step}
+				data-field={field.name}
+				title="Have the AI assistant write this"
+				onclick={() => onaim?.()}
+			>
+				<Icon name="sparkles" size={12} />
+			</button>
+		{/if}
 		<span class="agent-pill inherited">inherited</span>
 		<span class="agent-pill own">set here</span>
 		<button

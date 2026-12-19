@@ -1,16 +1,24 @@
 // The Agent editor against a stub pipeline (web/routers/agents.py; tests/test_agent_editor_ui.py):
 // an admin's alone (the gate refuses anyone else, who then has no clients), what the page asks,
 // what Save, "Inherit everything", the check, Deploy to dev, Publish, Roll back and Load into
-// draft send, and what each answers.
+// draft send, and what each answers; the Test tab (kb-api, as the admin) and the AI assistant.
 import { describe, expect, it } from 'vitest';
 import * as home from '../../routes/(app)/agents/+page.server.ts';
 import * as page from '../../routes/(app)/agents/reader/+page.server.ts';
 import * as check from '../../routes/(app)/agents/reader/check/+server.ts';
 import * as versionsPage from '../../routes/(app)/agents/reader/versions/+page.server.ts';
+import * as testPage from '../../routes/(app)/agents/reader/test/+page.server.ts';
+import * as testJson from '../../routes/(app)/agents/reader/test/+server.ts';
+import * as resultPage from '../../routes/(app)/agents/reader/test/result/+page.server.ts';
+import * as resultJson from '../../routes/(app)/agents/reader/test/result/+server.ts';
+import * as assistJson from '../../routes/(app)/agents/reader/assist/[node_id]/+server.ts';
+import { NO_INSTRUCTION, NO_STEP } from '#lib/agents/assist.ts';
+import { KB_GONE, NO_DOCUMENT, STARTED } from '#lib/agents/testing.ts';
+import { NOTHING_HERE } from './agent-test.ts';
 import { STALE, UNAVAILABLE } from '#lib/agents/editor.ts';
 import type { Versions } from '#lib/agents/versions.ts';
 import { NO_REVISION, NO_VERSION, UNREAD, UNREADABLE } from './agents.ts';
-import { event, formOf, garbled, ok, stubKbApi, viewing } from './stub-kb-api.ts';
+import { event, formOf, garbled, ok, refused, stubKbApi, viewing } from './stub-kb-api.ts';
 
 const stub = stubKbApi();
 
@@ -1112,6 +1120,408 @@ describe('the live check', () => {
 			expect(sent('POST', '/agents/reader/validate').length, what).toBe(
 				what.startsWith('POST') ? 1 : 0
 			);
+		}
+	});
+});
+
+// ---- the Test tab ----------------------------------------------------------------------------
+
+const TREE = {
+	organisations: [
+		{
+			id: 'spc_acme',
+			kind: 'organisation',
+			name: 'Acme',
+			may: { write: true },
+			workspaces: [
+				{ id: 'spc_sales', kind: 'workspace', name: 'Sales', may: { write: true } },
+				{ id: 'spc_hr', kind: 'workspace', name: 'HR', may: { write: false } }
+			],
+			private: { id: 'spc_mine', kind: 'private', name: 'Paco', may: { write: true } }
+		}
+	],
+	id_admin: true,
+	shared: true
+};
+const doc = (id: string, name: string, more: Record<string, unknown> = {}) => ({
+	id,
+	name,
+	path: '',
+	status: 'ok',
+	entry: null,
+	mode: 'advanced',
+	...more
+});
+const DOCS = {
+	documents: [
+		doc('doc_b', 'b.pdf', { path: 'tenders' }),
+		doc('doc_a', 'a.pdf'),
+		doc('doc_file', 'scan.pdf', { entry: 'ent_x' }),
+		doc('doc_busy', 'c.pdf', { status: 'reading' })
+	]
+};
+const READING = {
+	id: 'ext_1',
+	status: 'waiting',
+	turns: 0,
+	round: 0,
+	report: null,
+	model: null,
+	input_tokens: null
+};
+
+/** kb-api as the Test tab finds it, and the pipeline. */
+function theTab() {
+	thePipeline();
+	stub.answers['GET /v1/spaces'] = ok(TREE);
+	stub.answers['GET /v1/spaces/spc_sales/documents'] = ok(DOCS);
+	stub.answers['GET /v1/documents/doc_a'] = ok({ ...doc('doc_a', 'a.pdf'), test_reading: READING });
+	stub.answers['POST /v1/documents/doc_a/extract'] = ok({ ...doc('doc_a', 'a.pdf') }, 202);
+}
+
+/** One of the tab's addresses as an admin, or someone refused. */
+function asking(path: string, role: Role = 'admin') {
+	const asked = viewing(path) as { locals: object };
+	return {
+		...asked,
+		params: {},
+		locals: role === 'admin' ? { ...asked.locals, person: person(role) } : refusedAs(role)
+	} as never;
+}
+
+const json = async (response: unknown) =>
+	(await (response as Response).json()) as Record<string, unknown>;
+
+/** The assistant's answer to the form, as the page's script gets it. */
+async function assisted(step: string, pairs: [string, string][], role: Role = 'admin') {
+	const given = event(formOf(pairs), { node_id: step }, '', person(role)) as { locals: object };
+	const e = role === 'admin' ? given : { ...given, locals: refusedAs(role) };
+	return json(await assistJson.POST(e as never));
+}
+
+describe('the Test tab and the assistant: an admin’s alone', () => {
+	it('refuse an editor and a viewer every address, Run and the assistant, nothing asked', async () => {
+		theTab();
+		stub.answers['POST /agents/reader/assist'] = ok({ fields: {} });
+		for (const role of ['editor', 'viewer'] as const) {
+			const tries: [string, () => unknown][] = [
+				['the tab’s page', () => testPage.load(asking('/agents/reader/test', role))],
+				['the result’s page', () => resultPage.load(asking('/agents/reader/test/result', role))],
+				['the tab', () => testJson.GET(asking('/agents/reader/test?space=spc_sales', role))],
+				[
+					'the result',
+					() =>
+						resultJson.GET(
+							asking('/agents/reader/test/result?space=spc_sales&document=doc_a', role)
+						)
+				],
+				[
+					'Run',
+					() =>
+						act(
+							'test',
+							[
+								['space', 'spc_sales'],
+								['document', 'doc_a']
+							],
+							role
+						)
+				],
+				['the assistant', () => assisted('agent', [['agent.assist_instruction', 'Go.']], role)]
+			];
+			for (const [what, run] of tries)
+				await expect((async () => run())(), `${what} as ${role}`).rejects.toMatchObject({
+					status: 403
+				});
+		}
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('send an admin from the tab’s own addresses to the editor with the tab open', async () => {
+		for (const [routed, path] of [
+			[testPage, '/agents/reader/test?space=spc_x&document=doc_b&space=spc_sales'],
+			[resultPage, '/agents/reader/test/result?space=spc_sales&document=doc_b']
+		] as const)
+			await expect((async () => routed.load(asking(path)))(), path).rejects.toMatchObject({
+				status: 303,
+				location: '/kb/agents/reader?tab=test&space=spc_sales&document=doc_b'
+			});
+		await expect(
+			(async () => testPage.load(asking('/agents/reader/test')))()
+		).rejects.toMatchObject({ status: 303, location: '/kb/agents/reader?tab=test' });
+	});
+});
+
+describe('the Test tab', () => {
+	it('is read with the page only when the address opens it', async () => {
+		theTab();
+		const plain = (await load('/agents/reader')) as Loaded & { test: unknown };
+		expect(plain.test).toBeNull();
+		expect(sent('GET', '/v1/spaces')).toEqual([]);
+		const opened = (await load(
+			'/agents/reader?tab=test&space=spc_sales&document=doc_a'
+		)) as Loaded & {
+			test: unknown;
+		};
+		expect(opened.test).toEqual({
+			spaces: [
+				{ id: 'spc_acme', kind: 'organisation', name: 'Acme' },
+				{ id: 'spc_sales', kind: 'workspace', name: 'Acme / Sales' },
+				{ id: 'spc_mine', kind: 'private', name: 'Acme / your private space' }
+			],
+			documents: [DOCS.documents[1], DOCS.documents[0]],
+			error: null,
+			space: 'spc_sales',
+			document: 'doc_a',
+			reading: READING
+		});
+	});
+
+	it('Run has kb-api read the document with the dev version, saving nothing, then shows the tab', async () => {
+		theTab();
+		const answer = await act('test', [
+			['space', 'spc_sales'],
+			['document', 'doc_x'],
+			['document', 'doc_a']
+		]);
+		expect(answer.status).toBe(200);
+		expect(answer.body).toMatchObject({ which: 'test', tone: 'good', message: STARTED });
+		expect((answer.body.test as { reading: unknown }).reading).toEqual(READING);
+		expect(sent('POST').map((s) => [s.path, s.json])).toEqual([
+			['/v1/documents/doc_a/extract', { test: true }]
+		]);
+		expect(sent('PUT')).toEqual([]);
+	});
+
+	it('Run says kb-api’s refusal with its status, or that it cannot be reached, with the tab', async () => {
+		for (const [answer, status, message] of [
+			[refused(409, 'busy', 'It is being read already.'), 409, 'It is being read already.'],
+			[ok({ detail: 'no' }, 500), 500, 'That did not work.'],
+			[undefined, 503, KB_GONE]
+		] as const) {
+			theTab();
+			if (answer === undefined) delete stub.answers['POST /v1/documents/doc_a/extract'];
+			else stub.answers['POST /v1/documents/doc_a/extract'] = answer as never;
+			const got = await act('test', [
+				['space', 'spc_sales'],
+				['document', 'doc_a']
+			]);
+			expect(got.status, message).toBe(status);
+			expect(got.body, message).toMatchObject({ which: 'test', tone: 'bad', message });
+			expect((got.body.test as { document: string }).document, message).toBe('doc_a');
+		}
+	});
+
+	it('Run refuses a form without its space or document, before anything is sent', async () => {
+		theTab();
+		for (const pairs of [
+			[['document', 'doc_a']],
+			[
+				['space', ''],
+				['document', 'doc_a']
+			],
+			[['space', 'spc_sales']],
+			[
+				['space', 'spc_sales'],
+				['document', 'doc_a'],
+				['document', '']
+			],
+			[
+				['space', 'spc_sales'],
+				['document', `doc_${'a'.repeat(61)}`]
+			]
+		] as [string, string][][]) {
+			const got = await act('test', pairs);
+			expect(got, JSON.stringify(pairs)).toEqual({
+				status: 400,
+				body: { which: 'test', tone: 'bad', message: NO_DOCUMENT, test: null }
+			});
+		}
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('Run counts a space’s length in code points, as FastAPI did', async () => {
+		theTab();
+		const fits = await act('test', [
+			['space', '\u{1F600}'.repeat(64)],
+			['document', 'doc_a']
+		]);
+		expect(fits.status).toBe(200);
+		expect(sent('POST').map((s) => s.path)).toEqual(['/v1/documents/doc_a/extract']);
+		const long = await act('test', [
+			['space', '\u{1F600}'.repeat(65)],
+			['document', 'doc_a']
+		]);
+		expect(long.status).toBe(400);
+		expect(sent('POST')).toHaveLength(1);
+	});
+
+	it('Run sends nothing for a document id kb-api has none of', async () => {
+		theTab();
+		const got = await act('test', [
+			['space', 'spc_sales'],
+			['document', '../extract']
+		]);
+		expect(got.status).toBe(404);
+		expect(got.body).toMatchObject({ tone: 'bad', message: NOTHING_HERE });
+		expect(sent('POST')).toEqual([]);
+	});
+
+	it('answers the script the tab for a choice, and refuses an address FastAPI could not read', async () => {
+		theTab();
+		const view = await json(
+			await testJson.GET(asking('/agents/reader/test?space=spc_sales&document=doc_file'))
+		);
+		expect(view).toMatchObject({ space: 'spc_sales', document: '', error: null, reading: null });
+		await expect(
+			(async () => testJson.GET(asking(`/agents/reader/test?space=${'s'.repeat(65)}`)))()
+		).rejects.toMatchObject({ status: 400 });
+	});
+
+	it('answers a document never tested with no reading, as `.get("test_reading")` gave None', async () => {
+		theTab();
+		stub.answers['GET /v1/documents/doc_a'] = ok({ ...doc('doc_a', 'a.pdf') });
+		const view = await json(
+			await testJson.GET(asking('/agents/reader/test?space=spc_sales&document=doc_a'))
+		);
+		expect(view).toMatchObject({ document: 'doc_a', error: null });
+		expect(view.reading).toBe(null);
+	});
+
+	it('answers the script the reading again, or why not; a document it has no id of is not asked', async () => {
+		theTab();
+		const at = (query: string) => asking(`/agents/reader/test/result?${query}`);
+		expect(await json(await resultJson.GET(at('space=spc_sales&document=doc_a')))).toEqual({
+			space: 'spc_sales',
+			document: 'doc_a',
+			reading: READING,
+			error: null
+		});
+		expect(await json(await resultJson.GET(at('space=&document=x%2Fy')))).toEqual({
+			space: '',
+			document: 'x/y',
+			reading: null,
+			error: NOTHING_HERE
+		});
+		stub.answers['GET /v1/documents/doc_a'] = refused(404, 'not_found', NOTHING_HERE);
+		expect(await json(await resultJson.GET(at('space=spc_sales&document=doc_a')))).toMatchObject({
+			reading: null,
+			error: NOTHING_HERE
+		});
+		for (const query of ['space=spc_sales', 'document=doc_a', `space=a&document=${'d'.repeat(65)}`])
+			await expect((async () => resultJson.GET(at(query)))(), query).rejects.toMatchObject({
+				status: 400
+			});
+		expect(sent('GET').filter((s) => s.path !== '/v1/documents/doc_a')).toEqual([]);
+	});
+});
+
+// ---- the AI assistant ------------------------------------------------------------------------
+
+describe('the AI assistant', () => {
+	const SUGGESTION = {
+		fields: { prompt: 'Read the deadline.', type_instructions: { tenders: 'Closing day.' } },
+		notes: 'Shorter.',
+		issues: [],
+		model: 'azure/gpt-5.4',
+		run_id: 'asst_1'
+	};
+	const TITLES = {
+		model: 'Model',
+		max_tokens: 'Max output tokens of a turn',
+		prompt: 'Instructions',
+		type_instructions: 'Instructions by type'
+	};
+	const WIDGETS = {
+		model: 'model',
+		max_tokens: '',
+		prompt: 'prompt',
+		type_instructions: 'type_map'
+	};
+	const FORM: [string, string][] = [
+		['revision', '1'],
+		['agent.present', '1'],
+		['agent.o_prompt', 'on'],
+		['agent.v_prompt', 'Mine, unsaved.'],
+		['agent.assist_field', ' prompt '],
+		['agent.assist_instruction', '  Read the deadline.  ']
+	];
+
+	it('asks for texts for the step as the form has it, unsaved, and answers them with its labels', async () => {
+		thePipeline();
+		stub.answers['POST /agents/reader/assist'] = ok(SUGGESTION);
+		expect(await assisted('agent', FORM)).toEqual({
+			error: null,
+			suggestion: SUGGESTION,
+			titles: TITLES,
+			widgets: WIDGETS
+		});
+		const [asked] = sent('POST', '/agents/reader/assist');
+		const body = asked.json as Record<string, unknown>;
+		expect(nodeOf(body.graph, 'agent')?.config).toEqual({ prompt: 'Mine, unsaved.' });
+		expect({ ...body, graph: undefined }).toEqual({
+			graph: undefined,
+			node_id: 'agent',
+			instruction: 'Read the deadline.',
+			field: 'prompt',
+			types: [{ key: 'tenders', name: 'Tenders', about: '' }]
+		});
+		expect(sent('PUT')).toEqual([]);
+	});
+
+	it('asks for all the step’s texts when none is chosen, with the instruction’s first 2000 characters', async () => {
+		thePipeline();
+		stub.answers['POST /agents/reader/assist'] = ok(SUGGESTION);
+		const long = '\u{1F600}'.repeat(2001);
+		await assisted('agent', [
+			['agent.assist_field', '  '],
+			['assist_instruction', long]
+		]);
+		const body = sent('POST', '/agents/reader/assist')[0].json as Record<string, unknown>;
+		expect('field' in body).toBe(false);
+		expect(body.instruction).toBe('\u{1F600}'.repeat(2000));
+	});
+
+	it('says what is missing before the model is asked', async () => {
+		thePipeline();
+		stub.answers['POST /agents/reader/assist'] = ok(SUGGESTION);
+		expect(await assisted('nope', FORM)).toEqual({
+			error: NO_STEP,
+			suggestion: null,
+			titles: {},
+			widgets: {}
+		});
+		expect(await assisted('agent', [['agent.assist_instruction', '   ']])).toEqual({
+			error: NO_INSTRUCTION,
+			suggestion: null,
+			titles: TITLES,
+			widgets: WIDGETS
+		});
+		expect(sent('POST', '/agents/reader/assist')).toEqual([]);
+	});
+
+	it('says the pipeline’s refusal, or that it cannot be reached or its answer read', async () => {
+		for (const [what, answer, error] of [
+			[
+				'POST /agents/reader/assist',
+				ok({ detail: { code: 'assistant_failed', message: 'The model could not be asked.' } }, 502),
+				'The model could not be asked.'
+			],
+			['POST /agents/reader/assist', ok({ detail: 'no' }, 422), 'The pipeline refused it (422).'],
+			['POST /agents/reader/assist', ok(SUGGESTION, 201), 'The pipeline refused it (201).'],
+			['POST /agents/reader/assist', garbled(), UNREAD],
+			['POST /agents/reader/assist', undefined, UNAVAILABLE],
+			['GET /agents/registry', ok({ detail: 'no' }, 500), UNAVAILABLE]
+		] as const) {
+			thePipeline();
+			stub.answers['POST /agents/reader/assist'] = ok(SUGGESTION);
+			if (answer === undefined) delete stub.answers[what];
+			else stub.answers[what] = answer as never;
+			const got = await assisted('agent', FORM);
+			expect(got.error, what).toBe(error);
+			expect(got.suggestion, what).toBe(null);
+			// A refused call keeps the step's labels, as Python's context did.
+			expect(got.titles, what).toEqual(what.startsWith('POST') ? TITLES : {});
 		}
 	});
 });

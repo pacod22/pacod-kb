@@ -446,6 +446,17 @@ export interface AgentEffective {
 	diff_vs_prod?: AgentDifference[];
 }
 
+/** `POST /agents/reader/assist` (`pipeline/agents/assistant.py` `suggest`): the texts the assistant
+ * suggests for a step (a prompt's text, or a type map's texts by key), what it says of them, those
+ * not valid, its model and its run in the log. */
+export interface AgentSuggestion {
+	fields: Record<string, string | Record<string, string>>;
+	notes: string;
+	issues: { field: string; message: string }[];
+	model: string;
+	run_id: string;
+}
+
 /** `PUT /agents/reader/draft` and the draft's other changes: the new revision, and the issues of
  * what was saved. */
 export interface AgentSaved {
