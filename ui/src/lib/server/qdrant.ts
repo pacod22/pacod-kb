@@ -302,9 +302,10 @@ export async function managePage(locals: Locals, collection: string, url: URL) {
 
 /**
  * The collection made again from a snapshot's file (`restore_snapshot`): an admin's. The browser's
- * form is passed on to the pipeline as it arrives, never whole in memory: its one field is the
- * file, as the pipeline wants it, and its length and boundary are the browser's. A form that is
- * no file upload, that does not say its length, or that is larger than `RESTORE_MOST` is refused
+ * form is passed on to the pipeline as it arrives, never whole in memory (`redirect: 'error'`,
+ * below): its one field is the file, as the pipeline wants it, and its length and boundary are the
+ * browser's. A form that is no file upload, that does not say its length, or that is larger than
+ * `RESTORE_MOST` is refused
  * before anything reads it (the first hook lets this one action past `UPLOAD_MOST`). The answer
  * waits as long as Node's fetch waits once the file has gone (`LONG_MS`): Qdrant may still be
  * restoring after that.
@@ -332,6 +333,11 @@ export async function restoreSnapshot(locals: Locals, collection: string, reques
 			bodySerializer: (body: unknown) => body as BodyInit,
 			headers: { 'content-type': type, 'content-length': String(length) },
 			duplex: 'half',
+			// With any other mode Node's fetch clones the request (the Fetch spec's step for
+			// following a redirect): a `tee()` whose second branch is never read, so the whole
+			// body stays in memory until the answer comes (measured: 598 MiB for 600 MB, 11 MiB
+			// with 'error'; undici 7.29 and 8.2). The pipeline answers this path itself.
+			redirect: 'error',
 			fetch: long('the restore', 'the collection’s points')
 		} as never),
 		`Snapshot restored to ${collection}.`

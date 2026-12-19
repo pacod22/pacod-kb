@@ -1022,6 +1022,15 @@ describe('a restore', () => {
 		expect([...sent.form!.keys()]).toEqual(['file']);
 	});
 
+	it('is sent with redirect "error": any other mode keeps the whole file in memory', async () => {
+		stub.answers[RESTORED] = ok({ restored: 'kb_extra' });
+		const fetched = vi.spyOn(globalThis, 'fetch');
+		expect(await restore(upload().request)).toMatchObject({ status: 200 });
+		expect(fetched).toHaveBeenCalledOnce();
+		const [input, init] = fetched.mock.calls[0];
+		expect(init?.redirect ?? (input as Request).redirect).toBe('error');
+	});
+
 	it('refuses, before reading it, what is no upload, does not say its length or is too large', async () => {
 		const cases: [Record<string, string | null>, number, string][] = [
 			[{ 'content-type': 'application/x-www-form-urlencoded' }, 400, 'Choose a snapshot file.'],
