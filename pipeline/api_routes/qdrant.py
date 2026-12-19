@@ -510,9 +510,14 @@ def _path(collection: str, *rest: str) -> str:
 
 
 async def _ask(server: httpx.AsyncClient, method: str, path: str, **kwargs: Any) -> Any:
-    """Qdrant's ``result``; its refusal as 404 or 502, out of reach as 503."""
+    """Qdrant's ``result``; its refusal as 404 or 502, out of reach as 503; 504 when it took
+    longer than ``_server``'s 300 s to answer, since a snapshot made, deleted or restored with
+    ``wait`` may still be under way there."""
     try:
         r = await server.request(method, path, **kwargs)
+    except (httpx.ReadTimeout, httpx.WriteTimeout) as exc:
+        logger.warning("Qdrant did not answer in time: %s", exc)
+        raise HTTPException(status_code=504, detail="Qdrant did not answer within 300 s.") from exc
     except httpx.HTTPError as exc:
         logger.warning("Qdrant cannot be reached: %s", exc)
         raise HTTPException(status_code=503, detail="Qdrant cannot be reached.") from exc

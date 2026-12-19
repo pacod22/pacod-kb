@@ -291,10 +291,15 @@ class FakeQdrant:
         self.uploaded = b""
         self.data = bytes(range(256)) * 1024  # 256 KiB
         self.down = False
+        self.slow = False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         if self.down:
             raise httpx.ConnectError("down", request=request)
+        if self.slow and request.url.path.endswith("/upload"):
+            raise httpx.WriteTimeout("slow to take the file", request=request)
+        if self.slow:
+            raise httpx.ReadTimeout("slow", request=request)
         self.asked.append((request.method, request.url.path))
         self.keys.add(request.headers.get("api-key", ""))
         snapshots = f"/collections/{EXTRA}/snapshots"
@@ -360,3 +365,20 @@ def test_what_qdrant_refuses(shelf: Kb, server: FakeQdrant) -> None:
     server.down = True
     assert _call(shelf, "GET", base).status_code == 503
     assert _call(shelf, "GET", f"{base}/s1.snapshot").status_code == 503
+
+
+@on_files
+def test_qdrant_slower_than_its_wait(shelf: Kb, server: FakeQdrant) -> None:
+    """Past the 300 s it is given, Qdrant may still be making, deleting or restoring: 504, never
+    "cannot be reached"."""
+    base = f"/qdrant/collections/{EXTRA}/snapshots"
+    server.slow = True
+    for method, path, kwargs in (
+        ("GET", base, {}),
+        ("POST", base, {}),
+        ("DELETE", f"{base}/s1.snapshot", {}),
+        ("POST", f"{base}/restore", {"files": {"file": ("old.snapshot", b"x")}}),
+    ):
+        r = _call(shelf, method, path, **kwargs)
+        assert r.status_code == 504, (method, path)
+        assert r.json()["detail"] == "Qdrant did not answer within 300 s."

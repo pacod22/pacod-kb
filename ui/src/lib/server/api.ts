@@ -17,21 +17,38 @@ export type PipelineApi = Client<PipelinePaths>;
 /** How long to wait for an answer to begin, as the Python UI's clients did (web/kb_api.py). */
 const TIMEOUT_MS = 120_000;
 
+/** How long Node's `fetch` itself waits for an answer to begin (undici's `headersTimeout`, seen on
+ * Node 24 and 26), whatever a caller's own wait: nothing waits longer without a dispatcher of its
+ * own. */
+export const NODE_WAITS_MS = 300_000;
+
+/** Node's `fetch` gave up waiting by itself (`NODE_WAITS_MS`). */
+const nodeGaveUp = (e: unknown) =>
+	(e as { cause?: { code?: unknown } } | null)?.cause?.code === 'UND_ERR_HEADERS_TIMEOUT';
+
 /**
  * A `fetch` that answers 502 instead of throwing when `service` does not begin to answer within
- * `timeoutMs`. Once it has, its body comes as slowly as it comes: a large download is not cut off.
- * `lateSaid`, when given, is what the 502 says when the wait ran out (a long change that may still
- * be under way), in place of "did not answer".
+ * `timeoutMs` (at most `NODE_WAITS_MS`). Once it has, its body comes as slowly as it comes: a large
+ * download is not cut off. `lateSaid`, when given, is what the 502 says when the wait ran out, or
+ * the service answered that its own did (504), in place of "did not answer" or its refusal: a long
+ * change that may still be under way.
  */
 export function fetchOrExplain(service: string, timeoutMs = TIMEOUT_MS, lateSaid?: string) {
+	const unreachable = (message: string) =>
+		Response.json({ error: { code: 'unreachable', message } }, { status: 502 });
 	return async (request: Request): Promise<Response> => {
 		const late = new AbortController();
 		const timer = setTimeout(() => late.abort(), timeoutMs);
 		try {
-			return await fetch(request, { signal: AbortSignal.any([request.signal, late.signal]) });
-		} catch {
-			const message = late.signal.aborted && lateSaid ? lateSaid : `${service} did not answer`;
-			return Response.json({ error: { code: 'unreachable', message } }, { status: 502 });
+			const response = await fetch(request, {
+				signal: AbortSignal.any([request.signal, late.signal])
+			});
+			if (lateSaid === undefined || response.status !== 504) return response;
+			await response.body?.cancel();
+			return unreachable(lateSaid);
+		} catch (e) {
+			const ranOut = late.signal.aborted || nodeGaveUp(e);
+			return unreachable(ranOut && lateSaid ? lateSaid : `${service} did not answer`);
 		} finally {
 			clearTimeout(timer);
 		}

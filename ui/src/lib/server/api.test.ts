@@ -51,6 +51,47 @@ describe('fetchOrExplain', () => {
 		});
 	});
 
+	it('says so too when Node’s fetch gives up waiting first, or the service says its wait ran out', async () => {
+		const LATE = 'It may still be under way.';
+		const nodeGaveUp = () =>
+			vi.stubGlobal('fetch', async () => {
+				throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+			});
+		nodeGaveUp();
+		const late = await fetchOrExplain('The pipeline', 60_000, LATE)(new Request('http://p.test/x'));
+		expect(late.status).toBe(502);
+		expect(await late.json()).toEqual({ error: { code: 'unreachable', message: LATE } });
+		const plain = await fetchOrExplain('kb-api', 60_000)(new Request('http://k.test/x'));
+		expect(await plain.json()).toEqual({
+			error: { code: 'unreachable', message: 'kb-api did not answer' }
+		});
+		vi.stubGlobal('fetch', async () => {
+			throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_SOCKET' } });
+		});
+		const cut = await fetchOrExplain('The pipeline', 60_000, LATE)(new Request('http://p.test/x'));
+		expect(await cut.json()).toEqual({
+			error: { code: 'unreachable', message: 'The pipeline did not answer' }
+		});
+		const answering = (status: number) =>
+			vi.stubGlobal('fetch', async () => Response.json({ detail: 'Qdrant was slow.' }, { status }));
+		answering(504);
+		const slow = await fetchOrExplain('The pipeline', 60_000, LATE)(new Request('http://p.test/x'));
+		expect(slow.status).toBe(502);
+		expect(await slow.json()).toEqual({ error: { code: 'unreachable', message: LATE } });
+		const asIs = await fetchOrExplain('The pipeline', 60_000)(new Request('http://p.test/x'));
+		expect(asIs.status).toBe(504);
+		expect(await asIs.json()).toEqual({ detail: 'Qdrant was slow.' });
+		for (const status of [503, 507]) {
+			answering(status);
+			const refused = await fetchOrExplain(
+				'The pipeline',
+				60_000,
+				LATE
+			)(new Request('http://p.test/x'));
+			expect(refused.status).toBe(status);
+		}
+	});
+
 	it('lets a body take longer than that, once the answer has begun', async () => {
 		slow(5, 80);
 		const response = await fetchOrExplain('kb-api', 30)(new Request('http://kb-api.test/x'));

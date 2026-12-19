@@ -13,6 +13,7 @@ import * as exported from '../../routes/(app)/qdrant/[collection]/export/+server
 import * as point from '../../routes/(app)/qdrant/[collection]/points/[point_id]/+page.server.ts';
 import * as snapshotFile from '../../routes/(app)/qdrant/[collection]/snapshots/[name]/download/+server.ts';
 import { pipelineApi } from './api.ts';
+import { NODE_WAITS_MS } from './api.ts';
 import { LONG_MS } from './qdrant.ts';
 import { formOf, garbled, ok, stubKbApi } from './stub-kb-api.ts';
 
@@ -674,9 +675,9 @@ describe('the Manage tab', () => {
 });
 
 /** What a change answers when the pipeline never does: it must still be waiting a second before
- * `LONG_MS`, which outlasts the pipeline's own 300 s for each call to Qdrant. */
+ * `LONG_MS`, as long as Node's `fetch` waits at all (and the pipeline for each call to Qdrant). */
 async function waitsLong(run: () => Promise<unknown>): Promise<unknown> {
-	expect(LONG_MS).toBeGreaterThan(300_000);
+	expect(LONG_MS).toBe(NODE_WAITS_MS);
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	try {
 		vi.stubGlobal(
@@ -760,7 +761,7 @@ describe('a rename', () => {
 			which: 'rename',
 			tone: 'bad',
 			message:
-				'The pipeline did not answer within 15 minutes: the rename may still be under way. Look at the collections before trying again.'
+				'No answer came within 5 minutes: the rename may still be under way. Look at the collections before trying again.'
 		});
 	});
 });
@@ -879,7 +880,7 @@ describe('the snapshots', () => {
 
 	it('are made and deleted with Qdrant’s wait, then said to be perhaps under way', async () => {
 		const LATE = (what: string) =>
-			`The pipeline did not answer within 15 minutes: ${what} may still be under way. Look at the snapshots before trying again.`;
+			`No answer came within 5 minutes: ${what} may still be under way. Look at the snapshots before trying again.`;
 		expect(await waitsLong(() => make())).toMatchObject({
 			status: 502,
 			message: LATE('the snapshot')
