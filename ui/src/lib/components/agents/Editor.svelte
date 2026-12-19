@@ -19,6 +19,8 @@
 		issuesOf,
 		modelOf,
 		titleOf,
+		KEPT,
+		mayHaveChanged,
 		unanswered,
 		type Editor,
 		type Tab
@@ -45,7 +47,8 @@
 		answer,
 		view = $bindable(),
 		test = $bindable(),
-		testSaid = $bindable()
+		testSaid = $bindable(),
+		gone = false
 	}: {
 		editor: Editor;
 		versions: Versions;
@@ -57,6 +60,8 @@
 		test: TestView | null;
 		/** What the Test tab's Run answered. */
 		testSaid: { tone: 'good' | 'bad'; message: string } | null;
+		/** The page was read again and the pipeline was gone: this is the editor as last read. */
+		gone?: boolean;
 	} = $props();
 
 	/** The tabs; another asked for shows the agent's. */
@@ -228,7 +233,8 @@
 				if (said?.view) view = { step: said.view.step, tab: said.view.tab as Tab };
 				try {
 					if (result.type === 'error') {
-						const again = await canReadAgain(fetch, at('/healthz'));
+						const again =
+							mayHaveChanged(result.status) && (await canReadAgain(fetch, at('/healthz')));
 						await applyAction(unanswered(result, view, again, location.pathname + location.search));
 						if (again) await refreshAll();
 					} else {
@@ -371,6 +377,11 @@
 		</details>
 	</header>
 
+	{#if gone}
+		<div class="agent-banner bad" data-agent-gone>
+			<div class="agent-banner-text"><p>{KEPT}</p></div>
+		</div>
+	{/if}
 	{#if answer && answer !== dismissed && (answer.message || answer.refused.length)}
 		<div class="agent-banner {answer.tone}" data-agent-banner>
 			<div class="agent-banner-text">

@@ -64,13 +64,29 @@ export const UNAVAILABLE = 'The pipeline cannot be reached. Try again in a momen
 export const READ_AGAIN = 'The editor is read again: it shows whether the change was made.';
 export const NOT_READ_AGAIN =
 	'The editor cannot be read again now: the change may have been made. Changes not saved are kept.';
+export const NOT_CHANGED = 'Nothing was changed, and the changes not saved are kept.';
+/** A reading again found the pipeline gone: the page keeps the editor it drew last. */
+export const KEPT =
+	'The pipeline cannot be reached: the editor is shown as it was last read, with its changes ' +
+	'not saved. Try again in a moment.';
+
+/**
+ * Whether a change that got no answer of its own may have been made, so that reading the page
+ * again would show it: no answer came (no status), or the server failed (5xx). A 4xx is the gate's
+ * refusal (`pipelineOf`), thrown before any call (the editor's actions throw nothing else):
+ * nothing was made, and reading the page again would be refused the same way, Kit's error page in
+ * the editor's place.
+ */
+export const mayHaveChanged = (status: number | undefined) =>
+	status === undefined || status < 400 || status >= 500;
 
 /**
  * A change that got no answer of its own (Kit's `error` result: the connection dropped, a proxy
  * answered, the server failed), as a refusal for the banner. Kit's default would draw the error
  * page in the editor's place, its changes not saved lost; htmx kept the page and said nothing.
- * What came, and whether the page is read again (`again`: only when it can be, #lib/health.ts
- * `canReadAgain`) to show whether the change was made. `here`: the address shown, the result's
+ * What came, then that nothing was changed (`mayHaveChanged`), or whether the page is read again
+ * (`again`: only when it can be, #lib/health.ts `canReadAgain`) to show whether the change was
+ * made. `here`: the address shown, the result's
  * location (Kit 3's results carry one; applied in place, it is not followed).
  */
 export function unanswered(
@@ -86,7 +102,9 @@ export function unanswered(
 		location: here,
 		data: {
 			tone: 'bad' as const,
-			message: `${whatCame(result.status, result.error)} ${again ? READ_AGAIN : NOT_READ_AGAIN}`,
+			message: `${whatCame(result.status, result.error)} ${
+				!mayHaveChanged(result.status) ? NOT_CHANGED : again ? READ_AGAIN : NOT_READ_AGAIN
+			}`,
 			refused: [] as AgentIssue[],
 			view: { step: view.step, tab: view.tab }
 		}
