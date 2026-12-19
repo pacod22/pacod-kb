@@ -80,7 +80,10 @@
 	}
 
 	/** Run: asked first, naming the dev version as it is when sent (`enhance` keeps the first
-	 * function it is given); sent once at a time, since each is billed. */
+	 * function it is given); sent once at a time, since each is billed. An answer that never came
+	 * (the connection dropped, the server failed) is said here and the tab read again, to show
+	 * whether the reading began: Kit's default would draw the error page in place of the editor,
+	 * its changes not saved lost. Only a redirect (signed out) leaves the page. */
 	const running: SubmitFunction = ({ cancel }) => {
 		if (sending || !confirm(testing.runQuestion(dev))) {
 			cancel();
@@ -93,6 +96,11 @@
 				const answer = result.data as TestAnswer;
 				said = { tone: answer.tone, message: answer.message };
 				if (answer.test) test = answer.test;
+				return;
+			}
+			if (result.type === 'error') {
+				said = { tone: 'bad', message: testing.NO_ANSWER };
+				if (test) void ask(new URLSearchParams({ space: test.space, document: test.document }));
 				return;
 			}
 			await update();
