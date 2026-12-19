@@ -8,7 +8,7 @@
      what is stored; the step and tab shown are the page's, kept in the address, as is the Test
      tab's (kept by the page across revisions, with its space and document). -->
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { applyAction, enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { beforeNavigate, goto, refreshAll } from '$app/navigation';
 	import { onMount, untrack } from 'svelte';
@@ -19,6 +19,8 @@
 		issuesOf,
 		modelOf,
 		titleOf,
+		KEPT,
+		unanswered,
 		type Editor,
 		type Tab
 	} from '#lib/agents/editor.ts';
@@ -26,6 +28,8 @@
 	import { NOTE_LONGEST, headerOf, type Versions } from '#lib/agents/versions.ts';
 	import type { AgentIssue } from '#lib/api/pipeline.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import { mayHaveActed } from '#lib/forms.ts';
+	import { canReadAgain } from '#lib/health.ts';
 	import { urlencode } from '#lib/jinja.ts';
 	import { at } from '#lib/paths.ts';
 	import type { Answer } from '#lib/server/agents.ts';
@@ -43,7 +47,8 @@
 		answer,
 		view = $bindable(),
 		test = $bindable(),
-		testSaid = $bindable()
+		testSaid = $bindable(),
+		gone = false
 	}: {
 		editor: Editor;
 		versions: Versions;
@@ -55,6 +60,8 @@
 		test: TestView | null;
 		/** What the Test tab's Run answered. */
 		testSaid: { tone: 'good' | 'bad'; message: string } | null;
+		/** The page was read again and the pipeline was gone: this is the editor as last read. */
+		gone?: boolean;
 	} = $props();
 
 	/** The tabs; another asked for shows the agent's. */
@@ -212,7 +219,9 @@
 	 * nothing, or was saved, is as stored, unless the change left the draft alone (`keepsForm`).
 	 * The answer is applied on this page as it is: its address (the step and tab) is not the
 	 * form's, whose `?/save` has no query, and Kit would otherwise go there, to the editor without
-	 * them. */
+	 * them. A change that got no answer of its own is said in the banner (`unanswered`), the
+	 * editor and its changes not saved left as they are; the page is read again only when it can
+	 * be, since a reading again that fails draws Kit's error page in the editor's place too. */
 	function answerOf(keepsForm: boolean): SubmitFunction {
 		return ({ submitter }) => {
 			busy = true;
@@ -223,13 +232,20 @@
 					result.type === 'success' || result.type === 'failure' ? (result.data as Answer) : null;
 				if (said?.view) view = { step: said.view.step, tab: said.view.tab as Tab };
 				try {
-					await update({ reset: false, navigate: false });
-					if ((result.type === 'success' && !keepsForm) || said?.saved) {
-						dirty = false;
-						checked = null;
+					if (result.type === 'error') {
+						const again =
+							mayHaveActed(result.status) && (await canReadAgain(fetch, at('/healthz')));
+						await applyAction(unanswered(result, view, again, location.pathname + location.search));
+						if (again) await refreshAll();
+					} else {
+						await update({ reset: false, navigate: false });
+						if ((result.type === 'success' && !keepsForm) || said?.saved) {
+							dirty = false;
+							checked = null;
+						}
+						if (result.type === 'success' && published) note = '';
+						if (said?.stale || said?.saved) await refreshAll();
 					}
-					if (result.type === 'success' && published) note = '';
-					if (said?.stale || said?.saved) await refreshAll();
 				} finally {
 					busy = false;
 				}
@@ -361,6 +377,11 @@
 		</details>
 	</header>
 
+	{#if gone}
+		<div class="agent-banner bad" data-agent-gone>
+			<div class="agent-banner-text"><p>{KEPT}</p></div>
+		</div>
+	{/if}
 	{#if answer && answer !== dismissed && (answer.message || answer.refused.length)}
 		<div class="agent-banner {answer.tone}" data-agent-banner>
 			<div class="agent-banner-text">

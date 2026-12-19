@@ -14,3 +14,28 @@ export function identityState(signIn: boolean, kbApi: string | null): IdentitySt
 	if (kbApi === 'off') return 'off';
 	return 'stale';
 }
+
+/**
+ * Whether a page can be read again now: /kb/healthz (`url`) answers, and who may do what can be
+ * decided (`ready`, or `off`). Asked before reading a page again after one of its forms got no
+ * answer: a reading again that fails draws Kit's error page in the page's place.
+ */
+export async function canReadAgain(
+	fetcher: typeof fetch,
+	url: string,
+	ms = 5_000
+): Promise<boolean> {
+	try {
+		const answered = await fetcher(url, {
+			headers: { accept: 'application/json' },
+			cache: 'no-store',
+			redirect: 'manual',
+			signal: AbortSignal.timeout(ms)
+		});
+		if (!answered.ok) return false;
+		const said = (await answered.json()) as { identity?: unknown } | null;
+		return said?.identity === 'ready' || said?.identity === 'off';
+	} catch {
+		return false;
+	}
+}

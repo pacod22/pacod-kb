@@ -19,6 +19,7 @@ import type {
 	AgentRegistry,
 	AgentSetting
 } from '#lib/api/pipeline.ts';
+import { mayHaveActed, whatCame } from '#lib/forms.ts';
 import { equal, truthy } from '#lib/jinja.ts';
 import * as py from '#lib/python.ts';
 
@@ -60,6 +61,46 @@ export const STALE =
 	'The draft was changed meanwhile, in another tab or by another admin: it is shown as it ' +
 	'is now. Make your change again.';
 export const UNAVAILABLE = 'The pipeline cannot be reached. Try again in a moment.';
+export const READ_AGAIN = 'The editor is read again: it shows whether the change was made.';
+export const NOT_READ_AGAIN =
+	'The editor cannot be read again now: the change may have been made. Changes not saved are kept.';
+export const NOT_CHANGED = 'Nothing was changed, and the changes not saved are kept.';
+/** A reading again found the pipeline gone: the page keeps the editor it drew last. */
+export const KEPT =
+	'The pipeline cannot be reached: the editor is shown as it was last read, with its changes ' +
+	'not saved. Try again in a moment.';
+
+/**
+ * A change that got no answer of its own (Kit's `error` result: the connection dropped, a proxy
+ * answered, the server failed), as a refusal for the banner. Kit's default would draw the error
+ * page in the editor's place, its changes not saved lost; htmx kept the page and said nothing.
+ * What came, then that nothing was changed (#lib/forms.ts `mayHaveActed`: refused before any call,
+ * and reading the page again would meet the same refusal, Kit's error page), or whether it is read again
+ * (`again`: only when it can be, #lib/health.ts `canReadAgain`) to show whether the change was
+ * made. `here`: the address shown, the result's
+ * location (Kit 3's results carry one; applied in place, it is not followed).
+ */
+export function unanswered(
+	result: { status?: number; error?: unknown },
+	view: { step: string; tab: string },
+	again: boolean,
+	here: string
+) {
+	const status = result.status ?? 0;
+	return {
+		type: 'failure' as const,
+		status: status >= 400 && status <= 599 ? status : 502,
+		location: here,
+		data: {
+			tone: 'bad' as const,
+			message: `${whatCame(result.status, result.error)} ${
+				!mayHaveActed(result.status) ? NOT_CHANGED : again ? READ_AGAIN : NOT_READ_AGAIN
+			}`,
+			refused: [] as AgentIssue[],
+			view: { step: view.step, tab: view.tab }
+		}
+	};
+}
 
 const isDict = (x: unknown): x is Record<string, unknown> =>
 	x !== null && typeof x === 'object' && !Array.isArray(x);

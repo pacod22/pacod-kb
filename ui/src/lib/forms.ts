@@ -41,3 +41,26 @@ export const keeping: SubmitFunction =
 	() =>
 	({ update }) =>
 		update({ reset: false });
+
+/**
+ * What an enhanced form's `error` result says, as a sentence. Kit gives one when no answer of the
+ * server's came (the connection dropped, a proxy answered with a page of its own: no status), or
+ * when the server failed: an `error()` thrown (the gate's refusal: its status and sentence), or
+ * anything else (Kit's own "Internal Error", which says nothing to the person).
+ */
+export function whatCame(status: number | undefined, error: unknown): string {
+	if (status === undefined) return 'No answer came.';
+	const message = (error as { message?: unknown } | null | undefined)?.message;
+	const said = typeof message === 'string' ? message.trim() : '';
+	return said && said !== 'Internal Error' ? said : `The server failed (${status}).`;
+}
+
+/**
+ * Whether a form action whose `error` result came may still have done something: no answer came
+ * (no status), or Kit's own for an unexpected failure (500), which may follow a call. Any other
+ * status was thrown before the action called anything: the gate's refusal (`refuse`: 403, 404, 502,
+ * 503), Kit's checks (a body too large, an unknown action), or the action's refusal of a form it
+ * cannot read (400). Holds for actions whose own failures after a call are `fail()`s, as the Agent
+ * editor's and the Test tab's Run.
+ */
+export const mayHaveActed = (status: number | undefined) => status === undefined || status === 500;

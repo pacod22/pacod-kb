@@ -33,13 +33,23 @@
 	// The Test tab's, as the page read it (without scripts, after Run too: the load runs after it).
 	let test: TestView | null = $state(untrack(() => (data.unavailable ? null : data.test)));
 	let testSaid = $state(untrack(() => (ran ? { tone: ran.tone, message: ran.message } : null)));
+
+	/** The editor's data as last read. A reading again that finds the pipeline gone (after a change,
+	 * or after one whose answer never came) keeps the editor drawn, its changes not saved with it,
+	 * and says so: the notice is for a page whose reading found it gone with no editor drawn yet. */
+	type Drawn = Extract<typeof data, { unavailable: false }>;
+	let last: Drawn | null = null;
+	const drawn = $derived.by(() => {
+		if (!data.unavailable) last = data;
+		return last;
+	});
 </script>
 
 <svelte:head>
 	<title>Agent editor · pacod-kb</title>
 </svelte:head>
 
-{#if data.unavailable}
+{#if drawn === null}
 	<div id="agent-editor" class="agent-editor">
 		<Notice tone={said?.tone ?? 'bad'}>
 			{said?.message ??
@@ -47,12 +57,13 @@
 		</Notice>
 	</div>
 {:else}
-	{#key data.editor.revision}
+	{#key drawn.editor.revision}
 		<Editor
-			editor={data.editor}
-			versions={data.versions}
-			typeKeys={data.typeKeys}
+			editor={drawn.editor}
+			versions={drawn.versions}
+			typeKeys={drawn.typeKeys}
 			{answer}
+			gone={data.unavailable}
 			bind:view
 			bind:test
 			bind:testSaid

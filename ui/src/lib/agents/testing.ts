@@ -48,9 +48,11 @@ export const KB_GONE = 'kb-api cannot be reached. Try again in a moment.';
 /** kb-api's answer could not be read (web/kb_api.py `_error`). */
 export const KB_UNREAD = 'That did not work.';
 export const STARTED = 'The test reading has begun: its result shows here.';
-/** Run got no answer at all (the connection dropped, the server failed): the tab is read again. */
-export const NO_ANSWER =
-	'No answer came. The tab is read again: it shows whether the test reading began.';
+/** Run got no answer of its own (the connection dropped, the server failed): said after what
+ * came (#lib/forms.ts `whatCame`), and the tab is read again; or, refused before any call
+ * (`mayHaveActed`), that none began (a test reading is billed). */
+export const READ_AGAIN = 'The tab is read again: it shows whether the test reading began.';
+export const NOT_STARTED = 'No test reading was started.';
 /** Python's `Form(...)` for the space or the document, missing or too long (FastAPI: a bare 422). */
 export const NO_DOCUMENT = 'The form did not say which document to test.';
 

@@ -12,6 +12,7 @@
 	import * as testing from '#lib/agents/testing.ts';
 	import type { TestView } from '#lib/agents/testing.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import { mayHaveActed, whatCame } from '#lib/forms.ts';
 	import type { TestAnswer } from '#lib/server/agent-test.ts';
 	import TestResult from './TestResult.svelte';
 
@@ -82,8 +83,9 @@
 	/** Run: asked first, naming the dev version as it is when sent (`enhance` keeps the first
 	 * function it is given); sent once at a time, since each is billed. An answer that never came
 	 * (the connection dropped, the server failed) is said here and the tab read again, to show
-	 * whether the reading began: Kit's default would draw the error page in place of the editor,
-	 * its changes not saved lost. Only a redirect (signed out) leaves the page. */
+	 * whether the reading began; one refused before any call (#lib/forms.ts `mayHaveActed`) says
+	 * none was started. Kit's default would draw the error page in place of the editor, its changes
+	 * not saved lost. Only a redirect (signed out) leaves the page. */
 	const running: SubmitFunction = ({ cancel }) => {
 		if (sending || !confirm(testing.runQuestion(dev))) {
 			cancel();
@@ -99,8 +101,13 @@
 				return;
 			}
 			if (result.type === 'error') {
-				said = { tone: 'bad', message: testing.NO_ANSWER };
-				if (test) void ask(new URLSearchParams({ space: test.space, document: test.document }));
+				const begun = mayHaveActed(result.status);
+				said = {
+					tone: 'bad',
+					message: `${whatCame(result.status, result.error)} ${begun ? testing.READ_AGAIN : testing.NOT_STARTED}`
+				};
+				if (begun && test)
+					void ask(new URLSearchParams({ space: test.space, document: test.document }));
 				return;
 			}
 			await update();
