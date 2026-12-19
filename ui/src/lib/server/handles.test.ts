@@ -145,7 +145,7 @@ async function run(handle: Handle, event: RequestEvent) {
 describe('/kb/healthz', () => {
 	it('answers on any host, before sign-in sends the request to the canonical one', async () => {
 		answers['/health'] = { status: 200, body: { status: 'ok', ready: true, identity: 'fresh' } };
-		const { response, resolved } = await run(build(), request('http://kb-ui:8080/kb/healthz'));
+		const { response, resolved } = await run(build(), request('http://kb-ui:3000/kb/healthz'));
 		expect(response?.status).toBe(200);
 		expect(await response?.json()).toEqual({ status: 'ok', identity: 'ready' });
 		expect(resolved).toBeNull();
@@ -153,15 +153,15 @@ describe('/kb/healthz', () => {
 
 	it('is stale while kb-api cannot decide or does not answer, off without sign-in', async () => {
 		answers['/health'] = { status: 200, body: { status: 'ok', ready: true, identity: 'stale' } };
-		let { response } = await run(build(), request('http://kb-ui:8080/kb/healthz'));
+		let { response } = await run(build(), request('http://kb-ui:3000/kb/healthz'));
 		expect((await response!.json()).identity).toBe('stale');
 
 		answers['/health'] = 'unreachable';
-		({ response } = await run(build(), request('http://kb-ui:8080/kb/healthz')));
+		({ response } = await run(build(), request('http://kb-ui:3000/kb/healthz')));
 		expect(response!.status).toBe(200);
 		expect((await response!.json()).identity).toBe('stale');
 
-		({ response } = await run(build(false), request('http://kb-ui:8080/kb/healthz')));
+		({ response } = await run(build(false), request('http://kb-ui:3000/kb/healthz')));
 		expect((await response!.json()).identity).toBe('off');
 	});
 

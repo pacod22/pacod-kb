@@ -106,10 +106,8 @@ an https address behind your proxy:
 
 ```sh
 KB_ID_ISSUER=https://id.example.com   # the proxy forwards it to pacod-id:8070 (Host unchanged)
-KB_UI_ORIGIN=https://kb.example.com   # the proxy forwards it to kb-ui:8080
-UI_SESSION_HTTPS_ONLY=true
+KB_UI_ORIGIN=https://kb.example.com   # the proxy forwards it to UI_PORT, kb-ui's 3000
 UI_BIND=127.0.0.1                     # the proxy runs on this host; or an internal address
-UI_FORWARDED_ALLOW_IPS=<proxy address>
 PID_TRUSTED_PROXIES=<proxy address>   # so pacod-id's sign-in throttle sees people's addresses
 PID_SMTP_HOST=…  PID_SMTP_PORT=587  PID_SMTP_TLS=starttls  PID_SMTP_USERNAME=…  PID_SMTP_PASSWORD=…
 ID_MAIL_FROM=id@example.com
@@ -323,13 +321,13 @@ starts with `timestamp` (UTC, milliseconds), `level`, `service`, `logger`, `mess
 event's fields; an exception adds `error` and `stack_trace`:
 
 ```text
-{"timestamp":"2026-10-23T06:41:07.695Z","level":"info","service":"kb-ui","logger":"web.identity","message":"kb catalogue pushed to pacod-id (version 3, changed False)"}
-{"timestamp":"2026-10-23T06:41:09.120Z","level":"info","service":"kb-ui","logger":"uvicorn.access","message":"GET /kb/login 302","method":"GET","path":"/kb/login","status":302,"client_ip":"172.18.0.9"}
-2026-10-23T06:41:09.120Z INFO  kb-ui uvicorn.access: GET /kb/login 302 method=GET path=/kb/login status=302 client_ip=172.18.0.9
+{"timestamp":"2026-10-23T06:41:07.695Z","level":"info","service":"kb-api","logger":"kb_api.identity","message":"kb catalogue pushed to pacod-id (version 3, changed False)"}
+{"timestamp":"2026-10-23T06:41:09.120Z","level":"info","service":"kb-ui","logger":"kb_ui.access","message":"GET /kb/login 303","method":"GET","path":"/kb/login","status":303,"duration_ms":2,"client_ip":"172.18.0.9"}
+2026-10-23T06:41:09.120Z INFO  kb-ui kb_ui.access: GET /kb/login 303 method=GET path=/kb/login status=303 duration_ms=2 client_ip=172.18.0.9
 ```
 
-uvicorn's own lines are events too; its request lines never carry the query string (it can
-hold sign-in codes), and the health checks (`/health`, `/kb/healthz`) appear only at `debug`, like
+uvicorn's own lines are events too. Request lines (uvicorn's, and kb-ui's `kb_ui.access`) never
+carry the query string (it can hold sign-in codes), and the health checks (`/health`, `/kb/healthz`) appear only at `debug`, like
 the outgoing requests' lines of the HTTP client (httpx: full URLs, pacod-id's feed polls).
 Read JSON with `docker logs kb-ui | jq -r '.message'`, or set `LOG_FORMAT=text` and
 `make up`.
@@ -342,7 +340,6 @@ Read JSON with `docker logs kb-ui | jq -r '.message'`, or set `LOG_FORMAT=text` 
 | Documents, keyword index, ledger, jobs (database mode) | pacod-postgres, database `kb` (`KB_POSTGRES_DATA`, `/data/postgres`) |
 | Vectors | Qdrant storage (`KB_QDRANT_DATA`, `/data/qdrant/storage`), or rebuild with `kb rebuild --all-projects` |
 | Organisations, workspaces, private spaces (kb-api, [levels.md](levels.md)) | volume `kb-api-data`, or the PostgreSQL database `KB_API_DB_NAME`; always together with the documents |
-| UI sessions | volume `kb-ui-data` (losing it signs everyone out, nothing more) |
 | Accounts, roles, sessions | pacod-postgres, database `pacod_id` — and `PID_KEK` |
 | Secrets | `.env` |
 
@@ -350,7 +347,7 @@ Read JSON with `docker logs kb-ui | jq -r '.message'`, or set `LOG_FORMAT=text` 
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| Every page says "pacod-id cannot be reached" (503) | The UI's copy of pacod-id's decisions is older than 60 s | `make logs S=pacod-id`; `curl localhost:8080/kb/healthz` shows `identity: stale`. Pages recover by themselves once pacod-id answers |
+| Every page says "pacod-id cannot be reached" (503) | kb-api's copy of pacod-id's decisions is older than 60 s | `make logs S=pacod-id`; `curl localhost:8080/kb/healthz` shows `identity: stale`. Pages recover by themselves once pacod-id answers |
 | "Sign-in is not set up on this server" | `PACOD_ID_ISSUER`, `KB_UI_ORIGIN` or a client secret is blank in the UI | `make check-env`, then `make up` |
 | pacod-id shows an error about the redirect URI | `KB_UI_ORIGIN` differs from the address used in the browser | Use exactly `KB_UI_ORIGIN`; the UI moves `/kb/login` there, but bookmarks to another host do not match |
 | "No role in the knowledge base" | The account has no kb role | An admin invites the address or gives it a role in Members |

@@ -28,7 +28,6 @@ describe('the request limits', () => {
 		// (qdrant-actions.test.ts, a restore).
 		expect((RESTORE_MOST * 8) / 5e6).toBeLessThan(ARRIVAL_MS / 1000);
 		expect(dockerfile).toMatch(/^CMD \["node", "serve\.js"\]$/m);
-		expect(dockerfile).toMatch(/^COPY [^\n]*\bserve\.js request-timeout\.js \.\/$/m);
 		expect(serve).toContain('withRequestTimeout(http, ARRIVAL_MS);');
 		expect(serve.indexOf('withRequestTimeout(http')).toBeLessThan(serve.indexOf("import('./build"));
 	});

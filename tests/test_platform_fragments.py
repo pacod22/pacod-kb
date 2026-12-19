@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -50,7 +51,12 @@ def test_the_orm_creates_the_jobs_index_with_its_table() -> None:
 def test_the_caddy_site_is_kb_ui() -> None:
     site = (_ROOT / "platform" / "caddy" / "kb.caddy").read_text(encoding="utf-8")
     assert "{$KB_SITE:http://kb.localhost} {" in site
-    assert "reverse_proxy kb-ui:8080" in site
+    assert "reverse_proxy kb-ui:3000" in site  # ui/Dockerfile's PORT
+    # The UI is under /kb alone (paths.base): the root and /favicon.ico lead there.
+    assert "\tredir / /kb/\n" in site and "\tredir /favicon.ico /kb/favicon.ico\n" in site
+    dockerfile = (_ROOT / "ui" / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"^\s*PORT=3000\s*\\?$", dockerfile, re.M)
+    assert (_ROOT / "ui" / "static" / "favicon.ico").is_file()
     assert "delete code" in site and "delete state" in site
     # Site blocks only: an imported file cannot carry global options.
     assert not site.lstrip().startswith("{\n")

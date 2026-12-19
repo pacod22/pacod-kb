@@ -649,6 +649,32 @@ def test_a_draft_named_anew_differs_from_the_published_version(kb: Kb) -> None:
     assert not [d for d in diff("base") if "meta" in d]  # a version that sets nothing
 
 
+def test_a_draft_with_errors_is_kept_and_said_but_does_not_go_out(
+    kb: Kb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the editor's form sends it: a browser's line ends, and a setting that is not valid."""
+    from pipeline.api_routes import agents
+
+    monkeypatch.setattr(agents, "_known_models", lambda _request: ["b/model-b"])
+    admin = {**kb.key, "X-KB-Actor": "usr_admin1"}
+
+    def call(method: str, path: str, body: Any = None, **params: Any) -> httpx.Response:
+        return kb.client.request(method, path, json=body, params=params, headers=admin)
+
+    told = {"tender": "Read the deadline.\r\nThen the value."}
+    sent = _graph(agent={"type_instructions": told}, budget={"max_turns": "lots"})
+    saved = call("PUT", "/agents/reader/draft", {"graph": sent, "revision": 1})
+    assert saved.status_code == 200, saved.text
+    kept = _node(saved.json()["graph"], "agent")["config"]["type_instructions"]
+    assert kept == {"tender": "Read the deadline.\nThen the value."}
+    shown = call("GET", "/agents/reader/effective", source="draft")
+    assert shown.status_code == 422 and shown.json()["detail"]["code"] == "invalid_draft"
+    refused = call("POST", "/agents/reader/publish", {"revision": 2})
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["detail"]["code"] == "invalid_graph"
+    assert [i["code"] for i in refused.json()["detail"]["issues"]] == ["invalid_config"]
+
+
 def test_the_editor_changes_the_reader_in_the_name_of_its_admin(
     kb: Kb, monkeypatch: pytest.MonkeyPatch
 ) -> None:

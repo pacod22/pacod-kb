@@ -80,7 +80,7 @@ MODEL_CACHE ?= $(if $(findstring /,$(KB_MODEL_CACHE_V)),$(KB_MODEL_CACHE_V),$(PR
         build build-fresh update upgrade upgrade-db upgrade-ui clean \
         fetch ingest ingest-file query status watch watch-loop reindex index-rebuild index-rebuild-all \
         install lint typecheck test check openapi openapi-check coverage audit eval eval-smoke \
-        eval-docker rerank-probe ui-check authz authz-check vendor-npm vendor-check web-routes
+        eval-docker rerank-probe ui-check authz authz-check vendor-npm vendor-check
 
 ##@ Setup
 
@@ -256,9 +256,8 @@ install: ## Install dependencies incl. dev tools
 lint: ## Run ruff
 	uv run ruff check .
 
-typecheck: ## Run mypy --strict on pipeline/, web/, kblog/ and kb_api/
+typecheck: ## Run mypy --strict on pipeline/, kblog/ and kb_api/
 	uv run mypy --strict pipeline/
-	uv run mypy --strict web/
 	uv run mypy --strict kblog/
 	uv run mypy --strict kb_api/
 
@@ -267,7 +266,7 @@ test: ## Run the test suite
 
 check: lint typecheck test ui-check ## Lint + typecheck + tests, and the UI's checks (what CI runs)
 
-# The SvelteKit UI in ui/ (the port of web/; compose still runs the Python UI). Node 24 and npm.
+# The UI in ui/ (SvelteKit), compose's kb-ui. Node 24 and npm.
 ui/node_modules: ui/package.json ui/package-lock.json
 	cd ui && npm ci --silent
 	@touch $@
@@ -287,9 +286,6 @@ openapi-check: ui/node_modules ## Fail when those documents or the UI's types ar
 	cd ui && npm run api:types >/dev/null
 	git diff --exit-code -- ui/src/lib/api/kb-api.d.ts ui/src/lib/api/pipeline.d.ts
 
-web-routes: ## Write the Python UI's routes and their gates for the new UI's (ui/src/lib/web-routes.json)
-	uv run python -m scripts.web_routes
-
 authz: ui/node_modules ## The UI's permissions from authz/kb.yaml (ui/src/lib/authz.generated.ts)
 	cd ui && npm run authz:gen >/dev/null
 
@@ -299,11 +295,11 @@ authz-check: authz ## Fail when the UI's permissions are not authz/kb.yaml's
 vendor-npm: ## Pack pacod-id's npm packages for the UI (ui/vendor/) from the commit vendor/PACOD_ID_VERSION records
 	scripts/vendor-pacod-id.sh --npm
 
-vendor-check: ## Fail when the vendored pacod-id (wheel, CSS, the UI's packages) differs from what is committed
-	@git diff --quiet HEAD -- vendor web/static/pacod-ui ui/vendor || { echo "vendored pacod-id differs from what is committed" >&2; exit 1; }
+vendor-check: ## Fail when the vendored pacod-id (wheel, the UI's packages) differs from what is committed
+	@git diff --quiet HEAD -- vendor ui/vendor || { echo "vendored pacod-id differs from what is committed" >&2; exit 1; }
 
 coverage: ## Run the tests with a coverage report
-	uv run pytest tests/ -q --cov=pipeline --cov=web --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
+	uv run pytest tests/ -q --cov=pipeline --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
 
 audit: ## Check locked dependencies for known vulnerabilities
 	uv export --frozen --all-extras --no-hashes --no-emit-project --no-emit-package pacod-id --no-emit-package pacod-broker-client -o /tmp/kb-requirements.txt

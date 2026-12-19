@@ -1,9 +1,10 @@
 """kb's log, after the pacod logging convention (pacod-stack/docs/LOGGING.md).
 
-Both processes (kb-pipeline, kb-ui) and the `kb` CLI call :func:`setup` once at start. It puts
-one handler on the root logger, takes over uvicorn's loggers (their lines become events like any
-other) and turns uvicorn's access lines into request lines. Standard library only: the UI image
-copies this package next to web/ and installs nothing for it.
+Both Python services (kb-pipeline, kb-api) and the `kb` CLI call :func:`setup` once at start. It
+puts one handler on the root logger, takes over uvicorn's loggers (their lines become events like
+any other) and turns uvicorn's access lines into request lines. Standard library only: kb-api's
+image copies this package next to kb_api/ and installs nothing for it. (kb-ui, in Node, writes
+the same lines itself: ui/src/lib/logline.ts.)
 
 Variables (the values are the convention's, the names kb's own):
 

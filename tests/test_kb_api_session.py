@@ -159,6 +159,16 @@ def test_asking_who_one_is_leaves_no_trace(levels: Levels) -> None:
     assert viewer.sub in {row.sub for row in levels.rows(Known)}
 
 
+@on_files
+def test_a_new_name_or_address_at_pacod_id_is_kept_at_the_next_call(levels: Levels) -> None:
+    viewer = levels.person("reader", "kb.viewer")
+    viewer.ok("GET", "/v1/spaces")
+    levels.fake.accounts[viewer.sub].update(name="Ada Reader", email="ada@example.test")
+    viewer.ok("GET", "/v1/spaces")
+    (row,) = [r for r in levels.rows(Known) if r.sub == viewer.sub]
+    assert (row.name, row.email) == ("Ada Reader", "ada@example.test")
+
+
 def _refused(r: Any, status: int, code: str) -> None:
     assert (r.status_code, r.json()["error"]["code"]) == (status, code), r.text
 

@@ -2,15 +2,19 @@
 # options; KB_SITE is the UI's address, e.g. http://kb.localhost:8800, and KB_UI_ORIGIN must be the
 # same. kb's own stack has no Caddy: it publishes kb-ui directly.
 #
-# Caddy sends X-Forwarded-For/-Proto/-Host and keeps the Host. kb-ui (uvicorn --proxy-headers)
-# believes them only from UI_FORWARDED_ALLOW_IPS, so the full stack sets that to pacod-caddy's
-# address (or *, as nothing else reaches kb-ui there). The pipeline API is never routed.
+# Caddy sends X-Forwarded-For/-Proto/-Host and keeps the Host. kb-ui (adapter-node) takes the
+# scheme from X-Forwarded-Proto (its image's PROTOCOL_HEADER) and, in the full stack, people's
+# addresses from X-Forwarded-For (ADDRESS_HEADER, pacod-stack's overlay); nothing else reaches it
+# there, as it publishes no port. The pipeline API is never routed. The UI is under /kb alone
+# (SvelteKit's paths.base): the site's root and a browser's /favicon.ico are sent there.
 #
 # Access log (pacod-stack/docs/LOGGING.md, section 6): stdout, in KB_CADDY_LOG_FORMAT, console
 # (Caddy's text, the default) or json; sign-in codes, state, return paths, tokens and keys are
 # removed from the query, the Referer and API-key headers and the redirects' Location dropped.
 {$KB_SITE:http://kb.localhost} {
-	reverse_proxy kb-ui:8080
+	redir / /kb/
+	redir /favicon.ico /kb/favicon.ico
+	reverse_proxy kb-ui:3000
 
 	log {
 		output stdout

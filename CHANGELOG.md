@@ -171,6 +171,16 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **kb-ui is a SvelteKit app** (`ui/`, Node, port 3000 in its container) in place of the Python
+  UI (`web/`, FastAPI, Jinja and htmx), at the same addresses under `/kb` and with the same
+  client at pacod-id. It keeps no state: the session is a sealed cookie (everyone signs in
+  again; a session lasts as long as pacod-id lets it refresh, up to 30 days), and kb-api says
+  who is signed in. Its forms work without scripts too; the Agent editor is drawn with
+  `@xyflow/svelte`; a Qdrant snapshot's restore is streamed, up to 2 GiB. `UI_SESSION_HTTPS_ONLY`,
+  `UI_SESSION_MAX_AGE_SECS`, `UI_DB_PATH`, `UI_FORWARDED_ALLOW_IPS` and the volume `kb-ui-data`
+  are gone; `platform/caddy/kb.caddy` sends `/` and `/favicon.ico` to `/kb/`
+  ([MIGRATIONS.md](MIGRATIONS.md)).
+
 - **One place to add documents, one list of them** (levels): Ingest's **Where** chooses the shared
   project that is active or a space the person may add to; a space's files, folders and web pages
   (Basic or Advanced) go through kb-api as before. A space's Documents tab keeps its list, and

@@ -217,6 +217,18 @@ def test_what_only_the_owner_sees_stays_in_private_spaces(
     assert [f["key"] for f in made["fields"]] == ["city"]
 
 
+def test_a_value_that_cannot_be_read_is_left_out_with_why(
+    curator: Person, sales: str, supplier: str
+) -> None:
+    curator.writes(sales, supplier, "Bolt", city="Sofia")
+    file = _export(curator, sales)
+    file["entries"][0]["values"]["city"] = ["not", "text"]
+    told = _import(curator, curator.private(), file)
+    assert [(x["title"], x["left_out"]) for x in told["entries"]] == [
+        ("Bolt", {"city": "This is a text."})
+    ]
+
+
 def test_a_type_is_the_one_there_or_made(
     levels: Levels, curator: Person, acme: str, sales: str, north: str
 ) -> None:

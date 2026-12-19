@@ -13,6 +13,34 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 ---
 
+## Upgrade notes: December 2026 — the new kb-ui
+
+kb-ui is now a SvelteKit app (`ui/`, Node) in place of the Python UI (`web/`): the same pages at
+the same addresses under `/kb`, the same client at pacod-id. It keeps nothing of its own and asks
+kb-api who is signed in on every page. Rebuild and restart it (`make upgrade`, or the stack's
+redeploy, which also reloads pacod-caddy for `platform/caddy/kb.caddy`). Then:
+
+- **Everyone signs in again.** A session is now a cookie sealed with `UI_SESSION_SECRET`
+  (`kb_session`, `__Host-kb_session` over https), no longer a row in the UI's SQLite file. It
+  lasts as long as pacod-id lets it refresh, up to 30 days, where it ended after 12 hours.
+- **`UI_SESSION_SECRET`** must have 32 characters at least, or kb-ui does not start (`make setup`
+  writes 64).
+- **Gone from `.env`** (ignored if left): `UI_SESSION_HTTPS_ONLY` (the cookie follows
+  `KB_UI_ORIGIN`'s scheme), `UI_SESSION_MAX_AGE_SECS`, `UI_DB_PATH` and `UI_FORWARDED_ALLOW_IPS`.
+- **A proxy of your own** before kb-ui still forwards to `UI_PORT` (the container's port is 3000
+  now) and must send `X-Forwarded-Proto`, which kb-ui believes from any sender: publish kb-ui
+  only where your proxy alone reaches it (`UI_BIND`). To log people's addresses rather than the
+  proxy's, set `ADDRESS_HEADER=x-forwarded-for` on kb-ui (pacod-stack does). The UI answers
+  under `/kb` alone: `/` and `/favicon.ico` are the proxy's to send there (`kb.caddy` does). Without
+  a proxy, open `http://localhost:8080/kb/`.
+- **The volume `kb-ui-data`** (the old sessions) is no longer used. Once the new UI runs, remove
+  it: `docker volume rm <project>_kb-ui-data`.
+- **Former local accounts** (the table `ui_users` of very early installs, which the old Members
+  page offered to invite) are not read any more: invite those people through Members.
+- **Uploads** stay at 200 MiB a request; a Qdrant snapshot's restore may be up to 2 GiB.
+
+---
+
 ## Upgrade notes: December 2026 — kb-api always runs
 
 kb-api, the levels' service (organisations, workspaces, private spaces: [docs/levels.md](docs/levels.md)),

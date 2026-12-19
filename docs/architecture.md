@@ -9,10 +9,10 @@ of the pacod family: people sign in through **pacod-id**, and every LLM call goe
 
 ```
 Browser ─── sign-in pages, authorize, logout ───▶ pacod-id public listener (KB_ID_ISSUER)
-   │ kb_session cookie: a server-side session's random secret, nothing else
+   │ kb_session cookie: pacod-id's tokens, sealed
    ▼
-kb-ui :8080  (web/)                       ── token, JWKS, feed, admin API ──▶ pacod-id :8071
-   │ X-API-Key + X-KB-Actor
+kb-ui :3000  (ui/)                        ── token, JWKS, sign-out ──▶ pacod-id :8071
+   │ X-API-Key + X-KB-Actor; to kb-api (not drawn) the person's access token
    ▼
 kb-pipeline :8000  (pipeline/)  ── Bearer pgw_kb_… ──▶ pacod-gw /v1/chat/completions ──▶ providers
    │
@@ -40,9 +40,9 @@ network with pacod-id). The pipeline still receives none of pacod-id's secrets, 
 kb-api receives the gateway key: each container gets an explicit environment (`tests/test_compose_env.py`
 checks this).
 
-The pipeline runs one worker (embedded Qdrant holds a file lock; the job store is in memory). The
-UI and kb-api run one worker each too (session refresh locks, the pacod-id feed follower, kb-api's
-background work).
+The pipeline runs one worker (embedded Qdrant holds a file lock; the job store is in memory).
+kb-api runs one worker too (the pacod-id feed follower, its background work). kb-ui keeps no
+state of its own: a session is its cookie, which the browser holds.
 
 ## Ingest, index, search
 
@@ -60,21 +60,23 @@ metadata a consumer sees is described in [metadata-contract.md](metadata-contrac
 
 ## Sign-in (pacod-id)
 
-The UI is a confidential OIDC client (`pacod-kb-ui`) and a service (`pacod-kb-service`, product
-`kb`), both with audience `pacod-kb` (token exchange requires the same audience).
+The UI is a confidential OIDC client (`pacod-kb-ui`), and kb-api a service (`pacod-kb-service`,
+product `kb`), both with audience `pacod-kb` (token exchange requires the same audience).
 
-1. `/kb/login` stores a `state` and a PKCE verifier in the signed cookie and redirects to
-   `{issuer}/oidc/authorize` with the redirect URI built from `KB_UI_ORIGIN`.
+1. `/kb/login` (pacod-id's `initiate_login_uri`) goes on to `/kb/auth/login`, which keeps a `state`
+   and a PKCE verifier in a sealed cookie and redirects to `{issuer}/oidc/authorize` with the
+   redirect URI built from `KB_UI_ORIGIN` (`@pacod/id-sveltekit`).
 2. pacod-id signs the person in (its hosted pages, in the `kb` brand) and returns to
    `/kb/auth/callback` with `code`, `state` and `iss`.
 3. The UI checks `iss` and `state`, exchanges the code at the **internal** token endpoint, and
    verifies the access token (signature from the internal JWKS, issuer, audience, a session id).
    Discovery is never used: inside compose the issuer's host is not reachable, and pacod-id
    serves browser endpoints only on the issuer's own host.
-4. The tokens go into a server-side session (`ui_sessions` in the UI's SQLite file, Fernet under
-   an HKDF of `UI_SESSION_SECRET` and the cookie secret). The cookie carries only that secret.
+4. The tokens go into the cookie `kb_session` (`__Host-kb_session` over https), sealed with
+   `UI_SESSION_SECRET`. The server keeps nothing; the cookie lasts as long as the refresh token,
+   up to 30 days.
 
-**Roles.** Access tokens carry no roles. kb-api and the UI push kb's manifest (`authz/kb.yaml`:
+**Roles.** Access tokens carry no roles. kb-api pushes kb's manifest (`authz/kb.yaml`:
 viewer, editor, admin, at the platform, none implicit) to pacod-id at every start and follow
 pacod-id's authorization feed; a person's role is what the manifest allows them at the platform.
 kb-api's `GET /v1/session` says it, with the person's platform permissions and whether some
@@ -82,23 +84,21 @@ organisation or workspace is open to them.
 Without a kb role they see a "no access" page. If the feed copy is older than 60 seconds, pages
 answer 503: who may do what is not known.
 
-**Per request**: the session row → a fresh feed → the pacod-id session and account still live
-→ refresh when the access token has under 30 s left → the role. pacod-id rotates refresh tokens
-(a replaced token presented more than 30 s later signs the person out everywhere), so a refresh
-takes a per-session lock, re-reads the row, persists the new pair by compare-and-swap before
-using it, and retries a lost answer at once (inside the grace) only.
+**Per request**: the cookie → a refresh when the access token is about to lapse (the new pair is
+written back to the cookie) → kb-api's `GET /v1/session` with the access token, which answers
+from a fresh feed: the pacod-id session and account still live, and the role.
 
-**Revocation** reaches the UI through the feed: `session.revoked`, `principal.disabled` and
-`principal.deleted` delete the matching session rows (the feed copy remembers ended sessions
-only 15 minutes). **Sign-out** ends the pacod-id session (`revoke_session`, server to server),
-then sends the browser through `/oidc/logout`, which then only clears pacod-id's cookie.
+**Revocation** reaches the UI through kb-api: once the feed says `session.revoked`,
+`principal.disabled` or `principal.deleted`, `/v1/session` answers 401 and the UI forgets the
+cookie. **Sign-out** ends the pacod-id session (server to server), then sends the browser through
+`/oidc/logout`, which then only clears pacod-id's cookie.
 
 **Members** (`/kb/users`, admins; an organisation's or workspace's, its curators): the person's
 access token is exchanged for a 60-second admin-API token, which calls pacod-id's `/admin/v1`
 through the kb product, so only kb's roles are listed and changed, with pacod-id checking the
 person's right to grant each one. Invitations create accounts even though the realm is closed to
 sign-up. kb-api does this for the person at `/v1/members` and `/v1/spaces/{id}/members`
-(`kb_api/members.py`); kb-ui still does it on its own pages too, until the new UI replaces it.
+(`kb_api/members.py`); the UI's members pages call it.
 
 ## AI (pacod-gw)
 
@@ -143,7 +143,7 @@ provider keys, routes by model name (`provider/model`, or a template `@name`), t
   something of: the erasures blank those steps and their calls' texts. A sweep every six hours
   deletes runs older than `KB_TRACE_RETENTION_DAYS` (90, or the admin's `trace.retention_days`)
   and blanks levels' call texts of that age. kb-ui's Activity reads it, through kb-api's
-  `/v1/activity` where there are levels.
+  `/v1/activity`.
 - **Not configured** (URL or key blank): AI is off, nothing else breaks.
 
 ## Broker (pacod-broker)
@@ -169,6 +169,6 @@ for AI agents is announced by kb-api, with an account of its own ([agents.md](ag
 The UI adds `X-KB-Actor` (the person's `usr_` id) to every pipeline call. The pipeline trusts it
 only with the API key, captures it into each job's parameters when the job is queued, records it
 on settings changes and usage rows, and passes it to the gateway. When pacod-id deletes an
-account, the UI ends its sessions, asks the pipeline to replace the id by `deleted-user`
+account, kb-api ends its sessions, asks the pipeline to replace the id by `deleted-user`
 everywhere (`POST /people/{sub}/erase`), and only then confirms the deletion to pacod-id, which
 keeps announcing it until confirmed.
