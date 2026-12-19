@@ -13,7 +13,9 @@ import * as exported from '../../routes/(app)/qdrant/[collection]/export/+server
 import * as point from '../../routes/(app)/qdrant/[collection]/points/[point_id]/+page.server.ts';
 import * as snapshotFile from '../../routes/(app)/qdrant/[collection]/snapshots/[name]/download/+server.ts';
 import { pipelineApi } from './api.ts';
+import { RESTORE_MOST } from '#lib/limits.ts';
 import { NODE_WAITS_MS } from './api.ts';
+import { RESTORE_ROUTE } from './handles.ts';
 import { LONG_MS } from './qdrant.ts';
 import { formOf, garbled, ok, stubKbApi } from './stub-kb-api.ts';
 
@@ -917,5 +919,161 @@ describe('the snapshots', () => {
 			404
 		);
 		expect(await GET('gone.snapshot')).toEqual({ error: 404, message: 'Snapshot not found' });
+	});
+});
+
+describe('a restore', () => {
+	const RESTORED = 'POST /qdrant/collections/kb_extra/snapshots/restore';
+	const B = 'restoreboundary';
+	const FILE = new Uint8Array(300_000).map((_, i) => (i * 7) % 256);
+	const LATE =
+		'No answer came within 5 minutes: the restore may still be under way. Look at the collection’s points before trying again.';
+
+	/** The browser's form for `file`, as a stream that counts what was read of it; `headers`
+	 * replace the browser's own. */
+	function upload(headers: Record<string, string | null> = {}, file = FILE) {
+		const head = new TextEncoder().encode(
+			`--${B}\r\nContent-Disposition: form-data; name="file"; filename="old.snapshot"\r\nContent-Type: application/octet-stream\r\n\r\n`
+		);
+		const tail = new TextEncoder().encode(`\r\n--${B}--\r\n`);
+		const bytes = new Uint8Array(head.length + file.length + tail.length);
+		bytes.set(head);
+		bytes.set(file, head.length);
+		bytes.set(tail, head.length + file.length);
+		let read = 0;
+		const body = new ReadableStream<Uint8Array>(
+			{
+				pull(controller) {
+					if (read >= bytes.length) return controller.close();
+					const chunk = bytes.slice(read, read + 65_536);
+					read += chunk.length;
+					controller.enqueue(chunk);
+				}
+			},
+			new CountQueuingStrategy({ highWaterMark: 0 })
+		);
+		const given: Record<string, string | null> = {
+			'content-type': `multipart/form-data; boundary=${B}`,
+			'content-length': String(bytes.length),
+			...headers
+		};
+		const sent = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== null)) as Record<
+			string,
+			string
+		>;
+		const request = new Request('http://kb.test/kb/qdrant/kb_extra/manage?/restore', {
+			method: 'POST',
+			body,
+			duplex: 'half',
+			headers: sent
+		} as RequestInit);
+		return { request, read: () => read, size: bytes.length };
+	}
+
+	const restore = (request: Request, role: Role = 'admin') =>
+		outcome(async () => {
+			const url = new URL(request.url);
+			const result = (await manage.actions.restore({
+				locals: locals(role),
+				params: { collection: 'kb_extra' },
+				url,
+				request
+			} as never)) as { status: number; data: Record<string, unknown> } | Record<string, unknown>;
+			return 'data' in result && typeof result.status === 'number'
+				? { status: result.status, ...(result.data as object) }
+				: { status: 200, ...result };
+		});
+
+	it('is the action the first hook lets past UPLOAD_MOST', async () => {
+		const route = await import(/* @vite-ignore */ `../../routes${RESTORE_ROUTE}/+page.server.ts`);
+		expect(Object.keys(route.actions)).toContain('restore');
+		expect(route.actions.restore).toBe(manage.actions.restore);
+	});
+
+	it('is an admin’s: anyone else is refused before its file is read', async () => {
+		for (const role of ['editor', 'viewer'] as const) {
+			const { request, read } = upload();
+			expect(await restore(request, role)).toMatchObject({ error: 403 });
+			expect(read()).toBe(0);
+		}
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('passes the browser’s form on as it comes: the file whole, its type and length', async () => {
+		stub.answers[RESTORED] = ok({ restored: 'kb_extra' });
+		const { request, size } = upload();
+		expect(await restore(request)).toEqual({
+			status: 200,
+			which: 'restore',
+			tone: 'good',
+			message: 'Snapshot restored to kb_extra.'
+		});
+		const [sent] = changes();
+		expect([sent.method, sent.path]).toEqual([
+			'POST',
+			'/qdrant/collections/kb_extra/snapshots/restore'
+		]);
+		expect(sent.headers.get('content-type')).toBe(`multipart/form-data; boundary=${B}`);
+		expect(sent.headers.get('content-length')).toBe(String(size));
+		expect(sent.headers.get('x-api-key')).toBe('the-key');
+		const file = sent.form!.get('file') as File;
+		expect(file.name).toBe('old.snapshot');
+		expect(new Uint8Array(await file.arrayBuffer())).toEqual(FILE);
+		expect([...sent.form!.keys()]).toEqual(['file']);
+	});
+
+	it('refuses, before reading it, what is no upload, does not say its length or is too large', async () => {
+		const cases: [Record<string, string | null>, number, string][] = [
+			[{ 'content-type': 'application/x-www-form-urlencoded' }, 400, 'Choose a snapshot file.'],
+			[{ 'content-type': null }, 400, 'Choose a snapshot file.'],
+			[{ 'content-type': 'multipart/form-data' }, 400, 'Choose a snapshot file.'],
+			[{ 'content-length': null }, 411, 'The browser did not say how large the file is.'],
+			[{ 'content-length': '0' }, 411, 'The browser did not say how large the file is.'],
+			[{ 'content-length': '1e3' }, 411, 'The browser did not say how large the file is.'],
+			[
+				{ 'content-length': String(RESTORE_MOST + 1) },
+				413,
+				'A snapshot of at most 2 GB can be restored here.'
+			]
+		];
+		for (const [headers, status, message] of cases) {
+			const { request, read } = upload(headers);
+			expect(await restore(request)).toEqual({ status, which: 'restore', tone: 'bad', message });
+			expect(read()).toBe(0);
+		}
+		expect(stub.sent).toEqual([]);
+		const none = new Request('http://kb.test/kb/qdrant/kb_extra/manage?/restore', {
+			method: 'POST',
+			headers: { 'content-type': `multipart/form-data; boundary=${B}`, 'content-length': '10' }
+		});
+		expect(await restore(none)).toMatchObject({ status: 400, message: 'Choose a snapshot file.' });
+		stub.answers[RESTORED] = ok({ restored: 'kb_extra' });
+		const { request } = upload({ 'content-length': String(RESTORE_MOST) });
+		expect(await restore(request)).toMatchObject({ status: 200 });
+		expect(changes()[0].headers.get('content-length')).toBe(String(RESTORE_MOST));
+	});
+
+	it('says the pipeline’s refusal, and that it may still be under way when no answer comes', async () => {
+		stub.answers[RESTORED] = ok(
+			{ detail: 'Snapshots need a Qdrant server (QDRANT_MODE=server).' },
+			409
+		);
+		expect(await restore(upload().request)).toEqual({
+			status: 409,
+			which: 'restore',
+			tone: 'bad',
+			message: 'Snapshots need a Qdrant server (QDRANT_MODE=server).'
+		});
+		stub.answers[RESTORED] = ok({ detail: 'Qdrant did not answer within 300 s.' }, 504);
+		expect(await restore(upload().request)).toEqual({
+			status: 502,
+			which: 'restore',
+			tone: 'bad',
+			message: LATE
+		});
+		expect(await waitsLong(() => restore(upload().request))).toMatchObject({
+			status: 502,
+			message: LATE
+		});
 	});
 });

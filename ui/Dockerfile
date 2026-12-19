@@ -48,15 +48,20 @@ LABEL org.opencontainers.image.title="kb-ui" \
 # Go's 4 KiB of slack, so a long address (the Qdrant page's Export selected) could pass the proxy
 # and get Node's bare 431: Node's limit stays above the proxy's (export-limit.test.ts). A compose
 # NODE_OPTIONS would replace this one.
+# BODY_SIZE_LIMIT is one for the whole app: a snapshot's restore may be up to 2 GiB, and the first
+# hook holds every other request to 200 MiB (src/lib/limits.ts, limits.test.ts). A compose value
+# would replace it: keep it at least this.
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000 \
-    NODE_OPTIONS=--max-http-header-size=32768
+    NODE_OPTIONS=--max-http-header-size=32768 \
+    BODY_SIZE_LIMIT=2G
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/build ./build
-COPY --chown=node:node package.json ./
+COPY --chown=node:node package.json serve.js request-timeout.js ./
 USER node
 EXPOSE 3000
 STOPSIGNAL SIGTERM
-# Exec form: node is PID 1 and receives SIGTERM, so adapter-node shuts down gracefully.
-CMD ["node", "build"]
+# Exec form: node is PID 1 and receives SIGTERM, so adapter-node shuts down gracefully. serve.js
+# runs adapter-node's build/index.js with a longer time for a request's body (request-timeout.js).
+CMD ["node", "serve.js"]

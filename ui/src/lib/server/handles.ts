@@ -2,14 +2,17 @@
  * What runs on every request, in order:
  *
  * 1. `access`: one request line each (pacod's logging convention, as kblog writes them).
- * 2. `health`: /kb/healthz answered here, before sign-in. Docker and pacod-stack's verify call it
+ * 2. `bodies`: a body larger than `UPLOAD_MOST`, or one that does not say its length, refused
+ *    before anything reads it, but a snapshot's restore (`#lib/limits.ts`: adapter-node's
+ *    `BODY_SIZE_LIMIT` is the restore's, for the whole app).
+ * 3. `health`: /kb/healthz answered here, before sign-in. Docker and pacod-stack's verify call it
  *    by the container's name, and @pacod/id-sveltekit sends a GET on any other host than
  *    KB_UI_ORIGIN to that origin first.
- * 3. `refusal`: pacod-id answering the sign-in with `?error=` (cancelled, or an automatic error)
+ * 4. `refusal`: pacod-id answering the sign-in with `?error=` (cancelled, or an automatic error)
  *    goes to /kb/login, which says so. @pacod/id-sveltekit's callback would send it back to the
  *    page, whose missing session starts the sign-in again: a loop, or a cancel with no way out.
- * 4. `identity.handle`: pacod-id's routes (/kb/auth/*), the canonical host, and the session.
- * 5. `app`: who the person is, as kb-api says, once per request; whether they may use the path
+ * 5. `identity.handle`: pacod-id's routes (/kb/auth/*), the canonical host, and the session.
+ * 6. `app`: who the person is, as kb-api says, once per request; whether they may use the path
  *    at all (#lib/gates.ts), and kb-api's and the pipeline's clients only if so; the security
  *    headers.
  *
@@ -19,6 +22,7 @@
 import { isHttpError, isRedirect, json, redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { allowFormTarget } from '#lib/csp.ts';
+import { UPLOAD_MOST } from '#lib/limits.ts';
 import { needOf, refusalOf, routePath } from '#lib/gates.ts';
 import { requestEvent, type Fields, type Level } from '#lib/logline.ts';
 import { hasAccess } from '#lib/nav.ts';
@@ -48,6 +52,29 @@ const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /** Pages shown without asking kb-api who this is. */
 const OPEN = new Set([at('/login')]);
+
+/** The one request whose body may be larger than `UPLOAD_MOST`: a snapshot's restore, the Manage
+ * tab's `?/restore` (`#lib/server/qdrant.ts` `restoreSnapshot`, which holds it to `RESTORE_MOST`). */
+export const RESTORE_ROUTE = '/(app)/qdrant/[collection]/(tabs)/manage';
+
+/** The form action a POST to `url` asks for, as Kit names it (`call_action`): the first query key
+ * that starts with `/`, else `default`. */
+export function actionName(url: URL): string {
+	for (const key of url.searchParams.keys()) if (key.startsWith('/')) return key.slice(1);
+	return 'default';
+}
+
+/** A body refused unread: an enhanced form gets an action's error (said by `#lib/stays.ts`), a
+ * plain one a page of text. */
+function unread(request: Request, status: 411 | 413, message: string): Response {
+	const headers = { 'cache-control': 'no-store' };
+	if (request.headers.get('x-sveltekit-action') === 'true')
+		return Response.json({ type: 'error', error: { message } }, { status, headers });
+	return new Response(message, {
+		status,
+		headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' }
+	});
+}
 
 /** The handles in their order, for `sequence` (which runs only inside SvelteKit's server). */
 export function handles({
@@ -87,6 +114,19 @@ export function handles({
 			);
 			log(line.level, line.logger, line.message, line.fields);
 		}
+	};
+
+	const bodies: Handle = async ({ event, resolve }) => {
+		const { request, route, url } = event;
+		const restore =
+			route.id === RESTORE_ROUTE && request.method === 'POST' && actionName(url) === 'restore';
+		if (restore) return resolve(event);
+		const length = request.headers.get('content-length');
+		if (length === null && request.headers.get('transfer-encoding') !== null)
+			return unread(request, 411, 'The request did not say how large it is.');
+		if (Number(length) > UPLOAD_MOST)
+			return unread(request, 413, `At most ${UPLOAD_MOST / 1024 ** 2} MB can be sent at once.`);
+		return resolve(event);
 	};
 
 	const health: Handle = async ({ event, resolve }) => {
@@ -178,6 +218,6 @@ export function handles({
 	};
 
 	return identity
-		? [access, health, refusal, identity.handle as unknown as Handle, app]
-		: [access, health, app];
+		? [access, bodies, health, refusal, identity.handle as unknown as Handle, app]
+		: [access, bodies, health, app];
 }

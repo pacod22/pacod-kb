@@ -14,6 +14,7 @@ import type {
 	QdrantPointDetail,
 	QdrantPoints
 } from '#lib/api/pipeline.ts';
+import { RESTORE_MOST } from '#lib/limits.ts';
 import { atLeast } from '#lib/nav.ts';
 import { at } from '#lib/paths.ts';
 import { isDict } from '#lib/pipeline/projects.ts';
@@ -297,6 +298,44 @@ export async function managePage(locals: Locals, collection: string, url: URL) {
 		unlisted = UNREAD;
 	}
 	return { snapshots, unlisted, renamed: url.searchParams.get('renamed'), ...roles(locals) };
+}
+
+/**
+ * The collection made again from a snapshot's file (`restore_snapshot`): an admin's. The browser's
+ * form is passed on to the pipeline as it arrives, never whole in memory: its one field is the
+ * file, as the pipeline wants it, and its length and boundary are the browser's. A form that is
+ * no file upload, that does not say its length, or that is larger than `RESTORE_MOST` is refused
+ * before anything reads it (the first hook lets this one action past `UPLOAD_MOST`). The answer
+ * waits as long as Node's fetch waits once the file has gone (`LONG_MS`): Qdrant may still be
+ * restoring after that.
+ */
+export async function restoreSnapshot(locals: Locals, collection: string, request: Request) {
+	needRole(locals, 'admin');
+	const type = request.headers.get('content-type') ?? '';
+	const said = request.headers.get('content-length') ?? '';
+	const length = /^[0-9]+$/.test(said) ? Number(said) : NaN;
+	if (!/^multipart\/form-data\s*;/i.test(type) || request.body === null)
+		return refused('restore', 400, 'Choose a snapshot file.');
+	if (!Number.isSafeInteger(length) || length <= 0)
+		return refused('restore', 411, 'The browser did not say how large the file is.');
+	if (length > RESTORE_MOST)
+		return refused(
+			'restore',
+			413,
+			`A snapshot of at most ${RESTORE_MOST / 1024 ** 3} GB can be restored here.`
+		);
+	return change(
+		'restore',
+		pipelineOf(locals).POST('/qdrant/collections/{collection}/snapshots/restore', {
+			params: { path: { collection } },
+			body: request.body as never,
+			bodySerializer: (body: unknown) => body as BodyInit,
+			headers: { 'content-type': type, 'content-length': String(length) },
+			duplex: 'half',
+			fetch: long('the restore', 'the collection’s points')
+		} as never),
+		`Snapshot restored to ${collection}.`
+	);
 }
 
 /** A rename (`rename_collection`): an admin's. The pipeline copies every point into the new
