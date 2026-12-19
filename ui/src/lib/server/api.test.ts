@@ -114,9 +114,13 @@ describe('fetchOrExplain', () => {
 			await vi.advanceTimersByTimeAsync(600);
 			expect((await answered).status).toBe(200);
 			// No answer within the wait once `from` has settled, kept or failed.
-			for (const from of [Promise.resolve(), Promise.reject(new Error('the upload broke'))]) {
+			const settled = [
+				() => Promise.resolve(),
+				() => Promise.reject(new Error('the upload broke'))
+			];
+			for (const from of settled) {
 				let over = false;
-				const waited = call(from).then((r) => ((over = true), r));
+				const waited = call(from()).then((r) => ((over = true), r));
 				await vi.advanceTimersByTimeAsync(999);
 				expect(over).toBe(false);
 				await vi.advanceTimersByTimeAsync(2);
