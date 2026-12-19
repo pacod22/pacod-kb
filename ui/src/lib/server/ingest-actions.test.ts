@@ -276,6 +276,8 @@ describe('the shared forms', () => {
 			['validate_language', 'Auto'],
 			['trusted', ' true']
 		]);
+		// A web page's address is no upload: fetch may follow a redirect as it likes.
+		expect(stub.sent.map((s) => s.redirect)).toEqual(['follow', 'follow']);
 		expect(stub.sent.map((s) => s.json)).toEqual([
 			{
 				url: 'https://example.com/a.json',
@@ -321,6 +323,8 @@ describe('the shared forms', () => {
 		).toEqual({ status: 200, body: { which: 'ingest', job: 'job-2' } });
 		const [sent] = stub.sent;
 		expect(sent.path).toBe('/ingest/file');
+		// Never cloned to follow a redirect: the file is not held twice (`UPLOAD`).
+		expect(sent.redirect).toBe('error');
 		const form = sent.form!;
 		expect([...form.keys()]).toEqual([
 			'doc_type',
@@ -504,6 +508,10 @@ describe('a space’s files', () => {
 			location: '/kb/spaces/spc_sales/documents?done=added-advanced'
 		});
 		const to = '/v1/spaces/spc_sales/documents';
+		expect(stub.sent.filter((s) => s.path === to).map((s) => s.redirect)).toEqual([
+			'error',
+			'error'
+		]);
 		expect(each()).toEqual([
 			{ to, name: 'a.md', replace: 'true', mode: 'advanced', path: '' },
 			{ to, name: 'b.md', replace: 'true', mode: 'advanced', path: 'Clients/ACME/b.md' }

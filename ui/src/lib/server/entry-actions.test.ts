@@ -83,6 +83,7 @@ describe('adding files to an entry', () => {
 			'POST /v1/entries/ent_a/files'
 		]);
 		for (const s of stub.sent) {
+			expect(s.redirect).toBe('error');
 			expect(s.headers.get('authorization')).toBe('Bearer the-token');
 			expect(s.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/);
 			expect([...(s.form?.keys() ?? [])]).toEqual(['file', 'field', 'replace']);

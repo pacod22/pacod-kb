@@ -12,6 +12,8 @@ export interface Sent {
 	path: string;
 	query: URLSearchParams;
 	headers: Headers;
+	/** `error` where the call sends an upload (`UPLOAD`), else `follow`. */
+	redirect: RequestRedirect;
 	form: FormData | null;
 	json: unknown;
 }
@@ -39,6 +41,7 @@ export function stubKbApi(): Stub {
 				path,
 				query,
 				headers: request.headers,
+				redirect: request.redirect,
 				form: type.startsWith('multipart/form-data') ? await request.formData() : null,
 				json: type.startsWith('application/json') ? await request.json() : null
 			});

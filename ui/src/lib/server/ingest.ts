@@ -25,6 +25,7 @@ import type { Outcome } from '#lib/pipeline/dashboard.ts';
 import { manifestsOf } from '#lib/pipeline/documents.ts';
 import * as ingest from '#lib/pipeline/ingest.ts';
 import { problemText } from '#lib/problem.ts';
+import { UPLOAD } from './api.ts';
 import { kbOf, pipelineOf } from './clients.ts';
 import { readsShared } from './documents.ts';
 import { attempt, back, NOT_FOUND } from './levels.ts';
@@ -166,7 +167,11 @@ export async function ingestOne(locals: Locals, form: FormData) {
 		sent.append('file', file, ingest.uploadName(file.name));
 		return queued(
 			'ingest',
-			pipeline.POST('/ingest/file', { body: fields as never, bodySerializer: () => sent })
+			pipeline.POST('/ingest/file', {
+				...UPLOAD,
+				body: fields as never,
+				bodySerializer: () => sent
+			})
 		);
 	}
 	const url = fieldOf(form, 'url', '');
@@ -247,6 +252,7 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 		sent.append('path', path);
 		const answer = await attempt(
 			kb.POST('/v1/spaces/{space_id}/documents', {
+				...UPLOAD,
 				params: { path: { space_id: spaceId } },
 				body: { file: '', replace, mode, path },
 				bodySerializer: () => sent

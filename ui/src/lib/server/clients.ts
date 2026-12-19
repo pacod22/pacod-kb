@@ -9,6 +9,9 @@ import { refusalOf } from '#lib/gates.ts';
 import type { Role } from '#lib/nav.ts';
 import type { KbApi, PipelineApi } from './api.ts';
 
+/** For a route's call that sends an upload (see `api.ts`). */
+export { UPLOAD } from './api.ts';
+
 type Locals = Pick<App.Locals, 'kb' | 'pipeline' | 'person' | 'refused'>;
 
 function refuse(locals: Locals): never {

@@ -19,7 +19,7 @@ import {
 import { here } from '#lib/entries/fields.ts';
 import type { Place } from '#lib/levels/places.ts';
 import { leftOut, type LeftOut } from '#lib/levels/taken.ts';
-import type { KbApi } from './api.ts';
+import { UPLOAD, type KbApi } from './api.ts';
 import { formFields, typeOf } from './entries.ts';
 import { NOT_ALLOWED, NOT_FOUND, attempt, lastOf } from './levels.ts';
 
@@ -114,6 +114,7 @@ export async function lookAtTable(
 	const real = lastOf(form, 'do') === 'import';
 	const answer = await attempt<TableTaken>(
 		kb.POST('/v1/spaces/{space_id}/import', {
+			...UPLOAD,
 			params: { path: { space_id: place.id } },
 			body: { type: of.id, rows: sent, existing, dry: !real }
 		})
