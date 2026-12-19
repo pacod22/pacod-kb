@@ -77,14 +77,22 @@ describe('routePath', () => {
 			'',
 			'/[collection]/(tabs)',
 			'/[collection]/(tabs)/search',
+			'/[collection]/(tabs)/manage',
 			'/[collection]/browse',
 			'/[collection]/export',
-			'/[collection]/points/[point_id]'
+			'/[collection]/points/[point_id]',
+			'/[collection]/snapshots/[name]/download'
 		])
 			expect(needOf('GET', route(id))).toBe('viewer');
-		// The search page's one action is a read; every other page's are changes.
+		// The search page's one action is a read; every other page's are changes (Manage's rename,
+		// deletes and snapshots deleted are an admin's besides: `needRole`, with their tests).
 		expect(needOf('POST', route('/[collection]/(tabs)/search'))).toBe('viewer');
-		for (const id of ['', '/[collection]/(tabs)', '/[collection]/points/[point_id]'])
+		for (const id of [
+			'',
+			'/[collection]/(tabs)',
+			'/[collection]/(tabs)/manage',
+			'/[collection]/points/[point_id]'
+		])
 			expect(needOf('POST', route(id))).toBe('editor');
 	});
 
