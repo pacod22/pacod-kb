@@ -54,10 +54,17 @@ export function browseQuery(parts: [string, string][]): string {
 	return new URLSearchParams(parts).toString();
 }
 
-/** `x[:n]` with `…` after when longer, as the partials cut a string; anything else shown whole. */
+/** `x[:n]` (Jinja): a string's first n characters, a list's first n items; anything else
+ * nothing (Jinja's getitem gives an undefined where Python raised). */
+function sliced(value: unknown, n: number): string {
+	if (typeof value === 'string') return py.head(value, n);
+	return Array.isArray(value) ? jinja.shown(value.slice(0, n)) : '';
+}
+
+/** `x[:n]` with `…` after when `x | length` is over n, as the partials cut a part. A number or a
+ * bool has no length (Python failed there): drawn empty. */
 function cut(value: unknown, n: number): string {
-	if (typeof value !== 'string') return jinja.shown(value);
-	return py.head(value, n) + (py.length(value) > n ? '…' : '');
+	return sliced(value, n) + (lengthOf(value) > n ? '…' : '');
 }
 
 export interface Badge {
@@ -86,12 +93,23 @@ export interface Row {
 	chunkTitle: string;
 	title: string;
 	titleFull: string;
-	/** What the row's title link filters by (`p.title | urlencode`, read back). */
+	/** What the row's title link filters by: what a browser reads back from Python's
+	 * `doc_title={{ p.title | urlencode }}` (a dict's first pair, the rest left out). */
 	filter: string;
 	trail: string;
 	sequence: string;
 	method: Badge;
 	valid: Badge;
+}
+
+function filterOf(title: unknown): string {
+	let encoded: string;
+	try {
+		encoded = jinja.urlencode(title);
+	} catch {
+		return jinja.shown(title); // a list of no pairs: Python failed
+	}
+	return new URLSearchParams(`t=${encoded}`).get('t') ?? '';
 }
 
 export function rowOf(p: QdrantPoint): Row {
@@ -101,7 +119,7 @@ export function rowOf(p: QdrantPoint): Row {
 		chunkTitle: jinja.shown(p.chunk_id),
 		title: cut(p.title, 40),
 		titleFull: jinja.shown(p.title),
-		filter: jinja.shown(p.title),
+		filter: filterOf(p.title),
 		trail: jinja.joined(p.heading_path, ' › '),
 		sequence: jinja.shown(p.sequence),
 		method: methodBadge(p.extraction_method, () => 'det.'),
@@ -247,9 +265,9 @@ export function hitsOf(results: unknown[]): Hits | null {
 		return {
 			trail: jinja.truthy(trail) ? jinja.joined(trail, ' › ') : null,
 			text: cut(field(r, 'text'), 300),
-			chunk: `${typeof chunk === 'string' ? py.head(chunk, 32) : jinja.shown(chunk)}…`,
+			chunk: `${sliced(chunk, 32)}…`,
 			chunkTitle: jinja.shown(chunk),
-			source: `doc ${typeof source === 'string' ? py.head(source, 8) : jinja.shown(source)}…`,
+			source: `doc ${sliced(source, 8)}…`,
 			sourceTitle: `source_id: ${jinja.shown(source)}`,
 			superseded: jinja.truthy(until) ? `superseded ${jinja.shown(until)}` : null,
 			tone: pct >= 75n ? 'good' : pct >= 50n ? 'warn' : 'neutral',
