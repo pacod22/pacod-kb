@@ -152,7 +152,7 @@ jobs:
           docker logs kb-ui-ci
           curl -sf http://127.0.0.1:8080/kb/healthz | grep -q '"identity":"off"'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/kb/login)" = "503"
-          test "$(docker top kb-ui-ci -o uid | tail -1 | tr -d ' ')" = "1000"
+          test "$(docker top kb-ui-ci -o pid,uid | tail -1 | awk '{print $2}')" = "1000"
       - name: Build kb-api image
         uses: docker/build-push-action@v6
         with:
@@ -173,7 +173,7 @@ jobs:
           done
           docker logs kb-api-ci
           curl -sf http://127.0.0.1:8001/health | grep -q '"ready":false'
-          test "$(docker top kb-api-ci -o uid | tail -1 | tr -d ' ')" = "10001"
+          test "$(docker top kb-api-ci -o pid,uid | tail -1 | awk '{print $2}')" = "10001"
       - name: Build pipeline image
         uses: docker/build-push-action@v6
         with:
