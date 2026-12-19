@@ -1149,6 +1149,25 @@ dl.facts dd {
 }
 
 /* The page: its blocks stand apart by one step. */
+/* What a form that got no answer of its own said (#lib/stays.ts), kept in view. */
+main.content > .unanswered {
+	position: sticky;
+	top: calc(var(--topbar-height) + var(--space-2));
+	z-index: 15;
+}
+
+main.content > .unanswered .notice-text {
+	flex-direction: row;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+main.content > .unanswered .notice-text > button {
+	flex: none;
+	white-space: nowrap;
+}
+
 main.content {
 	display: flex;
 	flex-direction: column;

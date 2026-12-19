@@ -15,6 +15,7 @@
 	import { webAddress } from '#lib/levels/places.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const doc = $derived(data.doc);
@@ -74,8 +75,10 @@
 				<form
 					method="post"
 					action="?/extract"
-					use:enhance={asking(
-						'An AI model reads this file, its name and its folders, and fills in entries of this space’s types. Go on?'
+					use:enhance={stays(
+						asking(
+							'An AI model reads this file, its name and its folders, and fills in entries of this space’s types. Go on?'
+						)
 					)}
 				>
 					<button class="btn btn-sm" type="submit">
@@ -93,7 +96,7 @@
 				<form
 					method="post"
 					action="?/erase"
-					use:enhance={asking('Erase this for good? It cannot be undone.')}
+					use:enhance={stays(asking('Erase this for good? It cannot be undone.'))}
 				>
 					<button class="btn btn-sm btn-quiet danger" type="submit">
 						<Icon name="trash" size={14} /> Erase

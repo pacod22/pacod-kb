@@ -6,7 +6,7 @@
      with why (`error`). The tabs switch with scripts, as Python's did: without them the URL form is
      the one shown. -->
 <script lang="ts">
-	import { applyAction, enhance } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import KindIcon from '#lib/components/levels/KindIcon.svelte';
@@ -15,6 +15,7 @@
 	import type { IngestData } from '#lib/pipeline/ingest.ts';
 	import { startsJob, type Running } from '#lib/pipeline/started.ts';
 	import JobStatus from './JobStatus.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		data,
@@ -366,7 +367,7 @@
 					class="stack"
 					method="post"
 					action="?/ingest"
-					use:enhance={startsJob(running, 'ingest', applyAction)}
+					use:enhance={stays(startsJob(running, 'ingest'))}
 				>
 					<input type="hidden" name="ingest_type" value="url" />
 					<div class="field">
@@ -412,7 +413,7 @@
 					class="stack"
 					method="post"
 					action="?/urls"
-					use:enhance={startsJob(running, 'urls', applyAction)}
+					use:enhance={stays(startsJob(running, 'urls'))}
 				>
 					<div class="field">
 						<label for="bulk-urls">URLs</label>
@@ -456,7 +457,7 @@
 					method="post"
 					action="?/ingest"
 					enctype="multipart/form-data"
-					use:enhance={startsJob(running, 'ingest', applyAction)}
+					use:enhance={stays(startsJob(running, 'ingest'))}
 				>
 					<input type="hidden" name="ingest_type" value="file" />
 					<div class="field">

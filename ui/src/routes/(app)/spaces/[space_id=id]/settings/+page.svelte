@@ -6,6 +6,7 @@
 	import SpaceHeading from '#lib/components/levels/SpaceHeading.svelte';
 	import { doneText } from '#lib/levels/done.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const place = $derived(data.place);
@@ -21,7 +22,7 @@
 <section class="section-card">
 	<div class="sc-header"><h2>Name</h2></div>
 	<div class="sc-body">
-		<form method="post" action="?/rename" class="row" use:enhance>
+		<form method="post" action="?/rename" class="row" use:enhance={stays()}>
 			<input
 				class="sm w-lg"
 				type="text"
@@ -51,7 +52,7 @@
 			{:else}
 				<p class="config-hint">Erases the workspace and everything in it. This cannot be undone.</p>
 			{/if}
-			<form method="post" action="?/remove" class="row" use:enhance>
+			<form method="post" action="?/remove" class="row" use:enhance={stays()}>
 				<input
 					class="sm w-lg"
 					type="text"

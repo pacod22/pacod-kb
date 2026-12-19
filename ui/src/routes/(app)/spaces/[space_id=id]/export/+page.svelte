@@ -11,6 +11,7 @@
 	import { OUTCOMES, doneSentence } from '#lib/levels/taken.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const place = $derived(data.place);
@@ -52,7 +53,7 @@
 	method="post"
 	enctype="multipart/form-data"
 	class="stack"
-	use:enhance={looking.submit}
+	use:enhance={stays(looking.submit)}
 	onchange={looking.changed}
 >
 	<section class="section-card">

@@ -64,3 +64,16 @@ export function whatCame(status: number | undefined, error: unknown): string {
  * editor's and the Test tab's Run.
  */
 export const mayHaveActed = (status: number | undefined) => status === undefined || status === 500;
+
+/**
+ * What a form whose page stays (`#lib/stays.ts` `stays`) says when its request got no answer
+ * of its own: what came, and to look before sending it again. Whether it was done cannot be told
+ * from the status: kb-api's helpers throw its refusals after their call, a request kb-api did not
+ * answer in time (made a 502 here) may still be done, and an upload of several files throws after
+ * those before it were added.
+ */
+export const LOOK_FIRST =
+	'Look before you send it again: it may have been done, or only in part. The page is as you ' +
+	'left it.';
+export const unansweredSaid = (status: number | undefined, error: unknown) =>
+	`${whatCame(status, error)} ${LOOK_FIRST}`;

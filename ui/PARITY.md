@@ -9,6 +9,15 @@ that ports it. Fill in **New UI** as a phase ports a route: the route folder und
 before any page, form action or endpoint runs, by area; a `write-admin` route must also call
 `needRole(locals, 'admin')` itself (`src/lib/server/clients.ts`).
 
+**An answer that never came**, for every form here (deliberate): an enhanced form is sent through
+`src/lib/stays.ts` `stays`, so when no answer of its own comes (the connection dropped, a proxy's
+page, the server failed, a refusal thrown before the form could say it) the page stays as it is,
+with what was typed, ticked and chosen; nothing is read again, and a line above the page says what
+came and to look before sending it again, since whether it was done cannot be told. The Python
+UI's plain forms showed the browser's error page, whose Back restored what was typed, and its htmx
+forms kept the page and said nothing. The Agent editor and the Test tab's Run say it in their own
+place (their rows).
+
 ## Phase 1: the skeleton
 
 | Method | Path                | Router      | Gate   | New UI                                    |

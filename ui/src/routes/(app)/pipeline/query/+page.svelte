@@ -8,6 +8,7 @@
 	import { untrack } from 'svelte';
 	import QueryResults from '#lib/components/pipeline/QueryResults.svelte';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 
@@ -42,7 +43,7 @@
 
 <section class="section-card">
 	<div class="sc-body">
-		<form method="post" class="grid-form" use:enhance={asking}>
+		<form method="post" class="grid-form" use:enhance={stays(asking)}>
 			<div class="field span-all">
 				<label for="query-text">Query</label>
 				<input

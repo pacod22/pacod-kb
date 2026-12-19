@@ -25,6 +25,7 @@
 	import EntryCrumbs from './EntryCrumbs.svelte';
 	import LinkPicker from './LinkPicker.svelte';
 	import WhoSees from './WhoSees.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		place,
@@ -183,7 +184,7 @@
 	{:else if f.hint}<span class="hint" id="{name}-note">{f.hint}</span>{/if}
 {/snippet}
 
-<form method="post" class="stack" use:enhance>
+<form method="post" class="stack" use:enhance={stays()}>
 	{#if entry}<input type="hidden" name="version" value={sent?.version ?? entry.version} />{/if}
 	<section class="section-card">
 		<div class="sc-body">

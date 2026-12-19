@@ -10,6 +10,7 @@
 	import { shown } from '#lib/jinja.ts';
 	import { at } from '#lib/paths.ts';
 	import type { Dict, ProjectFields } from '#lib/pipeline/projects.ts';
+	import { stays } from '#lib/stays.ts';
 
 	interface Props {
 		editor: boolean;
@@ -64,7 +65,7 @@
 	<div class="sc-header"><h2>{project ? 'Project settings' : 'New project'}</h2></div>
 	<div class="sc-body">
 		{#if editor}
-			<form method="post" class="stack" use:enhance={sent}>
+			<form method="post" class="stack" use:enhance={stays(sent)}>
 				{#if project}
 					<div class="field">
 						<label for="project-name">Project</label>

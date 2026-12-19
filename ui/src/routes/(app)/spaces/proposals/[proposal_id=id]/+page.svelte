@@ -9,6 +9,7 @@
 	import { doneText } from '#lib/levels/done.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	// After a refused approval, the proposal as it is now.
@@ -64,7 +65,7 @@
 
 <details class="history">
 	<summary class="small muted">Decline it</summary>
-	<form method="post" action="?/decline" class="stack-sm" use:enhance>
+	<form method="post" action="?/decline" class="stack-sm" use:enhance={stays()}>
 		<div class="field">
 			<label for="reason">Why</label>
 			<textarea id="reason" name="reason" rows="2" maxlength="2000"></textarea>

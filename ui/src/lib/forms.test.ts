@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { actionHere, keeping, mayHaveActed, whatCame } from './forms.ts';
+import {
+	actionHere,
+	keeping,
+	LOOK_FIRST,
+	mayHaveActed,
+	unansweredSaid,
+	whatCame
+} from './forms.ts';
 
 describe('actionHere', () => {
 	const at = (address: string) => new URL(address, 'http://kb.test');
@@ -85,5 +92,17 @@ describe('mayHaveActed', () => {
 	it('is not after a refusal before any call: the gate’s, Kit’s checks, a form not read', () => {
 		for (const status of [400, 403, 404, 405, 413, 499, 501, 502, 503, 504, 599, 0, 200])
 			expect(mayHaveActed(status)).toBe(false);
+	});
+});
+
+describe('unansweredSaid', () => {
+	it('says what came, then to look first, whatever the status', () => {
+		// Whether it was done cannot be told: kb-api's refusals are thrown after their call.
+		expect(unansweredSaid(undefined, undefined)).toBe(`No answer came. ${LOOK_FIRST}`);
+		expect(unansweredSaid(403, { message: 'Admins only.' })).toBe(`Admins only. ${LOOK_FIRST}`);
+		expect(unansweredSaid(500, { message: 'Internal Error' })).toBe(
+			`The server failed (500). ${LOOK_FIRST}`
+		);
+		expect(LOOK_FIRST).toMatch(/^Look before you send it again: .+ The page is as you left it\.$/);
 	});
 });

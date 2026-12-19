@@ -10,6 +10,7 @@
 	import { doneText } from '#lib/levels/done.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data }: PageProps = $props();
 	const place = $derived(data.place);
@@ -44,8 +45,8 @@
 						<form
 							method="post"
 							action="?/remove"
-							use:enhance={asking(
-								'Offer this type no more? Its entries stay, but nobody can add one.'
+							use:enhance={stays(
+								asking('Offer this type no more? Its entries stay, but nobody can add one.')
 							)}
 						>
 							<input type="hidden" name="type" value={t.id} />

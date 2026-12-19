@@ -4,6 +4,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		id,
@@ -35,7 +36,7 @@
 		<div class="config-hint">{@render hint()}</div>
 	</div>
 	<fieldset disabled={locked !== null} title={locked ?? undefined}>
-		<form method="post" {action} use:enhance>
+		<form method="post" {action} use:enhance={stays()}>
 			<input type="hidden" name="enabled" value={on ? 'false' : 'true'} />
 			<button
 				type="submit"

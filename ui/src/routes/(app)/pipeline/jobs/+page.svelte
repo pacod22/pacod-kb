@@ -2,7 +2,7 @@
      again every 2 s. Restart and Delete ask first and stay on the list, which is looked at again,
      as htmx swapped the table; without scripts they go where the Python UI's forms went. -->
 <script lang="ts">
-	import { applyAction, enhance, type SubmitFunction } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
@@ -11,6 +11,7 @@
 	import { automatic, cellOf, finished, settled, when } from '#lib/pipeline/jobs.ts';
 	import { head } from '#lib/python.ts';
 	import type { PageProps } from './$types';
+	import { stays } from '#lib/stays.ts';
 
 	let { data, form }: PageProps = $props();
 	const may = $derived(atLeast(data.person.role, 'editor'));
@@ -32,7 +33,8 @@
 				return;
 			}
 			return async ({ result }) => {
-				if (result.type === 'error') return applyAction(result);
+				// An answer that never came is said by `stays`, the list kept as it is.
+				if (result.type === 'error') return;
 				refused =
 					result.type === 'failure' ? String(result.data?.message ?? 'It was refused.') : null;
 				await invalidate('kb:jobs');
@@ -196,7 +198,7 @@
 										<form
 											method="post"
 											action="?/restart"
-											use:enhance={onTable(`Restart job ${head(j.job_id, 8)}?`)}
+											use:enhance={stays(onTable(`Restart job ${head(j.job_id, 8)}?`))}
 										>
 											<input type="hidden" name="job" value={j.job_id} />
 											<button class="btn btn-sm" type="submit">Restart</button>
@@ -204,7 +206,7 @@
 										<form
 											method="post"
 											action="?/delete"
-											use:enhance={onTable(`Delete job ${head(j.job_id, 8)} from history?`)}
+											use:enhance={stays(onTable(`Delete job ${head(j.job_id, 8)} from history?`))}
 										>
 											<input type="hidden" name="job" value={j.job_id} />
 											<button class="btn btn-sm btn-quiet danger" type="submit">Delete</button>

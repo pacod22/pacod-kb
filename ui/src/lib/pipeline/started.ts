@@ -1,10 +1,11 @@
 /**
  * A form that starts a maintenance job (the dashboard's, a project's page): its button spins
  * while it is on its way, and its outcome (the job, or why there is none) is kept in the page's
- * state, so a switch pressed meanwhile does not hide it. An answer that is neither (an error, a
- * redirect when signed out) is applied as SvelteKit would.
+ * state, so a switch pressed meanwhile does not hide it. A redirect (signed out) is followed as
+ * SvelteKit would; an answer that never came is said by `#lib/stays.ts` `stays`, which sends
+ * every such form, the page kept as it is.
  */
-import type { ActionResult, SubmitFunction } from '$app/forms';
+import type { SubmitFunction } from '$app/forms';
 import type { Outcome, Which } from './dashboard.ts';
 
 /** The page's `$state`: which job is on its way, and the last one's outcome. */
@@ -14,26 +15,21 @@ export interface Running {
 }
 
 export const startsJob =
-	(
-		running: Running,
-		which: Which,
-		apply: (result: ActionResult) => Promise<void>,
-		question?: string
-	): SubmitFunction =>
+	(running: Running, which: Which, question?: string): SubmitFunction =>
 	({ cancel }) => {
 		if (question && !confirm(question)) {
 			cancel();
 			return;
 		}
 		running.busy = which;
-		return async ({ result }) => {
+		return async ({ result, update }) => {
 			running.busy = null;
 			if (result.type === 'success' || result.type === 'failure')
 				running.started = (result.data as Outcome | undefined) ?? {
 					which,
 					message: 'It was refused.'
 				};
-			else await apply(result);
+			else await update();
 		};
 	};
 

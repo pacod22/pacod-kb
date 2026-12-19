@@ -12,6 +12,7 @@ each where it goes into one, its files, and approving it. -->
 	import Value from '../entries/Value.svelte';
 	import WhoSees from '../entries/WhoSees.svelte';
 	import ProposedFiles from './ProposedFiles.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		proposal: p,
@@ -137,7 +138,7 @@ each where it goes into one, its files, and approving it. -->
 	</section>
 {/if}
 
-<form method="post" action="?/approve" class="stack" use:enhance>
+<form method="post" action="?/approve" class="stack" use:enhance={stays()}>
 	<input type="hidden" name="revision" value={p.revision} />
 	<input type="hidden" name="type" value={p.chosen} />
 	{#if p.into}

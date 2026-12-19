@@ -10,6 +10,7 @@
 	import { connectionOf, probeOf, type Said } from '#lib/broker/broker.ts';
 	import { actionHere, keeping } from '#lib/forms.ts';
 	import Notice from './Notice.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let { config, said }: { config: unknown; said: Said | null } = $props();
 
@@ -63,7 +64,7 @@
 					method="post"
 					action={actionHere(page.url, 'config')}
 					class="stack"
-					use:enhance={keeping}
+					use:enhance={stays(keeping)}
 				>
 					<input type="hidden" name="url_current" value={cfg.url.value} />
 					<input type="hidden" name="timeout_current" value={cfg.timeout.value} />
@@ -171,7 +172,7 @@
 			{/key}
 
 			<div class="row spread">
-				<form method="post" action={actionHere(page.url, 'test')} use:enhance={test}>
+				<form method="post" action={actionHere(page.url, 'test')} use:enhance={stays(test)}>
 					<button
 						class="btn btn-sm"
 						type="submit"
@@ -181,7 +182,7 @@
 						Test connection
 					</button>
 				</form>
-				<form method="post" action={actionHere(page.url, 'reset')} use:enhance={reset}>
+				<form method="post" action={actionHere(page.url, 'reset')} use:enhance={stays(reset)}>
 					<button class="btn btn-sm btn-quiet" type="submit">Reset to the deployment's</button>
 				</form>
 			</div>

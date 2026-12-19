@@ -7,6 +7,7 @@ others see only where it is published. Not in a private space, which has no publ
 	import type { Place } from '#lib/levels/places.ts';
 	import { at } from '#lib/paths.ts';
 	import Icon from '../Icon.svelte';
+	import { stays } from '#lib/stays.ts';
 
 	let {
 		item,
@@ -34,7 +35,11 @@ others see only where it is published. Not in a private space, which has no publ
 								not published
 							</span>{/if}
 						{#if item.may_publish}
-							<form method="post" action={at(`/spaces/publications/${p.id}?/items`)} use:enhance>
+							<form
+								method="post"
+								action={at(`/spaces/publications/${p.id}?/items`)}
+								use:enhance={stays()}
+							>
 								<input type="hidden" name="item" value={item.id} />
 								<input type="hidden" name="how" value={p.in ? 'out' : 'in'} />
 								<button class="btn btn-xs btn-quiet" type="submit">

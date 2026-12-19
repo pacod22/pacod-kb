@@ -3,9 +3,12 @@
      (the drawer on narrow screens, the account menu closing on a click elsewhere or Escape) is
      Svelte here. -->
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
+	import Notice from '#lib/components/broker/Notice.svelte';
 	import ProjectBar from '#lib/components/pipeline/ProjectBar.svelte';
+	import { unanswered } from '#lib/stays.ts';
 	import { atLeast, navFor } from '#lib/nav.ts';
 	import { at } from '#lib/paths.ts';
 	import type { LayoutProps } from './$types';
@@ -30,6 +33,11 @@
 		drawerOpen = false;
 		openButton?.focus();
 	}
+
+	// What a form that got no answer of its own said (#lib/stays.ts) is about this page.
+	afterNavigate(() => {
+		unanswered.set(null);
+	});
 
 	// A new page closes the drawer and the account menu.
 	$effect(() => {
@@ -182,6 +190,19 @@
 		</header>
 
 		<main id="main" class="content" tabindex="-1">
+			{#if $unanswered}
+				<!-- Kept in view below the top bar: the form that was sent may be far down the page. -->
+				{#key $unanswered}
+					<div class="unanswered" data-unanswered>
+						<Notice tone="bad">
+							<p>{$unanswered.said}</p>
+							<button class="btn-link" type="button" onclick={() => unanswered.set(null)}>
+								Dismiss
+							</button>
+						</Notice>
+					</div>
+				{/key}
+			{/if}
 			{@render children()}
 		</main>
 	</div>
