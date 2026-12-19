@@ -32,7 +32,7 @@ import {
 	type SnapshotRow
 } from '#lib/qdrant/qdrant.ts';
 import { lastText } from '#lib/levels/publishing.ts';
-import { fetchOrExplain } from './api.ts';
+import { fetchOrExplain, NODE_WAITS_MS } from './api.ts';
 import { needRole, pipelineOf } from './clients.ts';
 
 type Locals = App.Locals;
@@ -41,16 +41,18 @@ const PIPELINE = 'The pipeline';
 const UNREAD = 'The pipeline’s answer could not be read.';
 
 /** How long a change that waits on Qdrant may take before it is said not to have answered: a
- * rename copies every point, and a snapshot is made or deleted before the pipeline answers (it
- * gives Qdrant 300 s a call). */
-export const LONG_MS = 15 * 60_000;
+ * rename copies every point, and a snapshot is made or deleted before the pipeline answers. As long
+ * as Node's `fetch` waits at all (`NODE_WAITS_MS`); the pipeline gives Qdrant as long for each
+ * call, then answers 504. */
+export const LONG_MS = NODE_WAITS_MS;
 
-/** A fetch for such a change, which says, when the wait runs out, that it may still be under way. */
+/** A fetch for such a change, which says, when either wait runs out, that it may still be under
+ * way. */
 const long = (what: string, where: string) =>
 	fetchOrExplain(
 		PIPELINE,
 		LONG_MS,
-		`The pipeline did not answer within ${LONG_MS / 60_000} minutes: ${what} may still be under way. Look at ${where} before trying again.`
+		`No answer came within ${LONG_MS / 60_000} minutes: ${what} may still be under way. Look at ${where} before trying again.`
 	);
 
 /** A refusal's status for `fail()`, which carries no 2xx. */
