@@ -1,11 +1,12 @@
 <!-- The Agent editor (_editor.html, agent-editor.js), laid out as pacod-ap's: a header with Save,
      Deploy to dev, Publish and a menu; the capabilities as a palette and as cards on a canvas
      around the agent; a side panel with the chosen capability's settings ("step" in the code and
-     the address), the agent's own or its versions. Every setting is in one form (#agent-draft),
+     the address), the agent's own, its versions, or a test reading of the dev version. Every setting is in one form (#agent-draft),
      kept in the page until Save; each change marks it unsaved and has it checked as it is, after a
      pause. Deploy to dev and Publish send that form too, and save it first when it differs. The
      page draws the editor anew for each revision of the draft (`{#key}`), so the form starts from
-     what is stored; the step and tab shown are the page's, kept in the address. -->
+     what is stored; the step and tab shown are the page's, kept in the address, as is the Test
+     tab's (kept by the page across revisions, with its space and document). -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
@@ -21,6 +22,7 @@
 		type Editor,
 		type Tab
 	} from '#lib/agents/editor.ts';
+	import type { TestView } from '#lib/agents/testing.ts';
 	import { NOTE_LONGEST, headerOf, type Versions } from '#lib/agents/versions.ts';
 	import type { AgentIssue } from '#lib/api/pipeline.ts';
 	import Icon from '#lib/components/Icon.svelte';
@@ -31,6 +33,7 @@
 	import Canvas, { type CanvasStep } from './Canvas.svelte';
 	import IssueCount from './IssueCount.svelte';
 	import StepPane from './StepPane.svelte';
+	import TestPane from './TestPane.svelte';
 	import VersionsPane from './VersionsPane.svelte';
 
 	let {
@@ -38,7 +41,9 @@
 		versions,
 		typeKeys,
 		answer,
-		view = $bindable()
+		view = $bindable(),
+		test = $bindable(),
+		testSaid = $bindable()
 	}: {
 		editor: Editor;
 		versions: Versions;
@@ -46,10 +51,14 @@
 		/** What the last change said. */
 		answer: Answer | null;
 		view: { step: string; tab: Tab };
+		/** The Test tab's, null until read. */
+		test: TestView | null;
+		/** What the Test tab's Run answered. */
+		testSaid: { tone: 'good' | 'bad'; message: string } | null;
 	} = $props();
 
-	/** The tabs this console draws so far; another asked for shows the agent's. */
-	const DRAWN: Tab[] = ['step', 'agent', 'versions'];
+	/** The tabs; another asked for shows the agent's. */
+	const DRAWN: Tab[] = ['step', 'agent', 'versions', 'test'];
 	const CHECK_AFTER_MS = 600;
 	const ADOPT =
 		'Make the draft set nothing of its own? Every setting is then inherited, and changes not ' +
@@ -114,7 +123,8 @@
 		else if (!confirm('Leave the editor? Changes not saved are lost.')) navigation.cancel();
 	});
 
-	/** The step and tab in the address, so that a reload shows them. */
+	/** The step and tab in the address, so that a reload shows them, and the Test tab's space and
+	 * document once one was chosen. */
 	async function remember() {
 		if (busy) {
 			owed = true;
@@ -124,6 +134,9 @@
 		url.searchParams.set('tab', view.tab);
 		if (view.step) url.searchParams.set('step', view.step);
 		else url.searchParams.delete('step');
+		for (const name of ['space', 'document'] as const)
+			if (test?.[name]) url.searchParams.set(name, test[name]);
+			else if (test) url.searchParams.delete(name);
 		await goto(url, { shallow: true, replace: true, state: {} });
 	}
 
@@ -172,9 +185,19 @@
 		changed();
 	}
 
+	/** The assistant's fields are in the form, but change nothing of the draft. */
+	const transient = (target: EventTarget | null) =>
+		target instanceof Element && target.closest('[data-agent-transient]') !== null;
+
+	/** Typed in the form. */
+	function edited(event: Event) {
+		if (!transient(event.target)) changed();
+	}
+
 	/** A box or a list changed (its `input` event may not come). */
 	function changedChoice(event: Event) {
 		const t = event.target;
+		if (transient(t)) return;
 		if ((t instanceof HTMLInputElement && t.type === 'checkbox') || t instanceof HTMLSelectElement)
 			changed();
 	}
@@ -417,7 +440,7 @@
 					autocomplete="off"
 					bind:this={form}
 					use:enhance={answering}
-					oninput={changed}
+					oninput={edited}
 					onchange={changedChoice}
 					onkeydown={noEnter}
 				>
@@ -451,6 +474,14 @@
 					revision={editor.revision}
 					shown={tab === 'versions'}
 					answer={answerOf}
+				/>
+				<TestPane
+					bind:test
+					bind:said={testSaid}
+					dev={editor.reader.dev}
+					shown={tab === 'test'}
+					{here}
+					onchoose={remember}
 				/>
 			</div>
 		</section>

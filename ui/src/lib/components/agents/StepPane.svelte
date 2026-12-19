@@ -1,6 +1,7 @@
 <!-- A step's settings in the side panel (_editor.html's step pane): what it is, whether it runs
      (its switch, or that it always does), where it runs, its issues, its settings. Drawn for every
-     step, the others hidden, so that the one form carries them all (`<step>.present`). -->
+     step, the others hidden, so that the one form carries them all (`<step>.present`). A step
+     with texts to write has the AI assistant above its settings. -->
 <script lang="ts">
 	import {
 		CATEGORIES,
@@ -11,6 +12,7 @@
 	} from '#lib/agents/editor.ts';
 	import type { AgentIssue } from '#lib/api/pipeline.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import AssistPanel from './AssistPanel.svelte';
 	import SettingField from './SettingField.svelte';
 
 	let {
@@ -31,6 +33,9 @@
 	} = $props();
 
 	const mine = $derived(issuesOf(issues, step.id).issues);
+	/** The texts the assistant writes. */
+	const written = $derived(step.fields.filter((f) => f.text));
+	let assistant: AssistPanel | undefined = $state();
 </script>
 
 <div
@@ -69,6 +74,15 @@
 			</p>
 		{/each}
 	</div>
+	{#if written.length}
+		<AssistPanel
+			bind:this={assistant}
+			step={step.id}
+			{written}
+			bind:settings={model.settings}
+			{onchange}
+		/>
+	{/if}
 	{#each step.fields as field (field.name)}
 		<SettingField
 			step={step.id}
@@ -77,6 +91,7 @@
 			{models}
 			issue={fieldIssue(issues, step.id, field.name)}
 			{onchange}
+			onaim={() => assistant?.aim(field.name)}
 		/>
 	{/each}
 	{#if !step.fields.length}<p class="agent-faint">This has no settings.</p>{/if}

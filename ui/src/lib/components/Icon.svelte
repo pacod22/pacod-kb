@@ -68,6 +68,7 @@
 	import Save from '@lucide/svelte/icons/save';
 	import Scan from '@lucide/svelte/icons/scan';
 	import Search from '@lucide/svelte/icons/search';
+	import Settings2 from '@lucide/svelte/icons/settings-2';
 	import Shapes from '@lucide/svelte/icons/shapes';
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import Shield from '@lucide/svelte/icons/shield';
@@ -157,6 +158,7 @@
 		save: Save,
 		scan: Scan,
 		search: Search,
+		'settings-2': Settings2,
 		shapes: Shapes,
 		'share-2': Share2,
 		shield: Shield,
