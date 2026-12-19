@@ -1163,6 +1163,11 @@ main.content > .unanswered .notice-text {
 	gap: var(--space-3);
 }
 
+main.content > .unanswered .notice-text > button {
+	flex: none;
+	white-space: nowrap;
+}
+
 main.content {
 	display: flex;
 	flex-direction: column;
