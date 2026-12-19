@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchOrExplain } from './api.ts';
+import { fetchOrExplain, whenRead } from './api.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -97,5 +97,77 @@ describe('fetchOrExplain', () => {
 		const response = await fetchOrExplain('kb-api', 30)(new Request('http://kb-api.test/x'));
 		expect(response.status).toBe(200);
 		expect(await response.text()).toBe('the whole file');
+	});
+
+	it('counts its wait from `from` when given, and leaves no timer once the call is over', async () => {
+		const LATE = 'It may still be under way.';
+		const call = (from?: Promise<unknown>) =>
+			fetchOrExplain('The pipeline', 1_000, LATE, from)(new Request('http://p.test/x'));
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			// An upload of 9.5 s, then an answer 0.5 s later: within the 1 s counted from then.
+			slow(10_000, 0);
+			let read!: () => void;
+			const answered = call(new Promise<void>((resolve) => (read = resolve)));
+			await vi.advanceTimersByTimeAsync(9_500);
+			read();
+			await vi.advanceTimersByTimeAsync(600);
+			expect((await answered).status).toBe(200);
+			// No answer within the wait once `from` has settled, kept or failed.
+			const settled = [
+				() => Promise.resolve(),
+				() => Promise.reject(new Error('the upload broke'))
+			];
+			for (const from of settled) {
+				let over = false;
+				const waited = call(from()).then((r) => ((over = true), r));
+				await vi.advanceTimersByTimeAsync(999);
+				expect(over).toBe(false);
+				await vi.advanceTimersByTimeAsync(2);
+				expect(await (await waited).json()).toEqual({
+					error: { code: 'unreachable', message: LATE }
+				});
+			}
+			vi.clearAllTimers();
+			// Settled once the call is over: no timer, the call's own outcome.
+			vi.stubGlobal('fetch', async () => new Response('done'));
+			let after!: () => void;
+			expect((await call(new Promise<void>((resolve) => (after = resolve)))).status).toBe(200);
+			after();
+			expect((await call(Promise.reject(new Error('the upload broke')))).status).toBe(200);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+describe('whenRead', () => {
+	const text = (chunk: ReadableStreamReadResult<Uint8Array>) =>
+		new TextDecoder().decode(chunk.value);
+
+	it('passes the body on as it is, and is kept once all of it has been read, never if it fails', async () => {
+		const chunks = ['a whole ', 'file'].map((s) => new TextEncoder().encode(s));
+		const source = new ReadableStream<Uint8Array>(
+			{ pull: (c) => (chunks.length ? c.enqueue(chunks.shift()!) : c.close()) },
+			new CountQueuingStrategy({ highWaterMark: 0 })
+		);
+		const { body, whole } = whenRead(source);
+		let kept = false;
+		void whole.then(() => (kept = true));
+		const reader = body.getReader();
+		expect(text(await reader.read())).toBe('a whole ');
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(kept).toBe(false);
+		expect(text(await reader.read())).toBe('file');
+		expect((await reader.read()).done).toBe(true);
+		await whole;
+		const broken = whenRead(new ReadableStream({ start: (c) => c.error(new Error('cut off')) }));
+		let brokenKept = false;
+		void broken.whole.then(() => (brokenKept = true));
+		await expect(new Response(broken.body).arrayBuffer()).rejects.toThrow();
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(brokenKept).toBe(false);
 	});
 });

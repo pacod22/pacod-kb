@@ -5,7 +5,8 @@ import { sealedCookie } from '@pacod/id-sveltekit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Fields, Level } from '#lib/logline.ts';
-import { handles } from './handles.ts';
+import { UPLOAD_MOST } from '#lib/limits.ts';
+import { actionName, handles, RESTORE_ROUTE } from './handles.ts';
 import { COOKIE, signIn } from './signin.ts';
 
 const ORIGIN = 'http://kb.test';
@@ -177,6 +178,113 @@ describe('/kb/healthz', () => {
 			status: 303,
 			client_ip: '10.0.0.7'
 		});
+	});
+});
+
+describe('bodies', () => {
+	/** A POST with these headers (its body never read), at the page `route`. */
+	const posted = (url: string, headers: Record<string, string>, route?: string | null) =>
+		({
+			...request(url, jar(), 'POST', route),
+			request: new Request(url, { method: 'POST', headers })
+		}) as unknown as RequestEvent;
+	const FORM = { 'content-type': 'multipart/form-data; boundary=x' };
+	const length = (n: number) => ({ ...FORM, 'content-length': String(n) });
+	const MANAGE = '/(app)/qdrant/[collection]/(tabs)/manage';
+
+	it('refuses one larger than UPLOAD_MOST before anything reads it or anyone signs in', async () => {
+		const { response, resolved } = await run(
+			build(),
+			posted(`${ORIGIN}/kb/pipeline/ingest?/ingest`, length(UPLOAD_MOST + 1))
+		);
+		expect(response?.status).toBe(413);
+		expect(response?.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+		expect(response?.headers.get('cache-control')).toBe('no-store');
+		expect(await response?.text()).toBe('At most 200 MB can be sent at once.');
+		expect(resolved).toBeNull();
+		expect(asked).toEqual([]);
+		expect(lines.map((l) => l.message)).toEqual(['POST /kb/pipeline/ingest 413']);
+		const off = await run(
+			build(false),
+			posted(`${ORIGIN}/kb/pipeline/ingest?/ingest`, length(UPLOAD_MOST + 1))
+		);
+		expect(off.response?.status).toBe(413);
+	});
+
+	it('says so to an enhanced form as an action’s error, which the form’s page says', async () => {
+		const { response } = await run(
+			build(),
+			posted(`${ORIGIN}/kb/spaces/spc_a/files`, {
+				...length(UPLOAD_MOST * 3),
+				'x-sveltekit-action': 'true'
+			})
+		);
+		expect(response?.status).toBe(413);
+		expect(await response?.json()).toEqual({
+			type: 'error',
+			error: { message: 'At most 200 MB can be sent at once.' }
+		});
+	});
+
+	it('asks one sent in chunks to say its length', async () => {
+		const { response, resolved } = await run(
+			build(),
+			posted(`${ORIGIN}/kb/spaces/spc_a/files`, { ...FORM, 'transfer-encoding': 'chunked' })
+		);
+		expect(response?.status).toBe(411);
+		expect(await response?.text()).toBe('The request did not say how large it is.');
+		expect(resolved).toBeNull();
+	});
+
+	it('lets UPLOAD_MOST itself through, and a request with no body', async () => {
+		for (const headers of [length(UPLOAD_MOST), FORM, {}]) {
+			const { location } = await run(build(), posted(`${ORIGIN}/kb/spaces/spc_a/files`, headers));
+			expect(location).toMatch(/^\/kb\/auth\/login\?/);
+		}
+	});
+
+	it('lets the Manage tab’s restore alone past it, as Kit names the action', async () => {
+		expect(RESTORE_ROUTE).toBe(MANAGE);
+		const base = `${ORIGIN}/kb/qdrant/kb_x`;
+		const cases: [string, string | null, string, boolean][] = [
+			[`${base}/manage?/restore`, MANAGE, 'POST', true],
+			[`${base}/manage?tab=manage&/restore`, MANAGE, 'POST', true],
+			[`${base}/manage?/restore&/rename`, MANAGE, 'POST', true],
+			[`${base}/manage?/rename`, MANAGE, 'POST', false],
+			[`${base}/manage?/rename&/restore`, MANAGE, 'POST', false],
+			[`${base}/manage?restore`, MANAGE, 'POST', false],
+			[`${base}/manage`, MANAGE, 'POST', false],
+			[`${base}/manage?/restore`, MANAGE, 'PUT', false],
+			[`${base}?/restore`, '/(app)/qdrant/[collection]/(tabs)', 'POST', false],
+			[`${ORIGIN}/kb/nowhere?/restore`, null, 'POST', false]
+		];
+		for (const [url, route, method, passes] of cases) {
+			const sizes: Record<string, string>[] = [
+				length(UPLOAD_MOST * 10),
+				{ ...FORM, 'transfer-encoding': 'chunked' }
+			];
+			for (const headers of sizes) {
+				const event = posted(url, headers, route);
+				const asked = { ...event, request: new Request(url, { method, headers }) } as RequestEvent;
+				const { response } = await run(build(), asked);
+				expect([url, method, response?.status ?? 'passed']).toEqual([
+					url,
+					method,
+					passes ? 'passed' : headers['transfer-encoding'] ? 411 : 413
+				]);
+			}
+		}
+	});
+
+	it('names the action as Kit does: the first query key that starts with /', () => {
+		const name = (query: string) => actionName(new URL(`${ORIGIN}/kb/x${query}`));
+		expect(name('')).toBe('default');
+		expect(name('?a=1&b')).toBe('default');
+		expect(name('?/restore')).toBe('restore');
+		expect(name('?a=1&/restore=&/rename')).toBe('restore');
+		expect(name('?%2Frestore')).toBe('restore');
+		expect(name('?x=/restore')).toBe('default');
+		expect(name('?a/b=1&/restore')).toBe('restore');
 	});
 });
 

@@ -1,8 +1,9 @@
 <!-- A collection's Manage tab (the Manage tab of qdrant/collection.html): renaming it and deleting
      it (an admin's; a collection a project owns goes, or changes, with its project, so it offers
-     neither), its aliases, and its snapshots: made (an editor's), downloaded, deleted (an admin's).
-     A rename, a snapshot made or deleted wait on Qdrant and may take minutes: their buttons say so
-     while one is on its way, and nothing else is sent meanwhile. Each question is read when its
+     neither), its aliases, and its snapshots: made (an editor's), downloaded, deleted, and the
+     collection restored from a snapshot's file of up to 2 GB (an admin's). A rename, a snapshot
+     made, deleted or restored wait on Qdrant and may take minutes: their buttons say so while one
+     is on its way, and nothing else is sent meanwhile. Each question is read when its
      form is sent: Kit keeps the submit function it was first given, and this page is the same one
      for the next collection, or the next row. -->
 <script lang="ts">
@@ -10,6 +11,7 @@
 	import { page } from '$app/state';
 	import Notice from '#lib/components/broker/Notice.svelte';
 	import * as jinja from '#lib/jinja.ts';
+	import { FORM_ROOM, RESTORE_MOST } from '#lib/limits.ts';
 	import { at } from '#lib/paths.ts';
 	import type { Said } from '#lib/server/qdrant.ts';
 	import { stays } from '#lib/stays.ts';
@@ -37,6 +39,22 @@
 				busy = null;
 			};
 		};
+
+	/** A file too large to restore, said before anything is sent. */
+	let tooLarge = $state<string | null>(null);
+	const restoring: SubmitFunction = (input) => {
+		const file = input.formData.get('file');
+		tooLarge = null;
+		if (file instanceof File && file.size > RESTORE_MOST - FORM_ROOM) {
+			tooLarge = `${file.name} is larger than ${RESTORE_MOST / 1024 ** 3} GB: it cannot be restored here.`;
+			return input.cancel();
+		}
+		const from = file instanceof File && file.name ? file.name : 'this file';
+		return sending(
+			() => 'restore',
+			() => `Restore '${name}' from ${from}? Its points are replaced by the snapshot's.`
+		)(input);
+	};
 </script>
 
 {#if data.renamed}
@@ -176,6 +194,44 @@
 					</tbody>
 				</table>
 			</div>
+		{/if}
+
+		{#if data.admin && data.snapshots}
+			<hr />
+			<h3 class="caption">Restore from snapshot</h3>
+			<form
+				method="post"
+				action="?/restore"
+				enctype="multipart/form-data"
+				class="row"
+				use:enhance={stays(restoring)}
+			>
+				<input
+					type="file"
+					class="grow"
+					name="file"
+					aria-label="Snapshot file"
+					accept=".snapshot"
+					required
+					onchange={() => (tooLarge = null)}
+				/>
+				<button type="submit" class="btn btn-sm" disabled={busy !== null}>
+					{#if busy === 'restore'}<span class="spinner" aria-hidden="true"></span>{/if}
+					Restore
+				</button>
+			</form>
+			{#if busy === 'restore'}
+				<p class="muted small">
+					The file is sent, then Qdrant restores the collection from it: this may take minutes.
+				</p>
+			{/if}
+			{#if tooLarge}
+				<Notice tone="bad"><span>{tooLarge}</span></Notice>
+			{:else if saidBy('restore')}
+				<Notice tone={saidBy('restore')!.tone === 'good' ? 'good' : 'bad'}>
+					<span>{saidBy('restore')!.message}</span>
+				</Notice>
+			{/if}
 		{/if}
 	</div>
 </section>
