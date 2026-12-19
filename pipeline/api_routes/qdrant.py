@@ -517,9 +517,7 @@ async def _ask(server: httpx.AsyncClient, method: str, path: str, **kwargs: Any)
         r = await server.request(method, path, **kwargs)
     except (httpx.ReadTimeout, httpx.WriteTimeout) as exc:
         logger.warning("Qdrant did not answer in time: %s", exc)
-        raise HTTPException(
-            status_code=504, detail="Qdrant did not answer in time: it may still be at work."
-        ) from exc
+        raise HTTPException(status_code=504, detail="Qdrant did not answer within 300 s.") from exc
     except httpx.HTTPError as exc:
         logger.warning("Qdrant cannot be reached: %s", exc)
         raise HTTPException(status_code=503, detail="Qdrant cannot be reached.") from exc

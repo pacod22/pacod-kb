@@ -374,10 +374,11 @@ def test_qdrant_slower_than_its_wait(shelf: Kb, server: FakeQdrant) -> None:
     base = f"/qdrant/collections/{EXTRA}/snapshots"
     server.slow = True
     for method, path, kwargs in (
+        ("GET", base, {}),
         ("POST", base, {}),
         ("DELETE", f"{base}/s1.snapshot", {}),
         ("POST", f"{base}/restore", {"files": {"file": ("old.snapshot", b"x")}}),
     ):
         r = _call(shelf, method, path, **kwargs)
         assert r.status_code == 504, (method, path)
-        assert r.json()["detail"] == "Qdrant did not answer in time: it may still be at work."
+        assert r.json()["detail"] == "Qdrant did not answer within 300 s."
