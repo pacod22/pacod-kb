@@ -67,8 +67,9 @@ def test_each_shared_project_is_a_space_its_readers_see(shared: Levels) -> None:
             assert set(got) == {"main", "alpha", "beta"}, name
             for x in got.values():
                 assert x["kind"] == "shared" and x["organisation_id"] == ""
+                admin = name == "admin"
                 assert x["may"] == {
-                    "read": True, "write": name != "viewer", "define": False, "curate": False,
+                    "read": True, "write": name != "viewer", "define": admin, "curate": admin,
                     "members": False,
                 }  # fmt: skip
         else:
@@ -136,7 +137,7 @@ def pages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("pipeline.parsers.web._browser_fetch", lambda _url, **_: page)
 
 
-def test_editors_add_and_erase_documents_and_nothing_else(shared: Levels, pages: None) -> None:
+def test_editors_write_and_admins_define_and_publish(shared: Levels, pages: None) -> None:
     people = _people(shared)
     _upload(shared, "Text.", "a.md")
     shared.settle()
@@ -157,21 +158,33 @@ def test_editors_add_and_erase_documents_and_nothing_else(shared: Levels, pages:
         ]
         for r in added:
             assert r.status_code == (202 if writers else refused), (name, r.request.url, r.text)
+        # The space itself is nobody's to change: it is the project's.
         asked = [
             person.call("PATCH", f"/v1/spaces/{space.id}", json={"name": "Mine"}),
             person.call("DELETE", f"/v1/spaces/{space.id}"),
-            person.post(f"/v1/documents/{doc.id}/extract", {}),
-            person.post(f"/v1/spaces/{space.id}/types", {"name": "N", "plural": "N", "fields": F}),
-            person.post(
-                f"/v1/spaces/{space.id}/publications", {"title": "T", "rule": {"whole": True}}
-            ),
             person.post(f"/v1/spaces/{space.id}/workspaces", {"name": "W"}),
         ]
         for r in asked:
             assert r.status_code == refused, (name, r.request.method, r.request.url, r.text)
-        # Not read for entries here: no Advanced mode, whoever asks.
+        # Its types and publications are kb's administrators'.
+        made = [
+            person.post(
+                f"/v1/spaces/{space.id}/types",
+                {"name": f"N{name}", "plural": f"N{name}", "fields": F},
+            ),
+            person.post(
+                f"/v1/spaces/{space.id}/publications",
+                {"title": f"T {name}", "rule": {"whole": True}},
+            ),
+        ]
+        for r in made:
+            expected = 201 if name == "admin" else (403 if readers else 404)
+            assert r.status_code == expected, (name, r.request.url, r.text)
+        # Not read for entries here, as its policy has it.
         advanced = person.add(space.id, "New.", name=f"{name}-adv.md", mode="advanced")
         assert advanced.status_code == (422 if writers else refused), (name, advanced.text)
+        extracted = person.post(f"/v1/documents/{doc.id}/extract", {})
+        assert extracted.status_code == (422 if writers else refused), (name, extracted.text)
         erased = person.call("DELETE", f"/v1/documents/{doc.id}")
         assert erased.status_code == (202 if writers else refused), (name, erased.text)
     shared.settle()
@@ -238,6 +251,33 @@ def test_a_project_unchanged_in_count_waits_for_the_full_reading(
     assert set(_docs(levels, "alpha")) == {"a.md"}
 
 
+def test_entries_of_a_shared_space_are_its_readers_and_no_documents(shared: Levels) -> None:
+    """kb's administrators define its types, its editors write entries, its viewers read them;
+    an entry's text in the project is no document of the space, and nothing is proposed."""
+    admin = shared.person("admin", "kb.admin")
+    editor = shared.person("editor", "kb.editor")
+    viewer = shared.person("viewer", "kb.viewer")
+    space = _space(shared, "alpha")
+    kind = admin.makes_type(space.id, *F, name="Rule")
+    entry = editor.writes(space.id, kind, "First rule", note="Keep to the right.")
+    shared.settle()
+    for _ in range(3):
+        shared.round()
+    assert viewer.entry(entry["id"])["title"] == "First rule"
+    assert editor.entry(entry["id"])["sharing"] == []
+    found = viewer.ok("POST", "/v1/search", json={"query": "First rule"})
+    assert [e["id"] for e in found["entries"]] == [entry["id"]]
+    alone = viewer.ok("POST", "/v1/search", json={"query": "First rule", "shared": False})
+    assert alone["entries"] == []
+    # Its text is in the project, named by the entry: no document of the space.
+    named = {m.get("external_id") for m in _manifests(shared).values()}
+    assert entry["id"] in named
+    assert _docs(shared, "alpha") == {}
+    # Nobody without a role here reads it.
+    nobody = shared.person("nobody")
+    assert nobody.call("GET", f"/v1/entries/{entry['id']}").status_code == 404
+
+
 # A body each write route takes; any other is asked with the leavers' (recover).
 _BODIES: dict[str, Any] = {
     "PATCH /v1/spaces/{space_id}": {"name": "Mine"},
@@ -261,19 +301,36 @@ _BODIES: dict[str, Any] = {
 }
 
 
-# What kb's editors and administrators may do in a shared space: nothing else, and nobody else.
-_ADDS = {
-    "POST /v1/spaces/{space_id}/documents",
-    "POST /v1/spaces/{space_id}/pages",
-    "DELETE /v1/documents/{document_id}",
+# What changes a shared space itself, its members or its lending to agents: nobody's.
+_NOBODYS = {
+    "POST /v1/spaces/{space_id}/members/invitations",
+    "PUT /v1/spaces/{space_id}/members/{principal}",
+    "DELETE /v1/spaces/{space_id}/members/{principal}",
+    "DELETE /v1/spaces/{space_id}/members/invitations/{invitation}",
+    "POST /v1/spaces/{space_id}/members/invitations/{invitation}/resend",
+    "PATCH /v1/spaces/{space_id}",
+    "DELETE /v1/spaces/{space_id}",
+    "POST /v1/spaces/{space_id}/workspaces",
+    "POST /v1/leavers/{space_id}/recover",
+    "PUT /v1/spaces/{space_id}/agents",
 }
+# What kb's administrators alone do there: its types and publications.
+_ADMINS = {
+    "POST /v1/spaces/{space_id}/types",
+    "POST /v1/spaces/{space_id}/import/space",
+    "POST /v1/spaces/{space_id}/publications",
+    "POST /v1/spaces/{space_id}/publications/preview",
+}
+# Reading documents for entries, which its policy does not have it do.
+_POLICY = {"POST /v1/documents/{document_id}/extract"}
 
 
 def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(
     shared: Levels, pages: None
 ) -> None:
-    """Every route of a space or a document, asked of a shared one: nothing fails, nobody
-    changes anything, and whoever may not read it is told it does not exist."""
+    """Every route of a space or a document, asked of a shared one: nothing fails; kb's editors
+    write there, its administrators define and publish too, nobody changes the space itself;
+    whoever may not read it is told it does not exist."""
     from tests.test_kb_api_access import RULES
 
     levels = shared
@@ -308,13 +365,20 @@ def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(
                 r = person.call(method, path, json=None if method in ("GET", "DELETE") else body)
             told = (route, name, r.status_code, r.text[:200])
             assert r.status_code < 500, told
-            if route in _ADDS and name in ("editor", "admin", "everything"):
-                assert r.status_code in (202, 409), told  # 409: the page is there already
-            elif method != "GET":
+            writer = name in ("editor", "admin", "everything")
+            admin = name in ("admin", "everything")
+            if name in ("nobody", "curator"):
+                assert r.status_code == 404, told
+            elif method == "GET":
+                continue
+            elif route in _NOBODYS or name == "viewer" or (route in _ADMINS and not admin):
                 # Refused for what it would do, not for how it was asked.
                 assert r.status_code in (403, 404), told
-            elif name in ("nobody", "curator"):
-                assert r.status_code == 404, told
+            elif route in _POLICY:
+                assert r.status_code == 422, told
+            else:
+                # Theirs to do: refused, if at all, for what was asked (no such type, entry).
+                assert writer and r.status_code not in (403, 404) or "not_found" in r.text, told
     levels.settle()
     assert _space(levels, "alpha").status == "active"
     assert {d.name for d in _docs(levels, "alpha").values()} == {

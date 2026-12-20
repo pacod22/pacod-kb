@@ -104,7 +104,7 @@ def begin(
     space = visible(s, access, space_id)
     if not access.may_add_documents(space):
         raise not_allowed()
-    if space.kind == "shared" and (mode == "advanced" or entry_id is not None):
+    if space.kind == "shared" and mode == "advanced":
         # Its documents are read for searches only (pacod-main proposals/pacod-kb.md, policy).
         raise Refused(422, "not_here", "Documents here are not read for entries.")
     if replaces:

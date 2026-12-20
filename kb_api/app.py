@@ -678,6 +678,8 @@ async def extract_document(
         # A test's trial saves need what a reading's saves do.
         if not ask.access.may("write", space) or (test and not ask.access.kb_admin):
             raise not_allowed()
+        if space.kind == "shared":
+            raise Refused(422, "not_here", "Documents here are not read for entries.")
         if doc.entry_id is not None:
             raise Refused(422, "of_an_entry", "The files of an entry are not read for entries.")
         if doc.status != "ok":
@@ -1020,7 +1022,9 @@ async def search(body: Search, ask: Asks) -> dict[str, Any]:
 
     def _shown(s: Session) -> dict[str, Any]:
         reader = entries.Reader(s, ask.access)
-        exact = entries.by_words(s, chosen, body.query, body.top_k)
+        # The shared spaces' entries too, when the shared projects are searched.
+        also = spaces.shared(s, ask.access) if body.spaces is None and body.shared else []
+        exact = entries.by_words(s, [*chosen, *also], body.query, body.top_k)
         return {
             "entries": reader.many([e for e in exact if reader.may_read(e)]),
             "results": _results(s, reader, hits, space_of, {e.id for e in exact})[: body.top_k],

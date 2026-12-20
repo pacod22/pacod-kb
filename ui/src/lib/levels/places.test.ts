@@ -167,7 +167,7 @@ describe('sharedPlacesOf', () => {
 	};
 	const withShared = (shared_spaces = [alpha]) => ({ ...tree({ read: true }), shared_spaces });
 
-	it('makes each a place of its own, in no organisation, read only', () => {
+	it('makes each a place of its own, in no organisation, with the tabs its roles give', () => {
 		const [place] = sharedPlacesOf(withShared());
 		expect(place).toMatchObject({
 			id: 'spc_alpha',
@@ -181,7 +181,19 @@ describe('sharedPlacesOf', () => {
 		});
 		expect(place.organisation.name).toBe(SHARED_NAME);
 		expect(placeName(place)).toBe('Shared knowledge base / alpha');
-		expect(tabsOf(place).map((t) => t.key)).toEqual(['documents']);
+		// A viewer's: what it holds; kb's administrators' (define): its types too.
+		expect(tabsOf(place).map((t) => t.key)).toEqual(['overview', 'documents', 'published']);
+		const admin = {
+			...place,
+			space: { ...place.space, may: { ...place.space.may, define: true } }
+		};
+		expect(tabsOf(admin).map((t) => t.key)).toEqual([
+			'overview',
+			'documents',
+			'published',
+			'types',
+			'export'
+		]);
 		expect(tabsOf({ ...place, readable: false })).toEqual([]);
 	});
 

@@ -36,7 +36,7 @@
 {/snippet}
 
 {#snippet line(place: Place, name: string, note: string)}
-	<a href={at(`/spaces/${place.id}${place.kind === 'shared' ? '/documents' : ''}`)}>
+	<a href={at(`/spaces/${place.id}`)}>
 		<span class="spread">
 			<span class="row tight">
 				<KindIcon kind={place.kind} />

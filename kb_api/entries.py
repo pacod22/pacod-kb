@@ -98,7 +98,8 @@ class Reader:
 
     def __init__(self, s: Session, access: Access) -> None:
         self.s, self.access = s, access
-        self.spaces = {x.id: x for x in spaces.readable(s, access)}
+        # The levels' spaces and the shared ones: an entry of a shared space is its readers'.
+        self.spaces = {x.id: x for x in (*spaces.readable(s, access), *spaces.shared(s, access))}
         self._types: dict[str, EntryType] = {}
 
     def type(self, type_id: str) -> EntryType:
