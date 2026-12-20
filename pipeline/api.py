@@ -546,8 +546,8 @@ _API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 _PIPELINE_API_SECRET: str = os.environ.get("PIPELINE_API_SECRET", "")
 # kb-api's own key: the only one that reaches levels (pipeline/levels.py). Blank: none does.
 _PIPELINE_LEVELS_SECRET: str = os.environ.get("PIPELINE_LEVELS_SECRET", "")
-# kb-ui's key: the ordinary key's reach without its document writes (pipeline/levels.py).
-# Blank: kb-ui holds the ordinary key.
+# kb-ui's key: the ordinary key's reach (pipeline/levels.py), a key of its own so that either
+# can be changed alone. Blank: kb-ui holds the ordinary key.
 _PIPELINE_UI_SECRET: str = os.environ.get("PIPELINE_UI_SECRET", "")
 _DROPZONE_INTERVAL: int = max(0, int(os.environ.get("DROPZONE_INTERVAL_SECS", "10")))
 
@@ -625,13 +625,10 @@ async def _authenticate(
         raise HTTPException(status_code=400, detail="malformed X-KB-Actor")
     _current_actor.set(x_kb_actor)
     levels.set_caller(caller)
-    if caller == "ui":
+    if caller in levels.NO_DOCUMENT_WRITES:
         route = request.scope.get("route")
         if f"{request.method} {getattr(route, 'path', '')}" in levels.DOCUMENT_WRITES:
-            raise HTTPException(
-                status_code=403,
-                detail="kb-ui's key adds and removes no document: kb-api does (docs/levels.md)",
-            )
+            raise HTTPException(status_code=403, detail=levels.DOCUMENT_WRITES_REFUSED)
     if caller != "levels":
         await run_in_threadpool(_refuse_hidden, request)
 
@@ -859,8 +856,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     if not _PIPELINE_UI_SECRET:
         logger.warning(
-            "PIPELINE_UI_SECRET is empty: kb-ui holds the ordinary key, which adds and removes "
-            "documents. Set it (make setup generates one) and give it to kb-ui."
+            "PIPELINE_UI_SECRET is empty: kb-ui holds the ordinary key, and neither can be "
+            "changed without the other. Set it (make setup generates one) and give it to kb-ui."
         )
     elif _PIPELINE_UI_SECRET in (_PIPELINE_API_SECRET, _PIPELINE_LEVELS_SECRET):
         logger.error(

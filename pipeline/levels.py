@@ -3,12 +3,14 @@
 They are ordinary projects whose slug and Qdrant collection start with ``kbl_``; kb-api makes
 them and decides who reads them (docs/levels.md). The pipeline knows three callers:
 
-* **kb-api**, by ``PIPELINE_LEVELS_SECRET``: sees every project;
+* **kb-api**, by ``PIPELINE_LEVELS_SECRET``: sees every project, and alone adds, replaces,
+  copies or removes a document (:data:`DOCUMENT_WRITES`);
 * **the operator's scripts**, by ``PIPELINE_API_SECRET``: to them a level does not exist. They
-  cannot list, read, search, change or name one;
-* **kb-ui**, by ``PIPELINE_UI_SECRET``: sees what the scripts see, and adds, replaces, copies or
-  removes no document (:data:`DOCUMENT_WRITES`): people's documents go through kb-api. Without
-  that key kb-ui holds the scripts' (and a warning says so at start).
+  cannot list, read, search, change or name one, and they write no document: the operator's
+  tools (the CLI, the dropzone, URL watches) go through kb-api, with its operator key;
+* **kb-ui**, by ``PIPELINE_UI_SECRET``: reaches what the scripts reach (people's documents go
+  through kb-api). Without that key kb-ui holds the scripts' (and a warning says so at start):
+  two keys, so that either can be changed alone.
 
 The prefix alone decides, so nothing has to be looked up, and what a deleted level leaves
 behind (an orphaned document, an old job) stays hidden too. Who is asking is kept in a context
@@ -33,6 +35,8 @@ from pipeline.projects import Project, ProjectStore, _slug, is_level
 
 __all__ = [
     "DOCUMENT_WRITES",
+    "DOCUMENT_WRITES_REFUSED",
+    "NO_DOCUMENT_WRITES",
     "Caller",
     "VisibleDocuments",
     "VisibleProjects",
@@ -48,9 +52,15 @@ __all__ = [
 Caller = Literal["internal", "shared", "ui", "levels"]
 _CONFINED: tuple[Caller, ...] = ("shared", "ui")  # those to whom a level does not exist
 
-# The routes that add, replace, copy or remove a document: not kb-ui's (PIPELINE_UI_SECRET).
-# The operator's maintenance stays its: a URL watch's or the dropzone's run, a job's restart,
-# re-indexing, rebuilding, the Qdrant pages.
+# The routes that add, replace, copy or remove a document: kb-api's alone (pacod-main
+# proposals/pacod-kb.md, 6). The operator's maintenance stays the other keys': a URL watch's or
+# the dropzone's run (which send to kb-api), a job's restart, re-indexing, rebuilding, the Qdrant
+# pages.
+NO_DOCUMENT_WRITES: tuple[Caller, ...] = ("shared", "ui")
+DOCUMENT_WRITES_REFUSED = (
+    "Only kb-api adds and removes documents: kb-ui and the operator's tools go through it"
+    " (docs/levels.md)"
+)
 DOCUMENT_WRITES = frozenset(
     {
         "POST /ingest/url",

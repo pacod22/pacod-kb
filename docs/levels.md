@@ -50,9 +50,10 @@ what is in it, and its **Add documents** opens Ingest with the space chosen. Int
 files, a folder with everything in it, or web pages, one address a line, in Basic or Advanced
 mode ([entries.md](entries.md#reading-documents-for-entries)), with the shared projects' reading
 options, as the space's [policy](#a-spaces-policy) has it. A file's **New version** (on its
-page) replaces that file whatever the new one's name; it keeps its own name and folders. kb-ui
-writes no document to the pipeline: the operator's tools (the CLI, the dropzone, URL watches)
-still do, and what they add to a shared project shows in its space.
+page) replaces that file whatever the new one's name; it keeps its own name and folders. No one
+but kb-api writes a document to the pipeline: kb-ui sends people's, and the operator's tools
+(the CLI, the dropzone, URL watches) send theirs to a shared project's space
+([The operator's tools](#the-operators-tools)).
 
 **Documents** lists the shared project's documents and those of every space the person may read,
 each with **Where** it is. kb's administrators see every space's, other people's private spaces'
@@ -63,8 +64,9 @@ documents from kb-api, as the person, never from the pipeline
 
 **Spaces** also lists the shared projects, under **Shared knowledge base**, for those with one of
 kb's own roles: kb-api keeps a space of kind `shared` for each (`kb_api/shared.py`), with a
-document for each current version of what was added to the project elsewhere (the pipeline's
-tools), read from the pipeline every minute. kb's roles count there as a level's do
+document for each current version of what is in the project, read from the pipeline every
+minute: what was there before kb-api kept the space, or came back with an older backup, is
+adopted that way, with no one as who added it. kb's roles count there as a level's do
 ([Roles](#roles)): its `viewer`s read it; its `editor`s add, replace and erase its documents
 through kb-api like any space's, and write its entries; its `admin`s also make its types of
 entries, publish it to [every agent](agents.md#the-shared-knowledge-base) and set its policy.
@@ -199,22 +201,55 @@ to its owner from the start.
 A deleted account is reported to pacod-id as erased only once its last private space is gone.
 That makes it kb-api's task.
 
+## The operator's tools
+
+The pipeline's CLI (`kb ingest`), its dropzone and its URL watches add to the shared projects
+through kb-api too, at its `/v1/operator/…` routes, with kb-api's operator key
+`KB_OPERATOR_SECRET` (in `X-KB-Operator-Key`, and the tool's name in `X-KB-Tool`). kb-pipeline
+holds the key and kb-api checks it; `make setup` makes it. A request with it is the tool: in the
+shared spaces alone (never an organisation's, a workspace's or a private space) it lists, adds,
+replaces and erases documents as kb's administrators may, in Basic mode, as the space's
+[policy](#a-spaces-policy) says (its history and its reading options). It signs nobody in and
+reaches no other route. What a tool adds names it as who added it: `op_cli`, `op_dropzone` or
+`op_watch` (shown as The operator's CLI, The dropzone, A URL watch).
+
+- **`kb ingest`** adds a file or a web page to the shared space of `--project` (the default
+  project, when not given) and waits until it is read (`--no-wait` does not). `--replace` makes a
+  document of the same name its earlier version, `--replaces <name>` the document of that name;
+  `--doc-type` and `--trusted` are reading options.
+- **The dropzone** sends each file to the active project's space. A name the space has already
+  becomes a new version of it. A file moves to `done` once kb-api took it (how its reading went,
+  the space's Documents say), to `failed` when kb-api refused it, and stays while kb-api cannot
+  be asked.
+- **A URL watch** (`watch.json`) reads each source again as a new version of its page in the
+  active project's space; an unchanged page keeps its version. A page that went back to an
+  earlier text becomes a new version with that text. `kb watch` waits and says, for each, new,
+  updated, unchanged, review or error; a run from the Dashboard only sends, and the space's
+  Documents say the rest.
+
+Without the key, or while kb-api does not answer, the tools add nothing and say so (the
+pipeline warns at start when the dropzone has no key). The ingest jobs kb-api queues at the
+pipeline are its own: kb-ui's Jobs shows a dropzone scan or a watch run, and what each file or
+page became is in the space's Documents.
+
 ## How the pipeline keeps levels apart
 
 Each level is a pipeline project whose name starts with `kbl_`. The pipeline has three keys:
 
 | Key | Held by | Reaches |
 |---|---|---|
-| `PIPELINE_API_SECRET` | the operator's scripts | the shared projects |
-| `PIPELINE_UI_SECRET` | kb-ui | the shared projects, without adding, replacing, copying or removing a document |
-| `PIPELINE_LEVELS_SECRET` | kb-api | everything |
+| `PIPELINE_API_SECRET` | the operator's scripts | the shared projects, without adding, replacing, copying or removing a document |
+| `PIPELINE_UI_SECRET` | kb-ui | the same as the scripts' |
+| `PIPELINE_LEVELS_SECRET` | kb-api | everything; it alone writes documents |
 
-kb-ui adds and removes documents through kb-api, as the person, so its own key is refused the
-pipeline's document writes (`/ingest/*`, `DELETE /documents/{id}` and a document's `erase` and
-`copy`: `DOCUMENT_WRITES` in `pipeline/levels.py`) with 403. The operator's maintenance stays
-kb-ui's: a URL watch's or the dropzone's run, a job's restart, re-indexing, rebuilding, projects,
-settings and the Qdrant pages. `make setup` makes the key; until there is one, docker-compose.yml
-gives kb-ui the ordinary key, and the pipeline warns about it at start.
+Documents are added and removed through kb-api alone, for people and for
+[the operator's tools](#the-operators-tools), so the other two keys are refused the pipeline's
+document writes (`/ingest/*`, `DELETE /documents/{id}` and a document's `erase` and `copy`:
+`DOCUMENT_WRITES` in `pipeline/levels.py`) with 403. The operator's maintenance stays theirs: a
+URL watch's or the dropzone's run (which send to kb-api), a job's restart, re-indexing,
+rebuilding, projects, settings and the Qdrant pages. `make setup` makes kb-ui's key; until there
+is one, docker-compose.yml gives kb-ui the ordinary key, and the pipeline warns about it at
+start: the two reach the same, but neither can then be changed without the other.
 
 kb-api itself is reached only from the internal networks, and each request carries the signed-in
 person's own access token, or an agent's at `/mcp`.
@@ -224,7 +259,7 @@ and jobs answer 404 or are left out, and no project can be given such a name. kb
 leave the `kbl_` collections out too, for admins as well.
 
 - **The secrets must differ.** If the ordinary and the levels secret are the same, neither opens
-  a level. If kb-ui's is the ordinary one, it is the ordinary one, document writes and all; if
+  a level, and no document is written. If kb-ui's is the ordinary one, it is the ordinary one; if
   it is the levels one, kb-api reaches no level and writes no document. The pipeline says so in
   its log at start.
 - **Without `PIPELINE_LEVELS_SECRET` there are no levels.** Levels that already exist stay hidden.

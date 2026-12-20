@@ -146,6 +146,14 @@ def test_watched_pages_are_read_again_through_kb_api(
     old = next(m for d, m in _manifests(shared).items() if d.startswith(first[0]["doc_id"]))
     assert old["valid_until"] is not None  # the space keeps history
 
+    # Back to the first text: a new version with it, nothing reinstated.
+    web[policy] = "first"
+    back = watch_sources(wf, api, "alpha", within=60.0)
+    assert [r["status"] for r in back] == ["updated", "unchanged"]
+    current = _in_space(shared)[policy]["doc_id"]
+    assert current[:8] not in (first[0]["doc_id"], again[0]["new_doc_id"])
+    assert _manifests(shared)[current]["valid_until"] is None
+
     # A pipeline job does not wait for what it sends: the readings are jobs of its queue too.
     web[rules] = "second"
     sent = watch_sources(wf, api, "alpha")

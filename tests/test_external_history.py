@@ -142,7 +142,7 @@ def test_deleting_one_version_deletes_them_all(kb: Kb) -> None:
     v0, v1 = (external_version_id("alpha", "e-1", k) for k in range(2))
     _save(kb, "alpaca")
     _save(kb, "badger")
-    r = kb.client.delete(f"/documents/{v0}", params={"project": "alpha"}, headers=kb.key)
+    r = kb.delete(f"/documents/{v0}", project="alpha")
     assert r.status_code == 200, r.text
     assert set(r.json()["versions"]) == {v0, v1}
     assert _docs(kb) == {}

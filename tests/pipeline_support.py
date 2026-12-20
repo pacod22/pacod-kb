@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
 import uuid
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
@@ -29,13 +30,26 @@ from pipeline.vectorstore import QdrantVectorStore
 from tests.test_phase3 import MockEmbedder
 
 KEY = {"X-API-Key": "test-secret"}  # the operator's scripts' (and kb-ui's, without UI_KEY)
-UI_KEY = {"X-API-Key": "ui-secret"}  # kb-ui's: no document writes
-LEVELS_KEY = {"X-API-Key": "levels-secret"}  # kb-api's
+UI_KEY = {"X-API-Key": "ui-secret"}  # kb-ui's
+LEVELS_KEY = {"X-API-Key": "levels-secret"}  # kb-api's: the only one that writes documents
 _MISSING = object()
 
 
+def _writes(method: str, path: str) -> bool:
+    """Whether *path* is one of levels.DOCUMENT_WRITES."""
+    for name in levels.DOCUMENT_WRITES:
+        verb, template = name.split(" ", 1)
+        if verb == method and re.fullmatch(re.sub(r"\{[a-z_]+\}", "[^/]+", template), path):
+            return True
+    return False
+
+
 class Kb:
-    """The pipeline API with projects main (active), alpha and beta."""
+    """The pipeline API with projects main (active), alpha and beta.
+
+    Its calls go with :attr:`key`, but a document write goes as kb-api, which alone adds,
+    replaces, copies and removes documents (pipeline/levels.py): what a key may not write
+    tests ask with that key themselves (test_pipeline_ui_key.py)."""
 
     def __init__(self, client: TestClient, config: Any, store: Any, qdrant: Any) -> None:
         self.client, self.config, self.store, self.qdrant = client, config, store, qdrant
@@ -51,21 +65,30 @@ class Kb:
         finally:
             self.key = KEY
 
+    def _key(self, method: str, path: str) -> dict[str, str]:
+        return LEVELS_KEY if _writes(method, path) else self.key
+
     def get(self, path: str, **params: Any) -> httpx.Response:
         return self.client.get(path, params=params, headers=self.key)
 
     def post(self, path: str, json: Any = None, **params: Any) -> httpx.Response:
-        return self.client.post(path, json=json, params=params, headers=self.key)
+        return self.client.post(path, json=json, params=params, headers=self._key("POST", path))
+
+    def delete(self, path: str, **params: Any) -> httpx.Response:
+        return self.client.delete(path, params=params, headers=self._key("DELETE", path))
 
     def upload(self, text: str, name: str = "note.md", **form: Any) -> httpx.Response:
         return self.client.post(
-            "/ingest/file", files={"file": (name, text.encode())}, data=form, headers=self.key
+            "/ingest/file", files={"file": (name, text.encode())}, data=form, headers=LEVELS_KEY
         )
 
     def job(self, response: httpx.Response) -> dict[str, Any]:
-        """The finished job a request queued (the test job queue runs inline)."""
+        """The finished job a request queued (the test job queue runs inline), read as kb-api,
+        which sees every job: what a key may see of them is test_levels_confinement.py's."""
         assert response.status_code == 200, response.text
-        job: dict[str, Any] = self.get(f"/jobs/{response.json()['job_id']}").json()
+        job: dict[str, Any] = self.client.get(
+            f"/jobs/{response.json()['job_id']}", headers=LEVELS_KEY
+        ).json()
         return job
 
     def result(self, response: httpx.Response) -> dict[str, Any]:

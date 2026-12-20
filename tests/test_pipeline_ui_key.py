@@ -1,7 +1,7 @@
 """kb-ui's own key, ``PIPELINE_UI_SECRET`` (pipeline/levels.py): what the operator's scripts'
-key reaches, without adding, replacing, copying or removing a document. People's documents go
-through kb-api (pacod-main proposals/pacod-kb.md, section 5); the operator's maintenance stays
-kb-ui's."""
+key reaches. Neither adds, replaces, copies or removes a document: kb-api alone does, for people
+and for the operator's tools (pacod-main proposals/pacod-kb.md, sections 5 and 6); the
+operator's maintenance stays kb-ui's."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from tests.test_levels_confinement import (
 )
 from tests.test_levels_confinement import level as level  # noqa: F401 - the fixture
 
-REFUSED = "kb-ui's key adds and removes no document"
+REFUSED = levels.DOCUMENT_WRITES_REFUSED
 
 
 def _main(kb: Kb) -> list[tuple[str, Any]]:
@@ -54,15 +54,16 @@ def test_each_document_write_is_a_route() -> None:
     assert ingests and ingests <= levels.DOCUMENT_WRITES
 
 
-def test_kb_uis_key_writes_no_document(kb: Kb, level: dict[str, Any]) -> None:
+def test_only_kb_apis_key_writes_documents(kb: Kb, level: dict[str, Any]) -> None:
     (doc,) = [d for d, _ in _main(kb)]
     before = _main(kb)
-    for name in sorted(levels.DOCUMENT_WRITES):
-        r = _ask(kb, name, UI_KEY, level, doc)
-        assert r.status_code == 403 and REFUSED in r.text, (name, r.status_code, r.text)
+    for key in (UI_KEY, KEY):
+        for name in sorted(levels.DOCUMENT_WRITES):
+            r = _ask(kb, name, key, level, doc)
+            assert r.status_code == 403 and REFUSED in r.text, (name, r.status_code, r.text)
     assert _main(kb) == before
-    # The scripts' key still does: the first of them adds one.
-    r = _ask(kb, "POST /ingest/text", KEY, level, doc)
+    # kb-api's does: the first of them adds one.
+    r = _ask(kb, "POST /ingest/text", LEVELS_KEY, level, doc)
     assert r.status_code == 200, r.text
     kb.result(r)
     assert len(_main(kb)) == 2

@@ -19,6 +19,7 @@ from pipeline.vectorstore import QdrantVectorStore
 from tests.test_phase3 import MockEmbedder
 
 KEY = {"X-API-Key": "test-secret"}
+LEVELS_KEY = {"X-API-Key": "levels-secret"}  # kb-api's, which alone writes documents
 _MISSING = object()
 
 
@@ -43,6 +44,7 @@ def env(config: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, Any]
 
     _CACHE.clear()
     monkeypatch.setattr(api, "_PIPELINE_API_SECRET", "test-secret")
+    monkeypatch.setattr(api, "_PIPELINE_LEVELS_SECRET", "levels-secret")
     monkeypatch.setattr(api.app.router, "lifespan_context", _noop)
 
     registry = ProjectRegistry(config.kb_root)
@@ -152,19 +154,20 @@ def test_writes_wait_for_a_project_while_an_unowned_collection_is_active(
     assert r.status_code == 200, r.text
     assert r.json()["active_project"] == "alpha"  # selecting it did not pick a project
 
-    for path, kwargs in (
-        ("/ingest/url", {"json": {"url": "https://example.com/a"}}),
-        ("/dropzone/scan", {}),
-        ("/watch", {}),
-        ("/reindex/abc", {}),
-        ("/ingest/file", {"files": {"file": ("n.md", b"# N\n\nbody\n", "text/markdown")}}),
+    note = {"file": ("n.md", b"# N\n\nbody\n", "text/markdown")}
+    for path, key, kwargs in (
+        ("/ingest/url", LEVELS_KEY, {"json": {"url": "https://example.com/a"}}),
+        ("/dropzone/scan", KEY, {}),
+        ("/watch", KEY, {}),
+        ("/reindex/abc", KEY, {}),
+        ("/ingest/file", LEVELS_KEY, {"files": note}),
     ):
-        r = client.post(path, headers=KEY, **kwargs)
+        r = client.post(path, headers=key, **kwargs)
         assert r.status_code == 409, (path, r.text)
         assert "belongs to no project" in r.json()["detail"]
 
     assert client.post("/settings", json={"active_project": "alpha"}, headers=KEY).is_success
-    r = client.post("/ingest/url", json={"url": "https://example.com/a"}, headers=KEY)
+    r = client.post("/ingest/url", json={"url": "https://example.com/a"}, headers=LEVELS_KEY)
     assert r.status_code == 200, r.text
 
 

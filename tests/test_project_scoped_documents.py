@@ -18,7 +18,7 @@ import pytest
 from pipeline import api
 from pipeline.doc_ids import external_doc_id, project_doc_id
 from pipeline.parsers import web
-from tests.pipeline_support import KEY, Kb
+from tests.pipeline_support import Kb
 
 
 def _stored(kb: Kb, collection: str) -> set[str]:
@@ -55,7 +55,7 @@ def test_deleting_one_copy_leaves_the_other(kb: Kb) -> None:
     first = kb.result(kb.upload(DOC, project="alpha"))["doc_id"]
     kb.result(kb.upload(DOC, project="beta"))
     # Deleted while another project is active: its own collection is the one cleaned.
-    assert kb.client.delete(f"/documents/{first}", headers=KEY).status_code == 200
+    assert kb.delete(f"/documents/{first}").status_code == 200
     assert kb.qdrant.count("alpha").count == 0
     assert "zebra" in kb.found("beta")
     # The remaining copy is recognised, not added a second time under the freed id.
@@ -98,8 +98,9 @@ def test_unknown_project_is_404_and_queues_nothing(kb: Kb) -> None:
 
 def test_restarted_job_goes_to_its_own_project(kb: Kb) -> None:
     job = kb.job(kb.upload(DOC, project="alpha"))
-    kb.client.delete(f"/documents/{job['result']['doc_id']}", headers=KEY)
-    kb.result(kb.post(f"/jobs/{job['job_id']}/restart"))
+    kb.delete(f"/documents/{job['result']['doc_id']}")
+    with kb.as_kb_api():  # whose job it is
+        kb.result(kb.post(f"/jobs/{job['job_id']}/restart"))
     assert (kb.qdrant.count("alpha").count, kb.qdrant.count("main").count) == (1, 0)
 
 
@@ -120,7 +121,7 @@ def test_documents_are_only_reachable_through_their_project(kb: Kb) -> None:
     for path in ("", "/download/original", "/download/markdown"):
         assert kb.get(f"/documents/{doc_id}{path}", project="alpha").status_code == 200
         assert kb.get(f"/documents/{doc_id}{path}", project="beta").status_code == 404
-    r = kb.client.delete(f"/documents/{doc_id}", params={"project": "beta"}, headers=KEY)
+    r = kb.delete(f"/documents/{doc_id}", project="beta")
     assert r.status_code == 404
     assert kb.get(f"/documents/{doc_id}", project="alpha").status_code == 200
 
@@ -264,7 +265,8 @@ def test_no_ai_keeps_a_document_from_every_provider(
         )
     )
     assert job["status"] == "done", job
-    kb.job(kb.post(f"/jobs/{job['job_id']}/restart"))
+    with kb.as_kb_api():  # whose job it is
+        kb.job(kb.post(f"/jobs/{job['job_id']}/restart"))
     assert bool(asked) is not no_ai, asked
 
 
@@ -272,6 +274,7 @@ def test_the_jobs_record_holds_no_text(kb: Kb) -> None:
     job = kb.job(kb.text("e-1", "a private remark", title="About Jane"))
     assert job["params"] == {
         "project": "alpha", "external_id": "e-1", "doc_id": external_doc_id("alpha", "e-1"),
+        "level": True,  # kb-api queued it
     }
     assert "private" not in str(job) and "Jane" not in str(job)
 
@@ -565,7 +568,7 @@ def test_erasing_removes_the_document_and_its_traces(kb: Kb) -> None:
 def test_erasing_waits_its_turn(kb: Kb, monkeypatch: pytest.MonkeyPatch) -> None:
     doc_id = kb.result(kb.text("e-1", "alpaca"))["doc_id"]
     api._create_job("ingest_url", {})  # queued, not finished
-    assert kb.client.delete(f"/documents/{doc_id}", headers=KEY).status_code == 409
+    assert kb.delete(f"/documents/{doc_id}").status_code == 409
     kb.result(kb.post(f"/documents/{doc_id}/erase", project="alpha"))
     assert kb.found("alpha") == ""
 
