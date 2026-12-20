@@ -38,7 +38,9 @@ A shared project's space ([levels.md](levels.md#adding-documents-and-the-list-of
 page Published too, where kb's `admin`s publish as curators do. What they publish there every
 agent of every organisation reads, after what its own levels publish: kb's common knowledge. No
 role at pacod-id is needed for it, and none can keep an agent from it. The documents taken in from
-the project are published like the others. In the tools' answers its publications come `from`
+the project are published like the others, those added with the security scan skipped
+(`--trusted`) or switched off among them: kb does not know them apart, and kb's administrators
+decide what is published. In the tools' answers its publications come `from`
 "Shared knowledge base / *the project's space*" and are marked `common`. They are not announced
 on [pacod-broker](#announcing-on-pacod-broker), whose announcements are an organisation's.
 

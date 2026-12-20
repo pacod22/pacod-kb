@@ -13,6 +13,8 @@ from kb_api.repeating import Repeating
 from kb_api.settings import Broker, Settings
 from tests.levels_support import ORG, Levels, Person
 from tests.test_kb_api_entries import CITY, DOUBTFUL, PHONE
+from tests.test_kb_api_shared import F, _space, _upload
+from tests.test_kb_api_shared import shared as shared  # noqa: F401 - the fixture
 
 pytestmark = pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
 
@@ -171,6 +173,25 @@ def test_each_organisation_sees_its_own(
     }
     keys = [r["key"] for r in broker.there.values()]
     assert len(keys) == len(set(keys))
+
+
+def test_what_a_shared_space_publishes_is_no_organisations_to_announce(
+    shared: Levels, announcer: Announcer, broker: FakeBroker, curator: Person, acme: str,
+) -> None:  # fmt: skip
+    """Every agent reads it (pacod-main proposals/pacod-kb.md, phase 5); the broker's
+    announcements are each an organisation's, so it is not among them, nor keeps theirs away."""
+    admin = shared.person("admin", "kb.admin")
+    _upload(shared, f"The {SECRET}.", "bird.md")
+    shared.settle()
+    space = _space(shared, "alpha")
+    kind = admin.makes_type(space.id, *F, name="Rule")
+    admin.writes(space.id, kind, "Keep right", note="Keep to the right.")
+    shared.settle()
+    admin.publishes(space.id, "Common rules")
+    curator.publishes(acme, "Wide")
+    _round(shared, announcer)
+    assert set(broker.there) == {"Knowledge of Acme", "Wide"}
+    assert "Rules" not in json.dumps(broker.leases)
 
 
 def test_it_is_announced_again_only_when_something_changed(

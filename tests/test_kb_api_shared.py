@@ -599,3 +599,27 @@ def test_every_agent_reads_what_kb_admins_publish_of_a_shared_space(shared: Leve
     listed = admin.ok("GET", f"/v1/spaces/{space.id}/publications")
     assert [p["id"] for p in listed["publications"]] == [made]
     assert listed["may"] is True and listed["scope"] == ""
+    # Changed and withdrawn by kb's administrators alone; the others told no, or nothing.
+    people = {
+        "editor": (shared.person("editor", "kb.editor"), 403),
+        "viewer": (shared.person("viewer", "kb.viewer"), 403),
+        "member": (shared.person("member", "kb.org_member", *shared.at()), 404),
+    }
+    path = f"/v1/publications/{made}"
+    version = admin.ok("GET", path)["version"]
+    body = {"title": "Birds", "rule": {"items": [bird.id]}, "version": version}
+    item = {"id": right["id"], "how": "in"}
+    for name, (person, refused) in people.items():
+        assert person.call("GET", path).status_code == (404 if refused == 404 else 200), name
+        for method, route, sent in (
+            ("PUT", path, body), ("POST", f"{path}/items", item), ("DELETE", path, None),
+        ):  # fmt: skip
+            r = person.call(method, route, json=sent)
+            assert r.status_code == refused, (name, method, route, r.text)
+    assert admin.call("PUT", path, json=body).status_code == 200
+    assert admin.ok("GET", path)["title"] == "Birds"
+    shared.settle()
+    assert agents[0].titles() == ["bird.md"]
+    assert admin.call("DELETE", path).status_code == 200
+    for agent in agents:
+        assert agent.ask("catalogue")["publications"] == []
