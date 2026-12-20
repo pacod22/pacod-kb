@@ -141,6 +141,21 @@ def external_versions(
         out.append((doc_id, found[0], found[1]))
 
 
+def external_history(
+    project: str, external_id: str, config: Config, store: DocumentStore | None
+) -> list[tuple[str, dict[str, Any], Path | None]]:
+    """:func:`external_versions`, and before them the document of no name its first version
+    superseded, when it did: one taken into a space from a shared project and then replaced
+    there (kb_api/shared.py). What goes with the document goes with it: when it is erased,
+    and when a version is indexed (superseded)."""
+    versions = external_versions(project, external_id, config, store)
+    prior = str(versions[0][1].get("supersedes") or "") if versions else ""
+    found = _existing(prior, config, store) if prior else None
+    if found is None or found[0].get("external_id"):
+        return versions
+    return [(prior, found[0], found[1]), *versions]
+
+
 def current_external(
     project: str, external_id: str, config: Config, store: DocumentStore | None
 ) -> tuple[str, tuple[dict[str, Any], Path | None] | None]:
@@ -299,13 +314,15 @@ def ingest_document(
     (required): ingesting it again replaces the document instead of adding one.
     *keep_history* — with *external_id*: a changed document becomes a new version, with an id
     of its own (``external_version_id``) and ``supersedes`` the current one, which the caller
-    then supersedes once the new one is indexed (``_do_index``), as on the shared path.
+    then supersedes once the new one is indexed, as on the shared path. *supersedes* with it:
+    a document of no name of the project that the first version takes the place of (ignored once
+    there is one).
     """
     if external_id is not None:
         check_external_id(external_id)
         if not project:
             raise ValueError("external_id needs a project")
-        if supersedes:
+        if supersedes and not keep_history:
             raise ValueError("a document with an external_id names its versions itself")
     elif keep_history:
         raise ValueError("keep_history needs an external_id")
@@ -341,6 +358,13 @@ def ingest_document(
     if external_id is not None:
         versions = external_versions(str(project), external_id, config, store)
         doc_id, replaces = current_external(str(project), external_id, config, store)
+        if versions:
+            supersedes = None  # its own versions say what it supersedes
+        elif supersedes:
+            # Its first version takes the place of a document of no name of this project.
+            prior = _existing(supersedes, config, store)
+            if prior is None or prior[0].get("external_id") or prior[0].get("project") != project:
+                raise ValueError("supersedes: no document of this project without a name")
         if replaces is not None and _unchanged(
             replaces[0],
             source_sha256=content_sha256,

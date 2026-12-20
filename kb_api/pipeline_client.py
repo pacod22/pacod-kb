@@ -26,6 +26,39 @@ _PAGE_SECS = 60.0
 _RECORD_SECS = 3.0
 
 
+@dataclass(frozen=True)
+class SharedOptions:
+    """How a document of a shared space is read, as kb-ui offered it for the shared projects:
+    kept with its history, and *supersedes* (a document of no name it takes the place of)."""
+
+    doc_type: str = "generic"
+    llm_convert: bool | None = None
+    validate_language: bool | None = None
+    trusted: bool = False
+    json_convert: bool = True
+    supersedes: str = ""
+
+    def fields(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "keep_history": True,
+            "doc_type": self.doc_type,
+            "trusted": self.trusted,
+            "json_convert": self.json_convert,
+        }
+        if self.llm_convert is not None:
+            out["llm_convert"] = self.llm_convert
+        if self.validate_language is not None:
+            out["validate_language"] = self.validate_language
+        if self.supersedes:
+            out["supersedes"] = self.supersedes
+        return out
+
+
+def _form_value(value: Any) -> str:
+    """A form field as the pipeline's form reads it."""
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
 class PipelineRefused(Exception):  # noqa: N818 - an answer
     """The pipeline answered *status*."""
 
@@ -127,24 +160,36 @@ class Pipeline:
         *,
         no_ai: bool,
         actor: str,
+        shared: SharedOptions | None = None,
     ) -> tuple[str, str]:
-        """Ingest a file: the job's id and the document's."""
+        """Ingest a file: the job's id and the document's (as queued: the job's result says
+        which it became). *shared*: a shared space's, kept with its history."""
         form = {"project": project, "external_id": external_id, "no_ai": str(no_ai).lower()}
+        if shared is not None:
+            form.update({k: _form_value(v) for k, v in shared.fields().items()})
         answer = await self._call(
             "POST", "/ingest/file", files={"file": (name, file)}, data=form, actor=actor
         )
         return str(answer["job_id"]), str(answer["doc_id"])
 
     async def send_url(
-        self, project: str, external_id: str, url: str, *, no_ai: bool, actor: str
+        self,
+        project: str,
+        external_id: str,
+        url: str,
+        *,
+        no_ai: bool,
+        actor: str,
+        shared: SharedOptions | None = None,
     ) -> tuple[str, str]:
         """Ingest a web page, fetched from public addresses only."""
-        body = {
+        body: dict[str, Any] = {
             "url": url,
             "project": project,
             "external_id": external_id,
             "no_ai": no_ai,
             "public_only": True,
+            **(shared.fields() if shared is not None else {}),
         }
         answer = await self._call("POST", "/ingest/url", json=body, actor=actor)
         return str(answer["job_id"]), str(answer["doc_id"])

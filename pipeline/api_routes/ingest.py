@@ -106,8 +106,9 @@ def _check_external(
     check_external_id(external_id)
     if not project:
         raise ValueError("external_id needs a project")
-    if supersedes:
-        # Its versions are its own: keep_history supersedes the current one.
+    if supersedes and not keep_history:
+        # Its versions are its own: keep_history supersedes the current one, and its first
+        # version may take the place of a document of no name.
         raise ValueError("a document with an external_id names its versions itself")
     if skip_index:
         # Its old chunks would keep answering searches for a text that is gone.
@@ -158,11 +159,11 @@ def _settle_versions(
     that is indexed makes up for it."""
     if not params.get("external_id") or not chunks:
         return
-    from pipeline.acquisition import external_versions
+    from pipeline.acquisition import external_history
     from pipeline.versioning import supersede_document
 
     _store = store if config.storage_backend == "database" else None
-    versions = external_versions(str(params["project"]), str(params["external_id"]), config, _store)
+    versions = external_history(str(params["project"]), str(params["external_id"]), config, _store)
     stale = [v for v, manifest, _f in versions if v != doc_id and not manifest.get("valid_until")]
     if not stale:
         return
@@ -254,7 +255,7 @@ def _run_ingest_url(
                 config,
                 embedder,
                 vector_store,
-                params["supersedes"],
+                None if params.get("external_id") else params["supersedes"],
                 store=_store,
                 doc_id=doc_id,
                 progress_cb=_job_progress_cb(job_id),
@@ -450,7 +451,7 @@ def _run_ingest_file(
                     config,
                     embedder,
                     vector_store,
-                    params["supersedes"],
+                    None if params.get("external_id") else params["supersedes"],
                     store=_store,
                     doc_id=doc_id,
                     progress_cb=_job_progress_cb(job_id),

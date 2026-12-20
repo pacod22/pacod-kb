@@ -117,7 +117,7 @@ class Access:
         if space.status != "active":
             return False
         if space.kind == "shared":
-            # Read only for now: kb-ui still adds to the shared projects itself.
+            # Read; adding documents is may_add_documents', and nothing else is anyone's.
             return action == "read" and self.reads_shared
         if space.kind == "private":
             return (
@@ -128,6 +128,16 @@ class Access:
         level = "org" if space.kind == "organisation" else "workspace"
         permission = f"kb.{level}.{_PERMISSIONS.get(action, action)}"
         return self._catalog.allowed(self._subject, permission, path_of(space))
+
+    def may_add_documents(self, space: Space) -> bool:
+        """Whether they may add, replace and erase the space's documents (no entries, no
+        files of entries): who may ``write`` there; in a shared space, kb's editors and
+        administrators, who may do nothing else there (``write`` stays theirs to refuse)."""
+        if space.kind == "shared":
+            return space.status == "active" and self._catalog.allowed(
+                self._subject, "kb.docs.write", (PLATFORM,)
+            )
+        return self.may("write", space)
 
     def may_make_workspaces(self, organisation: Space) -> bool:
         return self.may("curate", organisation)

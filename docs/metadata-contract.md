@@ -78,7 +78,10 @@ A document's id is the SHA-256 of its source bytes, with two exceptions (`pipeli
   last. The same content again makes no version (the job's result names the current one, where
   the queued answer had named the next). A version held back by the security scan, or with no
   text, supersedes nothing; the next one that is indexed supersedes every earlier version still
-  current. Deleting or erasing any version (`DELETE /documents/{id}`,
+  current. With `keep_history`, `supersedes` may name a document of no name of the same project
+  that the first version takes the place of (a shared project's document taken into a space and
+  replaced there); it is then part of the document's history, and goes with it when it is
+  erased. Once there is a version, `supersedes` is ignored. Deleting or erasing any version (`DELETE /documents/{id}`,
   `POST /documents/{id}/erase`) takes them all, and erasing also takes what every job that saved
   the document kept.
 

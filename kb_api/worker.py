@@ -283,6 +283,7 @@ class Worker:
             return
         job = await self._pipeline.job(doc.job_id)
         status, error, title = "failed", "", ""
+        found: dict[str, str] = {}
         if job is None and doc.copy_of:
             await self._settle(doc, job_id="")
             raise PipelineRefused(0, "the pipeline was restarted")  # copied again, after a while
@@ -295,7 +296,11 @@ class Worker:
             if error == "interrupted by restart":
                 error = INTERRUPTED
         else:
-            stored = await self._pipeline.document(project, doc.doc_id)
+            # Which document it became: queued, the pipeline named the one it was to be; a
+            # document kept with its history (a shared space's) stays the version it was when
+            # the content turns out the same.
+            made = str((job.get("result") or {}).get("doc_id") or "") or doc.doc_id
+            stored = await self._pipeline.document(project, made)
             manifest = (stored or {}).get("manifest") or {}
             title = str(manifest.get("title") or "")
             if manifest.get("status") not in (None, "", "ok"):
@@ -304,9 +309,10 @@ class Worker:
                 status = "ok"
             else:
                 error = "No text was found in it."
+            found["doc_id"] = made
 
         done = {"status": status, "error": error[:ERROR_MAX], "copy_of": None, "copy_stamp": ""}
-        await self._settle(doc, **done, **({"title": title} if title else {}))
+        await self._settle(doc, **done, **found, **({"title": title} if title else {}))
         if job is not None:
             await self._pipeline.forget_job(doc.job_id)
 

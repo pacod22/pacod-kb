@@ -24,7 +24,12 @@ def shared(levels: Levels, monkeypatch: pytest.MonkeyPatch) -> Levels:
 
 
 def _space(levels: Levels, project: str) -> Space:
-    return next(x for x in levels.rows() if x.kind == "shared" and x.project == project)
+    """The project's shared space: after kb-api's first reading of the projects, if need be."""
+    found = [x for x in levels.rows() if x.kind == "shared" and x.project == project]
+    if not found:
+        levels.settle()
+        found = [x for x in levels.rows() if x.kind == "shared" and x.project == project]
+    return found[0]
 
 
 def _docs(levels: Levels, project: str) -> dict[str, Document]:
@@ -125,7 +130,13 @@ def test_a_removed_project_takes_its_space_but_is_never_erased_by_kb_api(
     assert all(d.space_id != space.id for d in shared.rows(Document))
 
 
-def test_shared_spaces_are_read_only(shared: Levels) -> None:
+@pytest.fixture()
+def pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    page = b"<html><title>Page</title><body><p>A web page.</p></body></html>"
+    monkeypatch.setattr("pipeline.parsers.web._browser_fetch", lambda _url, **_: page)
+
+
+def test_editors_add_and_erase_documents_and_nothing_else(shared: Levels, pages: None) -> None:
     people = _people(shared)
     _upload(shared, "Text.", "a.md")
     shared.settle()
@@ -133,15 +144,19 @@ def test_shared_spaces_are_read_only(shared: Levels) -> None:
     doc = _docs(shared, "alpha")["a.md"]
     for name, person in people.items():
         readers = name in ("viewer", "editor", "admin")
+        writers = name in ("editor", "admin")
         for path in (f"/v1/spaces/{space.id}", f"/v1/documents/{doc.id}"):
             assert person.call("GET", path).status_code == (200 if readers else 404), name
         refused = 403 if readers else 404
+        added = [
+            person.add(space.id, "New.", name=f"{name}.md"),
+            person.post(f"/v1/spaces/{space.id}/pages", {"url": f"https://example.com/{name}"}),
+        ]
+        for r in added:
+            assert r.status_code == (202 if writers else refused), (name, r.request.url, r.text)
         asked = [
-            person.add(space.id, "New."),
-            person.post(f"/v1/spaces/{space.id}/pages", {"url": "https://example.com/x"}),
             person.call("PATCH", f"/v1/spaces/{space.id}", json={"name": "Mine"}),
             person.call("DELETE", f"/v1/spaces/{space.id}"),
-            person.call("DELETE", f"/v1/documents/{doc.id}"),
             person.post(f"/v1/documents/{doc.id}/extract", {}),
             person.post(f"/v1/spaces/{space.id}/types", {"name": "N", "plural": "N", "fields": F}),
             person.post(
@@ -151,8 +166,21 @@ def test_shared_spaces_are_read_only(shared: Levels) -> None:
         ]
         for r in asked:
             assert r.status_code == refused, (name, r.request.method, r.request.url, r.text)
+        # Not read for entries here: no Advanced mode, whoever asks.
+        advanced = person.add(space.id, "New.", name=f"{name}-adv.md", mode="advanced")
+        assert advanced.status_code == (422 if writers else refused), (name, advanced.text)
+        erased = person.call("DELETE", f"/v1/documents/{doc.id}")
+        assert erased.status_code == (202 if writers else refused), (name, erased.text)
     shared.settle()
-    assert set(_docs(shared, "alpha")) == {"a.md"}
+    # The one taken in from the project is erased there too; what the editors added is theirs.
+    added = {d.name: d for d in _docs(shared, "alpha").values()}
+    assert set(added) == {
+        "editor.md", "admin.md", "https://example.com/editor", "https://example.com/admin"
+    }
+    assert {d.added_by for d in added.values()} == {people["editor"].sub, people["admin"].sub}
+    assert all(d.status == "ok" for d in added.values())
+    manifests = shared.kb.get("/documents", project="alpha").json()["documents"]
+    assert doc.doc_id not in {m["doc_id"] for m in manifests}
     assert _space(shared, "alpha").status == "active"
 
 
@@ -230,7 +258,17 @@ _BODIES: dict[str, Any] = {
 }
 
 
-def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(shared: Levels) -> None:
+# What kb's editors and administrators may do in a shared space: nothing else, and nobody else.
+_ADDS = {
+    "POST /v1/spaces/{space_id}/documents",
+    "POST /v1/spaces/{space_id}/pages",
+    "DELETE /v1/documents/{document_id}",
+}
+
+
+def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(
+    shared: Levels, pages: None
+) -> None:
     """Every route of a space or a document, asked of a shared one: nothing fails, nobody
     changes anything, and whoever may not read it is told it does not exist."""
     from tests.test_kb_api_access import RULES
@@ -239,6 +277,7 @@ def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(shared: Leve
     levels.add_organisation()
     people = {
         "viewer": levels.person("viewer", "kb.viewer"),
+        "editor": levels.person("editor", "kb.editor"),
         "admin": levels.person("admin", "kb.admin"),
         "everything": levels.person("everything", "kb.admin"),
         "nobody": levels.person("nobody"),
@@ -257,21 +296,27 @@ def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(shared: Leve
             invitation="inv_none", proposal_id="prp_none",
         )  # fmt: skip
         body = _BODIES.get(route, {"space": space.id, "ids": ["doc_none"]})
+        if route == "POST /v1/spaces/{space_id}/pages":
+            body = {"url": "https://example.com/page"}
         for name, person in people.items():
             if route == "POST /v1/spaces/{space_id}/documents":
-                r = person.add(space.id, "New.")
+                r = person.add(space.id, "New.", name=f"{name}.md")
             else:
                 r = person.call(method, path, json=None if method in ("GET", "DELETE") else body)
             told = (route, name, r.status_code, r.text[:200])
             assert r.status_code < 500, told
-            if method != "GET":
+            if route in _ADDS and name in ("editor", "admin", "everything"):
+                assert r.status_code in (202, 409), told  # 409: the page is there already
+            elif method != "GET":
                 # Refused for what it would do, not for how it was asked.
                 assert r.status_code in (403, 404), told
             elif name in ("nobody", "curator"):
                 assert r.status_code == 404, told
     levels.settle()
-    assert set(_docs(levels, "alpha")) == {"a.md"}
     assert _space(levels, "alpha").status == "active"
+    assert {d.name for d in _docs(levels, "alpha").values()} == {
+        "editor.md", "admin.md", "everything.md", "https://example.com/page"
+    }
 
 
 def test_a_named_document_kept_with_its_history_is_one_row(shared: Levels) -> None:
@@ -290,3 +335,128 @@ def test_a_named_document_kept_with_its_history_is_one_row(shared: Levels) -> No
     assert (again["note.md"].id, again["note.md"].doc_id) == (
         row.id, external_version_id("alpha", "n-1", 1),
     )  # fmt: skip
+
+
+# ---- adding through kb-api (phase 3) ------------------------------------------------------
+
+
+def _manifests(levels: Levels, project: str = "alpha") -> dict[str, dict[str, Any]]:
+    answer = levels.kb.get("/documents", project=project).json()["documents"]
+    return {str(m["doc_id"]): m for m in answer}
+
+
+def _texts(levels: Levels, **body: Any) -> str:
+    hits = levels.kb.search("words", targets=[{"project": "alpha"}], **body)
+    return "\n".join(h["text"] for h in hits)
+
+
+def test_an_editors_document_keeps_its_history(shared: Levels) -> None:
+    from pipeline.doc_ids import external_version_id
+
+    editor = shared.person("editor", "kb.editor")
+    space = _space(shared, "alpha")
+    r = editor.add(space.id, "First words.", name="n.md", doc_type="note", llm_convert="false")
+    assert r.status_code == 202, r.text
+    shared.settle()
+    row = _docs(shared, "alpha")["n.md"]
+    v0, v1 = (external_version_id("alpha", row.id, k) for k in range(2))
+    assert (row.doc_id, row.status, row.added_by) == (v0, "ok", editor.sub)
+    assert _manifests(shared)[v0]["doc_type"] == "note"  # the option reached the pipeline
+    for _ in range(3):  # the project's reading leaves it alone
+        shared.round()
+    assert list(_docs(shared, "alpha")) == ["n.md"]
+
+    # Replaced: a new version, the one before kept as history.
+    assert editor.add(space.id, "Second words.", name="n.md", replace="true").status_code == 202
+    shared.settle()
+    again = _docs(shared, "alpha")
+    assert list(again) == ["n.md"] and (again["n.md"].id, again["n.md"].doc_id) == (row.id, v1)
+    assert _manifests(shared)[v0]["valid_until"] is not None
+    now, everything = _texts(shared), _texts(shared, include_historical=True)
+    assert "Second" in now and "First" not in now and "First" in everything
+
+    # The same again: no version, and the row says which one it is.
+    assert editor.add(space.id, "Second words.", name="n.md", replace="true").status_code == 202
+    shared.settle()
+    assert _docs(shared, "alpha")["n.md"].doc_id == v1
+    assert set(_manifests(shared)) == {v0, v1}
+
+
+def test_replacing_a_document_taken_in_from_the_project(shared: Levels) -> None:
+    """The first version kb-api makes of it takes its place: one row, the old one history, and
+    erased together."""
+    from pipeline.doc_ids import external_doc_id
+
+    editor = shared.person("editor", "kb.editor")
+    adopted = _upload(shared, "Old words.", "a.md")
+    shared.settle()
+    space, row = _space(shared, "alpha"), _docs(shared, "alpha")["a.md"]
+    assert (row.doc_id, row.added_by) == (adopted, "")
+    assert editor.add(space.id, "New words.", name="a.md", replace="true").status_code == 202
+    shared.settle()
+    rows = _docs(shared, "alpha")
+    named = external_doc_id("alpha", row.id)
+    assert list(rows) == ["a.md"]
+    assert (rows["a.md"].id, rows["a.md"].doc_id, rows["a.md"].added_by) == (
+        row.id, named, editor.sub,
+    )  # fmt: skip
+    manifests = _manifests(shared)
+    assert manifests[named]["supersedes"] == adopted
+    assert manifests[adopted]["valid_until"] is not None
+    now, everything = _texts(shared), _texts(shared, include_historical=True)
+    assert "New" in now and "Old" not in now and "Old" in everything
+
+    assert editor.call("DELETE", f"/v1/documents/{row.id}").status_code == 202
+    shared.settle()
+    assert _docs(shared, "alpha") == {}
+    assert not {adopted, named} & set(_manifests(shared))
+
+
+def test_what_failed_stays_for_its_owner_to_see(shared: Levels) -> None:
+    editor = shared.person("editor", "kb.editor")
+    space = _space(shared, "alpha")
+    r = editor.call("POST", f"/v1/spaces/{space.id}/documents",
+                    files={"file": ("broken.pdf", b"not a pdf")})  # fmt: skip
+    assert r.status_code == 202, r.text
+    shared.settle()
+    for _ in range(3):
+        shared.round()
+    rows = _docs(shared, "alpha")
+    assert list(rows) == ["broken.pdf"] and rows["broken.pdf"].status == "failed"
+
+
+def test_the_shared_options_are_the_shared_spaces_alone(shared: Levels) -> None:
+    shared.add_organisation()
+    member = shared.person("member", "kb.org_member", *shared.at())
+    editor = shared.person("editor", "kb.editor")
+    own = member.private()
+    r = member.add(own, "Mine.", name="mine.md", doc_type="note")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "not_here", r.text
+    r = member.post(f"/v1/spaces/{own}/pages", {"url": "https://example.com/", "trusted": True})
+    assert r.status_code == 422, r.text
+    space = _space(shared, "alpha")
+    assert editor.add(space.id, "x", name="x.md", llm_convert="maybe").status_code == 422
+    shared.settle()
+    assert not [d for d in shared.rows(Document) if d.name in ("mine.md", "x.md")]
+
+
+def test_a_document_being_replaced_is_not_taken_in_twice(
+    shared: Levels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While the pipeline has not read the new version yet, the version it holds is still
+    current there: the project's reading must not take it for a document of its own."""
+    editor = shared.person("editor", "kb.editor")
+    adopted = _upload(shared, "Old words.", "a.md")
+    shared.settle()
+    space = _space(shared, "alpha")
+
+    async def _queued(*_: Any, **__: Any) -> tuple[str, str]:
+        return "job_waiting", "the-version-to-be"  # the job has not run
+
+    monkeypatch.setattr(shared.service.pipeline, "send_file", _queued)
+    assert editor.add(space.id, "New words.", name="a.md", replace="true").status_code == 202
+    row = _docs(shared, "alpha")["a.md"]
+    assert (row.status, row.doc_id) == ("reading", adopted)
+    assert shared.client.portal is not None
+    shared.client.portal.call(shared.service.worker._read_shared)
+    assert list(_docs(shared, "alpha")) == ["a.md"]

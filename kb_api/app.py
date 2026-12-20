@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from pacod_id.client import ApiError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -48,7 +48,7 @@ from kb_api.db import Database, Document, Entry, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
 from kb_api.fields import definition
 from kb_api.identity import Identity
-from kb_api.pipeline_client import Pipeline, PipelineRefused, Run
+from kb_api.pipeline_client import Pipeline, PipelineRefused, Run, SharedOptions
 from kb_api.registry import Organisation, refusal
 from kb_api.repeating import Repeating
 from kb_api.settings import Settings
@@ -458,6 +458,47 @@ class _Send:
         return told
 
 
+Tri = Literal["auto", "true", "false"]
+
+
+class Reading(BaseModel):
+    """How a shared space's document is read: the options kb-ui offered for the shared
+    projects (pacod-main proposals/pacod-kb.md, the policy). None: not given. A space of the
+    levels takes none of them."""
+
+    doc_type: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,39}$")
+    llm_convert: Tri | None = None
+    validate_language: Tri | None = None
+    trusted: bool | None = None  # the security scan skipped: known-safe content only
+    json_convert: bool | None = None
+
+    def given(self) -> bool:
+        return any(v is not None for v in self.model_dump().values())
+
+    def options(self, sending: documents.Sending) -> SharedOptions | None:
+        """For the pipeline: a shared space's always (it keeps its history), else None."""
+        if not sending.shared:
+            if self.given():
+                raise Refused(422, "not_here", "These options are for the shared spaces.")
+            return None
+        tri = {"auto": None, "true": True, "false": False}
+        return SharedOptions(
+            doc_type=self.doc_type or "generic",
+            llm_convert=tri[self.llm_convert or "auto"],
+            validate_language=tri[self.validate_language or "auto"],
+            trusted=bool(self.trusted),
+            json_convert=self.json_convert is not False,
+            supersedes=sending.replaces,
+        )
+
+
+def _begun(
+    s: Session, reading: Reading, sending: documents.Sending
+) -> tuple[documents.Sending, SharedOptions | None]:
+    """Refused in the same transaction as *sending* began, so nothing of it stays."""
+    return sending, reading.options(sending)
+
+
 @router.post("/spaces/{space_id}/documents", status_code=202)
 async def add_file(
     space_id: str,
@@ -466,21 +507,43 @@ async def add_file(
     replace: Annotated[bool, Form()] = False,
     mode: Annotated[extracting.Mode, Form()] = "basic",
     path: Annotated[str, Form(max_length=2000)] = "",
+    doc_type: Annotated[str | None, Form()] = None,
+    llm_convert: Annotated[Tri | None, Form()] = None,
+    validate_language: Annotated[Tri | None, Form()] = None,
+    trusted: Annotated[bool | None, Form()] = None,
+    json_convert: Annotated[bool | None, Form()] = None,
 ) -> dict[str, Any]:
     """*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).
-    *path*: the folders it came from, as a picked folder's path of it."""
+    *path*: the folders it came from, as a picked folder's path of it. The rest: a shared
+    space's options (:class:`Reading`)."""
+    try:
+        reading = Reading(
+            doc_type=doc_type, llm_convert=llm_convert, validate_language=validate_language,
+            trusted=trusted, json_convert=json_convert,
+        )  # fmt: skip
+    except ValidationError as exc:
+        known = "These options are not ones the knowledge base has."
+        raise Refused(422, "bad_options", known) from exc
     name = documents.file_name(file.filename)
     folders = documents.folder_path(path, name)
-    sending = await ask.kb.db.run(
-        lambda s: documents.begin(
-            s, ask.access, space_id, name, web=False, replace=replace, path=folders, mode=mode
+    sending, shared = await ask.kb.db.run(
+        lambda s: _begun(
+            s,
+            reading,
+            documents.begin(
+                s, ask.access, space_id, name, web=False, replace=replace, path=folders, mode=mode
+            ),
         )
     )
-    return await _send_file(ask, sending, name, file)
+    return await _send_file(ask, sending, name, file, shared)
 
 
 async def _send_file(
-    ask: Asking, sending: documents.Sending, name: str, file: UploadFile
+    ask: Asking,
+    sending: documents.Sending,
+    name: str,
+    file: UploadFile,
+    shared: SharedOptions | None = None,
 ) -> dict[str, Any]:
     send = _Send(ask, sending)
     async with send:
@@ -493,11 +556,12 @@ async def _send_file(
             # has a file read in Advanced mode does.
             no_ai=sending.private and not sending.advanced,
             actor=ask.caller.sub,
+            shared=shared,
         )
     return await send.taken(job_id, doc_id)
 
 
-class NewPage(BaseModel):
+class NewPage(Reading):
     url: str = Field(max_length=documents.URL_MAX)
     replace: bool = False
 
@@ -505,13 +569,22 @@ class NewPage(BaseModel):
 @router.post("/spaces/{space_id}/pages", status_code=202)
 async def add_page(space_id: str, body: NewPage, ask: Asks) -> dict[str, Any]:
     url = documents.page_address(body.url)
-    sending = await ask.kb.db.run(
-        lambda s: documents.begin(s, ask.access, space_id, url, web=True, replace=body.replace)
+    sending, shared = await ask.kb.db.run(
+        lambda s: _begun(
+            s,
+            body,
+            documents.begin(s, ask.access, space_id, url, web=True, replace=body.replace),
+        )
     )
     send = _Send(ask, sending)
     async with send:
         job_id, doc_id = await ask.kb.pipeline.send_url(
-            sending.project, sending.id, url, no_ai=sending.private, actor=ask.caller.sub
+            sending.project,
+            sending.id,
+            url,
+            no_ai=sending.private,
+            actor=ask.caller.sub,
+            shared=shared,
         )
     return await send.taken(job_id, doc_id)
 
@@ -526,9 +599,9 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
     doc, space = await _found(ask, document_id)
 
     def _read(s: Session) -> dict[str, Any]:
-        may_write = ask.access.may("write", space)
+        may_write = ask.access.may_add_documents(space)
         loose = doc.entry_id is None and doc.status != "erasing"
-        shares = may_write and loose
+        shares = ask.access.may("write", space) and loose
         read = extracting.latest(s, [doc.id]).get(doc.id)
         # A kb admin's test of the reading agent's dev version (the Agent editor).
         tested = extracting.test_of(s, doc.id) if ask.access.kb_admin else None

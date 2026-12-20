@@ -140,7 +140,8 @@ export interface paths {
         /**
          * Add File
          * @description *mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).
-         *     *path*: the folders it came from, as a picked folder's path of it.
+         *     *path*: the folders it came from, as a picked folder's path of it. The rest: a shared
+         *     space's options (:class:`Reading`).
          */
         post: operations["add_file_v1_spaces__space_id__documents_post"];
         delete?: never;
@@ -1256,6 +1257,16 @@ export interface components {
              * @default
              */
             path?: string;
+            /** Doc Type */
+            doc_type?: string | null;
+            /** Llm Convert */
+            llm_convert?: ("auto" | "true" | "false") | null;
+            /** Validate Language */
+            validate_language?: ("auto" | "true" | "false") | null;
+            /** Trusted */
+            trusted?: boolean | null;
+            /** Json Convert */
+            json_convert?: boolean | null;
         };
         /** Changed */
         Changed: {
@@ -1433,6 +1444,16 @@ export interface components {
         };
         /** NewPage */
         NewPage: {
+            /** Doc Type */
+            doc_type?: string | null;
+            /** Llm Convert */
+            llm_convert?: ("auto" | "true" | "false") | null;
+            /** Validate Language */
+            validate_language?: ("auto" | "true" | "false") | null;
+            /** Trusted */
+            trusted?: boolean | null;
+            /** Json Convert */
+            json_convert?: boolean | null;
             /** Url */
             url: string;
             /**

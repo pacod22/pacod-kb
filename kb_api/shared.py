@@ -1,10 +1,15 @@
 """kb's shared projects as spaces of kind ``shared``, kept in step with the pipeline.
 
-kb-ui still adds to the shared projects straight through the pipeline (proposals/pacod-kb.md,
-in pacod-main: phase 1 changes nothing about how documents are added). kb-api learns of them
-by reading the pipeline now and then (kb_api/worker.py) and keeps one space per project and one
-document per document that is current there. A replaced document keeps its row, which then
-points at the version that replaced it.
+kb-ui still adds to the shared projects straight through the pipeline too (pacod-main
+proposals/pacod-kb.md: until phase 4), and the pipeline's own tools do. kb-api learns of those
+documents by reading the pipeline now and then (kb_api/worker.py) and keeps one space per
+project and one document per document that is current there. A replaced document keeps its
+row, which then points at the version that replaced it.
+
+What people add through kb-api (``POST /v1/spaces/{id}/documents``) is kb-api's own, as in any
+space: its row has who added it, the pipeline's document has the row's id as its
+``external_id``, and kb_api/worker.py follows it. The reading here leaves those rows, and the
+versions they hold, alone; it takes care of the rows it made itself (nobody's).
 
 Nothing here sends anything to the pipeline. A shared space is never set ``erasing``: erasing a
 space erases its project, and a shared project is not kb-api's to erase. When a project is gone
@@ -25,6 +30,7 @@ from kb_api.spaces import new_id
 KIND = "shared"
 _ERROR_MAX = 500
 _STATUS = {"ok": "ok", "review": "held"}  # anything else failed
+_SETTLED = ("ok", "held", "failed")  # what kb-api's worker no longer follows
 
 
 def keep_projects(s: Session, projects: list[dict[str, Any]]) -> list[Space]:
@@ -59,9 +65,15 @@ def keep_documents(s: Session, space: Space, manifests: list[dict[str, Any]]) ->
         (m for m in manifests if not m.get("valid_until")),
         key=lambda m: (str(m.get("retrieved_at") or ""), str(m["doc_id"])),
     )
-    rows = {
-        d.doc_id: d for d in s.scalars(select(Document).where(Document.space_id == space.id))
-    }
+    every_row = list(s.scalars(select(Document).where(Document.space_id == space.id)))
+    own = [d for d in every_row if d.added_by or d.status not in _SETTLED]
+    own_ids, own_docs = {d.id for d in own}, {d.doc_id for d in own if d.doc_id}
+    # kb-api's, and the version a document of kb-api's is replacing, are not this reading's.
+    current = [
+        m for m in current
+        if str(m.get("external_id") or "") not in own_ids and str(m["doc_id"]) not in own_docs
+    ]  # fmt: skip
+    rows = {d.doc_id: d for d in every_row if d not in own}
     kept: list[tuple[Document, dict[str, Any]]] = []
     for m in current:
         doc_id = str(m["doc_id"])
@@ -76,7 +88,8 @@ def keep_documents(s: Session, space: Space, manifests: list[dict[str, Any]]) ->
         kept.append((row, m))
     if rows:  # erased, or replaced by nothing that is current
         s.execute(delete(Document).where(Document.id.in_([d.id for d in rows.values()])))
-    names = _names([m for _, m in kept])
+    taken = {d.name for d in own if not d.path and d.entry_id is None}
+    names = _names([m for _, m in kept], taken)
     # Out of one another's way first: two of them may swap names.
     moving = [(row, name) for (row, _), name in zip(kept, names, strict=True) if row.name != name]
     for row, _ in moving:
@@ -120,9 +133,10 @@ def _name(m: dict[str, Any]) -> str:
     return str(m.get("title") or "") or str(m["doc_id"])
 
 
-def _names(manifests: list[dict[str, Any]]) -> list[str]:
-    """A name for each, none twice: "a.pdf", "a.pdf (2)", …, the oldest keeping its own."""
-    taken: set[str] = set()
+def _names(manifests: list[dict[str, Any]], taken: set[str]) -> list[str]:
+    """A name for each, none twice nor one of those *taken*: "a.pdf", "a.pdf (2)", …, the oldest
+    keeping its own."""
+    taken = set(taken)
     out = []
     for m in manifests:
         base = name = _name(m)
