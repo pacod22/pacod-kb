@@ -7,7 +7,7 @@ import { error, redirect } from '@sveltejs/kit';
 import type { SpaceTree } from '#lib/api/levels.ts';
 import { withDone } from '#lib/levels/done.ts';
 import { isId } from '#lib/levels/ids.ts';
-import { placesOf, type Place } from '#lib/levels/places.ts';
+import { placesOf, sharedPlacesOf, type Place } from '#lib/levels/places.ts';
 import { at } from '#lib/paths.ts';
 import { problemCode, problemFields, problemText } from '#lib/problem.ts';
 import type { KbApi } from './api.ts';
@@ -82,9 +82,10 @@ export async function treeOf(kb: KbApi): Promise<SpaceTree> {
 	return got<SpaceTree>(kb.GET('/v1/spaces'));
 }
 
-/** The space `spaceId`, as the person sees it. */
+/** The space `spaceId`, as the person sees it: one of the levels', or a shared one. */
 export async function findPlace(kb: KbApi, spaceId: string): Promise<Place> {
-	const place = placesOf(await treeOf(kb)).find((p) => p.id === spaceId);
+	const tree = await treeOf(kb);
+	const place = [...placesOf(tree), ...sharedPlacesOf(tree)].find((p) => p.id === spaceId);
 	if (!place) error(404, NOT_FOUND);
 	return place;
 }

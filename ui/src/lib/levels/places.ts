@@ -3,7 +3,16 @@
  * each is called, and which of its pages are for this person. Plain data, so that a server load
  * can send it to the page.
  */
-import type { CountedSpace, OrganisationNode, SpaceKind, SpaceTree } from '#lib/api/levels.ts';
+import type {
+	CountedSpace,
+	OrganisationNode,
+	SharedSpace,
+	SpaceKind,
+	SpaceTree
+} from '#lib/api/levels.ts';
+
+/** What the shared spaces are in, as a breadcrumb says it: they are in no organisation. */
+export const SHARED_NAME = 'Shared knowledge base';
 
 export interface Place {
 	id: string;
@@ -63,8 +72,28 @@ export function placesOf(tree: SpaceTree): Place[] {
 	]);
 }
 
+/** The shared spaces of `tree`: kb's shared projects, read only for now. Kept apart from
+ * {@link placesOf}, whose places are the levels' (Where, the Documents page's space rows,
+ * search, explore): a shared project's documents are listed from the pipeline there. */
+export function sharedPlacesOf(tree: SpaceTree): Place[] {
+	return (tree.shared_spaces ?? []).map((space: SharedSpace) => ({
+		id: space.id,
+		kind: 'shared',
+		space,
+		organisation: { ...space, name: SHARED_NAME },
+		title: space.name,
+		readable: space.may.read,
+		hasMembers: false,
+		leavers: 0,
+		hasSettings: false,
+		removable: false,
+		idAdmin: tree.id_admin
+	}));
+}
+
 /** Where a space is, in words: `Acme / For everyone`, `Acme / Sales`, `Acme / Your private space`. */
 export function placeName(place: Pick<Place, 'kind' | 'space' | 'organisation'>): string {
+	if (place.kind === 'shared') return `${SHARED_NAME} / ${place.space.name}`;
 	const inside =
 		place.kind === 'workspace'
 			? place.space.name
@@ -85,6 +114,9 @@ export interface Tab {
 export function tabsOf(place: Place): Tab[] {
 	const may = place.space.may;
 	const tabs: Tab[] = [];
+	// Read only, and with no entries: its documents alone (kb_api/shared.py).
+	if (place.kind === 'shared')
+		return place.readable ? [{ key: 'documents', path: '/documents', name: 'Documents' }] : [];
 	if (place.readable) {
 		tabs.push({ key: 'overview', path: '', name: 'Overview' });
 		tabs.push({ key: 'documents', path: '/documents', name: 'Documents' });

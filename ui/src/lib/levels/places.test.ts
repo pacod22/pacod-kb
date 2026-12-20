@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Action, CountedSpace, OrganisationNode, SpaceTree } from '#lib/api/levels.ts';
-import { placeName, placesOf, sameName, tabsOf, webAddress } from './places.ts';
+import {
+	SHARED_NAME,
+	placeName,
+	placesOf,
+	sameName,
+	sharedPlacesOf,
+	tabsOf,
+	webAddress
+} from './places.ts';
 
 const none: Record<Action, boolean> = {
 	read: false,
@@ -146,5 +154,39 @@ describe('webAddress', () => {
 		expect(webAddress('javascript:alert(1)')).toBeNull();
 		expect(webAddress('data:text/html,hi')).toBeNull();
 		expect(webAddress('not a url')).toBeNull();
+	});
+});
+
+describe('sharedPlacesOf', () => {
+	const alpha = {
+		...space('spc_alpha', 'shared', { read: true }),
+		organisation_id: '',
+		name: 'alpha',
+		kind: 'shared' as const,
+		project: 'alpha'
+	};
+	const withShared = (shared_spaces = [alpha]) => ({ ...tree({ read: true }), shared_spaces });
+
+	it('makes each a place of its own, in no organisation, read only', () => {
+		const [place] = sharedPlacesOf(withShared());
+		expect(place).toMatchObject({
+			id: 'spc_alpha',
+			kind: 'shared',
+			title: 'alpha',
+			readable: true,
+			hasMembers: false,
+			hasSettings: false,
+			removable: false,
+			leavers: 0
+		});
+		expect(place.organisation.name).toBe(SHARED_NAME);
+		expect(placeName(place)).toBe('Shared knowledge base / alpha');
+		expect(tabsOf(place).map((t) => t.key)).toEqual(['documents']);
+		expect(tabsOf({ ...place, readable: false })).toEqual([]);
+	});
+
+	it('leaves placesOf as it was, and has none without the key', () => {
+		expect(placesOf(withShared())).toEqual(placesOf(tree({ read: true })));
+		expect(sharedPlacesOf(tree({ read: true }))).toEqual([]);
 	});
 });

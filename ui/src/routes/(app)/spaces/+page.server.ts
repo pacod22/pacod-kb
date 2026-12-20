@@ -2,7 +2,7 @@
 // (web/routers/spaces.py all_spaces; the notices' "I have read this" was sharing.py's).
 import { fail } from '@sveltejs/kit';
 import type { Notice, Space } from '#lib/api/levels.ts';
-import { placesOf, type Place } from '#lib/levels/places.ts';
+import { placesOf, sharedPlacesOf, type Place } from '#lib/levels/places.ts';
 import { kbOf } from '#lib/server/clients.ts';
 import { attempt, back, got, idOf, textOf, treeOf } from '#lib/server/levels.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -23,6 +23,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	}
 	return {
 		organisations: [...groups.values()],
+		// kb's shared projects, as spaces: for those with a role in the knowledge base.
+		shared: sharedPlacesOf(tree),
 		idAdmin: tree.id_admin,
 		waiting: places.reduce((sum, p) => sum + p.space.waiting, 0),
 		notices,
