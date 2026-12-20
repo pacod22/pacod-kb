@@ -183,7 +183,7 @@
 		<div class="sc-body">
 			<div class="list">
 				{#each data.shared as place (place.id)}
-					{@render line(place, place.space.name, 'read only')}
+					{@render line(place, place.space.name, place.space.may.write ? '' : 'read only')}
 				{/each}
 			</div>
 		</div>

@@ -43,13 +43,15 @@ and Documents and Ingest for their spaces alone, and nothing else.
 
 ## Adding documents, and the list of them
 
-Documents are added in one place, **Ingest**, whose **Where** says where they go: the shared
-project that is active (kb's editors), or any space the person may add to. A space's
-**Documents** tab lists what is in it, and its **Add documents** opens Ingest with the space
-chosen. Into a space go files, a folder with everything in it, or a web page, in Basic or
-Advanced mode ([entries.md](entries.md#reading-documents-for-entries)); the shared project's
-options (document type, supersedes, conversion, security scan, language) are the shared
-project's alone.
+Documents are added in one place, **Ingest**, always to a space and through kb-api, as the
+person: its **Where** offers every space the person may add to, the shared projects' among them
+for kb's editors (the active project's chosen for them first). A space's **Documents** tab lists
+what is in it, and its **Add documents** opens Ingest with the space chosen. Into a space go
+files, a folder with everything in it, or web pages, one address a line, in Basic or Advanced
+mode ([entries.md](entries.md#reading-documents-for-entries)). A file's **New version** (on its
+page) replaces that file whatever the new one's name; it keeps its own name and folders. kb-ui
+writes no document to the pipeline: the operator's tools (the CLI, the dropzone, URL watches)
+still do, and what they add to a shared project shows in its space.
 
 **Documents** lists the shared project's documents and those of every space the person may read,
 each with **Where** it is. kb's administrators see every space's, other people's private spaces'
@@ -61,7 +63,7 @@ documents from kb-api, as the person, never from the pipeline
 **Spaces** also lists the shared projects, under **Shared knowledge base**, for those with one of
 kb's own roles: kb-api keeps a space of kind `shared` for each (`kb_api/shared.py`), with a
 document for each current version of what was added to the project elsewhere (the pipeline's
-tools, kb-ui's own shared form), read from the pipeline every minute. Such a space has its
+tools), read from the pipeline every minute. Such a space has its
 Documents tab alone. kb's `viewer`s read it; its `editor`s and `admin`s add, replace and erase
 its documents through kb-api like any space's, and nothing else there: no entries, no Advanced
 mode, no proposals. What is added there keeps its history: a replaced document becomes a new
@@ -70,9 +72,12 @@ version and the one before stays for `as_of` and `include_historical`
 replaced there is the first version's predecessor. Such a space takes the shared projects'
 options too (document type, conversion, language check, security scan, JSON conversion), and
 no other space does. Ingest's **Where** offers them to their editors, under **Shared knowledge
-base**, with those options in place of Basic and Advanced; the active project's own form stays
-beside them until it is retired. Documents keeps listing the shared projects from the pipeline,
-so none is listed twice. (Phases 1 to 3 of pacod-main's `proposals/pacod-kb.md`.)
+base**, with those options in place of Basic and Advanced. Documents keeps listing the active
+shared project from the pipeline, with each document's type, language and chunks, so none is
+listed twice; its **Delete** erases, through kb-api, the shared space's document each is, with
+its past versions (a past version by itself is history, and is not deleted alone), and
+**Re-index** reads one again at the pipeline, as the operator's maintenance. (Phases 1 to 4 of
+pacod-main's `proposals/pacod-kb.md`.)
 
 ## Roles
 

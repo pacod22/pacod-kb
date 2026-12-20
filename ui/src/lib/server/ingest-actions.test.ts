@@ -7,16 +7,7 @@ import type { PageData } from '../../routes/(app)/pipeline/ingest/$types';
 import * as shared from '../../routes/(app)/pipeline/ingest/+page.server.ts';
 import * as files from '../../routes/(app)/spaces/[space_id=id]/files/+page.server.ts';
 import * as pages from '../../routes/(app)/spaces/[space_id=id]/pages/+page.server.ts';
-import {
-	BOUNDARY,
-	event,
-	formOf,
-	garbled,
-	ok,
-	refused,
-	stubKbApi,
-	viewing
-} from './stub-kb-api.ts';
+import { BOUNDARY, event, formOf, ok, refused, stubKbApi, viewing } from './stub-kb-api.ts';
 
 const stub = stubKbApi();
 
@@ -80,21 +71,8 @@ async function page(query: string, role: Role, levels = true): Promise<Shown> {
 const ids = (shown: Shown) => shown.groups.map(([name, group]) => [name, group.map((p) => p.id)]);
 const asked = () => stub.sent.map((s) => `${s.method} ${s.path}`);
 
-const SHARED = 'The shared law';
-
 function sharedProject() {
 	stub.answers['GET /settings'] = ok({ active_project: 'laws', content_security_enabled: false });
-	stub.answers['GET /documents'] = ok({
-		documents: [
-			{ doc_id: 'abcdef1234', title: SHARED, status: 'ok' },
-			{ doc_id: 'failed01', title: 'Failed', status: 'failed' },
-			{ doc_id: 'replaced', title: 'Old', status: 'ok', valid_until: '2026-01-01' },
-			{ title: 'No id', status: 'ok' },
-			{ doc_id: 'untitled', status: 'ok' },
-			{ doc_id: 'long0001', title: `${'Т'.repeat(64)}\u{1F600}x`, status: 'ok' },
-			'not a manifest'
-		]
-	});
 }
 
 describe('the page', () => {
@@ -105,7 +83,7 @@ describe('the page', () => {
 			['Acme', ['spc_me', 'spc_sales']],
 			['Beta', ['spc_beta']]
 		]);
-		expect(shown).toMatchObject({ shared: false, editor: false, trouble: '', offer: null });
+		expect(shown).toMatchObject({ shared: false, settings: null, replacing: null });
 		expect(shown.place?.id).toBe('spc_me');
 		expect(asked()).toEqual(['GET /v1/spaces']);
 	});
@@ -115,87 +93,81 @@ describe('the page', () => {
 		expect((await page('?where=spc_sales', null)).place?.title).toBe('Sales');
 		expect((await page('?where=spc_hr&where=spc_beta', 'editor')).place?.id).toBe('spc_beta');
 		stub.sent.length = 0;
-		for (const where of ['spc_hr', 'spc_acme', 'spc_0', 'nonsense', 'shared', 'SPC_ME'])
+		for (const where of ['spc_hr', 'spc_acme', 'spc_0', 'nonsense', 'SPC_ME'])
 			await expect(page(`?where=${where}`, null), where).rejects.toMatchObject({
 				status: 404
 			});
-		// The shared project is no page for someone without a kb role.
+		// Nothing of the pipeline's for someone without a kb role.
 		expect(asked().filter((a) => !a.endsWith('/v1/spaces'))).toEqual([]);
 	});
 
-	it('offers kb’s editors the shared project first, with what a new document may supersede', async () => {
+	it('offers kb’s editors the spaces they may add to, with what the settings say', async () => {
 		stub.answers['GET /v1/spaces'] = ok(TREE);
 		sharedProject();
-		const shown = await page('?supersedes=abcdef1234', 'editor');
-		expect(shown.place).toBeNull();
+		const shown = await page('', 'editor');
 		expect(ids(shown)).toEqual([
 			['Acme', ['spc_me', 'spc_sales']],
 			['Beta', ['spc_beta']]
 		]);
-		expect(shown.offer).toMatchObject({
-			prefill: 'abcdef1234',
-			settings: { security: false, language: true, project: 'laws' },
-			documents: [
-				{ value: 'abcdef1234', text: `abcdef12 · ${SHARED}` },
-				{ value: 'untitled', text: 'untitled · Untitled' },
-				{ value: 'long0001', text: `long0001 · ${'Т'.repeat(64)}\u{1F600}` }
-			]
+		expect(shown).toMatchObject({
+			shared: true,
+			replacing: null,
+			settings: { security: false, language: true, project: 'laws' }
 		});
-		expect(shown.offer?.today).toMatch(/^\d{4}-\d\d-\d\d$/);
-		expect((await page('?where=spc_me', 'editor')).place?.kind).toBe('private');
+		// No shared space of the active project here: the first space they may add to.
+		expect(shown.place?.id).toBe('spc_me');
+		expect(asked().sort()).toEqual(['GET /settings', 'GET /v1/spaces']);
 	});
 
-	it('chooses a viewer’s first space, the shared project still offered beside it', async () => {
+	it('sends the shared project’s address of old, and any viewer of it, to the page as it opens', async () => {
 		stub.answers['GET /v1/spaces'] = ok(TREE);
 		sharedProject();
-		const shown = await page('', 'viewer');
-		expect(shown).toMatchObject({ shared: true, editor: false });
+		for (const role of ['viewer', 'editor', null] as const)
+			await expect(page('?where=shared', role)).rejects.toMatchObject({
+				status: 303,
+				location: '/kb/pipeline/ingest'
+			});
+		const shown = await page('?supersedes=abcdef1234', 'viewer');
+		expect(shown).toMatchObject({ shared: true, replacing: null });
 		expect(shown.place?.id).toBe('spc_me');
-		expect((await page('?where=shared', 'viewer')).place).toBeNull();
 	});
 
-	it('asks kb-api nothing for someone without the levels', async () => {
+	it('asks kb-api for the spaces of someone with a kb role alone, and nobody’s without either', async () => {
 		sharedProject();
+		stub.answers['GET /v1/spaces'] = ok({ ...TREE, organisations: [] });
 		const shown = await page('', 'admin', false);
-		expect(shown).toMatchObject({ groups: [], place: null, shared: true, editor: true });
-		expect(asked().sort()).toEqual(['GET /documents', 'GET /settings']);
-		await expect(page('?where=spc_me', 'admin', false)).rejects.toMatchObject({ status: 404 });
+		expect(shown).toMatchObject({ groups: [], place: null, shared: true });
+		expect(asked().sort()).toEqual(['GET /settings', 'GET /v1/spaces']);
+		stub.sent.length = 0;
+		expect(await page('', null, false)).toMatchObject({ groups: [], place: null, shared: false });
+		expect(asked()).toEqual([]);
 	});
 
-	it('still offers the shared project when kb-api fails, with why; anyone else gets the refusal', async () => {
+	it('ends with kb-api’s refusal of the spaces, for everyone', async () => {
 		sharedProject();
 		stub.answers['GET /v1/spaces'] = refused(503, 'unavailable', 'kb-api is starting.');
-		const shown = await page('', 'editor');
-		expect(shown).toMatchObject({ trouble: 'kb-api is starting.', groups: [], place: null });
-		expect(shown.offer?.documents).toHaveLength(3);
-		await expect(page('', null)).rejects.toMatchObject({
-			status: 503,
-			body: { message: 'kb-api is starting.' }
-		});
+		for (const role of ['editor', null] as const)
+			await expect(page('', role)).rejects.toMatchObject({
+				status: 503,
+				body: { message: 'kb-api is starting.' }
+			});
 		stub.answers['GET /v1/spaces'] = refused(401, 'ended', 'Sign in again.');
 		await expect(page('', 'editor')).rejects.toMatchObject({ status: 401 });
 	});
 
-	it('offers nothing to supersede, and the defaults, when the pipeline does not answer', async () => {
+	it('says the defaults when the pipeline does not answer', async () => {
+		stub.answers['GET /v1/spaces'] = ok(TREE);
 		stub.answers['GET /settings'] = ok({ detail: 'down' }, 500);
-		stub.answers['GET /documents'] = garbled();
-		const shown = await page('', 'editor', false);
-		expect(shown.offer).toMatchObject({
-			documents: [],
-			settings: { security: true, language: true, project: '' }
-		});
+		const settings = async () => (await page('', 'editor')).settings;
+		expect(await settings()).toEqual({ security: true, language: true, project: '' });
 		stub.answers['GET /settings'] = ok(['not', 'settings']);
-		expect((await page('', 'editor', false)).offer?.settings.project).toBe('');
+		expect((await settings())?.project).toBe('');
 		// `_get_json` took a 200 alone.
 		stub.answers['GET /settings'] = ok(
 			{ active_project: 'laws', content_security_enabled: 0 },
 			201
 		);
-		expect((await page('', 'editor', false)).offer?.settings).toEqual({
-			security: true,
-			language: true,
-			project: ''
-		});
+		expect(await settings()).toEqual({ security: true, language: true, project: '' });
 	});
 
 	it('finds no space by a `where` that is no id, as `check_id` did', async () => {
@@ -218,7 +190,7 @@ describe('the page', () => {
 	});
 });
 
-// ---- the shared project ------------------------------------------------------------------------
+// ---- the forms ---------------------------------------------------------------------------------
 
 type Outcome = { status: number; body: unknown };
 
@@ -244,237 +216,6 @@ function browser(parts: Part[]): string {
 			: `--${BOUNDARY}\r\nContent-Disposition: form-data; name="${name}"; filename="${value.name}"\r\nContent-Type: ${value.type}\r\n\r\n${value.content}\r\n`;
 	return parts.map(part).join('') + `--${BOUNDARY}--\r\n`;
 }
-
-const editor = { sub: 'usr_me', role: 'editor' } as const;
-const posting = (action: 'ingest' | 'urls', pairs: Part[]) =>
-	outcome(shared.actions[action](event(browser(pairs), {}, '', editor) as never));
-
-describe('the shared forms', () => {
-	it('are the page’s two actions, which the gate holds to editors', () => {
-		expect(Object.keys(shared.actions)).toEqual(['ingest', 'urls']);
-	});
-
-	it('send a web page as the pipeline takes it, the options read as the Python UI read them', async () => {
-		stub.answers['POST /ingest/url'] = ok({ job_id: 'job-1' });
-		expect(
-			await posting('ingest', [
-				['ingest_type', 'url'],
-				['url', 'https://example.com/a.json'],
-				['doc_type', ''],
-				['source_version', '2026-12'],
-				['supersedes', ''],
-				['json_convert', 'OFF'],
-				['llm_convert', 'auto'],
-				['validate_language', ' Yes\t'],
-				['trusted', 'Bypass']
-			])
-		).toEqual({ status: 200, body: { which: 'ingest', job: 'job-1' } });
-		await posting('ingest', [
-			['url', 'https://example.com/b'],
-			['supersedes', 'abc'],
-			['llm_convert', 'false'],
-			['validate_language', 'Auto'],
-			['trusted', ' true']
-		]);
-		// A web page's address is no upload: fetch may follow a redirect as it likes.
-		expect(stub.sent.map((s) => s.redirect)).toEqual(['follow', 'follow']);
-		expect(stub.sent.map((s) => s.json)).toEqual([
-			{
-				url: 'https://example.com/a.json',
-				doc_type: 'generic',
-				source_version: '2026-12',
-				supersedes: null,
-				skip_index: false,
-				json_convert: false,
-				llm_convert: null,
-				validate_language: true,
-				trusted: true
-			},
-			{
-				url: 'https://example.com/b',
-				doc_type: 'generic',
-				source_version: '',
-				supersedes: 'abc',
-				skip_index: false,
-				json_convert: true,
-				llm_convert: false,
-				validate_language: false,
-				trusted: false
-			}
-		]);
-	});
-
-	it('send a file as a form of its own, its name as the Python UI encoded it', async () => {
-		stub.answers['POST /ingest/file'] = ok({ job_id: 'job-2' });
-		const file = fileOf('Закон (1)!.pdf', '%PDF-1.7', 'application/pdf');
-		expect(
-			await posting('ingest', [
-				['ingest_type', 'file'],
-				['url', 'https://ignored.example'],
-				['file', file],
-				['doc_type', 'regulation'],
-				['source_version', '2026-12-18'],
-				['supersedes', 'abcdef1234'],
-				['json_convert', 'true'],
-				['llm_convert', 'true'],
-				['validate_language', 'whatever'],
-				['trusted', 'auto']
-			])
-		).toEqual({ status: 200, body: { which: 'ingest', job: 'job-2' } });
-		const [sent] = stub.sent;
-		expect(sent.path).toBe('/ingest/file');
-		// Never cloned to follow a redirect: the file is not held twice (`UPLOAD`).
-		expect(sent.redirect).toBe('error');
-		const form = sent.form!;
-		expect([...form.keys()]).toEqual([
-			'doc_type',
-			'source_version',
-			'supersedes',
-			'skip_index',
-			'json_convert',
-			'llm_convert',
-			'validate_language',
-			'trusted',
-			'file'
-		]);
-		expect(Object.fromEntries([...form].filter(([k]) => k !== 'file'))).toEqual({
-			doc_type: 'regulation',
-			source_version: '2026-12-18',
-			supersedes: 'abcdef1234',
-			skip_index: 'false',
-			json_convert: 'true',
-			llm_convert: 'true',
-			validate_language: 'whatever',
-			trusted: 'false'
-		});
-		const upload = form.get('file') as File;
-		expect(upload.name).toBe('%D0%97%D0%B0%D0%BA%D0%BE%D0%BD%20%281%29%21.pdf');
-		expect([upload.type, await upload.text()]).toEqual(['application/pdf', '%PDF-1.7']);
-	});
-
-	it('name a file sent without a name "upload", as the Python UI did', async () => {
-		stub.answers['POST /ingest/file'] = ok({ job_id: 'job-3' });
-		await posting('ingest', [
-			['ingest_type', 'file'],
-			['file', fileOf('', 'x')]
-		]);
-		const upload = stub.sent[0].form!.get('file') as File;
-		expect([upload.name, upload.type]).toEqual(['upload', 'application/octet-stream']);
-	});
-
-	it('read each field as FastAPI did: the last one sent, an empty one or none its default', async () => {
-		stub.answers['POST /ingest/url'] = ok({ job_id: 'job-5' });
-		stub.answers['POST /ingest/file'] = ok({ job_id: 'job-6' });
-		await posting('ingest', [
-			['url', 'https://example.com/first'],
-			['ingest_type', 'url'],
-			['file', fileOf('kept-out.pdf')],
-			['json_convert', 'markdown'],
-			['llm_convert', ''],
-			['url', 'https://example.com/last']
-		]);
-		await posting('ingest', [
-			['ingest_type', 'file'],
-			['file', fileOf('empty.txt', '')],
-			['validate_language', 'off']
-		]);
-		const [url, file] = stub.sent;
-		expect([url.path, url.json]).toMatchObject([
-			'/ingest/url',
-			{ url: 'https://example.com/last', json_convert: true, llm_convert: null }
-		]);
-		expect(file.path).toBe('/ingest/file');
-		const form = file.form!;
-		expect([form.get('llm_convert'), form.get('validate_language')]).toEqual(['auto', 'off']);
-		const upload = form.get('file') as File;
-		expect([upload.name, upload.size]).toEqual(['empty.txt', 0]);
-	});
-
-	it('refuse a picker left empty, or no URL, without asking the pipeline', async () => {
-		const refusing = [
-			[
-				['ingest_type', 'file'],
-				['file', fileOf('', '')]
-			],
-			[
-				['ingest_type', 'url'],
-				['url', '']
-			],
-			[['ingest_type', 'file']],
-			[
-				['ingest_type', 'file'],
-				['file', 'text, no file']
-			]
-		] as Part[][];
-		const said = [];
-		for (const pairs of refusing) said.push(await posting('ingest', pairs));
-		expect(said).toEqual([
-			{ status: 400, body: { which: 'ingest', message: 'Choose a file.' } },
-			...Array(3).fill({ status: 400, body: { which: 'ingest', message: 'Enter a URL.' } })
-		]);
-		expect(stub.sent).toEqual([]);
-	});
-
-	it('send the bulk form’s addresses one a line, their spaces taken off, as one job', async () => {
-		stub.answers['POST /ingest/urls'] = ok({ job_id: 'job-4' });
-		expect(
-			await posting('urls', [
-				['urls_text', ' https://a.example/1 \r\n\r\n\thttps://b.example/2 https://c.example\x85'],
-				['doc_type', 'article'],
-				['llm_convert', 'true'],
-				['trusted', 'yes']
-			])
-		).toEqual({ status: 200, body: { which: 'urls', job: 'job-4' } });
-		expect(stub.sent[0].json).toEqual({
-			urls: ['https://a.example/1', 'https://b.example/2', 'https://c.example'],
-			doc_type: 'article',
-			source_version: '',
-			skip_index: false,
-			llm_convert: true,
-			validate_language: null,
-			trusted: true
-		});
-		expect(await posting('urls', [['urls_text', ' \n　\n']])).toEqual({
-			status: 400,
-			body: { which: 'urls', message: 'No URLs provided.' }
-		});
-		expect(stub.sent).toHaveLength(1);
-	});
-
-	it('say the pipeline’s refusals, and an answer that starts no job', async () => {
-		const web = [['url', 'https://example.com/']] as [string, string][];
-		const said = async (answer: { status: number; body: unknown; text?: string }[] | null) => {
-			if (answer) stub.answers['POST /ingest/url'] = answer;
-			else delete stub.answers['POST /ingest/url'];
-			return posting('ingest', web);
-		};
-		expect(await said(ok({ detail: 'Select a project before ingesting' }, 409))).toEqual({
-			status: 409,
-			body: { which: 'ingest', message: 'Select a project before ingesting' }
-		});
-		expect(
-			await said(
-				ok(
-					{ detail: [{ type: 'value_error', loc: ['body', 'url'], msg: 'Value error, not http' }] },
-					422
-				)
-			)
-		).toMatchObject({ status: 422, body: { message: 'url: Value error, not http' } });
-		expect(await said(null)).toEqual({
-			status: 502,
-			body: { which: 'ingest', message: 'The pipeline did not answer' }
-		});
-		for (const body of [{}, { job_id: 5 }, { job_id: '' }, ['job'], null])
-			expect(await said(ok(body)), JSON.stringify(body)).toEqual({
-				status: 502,
-				body: { which: 'ingest', message: 'The pipeline started no job.' }
-			});
-		expect(await said(garbled())).toEqual({
-			status: 502,
-			body: { which: 'ingest', message: 'The pipeline’s answer could not be read.' }
-		});
-	});
-});
 
 // ---- a space ------------------------------------------------------------------------------------
 
@@ -634,13 +375,13 @@ describe('a space’s files', () => {
 	});
 });
 
-describe('a space’s web page', () => {
+describe('a space’s web pages', () => {
 	const posting = (pairs: [string, string][]) =>
 		outcome(
 			pages.actions.default(event(formOf(pairs), { space_id: 'spc_me' }, '', person) as never)
 		);
 
-	it('is sent as kb-api takes it; done, the space’s Documents', async () => {
+	it('are sent as kb-api takes them; done, the space’s Documents', async () => {
 		stub.answers['POST /v1/spaces/spc_me/pages'] = ok({ id: 'doc_p' }, 202);
 		await expect(
 			posting([
@@ -648,14 +389,51 @@ describe('a space’s web page', () => {
 				['replace', 'true']
 			])
 		).rejects.toMatchObject({ status: 303, location: '/kb/spaces/spc_me/documents?done=added' });
-		await posting([]).catch(() => null);
 		expect(stub.sent.map((s) => s.json)).toEqual([
-			{ url: ' https://example.com/page ', replace: true },
-			{ url: '', replace: false }
+			{ url: 'https://example.com/page', replace: true }
 		]);
+		// Nothing to add is said, without asking kb-api.
+		stub.sent.length = 0;
+		expect(await posting([])).toEqual({
+			status: 422,
+			body: { error: 'Enter a web address.' }
+		});
+		expect(await posting([['url', ' \n ']])).toMatchObject({ status: 422 });
+		expect(stub.sent).toEqual([]);
 	});
 
-	it('says a refusal kb-api gives for the form, and ends with its error page for anything else', async () => {
+	it('are many, one a line, each sent by itself; those refused are said, and the others added', async () => {
+		stub.answers['POST /v1/spaces/spc_me/pages'] = [
+			...ok({ id: 'doc_a' }, 202),
+			...refused(409, 'name_taken', 'It is here already.'),
+			...ok({ id: 'doc_c' }, 202)
+		];
+		expect(
+			await posting([['url', 'https://a.example\r\n\nhttps://b.example\n https://c.example ']])
+		).toEqual({
+			status: 409,
+			body: {
+				error: [
+					'https://b.example: It is here already. Tick “Replace” to read it again.',
+					"The others were added: they are in the space's Documents."
+				].join('\n')
+			}
+		});
+		expect(stub.sent.map((s) => (s.json as { url: string }).url)).toEqual([
+			'https://a.example',
+			'https://b.example',
+			'https://c.example'
+		]);
+		stub.sent.length = 0;
+		const many = Array.from({ length: 201 }, (_, i) => `https://x.example/${i}`).join('\n');
+		expect(await posting([['url', many]])).toEqual({
+			status: 422,
+			body: { error: 'At most 200 web pages at a time.' }
+		});
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('say a refusal kb-api gives for the form, and end with its error page for anything else', async () => {
 		stub.answers['POST /v1/spaces/spc_me/pages'] = refused(
 			422,
 			'bad_url',
@@ -695,14 +473,28 @@ describe('a shared space', () => {
 	it('is offered to those who may add to it, as the shared knowledge base’s', async () => {
 		stub.answers['GET /v1/spaces'] = ok(WITH_SHARED);
 		sharedProject();
-		const shown = await page('?where=spc_alpha', 'editor');
+		const shown = await page('', 'editor');
 		expect(ids(shown)).toEqual([
 			['Acme', ['spc_me', 'spc_sales']],
 			['Beta', ['spc_beta']],
 			['Shared knowledge base', ['spc_alpha']]
 		]);
-		expect(shown.place).toMatchObject({ id: 'spc_alpha', kind: 'shared' });
+		// The active project is none of theirs: the first space they may add to.
+		expect(shown.place?.id).toBe('spc_me');
+		expect((await page('?where=spc_alpha', 'editor')).place).toMatchObject({
+			id: 'spc_alpha',
+			kind: 'shared'
+		});
 		await expect(page('?where=spc_beta2', 'editor')).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('of the active project is the one an editor finds chosen', async () => {
+		stub.answers['GET /v1/spaces'] = ok(WITH_SHARED);
+		stub.answers['GET /settings'] = ok({ active_project: 'alpha' });
+		expect((await page('', 'editor')).place?.id).toBe('spc_alpha');
+		// One they may not add to is not.
+		stub.answers['GET /settings'] = ok({ active_project: 'beta' });
+		expect((await page('', 'editor')).place?.id).toBe('spc_me');
 	});
 
 	it('sends its files with the options chosen, an automatic security scan left out', async () => {
@@ -767,5 +559,85 @@ describe('a shared space', () => {
 				llm_convert: 'auto'
 			}
 		]);
+	});
+});
+
+describe('a new version of a file', () => {
+	const FILE = {
+		id: 'doc_law',
+		space: 'spc_sales',
+		name: 'Law.pdf',
+		may_write: true,
+		entry: null,
+		web: false
+	};
+
+	it('is a page of its space alone, saying which file it replaces', async () => {
+		stub.answers['GET /v1/spaces'] = ok(TREE);
+		stub.answers['GET /v1/documents/doc_law'] = ok(FILE);
+		const shown = await page('?replaces=doc_law', null);
+		expect(shown.place?.id).toBe('spc_sales');
+		expect(shown.replacing).toEqual({ id: 'doc_law', name: 'Law.pdf' });
+		expect((await page('?replaces=doc_law&where=spc_sales', null)).place?.id).toBe('spc_sales');
+		await expect(page('?replaces=doc_law&where=spc_me', null)).rejects.toMatchObject({
+			status: 404
+		});
+	});
+
+	it('is of no file they may not change, of an entry, or a web page, nor of none', async () => {
+		stub.answers['GET /v1/spaces'] = ok(TREE);
+		for (const odd of [{ may_write: false }, { entry: 'ent_x' }, { web: true }]) {
+			stub.answers['GET /v1/documents/doc_law'] = ok({ ...FILE, ...odd });
+			await expect(page('?replaces=doc_law', null), JSON.stringify(odd)).rejects.toMatchObject({
+				status: 404
+			});
+		}
+		stub.answers['GET /v1/documents/doc_law'] = refused(404, 'not_found', 'No such document.');
+		await expect(page('?replaces=doc_law', null)).rejects.toMatchObject({ status: 404 });
+		stub.sent.length = 0;
+		await expect(page('?replaces=nonsense', null)).rejects.toMatchObject({ status: 404 });
+		expect(asked()).toEqual(['GET /v1/spaces']);
+	});
+
+	it('sends its one file with the file it replaces, and is one file alone', async () => {
+		stub.answers[docs()] = ok({ id: 'doc_law' }, 202);
+		await adding([
+			['files', fileOf('Law 2025.pdf')],
+			['replaces', 'doc_law']
+		]).catch(() => null);
+		expect(each()).toEqual([
+			{
+				to: '/v1/spaces/spc_sales/documents',
+				name: 'Law 2025.pdf',
+				replace: 'false',
+				mode: 'basic',
+				path: '',
+				replaces: 'doc_law'
+			}
+		]);
+		stub.sent.length = 0;
+		expect(
+			await adding([
+				['files', fileOf('a.pdf')],
+				['files', fileOf('b.pdf')],
+				['replaces', 'doc_law']
+			])
+		).toEqual({ status: 422, body: { error: 'A new version is one file.' } });
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('is shown again at the space’s address when refused, still of that file', async () => {
+		stub.answers['GET /v1/spaces'] = ok(TREE);
+		stub.answers['GET /v1/documents/doc_law'] = ok(FILE);
+		const asked = viewing('/spaces/spc_sales/files?replaces=doc_law') as {
+			locals: object;
+			url: URL;
+		};
+		const shown = (await files.load({
+			...asked,
+			locals: { ...asked.locals, person: personOf(null) },
+			params: { space_id: 'spc_sales' }
+		} as never)) as Shown;
+		expect(shown.replacing).toEqual({ id: 'doc_law', name: 'Law.pdf' });
 	});
 });

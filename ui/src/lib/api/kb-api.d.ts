@@ -140,8 +140,9 @@ export interface paths {
         /**
          * Add File
          * @description *mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).
-         *     *path*: the folders it came from, as a picked folder's path of it. The rest: a shared
-         *     space's options (:class:`Reading`).
+         *     *path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of
+         *     the space, by its id, that this one replaces (a new version of it), whatever their names.
+         *     The rest: a shared space's options (:class:`Reading`).
          */
         post: operations["add_file_v1_spaces__space_id__documents_post"];
         delete?: never;
@@ -1257,6 +1258,11 @@ export interface components {
              * @default
              */
             path?: string;
+            /**
+             * Replaces
+             * @default
+             */
+            replaces?: string;
             /** Doc Type */
             doc_type?: string | null;
             /** Llm Convert */

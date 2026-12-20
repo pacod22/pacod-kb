@@ -1,30 +1,24 @@
 /**
- * Ingest (web/routers/ingest.py ingest_page, add_files, add_page; web/routers/pipeline.py
- * ingest_context, ingest_submit, ingest_urls_submit): the one place where documents are added.
- * **Where** they go is chosen on the page: the shared project that is active, for kb's editors,
- * through the pipeline; or a space the person may add to, through kb-api as the person, which
- * decides (the pipeline's key reaches no space).
+ * Ingest (web/routers/ingest.py ingest_page, add_files, add_page): the one place where people add
+ * documents, always through kb-api, as the person, which decides. **Where** they go is a space the
+ * person may add to: one of the levels', or a shared project's (kb's editors), whose form offers
+ * the shared project's options in place of Basic and Advanced (pacod-main proposals/pacod-kb.md,
+ * phase 4). kb-ui writes no document to the pipeline: what it reads of it here is its settings.
  *
- * The shared forms are the page's own actions (`?/ingest`, `?/urls`), which the gate holds to
- * editors (POST in the pipeline's area). A space's are actions of `spaces/<id>/files` and
- * `spaces/<id>/pages`, as the Python UI posted them, which the gate leaves to kb-api: a person
- * with spaces alone has no role at the platform. A refused one shows Ingest again there.
+ * The forms are actions of `spaces/<id>/files` and `spaces/<id>/pages`, as the Python UI posted
+ * them, which the gate leaves to kb-api: a person with spaces alone has no role at the platform.
+ * A refused one shows Ingest again there.
  *
- * Uploads are read whole (`request.formData()`), as the Python UI read them, and sent on as forms
- * of their own: the pipeline's fields are not the page's (`trusted=auto` is no boolean to it), and
- * nothing the page does not offer (`project`, `external_id`, `skip_index`) reaches it.
+ * Uploads are read whole (`request.formData()`), as the Python UI read them, and sent on one file
+ * a request, with the fields kb-api takes and nothing else.
  */
-import { error, fail } from '@sveltejs/kit';
-import type { SpaceTree } from '#lib/api/levels.ts';
-import type { Started } from '#lib/api/pipeline.ts';
+import { error, fail, redirect } from '@sveltejs/kit';
+import type { DocumentDetail, SpaceTree } from '#lib/api/levels.ts';
 import { doneText } from '#lib/levels/done.ts';
 import { isId } from '#lib/levels/ids.ts';
 import { placesOf, sharedPlacesOf, type Place } from '#lib/levels/places.ts';
-import { atLeast } from '#lib/nav.ts';
-import type { Outcome } from '#lib/pipeline/dashboard.ts';
-import { manifestsOf } from '#lib/pipeline/documents.ts';
+import { at } from '#lib/paths.ts';
 import * as ingest from '#lib/pipeline/ingest.ts';
-import { problemText } from '#lib/problem.ts';
 import { UPLOAD } from './api.ts';
 import { kbOf, pipelineOf } from './clients.ts';
 import { readsShared } from './documents.ts';
@@ -51,169 +45,79 @@ const yes = (form: FormData, name: string) =>
 	ingest.formBool(fieldOf(form, name, 'false')) === true;
 
 /**
- * The page. `where`: `shared`, a space's id, or blank: the shared project for kb's editors and
- * up, otherwise the first space the person may add to. The spaces are the levels' and the shared
- * ones, which kb's editors add to. A space they may not add to, or the shared
- * project for someone without a kb role, is no such page. When kb-api refuses the spaces, someone
- * who may add to the shared project still may, with why (`trouble`); anyone else gets the refusal.
+ * The page. `where`: a space's id, or blank: for kb's editors the shared space of the active
+ * project, otherwise the first space the person may add to. A space they may not add to is no
+ * such page. `replaces`: a file of theirs to add a new version of, whose space it then is. The
+ * shared project's own address of old (`where=shared`) is the page as it opens.
  */
 export async function ingestPage(
 	locals: Locals,
 	url: URL,
 	where: string,
-	supersedes: string
+	replaces: string
 ): Promise<ingest.IngestData> {
+	if (where === 'shared') redirect(303, at('/pipeline/ingest'));
 	const shared = readsShared(locals);
-	const role = locals.person?.role ?? null;
 	const kb = kbOf(locals);
 	let writable: Place[] = [];
-	let trouble = '';
-	if (locals.person?.levels) {
+	if (locals.person?.levels || shared) {
 		const answer = await attempt<SpaceTree>(kb.GET('/v1/spaces'), { everything: true });
-		if (answer.ok)
-			writable = [...placesOf(answer.data), ...sharedPlacesOf(answer.data)].filter(
-				(p) => p.space.may.write
-			);
-		else if (answer.status === 401 || !shared) error(answer.status, answer.refused.error);
-		else trouble = answer.refused.error;
+		if (!answer.ok) error(answer.status, answer.refused.error);
+		writable = [...placesOf(answer.data), ...sharedPlacesOf(answer.data)].filter(
+			(p) => p.space.may.write
+		);
+	}
+	const settings = shared ? await sharedSettings(locals) : null;
+	let replacing: ingest.IngestData['replacing'] = null;
+	if (replaces) {
+		const doc = isId(replaces) ? await replaced(locals, replaces) : null;
+		if (!doc || (where && where !== doc.space)) error(404, NOT_FOUND);
+		replacing = { id: doc.id, name: doc.name };
+		where = doc.space;
 	}
 	let place: Place | null = null;
-	if (where === 'shared') {
-		if (!shared) error(404, NOT_FOUND);
-	} else if (where) {
-		place = (isId(where) && writable.find((p) => p.id === where)) || error(404, NOT_FOUND);
-	} else if (writable.length && !atLeast(role, 'editor')) place = writable[0];
+	if (where) place = (isId(where) && writable.find((p) => p.id === where)) || error(404, NOT_FOUND);
+	else
+		place =
+			writable.find((p) => p.kind === 'shared' && projectOf(p) === settings?.project) ??
+			writable[0] ??
+			null;
 	return {
 		done: doneText(url),
 		shared,
-		editor: atLeast(role, 'editor'),
 		place,
 		groups: ingest.groupsOf(writable),
-		trouble,
-		offer: shared ? await sharedOffer(locals, supersedes) : null
+		settings,
+		replacing
 	};
 }
 
-/** `ingest_context`: the documents a new one may supersede, and the settings its options follow.
- * A pipeline that does not answer, or not with JSON, offers none and the defaults. */
-async function sharedOffer(locals: Locals, supersedes: string) {
-	const pipeline = pipelineOf(locals);
-	const given = ({ data, response }: Answer) => (response.status === 200 ? data : null);
-	const [settings, listed] = await Promise.all([
-		pipeline.GET('/settings').then(given, () => null),
-		pipeline.GET('/documents').then(given, () => null)
-	]);
-	return {
-		documents: ingest.supersedable(manifestsOf(listed)),
-		prefill: supersedes,
-		today: ingest.today(),
-		settings: ingest.settingsShown(settings)
-	};
-}
+const projectOf = (place: Place) => ('project' in place.space ? String(place.space.project) : '');
 
-// ---- the shared project ------------------------------------------------------------------------
-
-type Which = 'ingest' | 'urls';
-
-const refused = (which: Which, status: number, message: string) =>
-	fail(status, { which, message } satisfies Outcome);
-
-/** The job the pipeline queued, or why there is none. */
-async function queued(which: Which, call: Promise<Answer>) {
-	let answer: Answer;
-	try {
-		answer = await call;
-	} catch {
-		return refused(which, 502, 'The pipeline’s answer could not be read.');
-	}
-	const { data, error: e, response } = answer;
-	if (!response.ok)
-		return refused(which, response.status, problemText(e, response.status, 'The pipeline'));
-	const job = (data as Partial<Started> | null | undefined)?.job_id;
-	if (typeof job !== 'string' || !job) return refused(which, 502, 'The pipeline started no job.');
-	return { which, job } satisfies Outcome;
-}
-
-/** The options both forms share, as the pipeline takes them. */
-function options(form: FormData) {
-	return {
-		doc_type: fieldOf(form, 'doc_type', 'generic'),
-		source_version: fieldOf(form, 'source_version', ''),
-		llm_convert: fieldOf(form, 'llm_convert', 'auto'),
-		validate_language: fieldOf(form, 'validate_language', 'auto'),
-		trusted: ingest.trustedOf(fieldOf(form, 'trusted', 'auto'))
-	};
-}
-
-/** One web page or one file, into the active project (`ingest_type`: `url` or `file`). */
-export async function ingestOne(locals: Locals, form: FormData) {
-	const pipeline = pipelineOf(locals);
-	const { llm_convert, validate_language, ...rest } = options(form);
-	const supersedes = fieldOf(form, 'supersedes', '');
-	const jsonConvert = ingest.jsonConvertOf(fieldOf(form, 'json_convert', 'true'));
-	const file = form.getAll('file').at(-1);
-	if (fieldOf(form, 'ingest_type', 'url') === 'file' && file instanceof File) {
-		// A picker left empty (the Python UI sent it on, as a file of nothing called "upload").
-		if (file.name === '' && file.size === 0) return refused('ingest', 400, 'Choose a file.');
-		const sent = new FormData();
-		const fields = {
-			doc_type: rest.doc_type,
-			source_version: rest.source_version,
-			supersedes,
-			skip_index: 'false',
-			json_convert: String(jsonConvert),
-			// As they were chosen: the pipeline reads `auto` itself.
-			llm_convert,
-			validate_language,
-			trusted: String(rest.trusted)
-		};
-		for (const [name, value] of Object.entries(fields)) sent.append(name, value);
-		sent.append('file', file, ingest.uploadName(file.name));
-		return queued(
-			'ingest',
-			pipeline.POST('/ingest/file', {
-				...UPLOAD,
-				body: fields as never,
-				bodySerializer: () => sent
-			})
-		);
-	}
-	const url = fieldOf(form, 'url', '');
-	// The Python UI sent it on, and the pipeline's 422 was shown as its JSON.
-	if (url === '') return refused('ingest', 400, 'Enter a URL.');
-	return queued(
-		'ingest',
-		pipeline.POST('/ingest/url', {
-			body: {
-				url,
-				...rest,
-				supersedes: supersedes || null,
-				skip_index: false,
-				json_convert: jsonConvert,
-				llm_convert: ingest.triState(llm_convert),
-				validate_language: ingest.triState(validate_language)
-			}
-		})
+/** The file a new version is for: one the person may change, of its space's own, not a page. */
+async function replaced(locals: Locals, id: string): Promise<DocumentDetail | null> {
+	const answer = await attempt<DocumentDetail>(
+		kbOf(locals).GET('/v1/documents/{document_id}', {
+			params: { path: { document_id: id } }
+		}),
+		{ everything: true }
 	);
+	if (!answer.ok) {
+		if (answer.status === 404) return null;
+		error(answer.status, answer.refused.error);
+	}
+	const doc = answer.data;
+	return doc.may_write && !doc.entry && !doc.web ? doc : null;
 }
 
-/** Web pages, one a line, as one job. */
-export async function ingestMany(locals: Locals, form: FormData) {
-	const pipeline = pipelineOf(locals);
-	const urls = ingest.urlsOf(fieldOf(form, 'urls_text', ''));
-	if (!urls.length) return refused('urls', 400, 'No URLs provided.');
-	const { llm_convert, validate_language, ...rest } = options(form);
-	return queued(
-		'urls',
-		pipeline.POST('/ingest/urls', {
-			body: {
-				urls,
-				...rest,
-				skip_index: false,
-				llm_convert: ingest.triState(llm_convert),
-				validate_language: ingest.triState(validate_language)
-			}
-		})
+/** What the shared forms say of the pipeline's settings. A pipeline that does not answer, or not
+ * with JSON, is its defaults. */
+async function sharedSettings(locals: Locals) {
+	const given = ({ data, response }: Answer) => (response.status === 200 ? data : null);
+	return ingest.settingsShown(
+		await pipelineOf(locals)
+			.GET('/settings')
+			.then(given, () => null)
 	);
 }
 
@@ -230,13 +134,15 @@ export interface Told {
  * A file without a name (a browser's, for a picker left empty), and a picked folder's hidden
  * files, are none: the Python UI sent the first on, which kb-api refused for its name. Those kb-api refuses (a
  * name taken, too large, not accepted) are said; anything else ends with its error page. A shared
- * space's are sent with the options its form offers ({@link ingest.sharedOptionsOf}).
+ * space's are sent with the options its form offers ({@link ingest.sharedOptionsOf}). `replaces`:
+ * the file, by its id, that the one file chosen is a new version of.
  */
 export async function addFiles(locals: Locals, spaceId: string, form: FormData) {
 	const kb = kbOf(locals);
 	const mode = fieldOf(form, 'mode', 'basic') === 'advanced' ? 'advanced' : ('basic' as const);
 	const replace = yes(form, 'replace');
 	const options = ingest.sharedOptionsOf((name) => fieldOf(form, name, ''));
+	const replaces = fieldOf(form, 'replaces', '');
 	const files = form.getAll('files');
 	const given = form.getAll('paths').map((p) => (typeof p === 'string' ? p : ''));
 	const paths = given.length === files.length ? given : [];
@@ -248,6 +154,8 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 			: []
 	);
 	if (!chosen.length) return fail(422, { error: 'Choose files, or a folder.' } satisfies Told);
+	if (replaces && chosen.length > 1)
+		return fail(422, { error: 'A new version is one file.' } satisfies Told);
 	const told: { status: number; message: string }[] = [];
 	for (const { index, file } of chosen) {
 		const path = ingest.folderOf(paths, index, file.name);
@@ -256,12 +164,13 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 		sent.append('replace', String(replace));
 		sent.append('mode', mode);
 		sent.append('path', path);
+		if (replaces) sent.append('replaces', replaces);
 		for (const [name, value] of Object.entries(options)) sent.append(name, String(value));
 		const answer = await attempt(
 			kb.POST('/v1/spaces/{space_id}/documents', {
 				...UPLOAD,
 				params: { path: { space_id: spaceId } },
-				body: { file: '', replace, mode, path, ...options },
+				body: { file: '', replace, mode, path, ...(replaces ? { replaces } : {}), ...options },
 				bodySerializer: () => sent
 			}),
 			{ everything: true }
@@ -282,19 +191,45 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 	back(`/${spaceId}/documents`, mode === 'advanced' ? 'added-advanced' : 'added');
 }
 
-/** A web page, read into the space; a shared one's with the options chosen. */
+/** The most web pages one form adds. */
+export const PAGES_MAX = 200;
+
+/**
+ * Web pages, one a line, each read into the space by itself; a shared space's with the options
+ * chosen. Those kb-api refuses (not a web address, here already) are said, and that the others
+ * were added; anything else ends with its error page.
+ */
 export async function addPage(locals: Locals, spaceId: string, form: FormData) {
 	const kb = kbOf(locals);
-	const answer = await attempt(
-		kb.POST('/v1/spaces/{space_id}/pages', {
-			params: { path: { space_id: spaceId } },
-			body: {
-				url: fieldOf(form, 'url', ''),
-				replace: yes(form, 'replace'),
-				...ingest.sharedOptionsOf((name) => fieldOf(form, name, ''))
-			}
-		})
+	const urls = ingest.urlsOf(
+		form
+			.getAll('url')
+			.filter((u) => typeof u === 'string')
+			.join('\n')
 	);
-	if (!answer.ok) return fail(answer.status, { error: answer.refused.error } satisfies Told);
+	if (!urls.length) return fail(422, { error: 'Enter a web address.' } satisfies Told);
+	if (urls.length > PAGES_MAX)
+		return fail(422, { error: `At most ${PAGES_MAX} web pages at a time.` } satisfies Told);
+	const replace = yes(form, 'replace');
+	const options = ingest.sharedOptionsOf((name) => fieldOf(form, name, ''));
+	const told: { status: number; message: string }[] = [];
+	for (const url of urls) {
+		const answer = await attempt(
+			kb.POST('/v1/spaces/{space_id}/pages', {
+				params: { path: { space_id: spaceId } },
+				body: { url, replace, ...options }
+			})
+		);
+		if (answer.ok) continue;
+		let message = urls.length > 1 ? `${url}: ${answer.refused.error}` : answer.refused.error;
+		if (answer.refused.code === 'name_taken') message += ' Tick “Replace” to read it again.';
+		told.push({ status: answer.status, message });
+	}
+	if (told.length) {
+		const lines = told.map((t) => t.message);
+		if (told.length < urls.length)
+			lines.push("The others were added: they are in the space's Documents.");
+		return fail(told[0].status, { error: lines.join('\n') } satisfies Told);
+	}
 	back(`/${spaceId}/documents`, 'added');
 }

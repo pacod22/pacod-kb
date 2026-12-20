@@ -284,6 +284,34 @@ describe('the spaces’ rows, looked at again', () => {
 	});
 });
 
+/** kb-api's shared space of the project, with its documents: the pipeline's id of each. */
+function sharedSpace(rows: [string, string][]) {
+	stub.answers['GET /v1/spaces'] = ok({
+		...treeOf(),
+		shared: true,
+		shared_spaces: [
+			{
+				id: 'spc_alpha',
+				kind: 'shared',
+				organisation_id: '',
+				name: 'alpha',
+				ready: true,
+				for_agents: false,
+				may: { read: true, write: true, define: false, curate: false, members: false },
+				documents: rows.length,
+				entries: 0,
+				waiting: 0,
+				project: 'alpha'
+			}
+		]
+	});
+	stub.answers['GET /v1/spaces/spc_alpha/documents'] = ok({
+		documents: rows.map(([id, docId]) => ({ id, doc_id: docId, name: id }))
+	});
+}
+
+const erasing = () => sent().filter((s) => s.startsWith('DELETE'));
+
 describe('deleting the chosen documents', () => {
 	it('deletes nothing when none is chosen, and says so as a warning', async () => {
 		expect(await outcome(onList.delete(posting(person('editor'), [])))).toEqual({
@@ -293,9 +321,13 @@ describe('deleting the chosen documents', () => {
 		expect(stub.sent).toEqual([]);
 	});
 
-	it('deletes each, one after another, then goes back to the list on its tab', async () => {
-		stub.answers[`DELETE /documents/d1`] = ok({ deleted: 'd1' });
-		stub.answers[`DELETE /documents/${encodeURIComponent(ODD)}`] = ok({ deleted: ODD });
+	it('erases each through kb-api, its shared space’s document, then goes back to the list on its tab', async () => {
+		sharedSpace([
+			['doc_1', 'd1'],
+			['doc_odd', ODD]
+		]);
+		stub.answers['DELETE /v1/documents/doc_1'] = ok({ id: 'doc_1' }, 202);
+		stub.answers['DELETE /v1/documents/doc_odd'] = ok({ id: 'doc_odd' }, 202);
 		const done = await outcome(
 			onList.delete(
 				posting(
@@ -309,7 +341,9 @@ describe('deleting the chosen documents', () => {
 			)
 		);
 		expect(done).toEqual({ status: 303, location: '/kb/pipeline/documents?status=error' });
-		expect(sent()).toEqual(['DELETE /documents/d1', 'DELETE /documents/a%2Fb%3F%25']);
+		expect(erasing()).toEqual(['DELETE /v1/documents/doc_1', 'DELETE /v1/documents/doc_odd']);
+		// Nothing is deleted at the pipeline.
+		expect(sent().filter((s) => s.startsWith('DELETE /documents'))).toEqual([]);
 		const plain = await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])));
 		expect(plain).toEqual({ status: 303, location: '/kb/pipeline/documents' });
 		// A tab no link gives keeps its own characters.
@@ -319,30 +353,60 @@ describe('deleting the chosen documents', () => {
 		expect(odd).toEqual({ status: 303, location: '/kb/pipeline/documents?status=a%26b%3Dc' });
 	});
 
-	it('says how many went and why the others did not, by the pipeline’s reasons', async () => {
-		stub.answers['DELETE /documents/d1'] = said("Document 'd1' not found", 404);
-		stub.answers['DELETE /documents/d2'] = ok({ deleted: 'd2' });
-		stub.answers['DELETE /documents/d3'] = said('a job is running', 409);
+	it('says how many went and why the others did not: kb-api’s reasons, or no such document', async () => {
+		sharedSpace([
+			['doc_2', 'd2'],
+			['doc_3', 'd3']
+		]);
+		stub.answers['DELETE /v1/documents/doc_2'] = ok({ id: 'doc_2' }, 202);
+		stub.answers['DELETE /v1/documents/doc_3'] = refused(409, 'busy', 'It is being read just now.');
 		const refusal = await outcome(
 			onList.delete(
 				posting(person('editor'), [
-					['doc_ids', 'd1'],
+					['doc_ids', 'd1-of-the-past'],
 					['doc_ids', 'd2'],
 					['doc_ids', 'd3']
 				])
 			)
 		);
 		expect(refusal).toEqual({
-			status: 404,
+			status: 409,
 			body: {
-				message: "Deleted 1 document(s); 2 failed: Document 'd1' not found; a job is running"
+				message:
+					'Deleted 1 document(s); 2 failed: d1-of-th is no document of a shared space: a past version, or one not yet taken in; It is being read just now.'
 			}
 		});
-		expect(sent()).toEqual([
-			'DELETE /documents/d1',
-			'DELETE /documents/d2',
-			'DELETE /documents/d3'
-		]);
+		expect(erasing()).toEqual(['DELETE /v1/documents/doc_2', 'DELETE /v1/documents/doc_3']);
+		// kb-api refusing the spaces is said, and nothing is erased.
+		stub.sent.length = 0;
+		stub.answers['GET /v1/spaces'] = refused(503, 'unavailable', 'kb-api is starting.');
+		expect(await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd2']])))).toEqual({
+			status: 503,
+			body: { message: 'Deleted 0 document(s); 1 failed: kb-api is starting.' }
+		});
+		expect(erasing()).toEqual([]);
+	});
+});
+
+describe('the shared space a document is of', () => {
+	it('is the active project’s alone: another project’s documents are not asked for', async () => {
+		sharedSpace([['doc_1', 'd1']]);
+		stub.answers['GET /settings'] = ok({ active_project: 'beta' });
+		expect(await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])))).toEqual({
+			status: 409,
+			body: {
+				message:
+					'Deleted 0 document(s); 1 failed: d1 is no document of a shared space: a past version, or one not yet taken in'
+			}
+		});
+		expect(sent()).not.toContain('GET /v1/spaces/spc_alpha/documents');
+		stub.sent.length = 0;
+		stub.answers['GET /settings'] = ok({ active_project: 'alpha' });
+		stub.answers['DELETE /v1/documents/doc_1'] = ok({ id: 'doc_1' }, 202);
+		expect(
+			await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])))
+		).toMatchObject({ status: 303 });
+		expect(erasing()).toEqual(['DELETE /v1/documents/doc_1']);
 	});
 });
 
@@ -388,19 +452,26 @@ describe('a document’s page', () => {
 	const opening = (id: string) =>
 		({ ...(looking(person('viewer')) as object), params: { doc_id: id } }) as never;
 
-	it('is the document as the router read it', async () => {
+	it('is the document as the router read it, with its shared space’s document when it is one', async () => {
 		stub.answers[`GET /documents/${encodeURIComponent(ODD)}`] = ok({
 			manifest: { doc_id: 'full-id', title: 'T' },
 			body: 12,
 			superseded_by: 'not a document',
 			source_size: true
 		});
+		sharedSpace([['doc_full', 'full-id']]);
 		expect(await documentPage(opening(ODD))).toEqual({
 			manifest: { doc_id: 'full-id', title: 'T' },
 			body: '12',
 			supersededBy: null,
-			sourceSize: 1
+			sourceSize: 1,
+			row: { id: 'doc_full', space: 'spc_alpha' }
 		});
+		// A past version is none; nor is anything when kb-api does not answer.
+		sharedSpace([['doc_full', 'another-id']]);
+		expect(await documentPage(opening(ODD))).toMatchObject({ row: null });
+		stub.answers['GET /v1/spaces'] = refused(503, 'unavailable', 'kb-api is starting.');
+		expect(await documentPage(opening(ODD))).toMatchObject({ row: null });
 	});
 
 	it('is the shell’s 404 for a document the pipeline does not have, and says why it refused', async () => {
@@ -418,19 +489,23 @@ describe('a document’s page', () => {
 		expect(await outcome(documentPage(opening('odd')))).toMatchObject({ status: 502 });
 	});
 
-	it('deletes it by its manifest’s id, then goes to the list; refused, says why', async () => {
-		stub.answers['DELETE /documents/d1-full'] = ok({ deleted: 'd1-full' });
+	it('erases its shared space’s document by its manifest’s id, then goes to the list; refused, says why', async () => {
+		sharedSpace([
+			['doc_full', 'd1-full'],
+			['doc_short', 'd1']
+		]);
+		stub.answers['DELETE /v1/documents/doc_full'] = ok({ id: 'doc_full' }, 202);
 		const deleting = (pairs: [string, string][]) =>
 			outcome(onDocument.delete(posting(person('editor'), pairs, '', { doc_id: 'd1' })));
 		expect(await deleting([['doc_id', 'd1-full']])).toEqual({
 			status: 303,
 			location: '/kb/pipeline/documents'
 		});
-		stub.answers['DELETE /documents/d1'] = said('a job is running', 409);
+		stub.answers['DELETE /v1/documents/doc_short'] = refused(409, 'busy', 'It is being read.');
 		expect(await deleting([])).toEqual({
 			status: 409,
-			body: { message: 'Delete failed: a job is running' }
+			body: { message: 'Delete failed: It is being read.' }
 		});
-		expect(sent()).toEqual(['DELETE /documents/d1-full', 'DELETE /documents/d1']);
+		expect(erasing()).toEqual(['DELETE /v1/documents/doc_full', 'DELETE /v1/documents/doc_short']);
 	});
 });

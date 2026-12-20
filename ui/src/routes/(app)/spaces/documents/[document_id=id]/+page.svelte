@@ -92,6 +92,11 @@
 					<Icon name="share-2" size={14} /> Share
 				</a>
 			{/if}
+			{#if doc.may_write && !doc.entry && !doc.web && !underWay}
+				<a class="btn btn-sm" href={at(`/pipeline/ingest?replaces=${doc.id}`)}>
+					<Icon name="upload" size={14} /> New version
+				</a>
+			{/if}
 			{#if doc.may_write}
 				<form
 					method="post"

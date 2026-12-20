@@ -1,9 +1,10 @@
 <!-- A shared document's page (pipeline/document.html): its state, where it came from, its
      lifecycle and its converted text. Its links and forms name it by its manifest's id, as the
      Python UI's did (the address may be the start of it: the pipeline finds a document by one). An editor re-indexes it (the job's status shown under the
-     header) or deletes it; deleting asks twice: its button is in a fold, and the browser asks
-     first (the Python UI's button needed scripts). A refused deletion is said in place of what the
-     re-index said (`answers`). -->
+     header). The document of a shared space it is (`row`), kb-api's, is opened, given a new
+     version and deleted there, through kb-api; deleting asks twice: its button is in a fold, and the
+     browser asks first (the Python UI's button needed scripts). A refused deletion is said in place
+     of what the re-index said (`answers`). A past version is none of them: it is history. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
@@ -40,6 +41,7 @@
 	const source = $derived(sourceOf(m));
 	const events = $derived(eventsOf(m));
 	const by = $derived(data.supersededBy);
+	const row = $derived(data.row);
 
 	/** A re-index's answer names its job; a refused deletion does not. */
 	const answered = $derived(form as (Partial<Outcome> & Partial<Refusal>) | null | undefined);
@@ -63,7 +65,7 @@
 	}
 
 	const question =
-		'Delete this document permanently? All index data and files will be removed. This cannot be undone.';
+		'Delete this document permanently, with its past versions? All index data and files will be removed. This cannot be undone.';
 </script>
 
 <svelte:head>
@@ -104,19 +106,23 @@
 					{#if running.busy}<span class="spinner" aria-hidden="true"></span>{/if}
 				</button>
 			</form>
-			<a
-				href={at(`/pipeline/ingest?supersedes=${encodeURIComponent(shown(id))}`)}
-				class="btn btn-sm"
-			>
-				<Icon name="upload" size={14} /> New version
+			{#if row}
+				<a href={at(`/pipeline/ingest?replaces=${encodeURIComponent(row.id)}`)} class="btn btn-sm">
+					<Icon name="upload" size={14} /> New version
+				</a>
+				<details>
+					<summary class="btn btn-sm danger"><Icon name="trash" size={14} /> Delete</summary>
+					<form method="post" action="?/delete" use:enhance={stays(answers(running, question))}>
+						<input type="hidden" name="doc_id" value={shown(id)} />
+						<button type="submit" class="btn btn-sm danger">Delete it for good</button>
+					</form>
+				</details>
+			{/if}
+		{/if}
+		{#if row}
+			<a href={at(`/spaces/documents/${row.id}`)} class="btn btn-sm">
+				<Icon name="book-open" size={14} /> In its space
 			</a>
-			<details>
-				<summary class="btn btn-sm danger"><Icon name="trash" size={14} /> Delete</summary>
-				<form method="post" action="?/delete" use:enhance={stays(answers(running, question))}>
-					<input type="hidden" name="doc_id" value={shown(id)} />
-					<button type="submit" class="btn btn-sm danger">Delete it for good</button>
-				</form>
-			</details>
 		{/if}
 	</div>
 </header>

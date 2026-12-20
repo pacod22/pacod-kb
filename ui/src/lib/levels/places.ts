@@ -114,7 +114,7 @@ export interface Tab {
 export function tabsOf(place: Place): Tab[] {
 	const may = place.space.may;
 	const tabs: Tab[] = [];
-	// Read only, and with no entries: its documents alone (kb_api/shared.py).
+	// No entries, types or members: its documents alone (kb_api/shared.py).
 	if (place.kind === 'shared')
 		return place.readable ? [{ key: 'documents', path: '/documents', name: 'Documents' }] : [];
 	if (place.readable) {

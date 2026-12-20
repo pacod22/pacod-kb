@@ -376,10 +376,16 @@ async def remove_space(space_id: str, ask: Asks) -> dict[str, Any]:
 @router.get("/spaces/{space_id}/documents")
 async def list_documents(space_id: str, ask: Asks) -> dict[str, Any]:
     def _list(s: Session) -> list[dict[str, Any]]:
-        docs = documents.list_of(s, spaces.visible(s, ask.access, space_id))
+        space = spaces.visible(s, ask.access, space_id)
+        docs = documents.list_of(s, space)
         names = shown.names(s, docs)
         read = extracting.latest(s, [d.id for d in docs])
-        return [shown.document(d, names, read.get(d.id)) for d in docs]
+        listed = [shown.document(d, names, read.get(d.id)) for d in docs]
+        if space.kind == "shared":
+            # The pipeline's id of each, which kb-ui's pages of the shared projects name them by.
+            for row, doc in zip(listed, docs, strict=True):
+                row["doc_id"] = doc.doc_id
+        return listed
 
     return {"documents": await ask.kb.db.run(_list)}
 
@@ -508,6 +514,7 @@ async def add_file(
     replace: Annotated[bool, Form()] = False,
     mode: Annotated[extracting.Mode, Form()] = "basic",
     path: Annotated[str, Form(max_length=2000)] = "",
+    replaces: Annotated[str, Form(max_length=64)] = "",
     doc_type: Annotated[str | None, Form()] = None,
     llm_convert: Annotated[Tri | None, Form()] = None,
     validate_language: Annotated[Tri | None, Form()] = None,
@@ -515,8 +522,9 @@ async def add_file(
     json_convert: Annotated[bool | None, Form()] = None,
 ) -> dict[str, Any]:
     """*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).
-    *path*: the folders it came from, as a picked folder's path of it. The rest: a shared
-    space's options (:class:`Reading`)."""
+    *path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of
+    the space, by its id, that this one replaces (a new version of it), whatever their names.
+    The rest: a shared space's options (:class:`Reading`)."""
     try:
         reading = Reading(
             doc_type=doc_type, llm_convert=llm_convert, validate_language=validate_language,
@@ -532,8 +540,9 @@ async def add_file(
             s,
             reading,
             documents.begin(
-                s, ask.access, space_id, name, web=False, replace=replace, path=folders, mode=mode
-            ),
+                s, ask.access, space_id, name,
+                web=False, replace=replace, path=folders, mode=mode, replaces=replaces,
+            ),  # fmt: skip
         )
     )
     return await _send_file(ask, sending, name, file, shared)

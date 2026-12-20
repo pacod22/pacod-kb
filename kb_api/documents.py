@@ -94,23 +94,33 @@ def begin(
     field: str = "",
     path: str = "",
     mode: str = "basic",
+    replaces: str = "",
 ) -> Sending:
     """*entry_id* and *field*: the entry it is a file of. *path*: the folders it came from.
-    *mode*: ``advanced`` has it read for entries too, once it is read (kb_api/extracting.py)."""
+    *mode*: ``advanced`` has it read for entries too, once it is read (kb_api/extracting.py).
+    *replaces*: a file of the space by its id, which this one replaces whatever its name: it
+    keeps its own name and folders (a document taken in from a shared project has a name no
+    upload need match)."""
     space = visible(s, access, space_id)
     if not access.may_add_documents(space):
         raise not_allowed()
     if space.kind == "shared" and (mode == "advanced" or entry_id is not None):
         # Its documents are read for searches only (pacod-main proposals/pacod-kb.md, policy).
         raise Refused(422, "not_here", "Documents here are not read for entries.")
-    doc = s.scalars(
-        select(Document).where(
-            Document.space_id == space.id,
-            Document.name == name,
-            Document.path == path,
-            Document.entry_id.is_(None) if entry_id is None else Document.entry_id == entry_id,
-        )
-    ).first()
+    if replaces:
+        doc = s.get(Document, replaces)
+        if doc is None or doc.space_id != space.id or doc.entry_id is not None or doc.web or web:
+            raise Refused(404, "not_found", "There is no such file here to replace.")
+        replace = True
+    else:
+        doc = s.scalars(
+            select(Document).where(
+                Document.space_id == space.id,
+                Document.name == name,
+                Document.path == path,
+                Document.entry_id.is_(None) if entry_id is None else Document.entry_id == entry_id,
+            )
+        ).first()
     before = None
     if doc is None:
         doc = Document(

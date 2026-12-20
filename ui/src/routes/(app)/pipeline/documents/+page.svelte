@@ -151,7 +151,7 @@
 	const deleting: SubmitFunction = ({ cancel }) => {
 		if (
 			!confirm(
-				'Delete the selected documents? All index data and files will be permanently removed.'
+				'Delete the selected documents, with their past versions? All index data and files will be permanently removed.'
 			)
 		) {
 			cancel();
@@ -343,13 +343,16 @@
 							aria-label="Open document {shownOf(m, 'title', 'Untitled')}"
 						>
 							<td class="table-col-check" data-label="Select">
-								<input
-									type="checkbox"
-									class="doc-check"
-									name="doc_ids"
-									form="chosen"
-									value={shown(id)}
-								/>
+								<!-- A past version is its document's history: deleted with it, not alone. -->
+								{#if !truthy(got(m, 'valid_until', undefined))}
+									<input
+										type="checkbox"
+										class="doc-check"
+										name="doc_ids"
+										form="chosen"
+										value={shown(id)}
+									/>
+								{/if}
 							</td>
 							<td data-label="Doc ID">
 								<code class="xs" title={shown(id)}>{headOf(id, 8)}</code>
