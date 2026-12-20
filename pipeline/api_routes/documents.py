@@ -40,7 +40,7 @@ from pipeline.document_store import (
     DocumentStore,
     _sources_to_csv,
 )
-from pipeline.erasure import erase_document_traces
+from pipeline.erasure import erase_document_traces, erase_external_traces
 from pipeline.gateway import Attribution
 from pipeline.indexer import PipelineEmbedder, make_fts_db
 from pipeline.vectorstore import QdrantVectorStore
@@ -101,12 +101,14 @@ def _delete_document(doc_id: str, request: Request) -> dict[str, Any]:
         full_doc_id = found_id
         # Its own project's collection, or the vectors would stay behind.
         vector_store = _document_vector_store(request.app, full_doc_id) or vector_store
+        every, _named = _versions_of(full_doc_id, config, _store)
         fts_db = make_fts_db(config)
         try:
-            delete_document(full_doc_id, None, vector_store, fts_db, store=_store)
+            for one in every:
+                delete_document(one, None, vector_store, fts_db, store=_store)
         finally:
             fts_db.close()
-        return {"deleted": full_doc_id}
+        return {"deleted": full_doc_id, **_also(every)}
 
     from pipeline.versioning import find_doc_folder
 
@@ -117,13 +119,21 @@ def _delete_document(doc_id: str, request: Request) -> dict[str, Any]:
     full_doc_id = _json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["doc_id"]
     vector_store = _document_vector_store(request.app, full_doc_id) or vector_store
 
+    every, _named = _versions_of(full_doc_id, config, None)
     fts_db = make_fts_db(config)
     try:
         delete_document(full_doc_id, folder, vector_store, fts_db)
+        for one in every[1:]:  # the other versions of a named document
+            delete_document(one, find_doc_folder(one, config), vector_store, fts_db)
     finally:
         fts_db.close()
 
-    return {"deleted": full_doc_id, "folder": folder.name}
+    return {"deleted": full_doc_id, "folder": folder.name, **_also(every)}
+
+
+def _also(every: list[str]) -> dict[str, list[str]]:
+    """``versions``, when more went than the one asked for."""
+    return {"versions": every} if len(every) > 1 else {}
 
 
 # ---------------------------------------------------------------------------
@@ -144,16 +154,40 @@ def _run_erase_document(
         from pipeline.versioning import delete_document, find_doc_folder
 
         database = config.storage_backend == "database"
-        folder = None if database else find_doc_folder(doc_id, config)
+        _store = store if database else None
+        # A named document goes with every version of it: nothing of an old one may stay.
+        every, named = _versions_of(doc_id, config, _store)
         fts_db = make_fts_db(config)
         try:
-            delete_document(
-                doc_id, folder, vector_store, fts_db, store=store if database else None
-            )
+            for one in every:
+                folder = None if database else find_doc_folder(one, config)
+                delete_document(one, folder, vector_store, fts_db, store=_store)
         finally:
             fts_db.close()
-        erase_document_traces(doc_id, config)
-        _finish_job(job_id, result={"erased": doc_id})
+        for one in every:
+            erase_document_traces(one, config)
+        if named is not None:
+            # Its saves, whichever version they made or were to make.
+            erase_external_traces(*named, config)
+        _finish_job(job_id, result={"erased": doc_id, **_also(every)})
+
+
+def _versions_of(
+    doc_id: str, config: Config, store: DocumentStore | None
+) -> tuple[list[str], tuple[str, str] | None]:
+    """*doc_id*, and when it is a version of a named document (``external_id``), every version
+    of that document, *doc_id* first, with its (project, external_id). A version never goes
+    alone: the versions are found by their ids in order (``external_versions``)."""
+    from pipeline.acquisition import _existing, external_versions
+
+    found = _existing(doc_id, config, store)
+    manifest = found[0] if found is not None else {}
+    external_id, project = manifest.get("external_id"), manifest.get("project")
+    if not external_id or not project:
+        return [doc_id], None
+    named = (str(project), str(external_id))
+    versions = [v for v, _m, _f in external_versions(*named, config, store)]
+    return [doc_id, *(v for v in versions if v != doc_id)], named
 
 
 @router.post("/documents/{doc_id}/erase")

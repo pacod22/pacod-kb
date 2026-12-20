@@ -71,6 +71,16 @@ A document's id is the SHA-256 of its source bytes, with two exceptions (`pipeli
   projects is two documents.
 - A document ingested with an `external_id` gets an id derived from the project and that name.
   It stays the same when the content changes: ingesting again replaces the document.
+  Ingested again with `keep_history` (`/ingest/file`, `/ingest/url`), a changed document becomes
+  a new version instead: version *k* gets an id derived from the project, the name and *k*, its
+  `supersedes` names the version before, and that one gets `valid_until` once the new one is
+  indexed, as on the shared path. Every version keeps the `external_id`; the current one is the
+  last. The same content again makes no version (the job's result names the current one, where
+  the queued answer had named the next). A version held back by the security scan, or with no
+  text, supersedes nothing; the next one that is indexed supersedes every earlier version still
+  current. Deleting or erasing any version (`DELETE /documents/{id}`,
+  `POST /documents/{id}/erase`) takes them all, and erasing also takes what every job that saved
+  the document kept.
 
 Compare `source_sha256`, not `doc_id`, to tell whether two documents have the same content.
 

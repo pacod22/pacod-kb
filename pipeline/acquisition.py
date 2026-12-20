@@ -17,7 +17,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pipeline.config import Config
-from pipeline.doc_ids import check_external_id, external_doc_id, project_doc_id
+from pipeline.doc_ids import (
+    check_external_id,
+    external_doc_id,
+    external_version_id,
+    project_doc_id,
+)
 from pipeline.fs_layout import (
     find_folder_by_doc_id,
     new_doc_folder,
@@ -119,6 +124,33 @@ def _existing(
             return None
     folder = find_folder_by_doc_id(config.documents_dir, doc_id)
     return (read_manifest(folder) or {}, folder) if folder is not None else None
+
+
+def external_versions(
+    project: str, external_id: str, config: Config, store: DocumentStore | None
+) -> list[tuple[str, dict[str, Any], Path | None]]:
+    """(doc_id, manifest, folder) of each version of the document *external_id* names in
+    *project*, oldest first; the last is the current one. Versions are erased together
+    (pipeline/api_routes/documents.py), so the first one missing ends them."""
+    out: list[tuple[str, dict[str, Any], Path | None]] = []
+    while True:
+        doc_id = external_version_id(project, external_id, len(out))
+        found = _existing(doc_id, config, store)
+        if found is None:
+            return out
+        out.append((doc_id, found[0], found[1]))
+
+
+def current_external(
+    project: str, external_id: str, config: Config, store: DocumentStore | None
+) -> tuple[str, tuple[dict[str, Any], Path | None] | None]:
+    """The id of the current version of *external_id* in *project*, with (manifest, folder) when
+    it is stored; else the id its first version will have, and None."""
+    versions = external_versions(project, external_id, config, store)
+    if not versions:
+        return external_doc_id(project, external_id), None
+    doc_id, manifest, folder = versions[-1]
+    return doc_id, (manifest, folder)
 
 
 def known_document(
@@ -246,6 +278,7 @@ def ingest_document(
     public_only: bool = False,
     external_id: str | None = None,
     attribution: Attribution | None = None,
+    keep_history: bool = False,
 ) -> tuple[str, Path | None]:
     """Ingest a document and return (doc_id, doc_folder).
 
@@ -264,13 +297,18 @@ def ingest_document(
     ``WEB_FETCH_ALLOW_PRIVATE`` says.
     *external_id* — the caller's own name for the document, unique in *project*
     (required): ingesting it again replaces the document instead of adding one.
+    *keep_history* — with *external_id*: a changed document becomes a new version, with an id
+    of its own (``external_version_id``) and ``supersedes`` the current one, which the caller
+    then supersedes once the new one is indexed (``_do_index``), as on the shared path.
     """
     if external_id is not None:
         check_external_id(external_id)
         if not project:
             raise ValueError("external_id needs a project")
         if supersedes:
-            raise ValueError("a document with an external_id is replaced, not superseded")
+            raise ValueError("a document with an external_id names its versions itself")
+    elif keep_history:
+        raise ValueError("keep_history needs an external_id")
     source_str = str(source)
     if url_only:
         from pipeline.parsers.web import require_http_url
@@ -301,8 +339,8 @@ def ingest_document(
     # --- idempotency check ---
     replaces: tuple[dict[str, Any], Path | None] | None = None
     if external_id is not None:
-        doc_id = external_doc_id(str(project), external_id)
-        replaces = _existing(doc_id, config, store)
+        versions = external_versions(str(project), external_id, config, store)
+        doc_id, replaces = current_external(str(project), external_id, config, store)
         if replaces is not None and _unchanged(
             replaces[0],
             source_sha256=content_sha256,
@@ -313,6 +351,10 @@ def ingest_document(
         ):
             logger.info("Document %s unchanged — skipping", doc_id[:8])
             return doc_id, replaces[1]
+        if keep_history and replaces is not None:
+            # A new version beside the current one, which stays as it is until superseded.
+            supersedes, replaces = doc_id, None
+            doc_id = external_version_id(str(project), external_id, len(versions))
     else:
         doc_id, known, existing = known_document(content_sha256, project, config, store)
         if known is not None:
@@ -590,7 +632,7 @@ def ingest_text(
     if not body:
         raise ValueError("text is empty")
     check_external_id(external_id)
-    doc_id = external_doc_id(project, external_id)
+    doc_id, replaces = current_external(project, external_id, config, store)
     display_title = clean_title(title) or "untitled"
     uri = source_uri or f"external:{external_id}"
     source_bytes = body.encode("utf-8")
@@ -613,7 +655,6 @@ def ingest_text(
         "project": project,
         "external_id": external_id,
     }
-    replaces = _existing(doc_id, config, store)
     same = ("source_sha256", "title", "source_uri", "language", "doc_type")
     if replaces is not None and _unchanged(replaces[0], **{k: front_matter[k] for k in same}):
         return doc_id, replaces[1]
@@ -676,7 +717,7 @@ def copy_document(
         body = files.load_body(doc_id)
         snapshot, _name = files.load_source_blob(doc_id)
     ext = Path(str(manifest.get("source_file") or "")).suffix or ".md"
-    copy_id = external_doc_id(project, external_id)
+    copy_id, replaces = current_external(project, external_id, config, store)
     if copy_id == doc_id:
         raise ValueError("a document cannot be copied onto itself")
     own = {"status", "error", "chunk_count", "events"}
@@ -689,7 +730,6 @@ def copy_document(
         supersedes=None,
         valid_until=None,
     )
-    replaces = _existing(copy_id, config, store)
     status = str(manifest.get("status") or "ok")
     events = [("copied", "from another project")]
     if status == "ok" and config.content_security_enabled and not trusted:

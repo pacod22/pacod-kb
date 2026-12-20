@@ -80,6 +80,11 @@
        "title": "Json Convert",
        "type": "boolean"
       },
+      "keep_history": {
+       "default": false,
+       "title": "Keep History",
+       "type": "boolean"
+      },
       "llm_convert": {
        "default": "auto",
        "title": "Llm Convert",
@@ -837,6 +842,11 @@
       "json_convert": {
        "default": true,
        "title": "Json Convert",
+       "type": "boolean"
+      },
+      "keep_history": {
+       "default": false,
+       "title": "Keep History",
        "type": "boolean"
       },
       "llm_convert": {

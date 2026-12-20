@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import unicodedata
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,12 +41,12 @@ from pipeline.api import (
     _write_target,
 )
 from pipeline.config import Config
-from pipeline.doc_ids import check_external_id, external_doc_id
+from pipeline.doc_ids import check_external_id, external_version_id
 from pipeline.document_store import (
     DocumentStore,
 )
 from pipeline.gateway import Attribution
-from pipeline.indexer import PipelineEmbedder
+from pipeline.indexer import PipelineEmbedder, make_fts_db
 from pipeline.parsers.web import require_http_url
 from pipeline.vectorstore import QdrantVectorStore
 
@@ -91,30 +92,87 @@ def _attribution(job_id: str, params: dict[str, Any]) -> Attribution:
 
 
 def _check_external(
-    external_id: str | None, project: str | None, supersedes: str | None, skip_index: bool
+    external_id: str | None,
+    project: str | None,
+    supersedes: str | None,
+    skip_index: bool,
+    keep_history: bool = False,
 ) -> None:
     """ValueError unless the options of an ingest with an ``external_id`` fit together."""
     if external_id is None:
+        if keep_history:
+            raise ValueError("keep_history needs an external_id")
         return
     check_external_id(external_id)
     if not project:
         raise ValueError("external_id needs a project")
     if supersedes:
-        raise ValueError("a document with an external_id is replaced, not superseded")
+        # Its versions are its own: keep_history supersedes the current one.
+        raise ValueError("a document with an external_id names its versions itself")
     if skip_index:
         # Its old chunks would keep answering searches for a text that is gone.
         raise ValueError("a document with an external_id is always indexed")
 
 
-def _named(params: dict[str, Any]) -> dict[str, str]:
-    """The document id, when the caller named the document: known before the job runs."""
+def _versions(
+    params: dict[str, Any], config: Config, store: DocumentStore
+) -> tuple[str, str | None]:
+    """Where an ingest of a named document goes: the id it will have (the current version's,
+    or with ``keep_history`` the next one's), and the version it supersedes then."""
+    from pipeline.acquisition import external_versions
+
+    _store = store if config.storage_backend == "database" else None
+    project, external_id = str(params["project"]), str(params["external_id"])
+    versions = external_versions(project, external_id, config, _store)
+    if not versions:
+        return external_version_id(project, external_id, 0), None
+    if params.get("keep_history"):
+        return external_version_id(project, external_id, len(versions)), versions[-1][0]
+    return versions[-1][0], None
+
+
+def _named(params: dict[str, Any], app: Any) -> dict[str, str]:
+    """The document id, when the caller named the document: known before the job runs, unless
+    it turns out unchanged (then the job's result names the current version)."""
     if not params.get("external_id"):
         return {}
-    return {"doc_id": external_doc_id(params["project"], params["external_id"])}
+    doc_id, _prior = _versions(params, app.state.config, app.state.document_store)
+    return {"doc_id": doc_id}
 
 
 def _queued(job_id: str, params: dict[str, Any]) -> dict[str, str]:
-    return {"job_id": job_id, **_named(params)}
+    return {"job_id": job_id, **({"doc_id": params["doc_id"]} if params.get("doc_id") else {})}
+
+
+def _settle_versions(
+    params: dict[str, Any],
+    doc_id: str,
+    chunks: int,
+    config: Config,
+    vector_store: QdrantVectorStore,
+    store: DocumentStore,
+) -> None:
+    """Once a version of a named document is indexed, every other version of it still current
+    is superseded, as ``_do_index`` supersedes on the shared path. Not only the one before: a
+    version held back by the security scan, or with no text, superseded none, and the next one
+    that is indexed makes up for it."""
+    if not params.get("external_id") or not chunks:
+        return
+    from pipeline.acquisition import external_versions
+    from pipeline.versioning import supersede_document
+
+    _store = store if config.storage_backend == "database" else None
+    versions = external_versions(str(params["project"]), str(params["external_id"]), config, _store)
+    stale = [v for v, manifest, _f in versions if v != doc_id and not manifest.get("valid_until")]
+    if not stale:
+        return
+    today = datetime.now(UTC).date().isoformat()
+    fts_db = make_fts_db(config)
+    try:
+        for one in stale:
+            supersede_document(one, today, config, vector_store, fts_db, store=_store)
+    finally:
+        fts_db.close()
 
 
 class IngestUrlRequest(BaseModel):
@@ -141,10 +199,15 @@ class IngestUrlRequest(BaseModel):
     public_only: bool = False
     # Send nothing of it to an AI provider, whatever the dashboard's switches say.
     no_ai: bool = False
+    # With external_id: a changed document becomes a new version and the current one is
+    # superseded (kept for as_of and include_historical), instead of being replaced.
+    keep_history: bool = False
 
     @model_validator(mode="after")
     def _external(self) -> IngestUrlRequest:
-        _check_external(self.external_id, self.project, self.supersedes, self.skip_index)
+        _check_external(
+            self.external_id, self.project, self.supersedes, self.skip_index, self.keep_history
+        )
         return self
 
 
@@ -182,6 +245,7 @@ def _run_ingest_url(
             public_only=bool(params.get("public_only", False)),
             external_id=params.get("external_id"),
             attribution=_attribution(job_id, params),
+            keep_history=bool(params.get("keep_history")),
         )
         chunks = 0
         if not params["skip_index"]:
@@ -195,6 +259,7 @@ def _run_ingest_url(
                 doc_id=doc_id,
                 progress_cb=_job_progress_cb(job_id),
             )
+            _settle_versions(params, doc_id, chunks, config, vector_store, store)
         folder_name = folder.name if folder is not None else None
         _finish_job(job_id, result={"doc_id": doc_id, "folder": folder_name, "chunks": chunks})
 
@@ -210,7 +275,7 @@ def ingest_url(
         _require_visible_document(request, req.supersedes)
     project, vector_store = _write_target(request, req.project)
     params = {**req.model_dump(), "project": project}
-    params.update(_named(params))
+    params.update(_named(params, request.app))
     job_id = _create_job("ingest_url", params)
     _enqueue(
         _run_ingest_url,
@@ -376,6 +441,7 @@ def _run_ingest_file(
                 project=params.get("project") or _runtime.get("active_project") or None,
                 external_id=params.get("external_id"),
                 attribution=_attribution(job_id, params),
+                keep_history=bool(params.get("keep_history")),
             )
             chunks = 0
             if not params["skip_index"]:
@@ -389,6 +455,7 @@ def _run_ingest_file(
                     doc_id=doc_id,
                     progress_cb=_job_progress_cb(job_id),
                 )
+                _settle_versions(params, doc_id, chunks, config, vector_store, store)
             folder_name = folder.name if folder is not None else None
             _finish_job(job_id, result={"doc_id": doc_id, "folder": folder_name, "chunks": chunks})
     finally:
@@ -425,9 +492,10 @@ async def ingest_file(
     project: str | None = Form(None),
     external_id: str | None = Form(None),
     no_ai: bool = Form(False),
+    keep_history: bool = Form(False),
 ) -> dict[str, str]:
     try:
-        _check_external(external_id, project, supersedes, skip_index)
+        _check_external(external_id, project, supersedes, skip_index, keep_history)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if supersedes:
@@ -458,8 +526,9 @@ async def ingest_file(
         "project": target,
         "external_id": external_id,
         "no_ai": no_ai,
+        "keep_history": keep_history,
     }
-    params.update(_named(params))
+    params.update(await asyncio.to_thread(_named, params, request.app))
     job_id = _create_job("ingest_file", params)
     replay_relpath = _save_upload_replay(
         config,
@@ -535,6 +604,8 @@ def _run_ingest_text(
         chunks = _do_index(
             folder, config, embedder, vector_store, None, store=_store, doc_id=doc_id
         )
+        named = {"project": req.project, "external_id": req.external_id}
+        _settle_versions(named, doc_id, chunks, config, vector_store, store)
         status = str(store.load_manifest(doc_id).get("status") or "ok")
         _finish_job(job_id, result={"doc_id": doc_id, "chunks": chunks, "status": status})
 
@@ -548,7 +619,7 @@ def ingest_text_api(req: IngestTextRequest, request: Request, _auth: AuthDep) ->
     """
     _project, vector_store = _write_target(request, req.project)
     params: dict[str, Any] = {"project": req.project, "external_id": req.external_id}
-    params.update(_named(params))
+    params.update(_named(params, request.app))
     job_id = _create_job("ingest_text", params)
     _enqueue(
         _run_ingest_text,

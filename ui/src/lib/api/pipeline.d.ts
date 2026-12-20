@@ -1585,6 +1585,11 @@ export interface components {
              * @default false
              */
             no_ai?: boolean;
+            /**
+             * Keep History
+             * @default false
+             */
+            keep_history?: boolean;
         };
         /** Body_restore_snapshot_qdrant_collections__collection__snapshots_restore_post */
         Body_restore_snapshot_qdrant_collections__collection__snapshots_restore_post: {
@@ -1900,6 +1905,11 @@ export interface components {
              * @default false
              */
             no_ai?: boolean;
+            /**
+             * Keep History
+             * @default false
+             */
+            keep_history?: boolean;
         };
         /** IngestUrlsRequest */
         IngestUrlsRequest: {
