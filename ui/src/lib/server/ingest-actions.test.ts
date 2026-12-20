@@ -675,3 +675,97 @@ describe('a space’s web page', () => {
 		await expect(posting([['url', 'https://x.example']])).rejects.toMatchObject({ status: 404 });
 	});
 });
+
+describe('a shared space', () => {
+	const sharedSpace = (id: string, project: string, write: boolean) => ({
+		...spaceOf(id, 'organisation', project, write),
+		kind: 'shared' as const,
+		organisation_id: '',
+		project
+	});
+	const WITH_SHARED: SpaceTree = {
+		...TREE,
+		shared: true,
+		shared_spaces: [
+			sharedSpace('spc_alpha', 'alpha', true),
+			sharedSpace('spc_beta2', 'beta', false)
+		]
+	};
+
+	it('is offered to those who may add to it, as the shared knowledge base’s', async () => {
+		stub.answers['GET /v1/spaces'] = ok(WITH_SHARED);
+		sharedProject();
+		const shown = await page('?where=spc_alpha', 'editor');
+		expect(ids(shown)).toEqual([
+			['Acme', ['spc_me', 'spc_sales']],
+			['Beta', ['spc_beta']],
+			['Shared knowledge base', ['spc_alpha']]
+		]);
+		expect(shown.place).toMatchObject({ id: 'spc_alpha', kind: 'shared' });
+		await expect(page('?where=spc_beta2', 'editor')).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('sends its files with the options chosen, an automatic security scan left out', async () => {
+		stub.answers[docs('spc_alpha')] = ok({ id: 'doc_a' }, 202);
+		await adding(
+			[
+				['files', fileOf('a.json', '{}')],
+				['doc_type', 'regulation'],
+				['llm_convert', 'false'],
+				['trusted', 'auto'],
+				['validate_language', 'auto'],
+				['json_convert', 'false']
+			],
+			'spc_alpha'
+		).catch(() => null);
+		expect(each()).toEqual([
+			{
+				to: '/v1/spaces/spc_alpha/documents',
+				name: 'a.json',
+				replace: 'false',
+				mode: 'basic',
+				path: '',
+				doc_type: 'regulation',
+				llm_convert: 'false',
+				validate_language: 'auto',
+				json_convert: 'false'
+			}
+		]);
+		stub.sent.length = 0;
+		await adding(
+			[
+				['files', fileOf('b.md', '# B')],
+				['trusted', 'true']
+			],
+			'spc_alpha'
+		).catch(() => null);
+		expect(each()[0]).toMatchObject({ trusted: 'true' });
+	});
+
+	it('sends its web page with the options chosen', async () => {
+		stub.answers['POST /v1/spaces/spc_alpha/pages'] = ok({ id: 'doc_p' }, 202);
+		await outcome(
+			pages.actions.default(
+				event(
+					formOf([
+						['url', 'https://example.com/law'],
+						['doc_type', 'legal_code'],
+						['llm_convert', 'auto'],
+						['trusted', 'auto']
+					]),
+					{ space_id: 'spc_alpha' },
+					'',
+					person
+				) as never
+			)
+		).catch(() => null);
+		expect(stub.sent.map((s) => s.json)).toEqual([
+			{
+				url: 'https://example.com/law',
+				replace: false,
+				doc_type: 'legal_code',
+				llm_convert: 'auto'
+			}
+		]);
+	});
+});

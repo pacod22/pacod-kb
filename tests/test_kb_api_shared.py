@@ -68,7 +68,7 @@ def test_each_shared_project_is_a_space_its_readers_see(shared: Levels) -> None:
             for x in got.values():
                 assert x["kind"] == "shared" and x["organisation_id"] == ""
                 assert x["may"] == {
-                    "read": True, "write": False, "define": False, "curate": False,
+                    "read": True, "write": name != "viewer", "define": False, "curate": False,
                     "members": False,
                 }  # fmt: skip
         else:
@@ -147,6 +147,9 @@ def test_editors_add_and_erase_documents_and_nothing_else(shared: Levels, pages:
         writers = name in ("editor", "admin")
         for path in (f"/v1/spaces/{space.id}", f"/v1/documents/{doc.id}"):
             assert person.call("GET", path).status_code == (200 if readers else 404), name
+        if readers:
+            shown = person.ok("GET", f"/v1/documents/{doc.id}")
+            assert shown["may_write"] is writers and shown["may_read_for_entries"] is False, name
         refused = 403 if readers else 404
         added = [
             person.add(space.id, "New.", name=f"{name}.md"),

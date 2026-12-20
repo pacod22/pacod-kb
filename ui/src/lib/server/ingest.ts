@@ -19,7 +19,7 @@ import type { SpaceTree } from '#lib/api/levels.ts';
 import type { Started } from '#lib/api/pipeline.ts';
 import { doneText } from '#lib/levels/done.ts';
 import { isId } from '#lib/levels/ids.ts';
-import { placesOf, type Place } from '#lib/levels/places.ts';
+import { placesOf, sharedPlacesOf, type Place } from '#lib/levels/places.ts';
 import { atLeast } from '#lib/nav.ts';
 import type { Outcome } from '#lib/pipeline/dashboard.ts';
 import { manifestsOf } from '#lib/pipeline/documents.ts';
@@ -52,7 +52,8 @@ const yes = (form: FormData, name: string) =>
 
 /**
  * The page. `where`: `shared`, a space's id, or blank: the shared project for kb's editors and
- * up, otherwise the first space the person may add to. A space they may not add to, or the shared
+ * up, otherwise the first space the person may add to. The spaces are the levels' and the shared
+ * ones, which kb's editors add to. A space they may not add to, or the shared
  * project for someone without a kb role, is no such page. When kb-api refuses the spaces, someone
  * who may add to the shared project still may, with why (`trouble`); anyone else gets the refusal.
  */
@@ -69,7 +70,10 @@ export async function ingestPage(
 	let trouble = '';
 	if (locals.person?.levels) {
 		const answer = await attempt<SpaceTree>(kb.GET('/v1/spaces'), { everything: true });
-		if (answer.ok) writable = placesOf(answer.data).filter((p) => p.space.may.write);
+		if (answer.ok)
+			writable = [...placesOf(answer.data), ...sharedPlacesOf(answer.data)].filter(
+				(p) => p.space.may.write
+			);
 		else if (answer.status === 401 || !shared) error(answer.status, answer.refused.error);
 		else trouble = answer.refused.error;
 	}
@@ -225,12 +229,14 @@ export interface Told {
  * read for entries too; `paths`: of each file, in their order, the folder the page took it from).
  * A file without a name (a browser's, for a picker left empty), and a picked folder's hidden
  * files, are none: the Python UI sent the first on, which kb-api refused for its name. Those kb-api refuses (a
- * name taken, too large, not accepted) are said; anything else ends with its error page.
+ * name taken, too large, not accepted) are said; anything else ends with its error page. A shared
+ * space's are sent with the options its form offers ({@link ingest.sharedOptionsOf}).
  */
 export async function addFiles(locals: Locals, spaceId: string, form: FormData) {
 	const kb = kbOf(locals);
 	const mode = fieldOf(form, 'mode', 'basic') === 'advanced' ? 'advanced' : ('basic' as const);
 	const replace = yes(form, 'replace');
+	const options = ingest.sharedOptionsOf((name) => fieldOf(form, name, ''));
 	const files = form.getAll('files');
 	const given = form.getAll('paths').map((p) => (typeof p === 'string' ? p : ''));
 	const paths = given.length === files.length ? given : [];
@@ -250,11 +256,12 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 		sent.append('replace', String(replace));
 		sent.append('mode', mode);
 		sent.append('path', path);
+		for (const [name, value] of Object.entries(options)) sent.append(name, String(value));
 		const answer = await attempt(
 			kb.POST('/v1/spaces/{space_id}/documents', {
 				...UPLOAD,
 				params: { path: { space_id: spaceId } },
-				body: { file: '', replace, mode, path },
+				body: { file: '', replace, mode, path, ...options },
 				bodySerializer: () => sent
 			}),
 			{ everything: true }
@@ -275,13 +282,17 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 	back(`/${spaceId}/documents`, mode === 'advanced' ? 'added-advanced' : 'added');
 }
 
-/** A web page, read into the space. */
+/** A web page, read into the space; a shared one's with the options chosen. */
 export async function addPage(locals: Locals, spaceId: string, form: FormData) {
 	const kb = kbOf(locals);
 	const answer = await attempt(
 		kb.POST('/v1/spaces/{space_id}/pages', {
 			params: { path: { space_id: spaceId } },
-			body: { url: fieldOf(form, 'url', ''), replace: yes(form, 'replace') }
+			body: {
+				url: fieldOf(form, 'url', ''),
+				replace: yes(form, 'replace'),
+				...ingest.sharedOptionsOf((name) => fieldOf(form, name, ''))
+			}
 		})
 	);
 	if (!answer.ok) return fail(answer.status, { error: answer.refused.error } satisfies Told);

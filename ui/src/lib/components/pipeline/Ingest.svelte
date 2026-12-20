@@ -161,6 +161,23 @@
 	</div>
 {/snippet}
 
+<!-- A shared space's options, sent to kb-api with its files or page: those of the shared project's
+     forms but its source version and what a new document supersedes (kb-api keeps a replaced one's
+     history itself). -->
+{#snippet sharedOptions(prefix: string)}
+	<div class="grid-form">{@render docType(`${prefix}-doc-type`)}</div>
+	<div class="opts-group">
+		<div class="opts-header">Options</div>
+		{@render conversion(prefix, 'Auto follows the global dashboard setting.')}
+		{@render security(prefix, data.offer?.settings.security ?? false, true)}
+		{@render language(
+			prefix,
+			`Auto: validation ${data.offer?.settings.language ? 'is ON' : 'is OFF'} globally.`
+		)}
+		{@render json(prefix, true)}
+	</div>
+{/snippet}
+
 {#snippet submit(label: string, busy: boolean)}
 	<div class="row">
 		<button type="submit" class="btn btn-primary" disabled={!data.editor} title={locked}>
@@ -265,30 +282,34 @@
 						/>
 					</label>
 				</div>
-				<div class="stack-sm" role="radiogroup" aria-label="How to read them">
-					<label class="check">
-						<input type="radio" name="mode" value="basic" checked />
-						<span><strong>Basic</strong>: read and kept, for searches</span>
-					</label>
-					<label class="check">
-						<input type="radio" name="mode" value="advanced" />
-						<span>
-							<strong>Advanced</strong>: an AI model also reads each file, its name and its folders,
-							and fills in entries of this space's types
-						</span>
-					</label>
-				</div>
-				{#if place.kind === 'private'}
+				{#if place.kind === 'shared'}
+					{@render sharedOptions('space-files')}
+				{:else}
+					<div class="stack-sm" role="radiogroup" aria-label="How to read them">
+						<label class="check">
+							<input type="radio" name="mode" value="basic" checked />
+							<span><strong>Basic</strong>: read and kept, for searches</span>
+						</label>
+						<label class="check">
+							<input type="radio" name="mode" value="advanced" />
+							<span>
+								<strong>Advanced</strong>: an AI model also reads each file, its name and its
+								folders, and fills in entries of this space's types
+							</span>
+						</label>
+					</div>
+					{#if place.kind === 'private'}
+						<p class="hint">
+							Advanced mode sends these files to the AI provider; Basic mode sends nothing of your
+							own space to AI.
+						</p>
+					{/if}
 					<p class="hint">
-						Advanced mode sends these files to the AI provider; Basic mode sends nothing of your own
-						space to AI.
+						In Advanced mode, what the AI model is sent and answers is kept in this knowledge base's
+						log for a while (90 days unless its administrators chose otherwise), where its
+						administrators can read it.
 					</p>
 				{/if}
-				<p class="hint">
-					In Advanced mode, what the AI model is sent and answers is kept in this knowledge base's
-					log for a while (90 days unless its administrators chose otherwise), where its
-					administrators can read it.
-				</p>
 				<div class="row">
 					<label class="check">
 						<input type="checkbox" name="replace" value="true" /> Replace files of the same name
@@ -298,19 +319,22 @@
 					</button>
 				</div>
 			</form>
-			<form method="post" action={at(`/spaces/${place.id}/pages`)} class="row">
-				<input
-					class="sm grow"
-					type="url"
-					name="url"
-					required
-					placeholder="https://"
-					aria-label="Address of a web page"
-				/>
-				<label class="check"><input type="checkbox" name="replace" value="true" /> Replace</label>
-				<button class="btn btn-sm push" type="submit">
-					<Icon name="globe" size={14} /> Add a web page
-				</button>
+			<form method="post" action={at(`/spaces/${place.id}/pages`)} class="stack">
+				{#if place.kind === 'shared'}{@render sharedOptions('space-page')}{/if}
+				<div class="row">
+					<input
+						class="sm grow"
+						type="url"
+						name="url"
+						required
+						placeholder="https://"
+						aria-label="Address of a web page"
+					/>
+					<label class="check"><input type="checkbox" name="replace" value="true" /> Replace</label>
+					<button class="btn btn-sm push" type="submit">
+						<Icon name="globe" size={14} /> Add a web page
+					</button>
+				</div>
 			</form>
 		</div>
 	</section>

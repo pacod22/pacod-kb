@@ -256,7 +256,7 @@ async def list_spaces(ask: Asks) -> dict[str, Any]:
         "organisations": await ask.kb.db.run(_tree),
         "id_admin": access.id_admin,
         "shared": access.reads_shared,
-        # kb's shared projects, as spaces, for those who read them: read only for now.
+        # kb's shared projects, as spaces, for those who read them; kb's editors add to them.
         "shared_spaces": await ask.kb.db.run(_shared),
     }
 
@@ -611,6 +611,8 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
             "extraction": shown.extraction(s, ask, read),
             "test_reading": shown.extraction(s, ask, tested),
             "may_write": may_write,
+            # A shared space's documents are not read for entries: it has no types.
+            "may_read_for_entries": may_write and space.kind != "shared",
             # Where it can be proposed, and how that stands.
             "sharing": sharing.state(s, ask.access, doc) if shares else [],
             "may_publish": ask.access.may("curate", space),

@@ -34,8 +34,17 @@ def space(access: Access, space: Space) -> dict[str, Any]:
         "ready": space.in_step,
         # private: whether the agents that work for its owner read it.
         "for_agents": space.for_agents,
-        "may": {action: access.may(action, space) for action in ACTIONS},
+        "may": _may(access, space),
     }
+
+
+def _may(access: Access, space: Space) -> dict[str, bool]:
+    """What the person may do there. In a shared space `write` is adding and erasing its documents,
+    all there is to write of it (`Access.may_add_documents`)."""
+    may: dict[str, bool] = {action: access.may(action, space) for action in ACTIONS}
+    if space.kind == "shared":
+        may["write"] = access.may_add_documents(space)
+    return may
 
 
 def count(

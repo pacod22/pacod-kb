@@ -69,8 +69,10 @@ version and the one before stays for `as_of` and `include_historical`
 ([metadata-contract.md](metadata-contract.md#document-ids)); one taken in from the project and
 replaced there is the first version's predecessor. Such a space takes the shared projects'
 options too (document type, conversion, language check, security scan, JSON conversion), and
-no other space does. Documents keeps listing the shared projects from the pipeline, so none is
-listed twice. (Phases 1 to 3 of pacod-main's `proposals/pacod-kb.md`.)
+no other space does. Ingest's **Where** offers them to their editors, under **Shared knowledge
+base**, with those options in place of Basic and Advanced; the active project's own form stays
+beside them until it is retired. Documents keeps listing the shared projects from the pipeline,
+so none is listed twice. (Phases 1 to 3 of pacod-main's `proposals/pacod-kb.md`.)
 
 ## Roles
 
