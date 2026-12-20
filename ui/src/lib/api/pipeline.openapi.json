@@ -3426,7 +3426,7 @@
     "/people/{sub}/erase": {
       "post": {
         "summary": "Erase Person",
-        "description": "Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI\ninteractions, who changed a setting or the reading agent, job parameters and the log's runs\n(whose texts are blanked). Idempotent; the UI calls it when\npacod-id deletes an account, then confirms the deletion to pacod-id.",
+        "description": "Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI\ninteractions, who changed a setting or the reading agent, job parameters and the log's runs\n(whose texts are blanked). Idempotent; kb-api calls it when\npacod-id deletes an account, then confirms the deletion to pacod-id.",
         "operationId": "erase_person_people__sub__erase_post",
         "security": [
           {

@@ -48,7 +48,10 @@ def _ask(kb: Kb, name: str, key: dict[str, str], at: dict[str, Any], doc: str) -
 
 
 def test_each_document_write_is_a_route() -> None:
+    """And every way in is one: a new /ingest/ route is refused to kb-ui until it is listed."""
     assert levels.DOCUMENT_WRITES <= set(_names())
+    ingests = {n for n in _names() if n.split(" ", 1)[1].startswith("/ingest/")}
+    assert ingests and ingests <= levels.DOCUMENT_WRITES
 
 
 def test_kb_uis_key_writes_no_document(kb: Kb, level: dict[str, Any]) -> None:

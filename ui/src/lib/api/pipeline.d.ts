@@ -1170,7 +1170,7 @@ export interface paths {
          * Erase Person
          * @description Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI
          *     interactions, who changed a setting or the reading agent, job parameters and the log's runs
-         *     (whose texts are blanked). Idempotent; the UI calls it when
+         *     (whose texts are blanked). Idempotent; kb-api calls it when
          *     pacod-id deletes an account, then confirms the deletion to pacod-id.
          */
         post: operations["erase_person_people__sub__erase_post"];
