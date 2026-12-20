@@ -117,7 +117,8 @@ def reach(s: Session, access: Access, space: Space) -> list[Space]:
 
     The organisation is among them even for someone who does not read it: those who curate it
     do, and the one who proposes learns only what they decide."""
-    if space.kind == "organisation" or not access.may("write", space):
+    if space.kind in ("organisation", "shared") or not access.may("write", space):
+        # A shared space is in no organisation: what is in it is proposed nowhere.
         return []
     inside = s.scalars(
         select(Space).where(

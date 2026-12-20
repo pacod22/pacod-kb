@@ -47,6 +47,12 @@ class Space(Base):
     erase_after: Mapped[str | None]
     # private: the AI agents that work for its owner read it (kb_api/own_agents.py).
     for_agents: Mapped[bool] = mapped_column(default=False)
+    # Its policy, which its curators set (kb_api/spaces.py set_policy); each kind starts with
+    # its own (spaces.POLICIES). A replaced document's earlier versions kept; Advanced mode
+    # (documents read for entries); the shared projects' reading options offered.
+    keep_history: Mapped[bool] = mapped_column(default=False)
+    advanced: Mapped[bool] = mapped_column(default=True)
+    reading_options: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[str]
     created_by: Mapped[str]
 
@@ -671,6 +677,14 @@ MIGRATIONS: list[list[str]] = [
         # Readings under way began with the fixed reader: they begin again, as the agent.
         "UPDATE extractions SET status = 'waiting', job_id = '', attempts = 0,"
         " agent_version_id = NULL, settings = '{}' WHERE status IN ('waiting', 'asking')",
+    ],
+    [
+        # Each space's policy (pacod-main proposals/pacod-kb.md, phase 5), as it was by kind.
+        "ALTER TABLE spaces ADD COLUMN keep_history boolean NOT NULL DEFAULT false",
+        "ALTER TABLE spaces ADD COLUMN advanced boolean NOT NULL DEFAULT true",
+        "ALTER TABLE spaces ADD COLUMN reading_options boolean NOT NULL DEFAULT false",
+        "UPDATE spaces SET keep_history = true, advanced = false, reading_options = true"
+        " WHERE kind = 'shared'",
     ],
 ]
 

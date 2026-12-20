@@ -122,4 +122,6 @@ export interface IngestData {
 	settings: ReturnType<typeof settingsShown> | null;
 	/** The file a new version is added of. */
 	replacing: { id: string; name: string } | null;
+	/** Whether they may skip the security scan: kb's editors and administrators. */
+	mayTrust: boolean;
 }

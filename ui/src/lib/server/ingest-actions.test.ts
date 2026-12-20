@@ -88,6 +88,15 @@ describe('the page', () => {
 		expect(asked()).toEqual(['GET /v1/spaces']);
 	});
 
+	it('offers skipping the security scan to kb’s editors and administrators alone', async () => {
+		stub.answers['GET /v1/spaces'] = ok(TREE);
+		sharedProject();
+		const trusted = [];
+		for (const role of [null, 'viewer', 'editor', 'admin'] as const)
+			trusted.push((await page('', role)).mayTrust);
+		expect(trusted).toEqual([false, false, true, true]);
+	});
+
 	it('chooses the space asked for (the last one given), and none they may not add to', async () => {
 		stub.answers['GET /v1/spaces'] = ok(TREE);
 		expect((await page('?where=spc_sales', null)).place?.title).toBe('Sales');

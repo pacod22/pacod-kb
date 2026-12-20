@@ -510,7 +510,9 @@ def _families(s: Session, reader: Reader, space: Space, file: File) -> set[str]:
         .where(
             Entry.family.in_(wanted),
             Entry.status == "active",
-            Space.organisation_id == space.organisation_id,
+            # A shared space is an organisation of its own here (they all have none).
+            Space.id == space.id if space.kind == "shared"
+            else Space.organisation_id == space.organisation_id,
         )
     )
     return {e.family for e in s.scalars(query) if reader.may_read(e)}

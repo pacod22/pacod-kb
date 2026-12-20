@@ -93,6 +93,8 @@ RULES: dict[str, tuple[str | None, int]] = {
     "POST /v1/organisations": ("id_admin", 201),
     "GET /v1/spaces/{space_id}": ("read", 200),
     "PATCH /v1/spaces/{space_id}": ("curate", 200),
+    # Its curators' alone, an organisation's too (test_kb_api_policy.py).
+    "PATCH /v1/spaces/{space_id}/policy": ("policy", 200),
     "DELETE /v1/spaces/{space_id}": ("remove", 202),
     "POST /v1/spaces/{space_id}/workspaces": ("workspaces", 201),
     "GET /v1/spaces/{space_id}/documents": ("read", 200),
@@ -256,6 +258,8 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
             body = {"file": {"format": "pacod-kb space", "version": 1, "types": [], "entries": []}}
         if "types" in path:
             body = {"name": "New", "plural": "News", "fields": FIELDS}
+        if route.endswith("/policy"):
+            body = {"keep_history": True}
     if method == "PUT":
         body = {"version": 1, "title": "New", "values": {"note": "x"}}
         body["definition"] = {"name": "New", "plural": "News", "fields": FIELDS}
@@ -286,7 +290,7 @@ def _expected(route: str, name: str, level: str) -> int:
         return 409  # it is not empty
     if name not in readers or ("{publication_id}" in route and level == "private"):
         return 404
-    if action == "publish":
+    if action in ("publish", "policy"):
         return success if name in MAY[level]["curate"] else 403
     if action == "workspaces":
         return success if level == "organisation" and name in MAY[level]["curate"] else 403

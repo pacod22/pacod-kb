@@ -127,6 +127,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{space_id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set Policy
+         * @description Change the space's policy: its curators', a shared space's kb's administrators'.
+         */
+        patch: operations["set_policy_v1_spaces__space_id__policy_patch"];
+        trace?: never;
+    };
     "/v1/spaces/{space_id}/documents": {
         parameters: {
             query?: never;
@@ -1490,6 +1510,18 @@ export interface components {
              */
             also?: string[];
         };
+        /**
+         * Policy
+         * @description What a space's curators set of its policy (kb_api/spaces.py); None: as it is.
+         */
+        Policy: {
+            /** Keep History */
+            keep_history?: boolean | null;
+            /** Advanced */
+            advanced?: boolean | null;
+            /** Reading Options */
+            reading_options?: boolean | null;
+        };
         /** Recovery */
         Recovery: {
             /** Space */
@@ -1927,6 +1959,45 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_policy_v1_spaces__space_id__policy_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Policy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

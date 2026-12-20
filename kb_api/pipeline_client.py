@@ -27,24 +27,29 @@ _RECORD_SECS = 3.0
 
 
 @dataclass(frozen=True)
-class SharedOptions:
-    """How a document of a shared space is read, as kb-ui offered it for the shared projects:
-    kept with its history, and *supersedes* (a document of no name it takes the place of)."""
+class ReadingOptions:
+    """How the pipeline reads a document beyond its defaults, as the space's policy has it: the
+    shared projects' options (where it offers them), a replaced one's history kept, and a
+    document of no name the first version takes the place of (*supersedes*)."""
 
-    doc_type: str = "generic"
+    doc_type: str | None = None
     llm_convert: bool | None = None
     validate_language: bool | None = None
     trusted: bool = False
-    json_convert: bool = True
+    json_convert: bool | None = None
+    keep_history: bool = False
     supersedes: str = ""
 
     def fields(self) -> dict[str, Any]:
-        out: dict[str, Any] = {
-            "keep_history": True,
-            "doc_type": self.doc_type,
-            "trusted": self.trusted,
-            "json_convert": self.json_convert,
-        }
+        out: dict[str, Any] = {}
+        if self.keep_history:
+            out["keep_history"] = True
+        if self.doc_type is not None:
+            out["doc_type"] = self.doc_type
+        if self.trusted:
+            out["trusted"] = True
+        if self.json_convert is not None:
+            out["json_convert"] = self.json_convert
         if self.llm_convert is not None:
             out["llm_convert"] = self.llm_convert
         if self.validate_language is not None:
@@ -160,13 +165,13 @@ class Pipeline:
         *,
         no_ai: bool,
         actor: str,
-        shared: SharedOptions | None = None,
+        reading: ReadingOptions | None = None,
     ) -> tuple[str, str]:
         """Ingest a file: the job's id and the document's (as queued: the job's result says
-        which it became). *shared*: a shared space's, kept with its history."""
+        which it became). *reading*: as the space's policy has it read."""
         form = {"project": project, "external_id": external_id, "no_ai": str(no_ai).lower()}
-        if shared is not None:
-            form.update({k: _form_value(v) for k, v in shared.fields().items()})
+        if reading is not None:
+            form.update({k: _form_value(v) for k, v in reading.fields().items()})
         answer = await self._call(
             "POST", "/ingest/file", files={"file": (name, file)}, data=form, actor=actor
         )
@@ -180,7 +185,7 @@ class Pipeline:
         *,
         no_ai: bool,
         actor: str,
-        shared: SharedOptions | None = None,
+        reading: ReadingOptions | None = None,
     ) -> tuple[str, str]:
         """Ingest a web page, fetched from public addresses only."""
         body: dict[str, Any] = {
@@ -189,7 +194,7 @@ class Pipeline:
             "external_id": external_id,
             "no_ai": no_ai,
             "public_only": True,
-            **(shared.fields() if shared is not None else {}),
+            **(reading.fields() if reading is not None else {}),
         }
         answer = await self._call("POST", "/ingest/url", json=body, actor=actor)
         return str(answer["job_id"]), str(answer["doc_id"])

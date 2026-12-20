@@ -5,6 +5,7 @@ allows that, it also reads their **private space**. It reads nothing else, and i
 knowledge base offers agents no way to change anything.
 
 - [Publishing](#publishing)
+- [The shared knowledge base](#the-shared-knowledge-base)
 - [Private spaces](#private-spaces)
 - [The tools](#the-tools)
 - [Connecting agents](#connecting-agents)
@@ -30,6 +31,18 @@ page say under **For AI agents** whether it is published, and by what.
 
 Unpublishing, like erasing, counts from the next question an agent asks. What it read before, it
 has read: that may be in its conversations, and its AI provider has seen it.
+
+## The shared knowledge base
+
+A shared project's space ([levels.md](levels.md#adding-documents-and-the-list-of-them)) has a
+page Published too, where kb's `admin`s publish as curators do. What they publish there every
+agent of every organisation reads, after what its own levels publish: kb's common knowledge. No
+role at pacod-id is needed for it, and none can keep an agent from it. The documents taken in from
+the project are published like the others, those added with the security scan skipped
+(`--trusted`) or switched off among them: kb does not know them apart, and kb's administrators
+decide what is published. In the tools' answers its publications come `from`
+"Shared knowledge base / *the project's space*" and are marked `common`. They are not announced
+on [pacod-broker](#announcing-on-pacod-broker), whose announcements are an organisation's.
 
 ## Private spaces
 
@@ -94,6 +107,7 @@ workspace of the gateway at a time:
    | an organisation | the organisation; none of its workspaces |
 
    The role counts at exactly that level. Any other role of the account counts for nothing here.
+   Every agent reads the [shared knowledge base](#the-shared-knowledge-base)'s publications too.
 2. **A tool server.** At the gateway, register `http://kb-api:8000/mcp` as a tool server
    of the organisation, with the header `authorization` and the prefix `Bearer `, open to the
    workspaces that are to have it. The gateway must be allowed to reach that private address

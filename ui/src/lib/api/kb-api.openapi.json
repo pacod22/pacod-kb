@@ -469,6 +469,74 @@
         }
       }
     },
+    "/v1/spaces/{space_id}/policy": {
+      "patch": {
+        "summary": "Set Policy",
+        "description": "Change the space's policy: its curators', a shared space's kb's administrators'.",
+        "operationId": "set_policy_v1_spaces__space_id__policy_patch",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Space Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Policy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Set Policy V1 Spaces  Space Id  Policy Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/spaces/{space_id}/documents": {
       "get": {
         "summary": "List Documents",
@@ -5725,6 +5793,47 @@
           "space"
         ],
         "title": "NewProposal"
+      },
+      "Policy": {
+        "properties": {
+          "keep_history": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep History"
+          },
+          "advanced": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advanced"
+          },
+          "reading_options": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reading Options"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Policy",
+        "description": "What a space's curators set of its policy (kb_api/spaces.py); None: as it is."
       },
       "Recovery": {
         "properties": {

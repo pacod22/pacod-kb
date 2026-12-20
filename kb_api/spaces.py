@@ -23,6 +23,34 @@ NAME_MAX = 80
 _SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
 
 
+# What each kind of space starts with (Space's policy): a shared space keeps a replaced
+# document's history and offers the shared projects' reading options, and is not read for
+# entries; the levels' spaces are, and replace a document in place.
+POLICY = ("keep_history", "advanced", "reading_options")
+POLICIES: dict[str, dict[str, bool]] = {
+    "shared": {"keep_history": True, "advanced": False, "reading_options": True},
+    **{
+        kind: {"keep_history": False, "advanced": True, "reading_options": False}
+        for kind in ("organisation", "workspace", "private")
+    },
+}
+
+
+def policy(space: Space) -> dict[str, bool]:
+    return {key: bool(getattr(space, key)) for key in POLICY}
+
+
+def set_policy(s: Session, access: Access, space_id: str, changes: dict[str, bool]) -> Space:
+    """Change the space's policy: its curators' (a shared space's: kb's administrators). A
+    private space has none: it keeps its kind's."""
+    space = visible(s, access, space_id, "curate")
+    for key, value in changes.items():
+        if key in POLICY:
+            setattr(space, key, value)
+    record(s, access.sub, "space.policy", space.id)
+    return space
+
+
 def new_id(kind: str) -> str:
     return f"{kind}_{secrets.token_hex(10)}"
 

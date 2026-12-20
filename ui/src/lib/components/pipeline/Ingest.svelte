@@ -1,6 +1,7 @@
 <!-- Ingest (pipeline/ingest.html, _ingest_space.html): where a document goes, a space the person
-     may add to, and the forms that add it there through kb-api. A shared space's forms offer the
-     shared project's options in place of Basic and Advanced (pacod-main proposals/pacod-kb.md).
+     may add to, and the forms that add it there through kb-api. Its policy says what they offer:
+     Basic and Advanced where its documents may be read for entries, the shared projects' reading
+     options where it offers them (pacod-main proposals/pacod-kb.md).
      The forms post to the space's own addresses as plain forms, as the Python UI's did: done, the
      browser goes on to its Documents; refused, Ingest is drawn there again with why (`error`). -->
 <script lang="ts">
@@ -8,6 +9,7 @@
 	import Messages from '#lib/components/Messages.svelte';
 	import KindIcon from '#lib/components/levels/KindIcon.svelte';
 	import { at } from '#lib/paths.ts';
+	import { policyOf } from '#lib/api/levels.ts';
 	import type { IngestData } from '#lib/pipeline/ingest.ts';
 
 	let { data, error = null }: { data: IngestData; error?: string | null } = $props();
@@ -60,10 +62,11 @@
 	</div>
 {/snippet}
 
-<!-- A shared space's options, sent to kb-api with its files or pages: those the shared project's
-     own forms offered but its source version and what a new document supersedes (kb-api keeps a
-     replaced one's history itself). -->
-{#snippet sharedOptions(prefix: string)}
+<!-- The reading options, sent to kb-api with the files or pages of a space that offers them:
+     those the shared project's own forms offered but its source version and what a new document
+     supersedes (kb-api keeps a replaced one's history, as the policy says). Skipping the security
+     scan is offered to kb's editors alone. -->
+{#snippet readingOptions(prefix: string)}
 	<div class="grid-form">{@render docType(`${prefix}-doc-type`)}</div>
 	<div class="opts-group">
 		<div class="opts-header">Options</div>
@@ -78,19 +81,21 @@
 				['conv-ai', 'true', 'AI (LLM)']
 			])}
 		</div>
-		<div class="config-row">
-			<div>
-				<div class="config-label">Security scan</div>
-				<div class="config-hint">
-					Auto: scan {data.settings?.security ? 'is ON' : 'is OFF'} globally. Bypass for known-safe content
-					only.
+		{#if data.mayTrust}
+			<div class="config-row">
+				<div>
+					<div class="config-label">Security scan</div>
+					<div class="config-hint">
+						Auto: scan {data.settings?.security ? 'is ON' : 'is OFF'} globally. Bypass for known-safe
+						content only.
+					</div>
 				</div>
+				{@render choices('trusted', prefix, [
+					['sec-auto', 'auto', 'Auto'],
+					['sec-bypass', 'true', 'Bypass (trusted)']
+				])}
 			</div>
-			{@render choices('trusted', prefix, [
-				['sec-auto', 'auto', 'Auto'],
-				['sec-bypass', 'true', 'Bypass (trusted)']
-			])}
-		</div>
+		{/if}
 		<div class="config-row">
 			<div>
 				<div class="config-label">Language validation</div>
@@ -164,6 +169,7 @@
 {#if data.place}
 	{@const place = data.place}
 	{@const replacing = data.replacing}
+	{@const policy = policyOf(place.space)}
 	<section class="section-card">
 		<div class="sc-header">
 			<h2 class="row tight"><KindIcon kind={place.kind} /> {place.title}</h2>
@@ -206,9 +212,8 @@
 						</label>
 					</div>
 				{/if}
-				{#if place.kind === 'shared'}
-					{@render sharedOptions('space-files')}
-				{:else}
+				{#if policy.reading_options}{@render readingOptions('space-files')}{/if}
+				{#if policy.advanced}
 					<div class="stack-sm" role="radiogroup" aria-label="How to read them">
 						<label class="check">
 							<input type="radio" name="mode" value="basic" checked />
@@ -248,7 +253,7 @@
 			</form>
 			{#if !replacing}
 				<form method="post" action={at(`/spaces/${place.id}/pages`)} class="stack">
-					{#if place.kind === 'shared'}{@render sharedOptions('space-page')}{/if}
+					{#if policy.reading_options}{@render readingOptions('space-page')}{/if}
 					<div class="field">
 						<label for="space-pages">Web pages</label>
 						<textarea

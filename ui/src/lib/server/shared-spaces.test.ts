@@ -1,5 +1,5 @@
 // kb's shared projects as spaces (kb_api/shared.py), as the levels' pages show them: on Spaces,
-// with their documents alone, added to on Ingest; never twice on Documents, which lists the shared
+// with the pages kb's roles give, added to on Ingest; never twice on Documents, which lists the shared
 // projects from the pipeline still.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlacedDocument, SharedSpace, SpaceTree } from '#lib/api/levels.ts';
@@ -52,20 +52,27 @@ const inSpace = (spaceId: string, route: string) =>
 	}) as never;
 
 describe('a shared space', () => {
-	it('is found under /spaces/<id>, and shows its documents alone', async () => {
+	it('is found under /spaces/<id>, its pages but those of members, leavers and agents', async () => {
 		stub.answers['GET /v1/spaces'] = ok(withShared());
 		const documents = await outcome(spaceLayout(inSpace('spc_alpha', '/documents')));
 		expect(documents.status).toBe(200);
 		expect(documents.data).toMatchObject({
 			place: { id: 'spc_alpha', kind: 'shared', title: 'alpha', readable: true }
 		});
-		// Ingest posts its files and pages to theirs.
-		for (const route of ['/files', '/pages'])
-			expect((await outcome(spaceLayout(inSpace('spc_alpha', route)))).status).toBe(200);
-		for (const route of ['', '/entries', '/members', '/settings', '/published']) {
+		for (const route of [
+			'',
+			'/entries',
+			'/entries/new',
+			'/types',
+			'/published',
+			'/files',
+			'/pages'
+		])
+			expect((await outcome(spaceLayout(inSpace('spc_alpha', route)))).status, route).toBe(200);
+		for (const route of ['/members', '/leavers', '/agents']) {
 			expect(await outcome(spaceLayout(inSpace('spc_alpha', route)))).toEqual({
 				status: 303,
-				location: '/kb/spaces/spc_alpha/documents'
+				location: '/kb/spaces/spc_alpha'
 			});
 		}
 	});

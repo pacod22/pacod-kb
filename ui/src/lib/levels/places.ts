@@ -56,7 +56,8 @@ function placeOf(
 		readable: space.may.read,
 		hasMembers: kind !== 'private' && (space.may.members || (kind === 'organisation' && idAdmin)),
 		leavers,
-		hasSettings: kind === 'organisation' ? idAdmin : space.may.curate,
+		// An organisation's name is pacod-id's administrators'; its policy its curators'.
+		hasSettings: kind === 'organisation' ? idAdmin || space.may.curate : space.may.curate,
 		removable: kind === 'organisation' ? idAdmin : kind === 'workspace' && organisation.may.curate,
 		idAdmin
 	};
@@ -85,7 +86,7 @@ export function sharedPlacesOf(tree: SpaceTree): Place[] {
 		readable: space.may.read,
 		hasMembers: false,
 		leavers: 0,
-		hasSettings: false,
+		hasSettings: space.may.curate, // its policy, kb's administrators'
 		removable: false,
 		idAdmin: tree.id_admin
 	}));
@@ -114,9 +115,6 @@ export interface Tab {
 export function tabsOf(place: Place): Tab[] {
 	const may = place.space.may;
 	const tabs: Tab[] = [];
-	// No entries, types or members: its documents alone (kb_api/shared.py).
-	if (place.kind === 'shared')
-		return place.readable ? [{ key: 'documents', path: '/documents', name: 'Documents' }] : [];
 	if (place.readable) {
 		tabs.push({ key: 'overview', path: '', name: 'Overview' });
 		tabs.push({ key: 'documents', path: '/documents', name: 'Documents' });

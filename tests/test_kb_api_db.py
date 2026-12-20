@@ -144,6 +144,31 @@ def test_spaces_from_before_their_owners_could_lend_them_are_not_lent(
         assert space.for_agents is False
 
 
+def test_spaces_from_before_their_policy_keep_what_their_kind_did(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A shared space kept history, offered the reading options and no Advanced mode; the others
+    the other way round (pacod-main proposals/pacod-kb.md, phase 5)."""
+    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:-1])
+    database.migrate()
+    with database.session() as s:
+        s.execute(OLD_SPACE)
+        s.execute(
+            text(
+                "INSERT INTO spaces (id, kind, organisation_id, name, slug, project,"
+                " project_made, in_step, status, created_at, created_by) VALUES ('Laws',"
+                " 'shared', '', 'laws', 'laws', 'laws', true, true, 'active', '2026', '')"
+            )
+        )
+    monkeypatch.undo()
+    database.migrate()
+    with database.session() as s:
+        got = {
+            x.id: (x.keep_history, x.advanced, x.reading_options) for x in s.query(Space)
+        }
+    assert got == {"Sales": (False, True, False), "Laws": (True, False, True)}
+
+
 def test_the_folders_types_from_before_the_screen_could_change_them_follow_their_files(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -24,8 +24,8 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from kb_api.db import Document, Space, now
-from kb_api.spaces import new_id
+from kb_api.db import Document, Entry, Space, now
+from kb_api.spaces import POLICIES, new_id
 
 KIND = "shared"
 _ERROR_MAX = 500
@@ -45,7 +45,7 @@ def keep_projects(s: Session, projects: list[dict[str, Any]]) -> list[Space]:
             space = Space(
                 id=new_id("spc"), kind=KIND, organisation_id="", owner=None, name=name,
                 slug=slug, project=slug, project_made=True, in_step=True, status="active",
-                created_at=now(), created_by="",
+                created_at=now(), created_by="", **POLICIES[KIND],
             )  # fmt: skip
             s.add(space)
         elif space.name != name:
@@ -67,11 +67,20 @@ def keep_documents(s: Session, space: Space, manifests: list[dict[str, Any]]) ->
     )
     every_row = list(s.scalars(select(Document).where(Document.space_id == space.id)))
     own = [d for d in every_row if d.added_by or d.status not in _SETTLED]
-    own_ids, own_docs = {d.id for d in own}, {d.doc_id for d in own if d.doc_id}
-    # kb-api's, and the version a document of kb-api's is replacing, are not this reading's.
+    own_docs = {d.doc_id for d in own if d.doc_id}
+    # What kb-api sent is named by its own id (a document's, an entry's text's); a name given
+    # at the pipeline by another of its callers is no id of kb-api's. kb-api's, and the version
+    # a document of kb-api's is replacing, are not this reading's.
+    named = {str(m.get("external_id") or "") for m in current} - {""}
+    kb_apis = (
+        set(s.scalars(select(Document.id).where(Document.id.in_(named))))
+        | set(s.scalars(select(Entry.id).where(Entry.id.in_(named))))
+        if named
+        else set()
+    )
     current = [
         m for m in current
-        if str(m.get("external_id") or "") not in own_ids and str(m["doc_id"]) not in own_docs
+        if str(m.get("external_id") or "") not in kb_apis and str(m["doc_id"]) not in own_docs
     ]  # fmt: skip
     rows = {d.doc_id: d for d in every_row if d not in own}
     kept: list[tuple[Document, dict[str, Any]]] = []

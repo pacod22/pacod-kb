@@ -26,6 +26,24 @@ export interface Space {
 	/** A private space: whether the agents that work for its owner read it. */
 	for_agents: boolean;
 	may: Record<Action, boolean>;
+	/** What its curators set (kb_api/spaces.py); absent from an older kb-api: {@link policyOf}. */
+	policy?: Policy;
+}
+
+/** A space's policy: a replaced document's history kept, Advanced mode (documents read for
+ * entries), the shared projects' reading options offered. */
+export interface Policy {
+	keep_history: boolean;
+	advanced: boolean;
+	reading_options: boolean;
+}
+
+/** The space's policy, or its kind's as kb-api starts it (kb_api/spaces.py POLICIES). */
+export function policyOf(space: Pick<Space, 'kind' | 'policy'>): Policy {
+	if (space.policy) return space.policy;
+	return space.kind === 'shared'
+		? { keep_history: true, advanced: false, reading_options: true }
+		: { keep_history: false, advanced: true, reading_options: false };
 }
 
 /** A space with how much is in it (null for those who may not read it), in GET /v1/spaces. */

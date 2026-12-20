@@ -48,7 +48,8 @@ person: its **Where** offers every space the person may add to, the shared proje
 for kb's editors (the active project's chosen for them first). A space's **Documents** tab lists
 what is in it, and its **Add documents** opens Ingest with the space chosen. Into a space go
 files, a folder with everything in it, or web pages, one address a line, in Basic or Advanced
-mode ([entries.md](entries.md#reading-documents-for-entries)). A file's **New version** (on its
+mode ([entries.md](entries.md#reading-documents-for-entries)), with the shared projects' reading
+options, as the space's [policy](#a-spaces-policy) has it. A file's **New version** (on its
 page) replaces that file whatever the new one's name; it keeps its own name and folders. kb-ui
 writes no document to the pipeline: the operator's tools (the CLI, the dropzone, URL watches)
 still do, and what they add to a shared project shows in its space.
@@ -63,21 +64,34 @@ documents from kb-api, as the person, never from the pipeline
 **Spaces** also lists the shared projects, under **Shared knowledge base**, for those with one of
 kb's own roles: kb-api keeps a space of kind `shared` for each (`kb_api/shared.py`), with a
 document for each current version of what was added to the project elsewhere (the pipeline's
-tools), read from the pipeline every minute. Such a space has its
-Documents tab alone. kb's `viewer`s read it; its `editor`s and `admin`s add, replace and erase
-its documents through kb-api like any space's, and nothing else there: no entries, no Advanced
-mode, no proposals. What is added there keeps its history: a replaced document becomes a new
-version and the one before stays for `as_of` and `include_historical`
-([metadata-contract.md](metadata-contract.md#document-ids)); one taken in from the project and
-replaced there is the first version's predecessor. Such a space takes the shared projects'
-options too (document type, conversion, language check, security scan, JSON conversion), and
-no other space does. Ingest's **Where** offers them to their editors, under **Shared knowledge
-base**, with those options in place of Basic and Advanced. Documents keeps listing the active
-shared project from the pipeline, with each document's type, language and chunks, so none is
-listed twice; its **Delete** erases, through kb-api, the shared space's document each is, with
-its past versions (a past version by itself is history, and is not deleted alone), and
-**Re-index** reads one again at the pipeline, as the operator's maintenance. (Phases 1 to 4 of
-pacod-main's `proposals/pacod-kb.md`.)
+tools), read from the pipeline every minute. kb's roles count there as a level's do
+([Roles](#roles)): its `viewer`s read it; its `editor`s add, replace and erase its documents
+through kb-api like any space's, and write its entries; its `admin`s also make its types of
+entries, publish it to [every agent](agents.md#the-shared-knowledge-base) and set its policy.
+Nobody changes the space itself, its members or its lending to agents: it is the project's. An
+entry's text goes to the project too, named by the entry, and is no document of the space. One
+taken in from the project and replaced there keeps its history whatever the policy: it becomes
+the first version's predecessor. Ingest's **Where** offers such a space to kb's editors, under
+**Shared knowledge base**. Documents keeps listing the active shared project from the pipeline,
+with each document's type, language and chunks, so none is listed twice; its **Delete** erases,
+through kb-api, the shared space's document each is, with its past versions (a past version by
+itself is history, and is not deleted alone), and **Re-index** reads one again at the pipeline,
+as the operator's maintenance. (Phases 1 to 5 of pacod-main's `proposals/pacod-kb.md`.)
+
+## A space's policy
+
+Each space has three switches, on its page **Settings**, which its curators set: an
+organisation's and a workspace's curators, kb's `admin`s for a shared space
+(`PATCH /v1/spaces/{id}/policy`). A private space has no curator and keeps its kind's.
+
+| Switch | On | A shared space | Any other |
+|---|---|---|---|
+| keep history | a replaced document becomes a new version, and the one before stays for `as_of` and `include_historical` ([metadata-contract.md](metadata-contract.md#document-ids)); off, it is replaced in place | on | off |
+| Advanced | documents are read for entries, in Ingest's Advanced mode and from a document's page | off | on |
+| reading options | Ingest offers the shared projects' options: document type, conversion, language check, JSON conversion | on | off |
+
+Skipping the security scan is kb's `editor`s' and `admin`s' alone, in any space, whatever the
+policy. Files of entries are sent as the policy says too.
 
 ## Roles
 
@@ -94,8 +108,10 @@ pacod-main's `proposals/pacod-kb.md`.)
 | `agent` | an organisation or a workspace | for an AI agent's service account: reads [what is published](agents.md); counts only at exactly the level it was given at |
 
 - Nobody has a role at a level unless someone gave it.
-- kb's own `viewer`, `editor` and `admin` reach no level. Only pacod-id's administrators can name
-  an organisation's first curator.
+- kb's own `viewer`, `editor` and `admin` reach no level. They hold the shared spaces instead,
+  in that order: they read, write, and also define, publish and set the policy
+  ([above](#adding-documents-and-the-list-of-them)). Only pacod-id's administrators can name an
+  organisation's first curator.
 - No role opens a private space, because it is not a place a role can be given at. Once its
   owner has left, curators can [recover](#private-spaces) things from it for 30 days.
 - In pacod-id, whoever may give an organisation's roles administers the organisation. An

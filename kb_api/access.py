@@ -2,8 +2,8 @@
 
 Roles come from pacod-id's feed and kb's rules (authz/kb.yaml); the things decided here alone
 are the private space, which no role reaches, and the shared space (one of kb's shared
-projects), which kb's roles at the platform read and nobody changes through kb-api yet. Five
-actions:
+projects), which kb's roles at the platform reach: viewers read it, editors write in it, and
+kb's administrators define its types, publish it and set its policy. Five actions:
 
 * ``read``: see the space, what it holds and find it in searches;
 * ``write``: add, replace and erase documents and entries;
@@ -27,6 +27,13 @@ _OWNERS_ACTIONS: tuple[Action, ...] = ("read", "write", "define")
 _PERMISSIONS: dict[Action, str] = {"define": "curate"}
 
 PLATFORM = "platform"
+# What each action asks of kb's roles at the platform in a shared space: viewer, editor, admin.
+_SHARED_PERMISSIONS: dict[Action, str] = {
+    "read": "kb.docs.read",
+    "write": "kb.docs.write",
+    "define": "kb.settings.manage",
+    "curate": "kb.settings.manage",
+}
 # A person's kb role: the first whose permission the rules allow them at the platform.
 Role = Literal["admin", "editor", "viewer"]
 ROLE_PERMISSIONS: tuple[tuple[Role, str], ...] = (
@@ -117,8 +124,11 @@ class Access:
         if space.status != "active":
             return False
         if space.kind == "shared":
-            # Read; adding documents is may_add_documents', and nothing else is anyone's.
-            return action == "read" and self.reads_shared
+            # kb's roles at the platform; its members are nobody's to give (it has none).
+            permission = _SHARED_PERMISSIONS.get(action)
+            return permission is not None and self._catalog.allowed(
+                self._subject, permission, (PLATFORM,)
+            )
         if space.kind == "private":
             return (
                 space.owner == self.sub
@@ -130,13 +140,8 @@ class Access:
         return self._catalog.allowed(self._subject, permission, path_of(space))
 
     def may_add_documents(self, space: Space) -> bool:
-        """Whether they may add, replace and erase the space's documents (no entries, no
-        files of entries): who may ``write`` there; in a shared space, kb's editors and
-        administrators, who may do nothing else there (``write`` stays theirs to refuse)."""
-        if space.kind == "shared":
-            return space.status == "active" and self._catalog.allowed(
-                self._subject, "kb.docs.write", (PLATFORM,)
-            )
+        """Whether they may add, replace and erase the space's documents: who may ``write``
+        there."""
         return self.may("write", space)
 
     def may_make_workspaces(self, organisation: Space) -> bool:
