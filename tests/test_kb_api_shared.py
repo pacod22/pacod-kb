@@ -205,3 +205,70 @@ def test_a_project_unchanged_in_count_waits_for_the_full_reading(
     levels.settle()
     assert reads == ["alpha"]
     assert set(_docs(levels, "alpha")) == {"a.md"}
+
+
+# A body each write route takes; any other is asked with the leavers' (recover).
+_BODIES: dict[str, Any] = {
+    "PATCH /v1/spaces/{space_id}": {"name": "Mine"},
+    "POST /v1/spaces/{space_id}/workspaces": {"name": "W"},
+    "POST /v1/spaces/{space_id}/pages": {"url": "https://example.com/x"},
+    "POST /v1/documents/{document_id}/extract": {},
+    "POST /v1/spaces/{space_id}/types": {"name": "N", "plural": "N", "fields": F},
+    "POST /v1/spaces/{space_id}/entries": {"type": "typ_none", "title": "N", "values": {}},
+    "POST /v1/spaces/{space_id}/import": {"type": "typ_none", "rows": [{"title": "One"}]},
+    "POST /v1/spaces/{space_id}/import/space": {
+        "file": {"format": "pacod-kb space", "version": 1, "types": [], "entries": []}
+    },
+    "POST /v1/spaces/{space_id}/entries/erase": {"entries": ["ent_none"]},
+    "POST /v1/spaces/{space_id}/publications": {"title": "T", "rule": {"whole": True}},
+    "POST /v1/spaces/{space_id}/publications/preview": {"rule": {"whole": True}},
+    "PUT /v1/spaces/{space_id}/agents": {"on": True},
+    "POST /v1/spaces/{space_id}/members/invitations": {
+        "email": "someone@example.test", "role": "kb.ws_viewer"
+    },
+    "PUT /v1/spaces/{space_id}/members/{principal}": {"role": "kb.ws_viewer"},
+}
+
+
+def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(shared: Levels) -> None:
+    """Every route of a space or a document, asked of a shared one: nothing fails, nobody
+    changes anything, and whoever may not read it is told it does not exist."""
+    from tests.test_kb_api_access import RULES
+
+    levels = shared
+    levels.add_organisation()
+    people = {
+        "viewer": levels.person("viewer", "kb.viewer"),
+        "admin": levels.person("admin", "kb.admin"),
+        "everything": levels.person("everything", "kb.admin"),
+        "nobody": levels.person("nobody"),
+        "curator": levels.person("curator", "kb.org_curator", *levels.at()),
+    }
+    levels.give(people["everything"].sub, "id.admin")
+    _upload(levels, "Text.", "a.md")
+    levels.settle()
+    space, doc = _space(levels, "alpha"), _docs(levels, "alpha")["a.md"]
+    routes = [r for r in RULES if "{space_id}" in r or "{document_id}" in r]
+    assert len(routes) > 30
+    for route in routes:
+        method, path = route.split(" ", 1)
+        path = path.format(
+            space_id=space.id, document_id=doc.id, kind="original", principal="usr_someone",
+            invitation="inv_none", proposal_id="prp_none",
+        )  # fmt: skip
+        body = _BODIES.get(route, {"space": space.id, "ids": ["doc_none"]})
+        for name, person in people.items():
+            if route == "POST /v1/spaces/{space_id}/documents":
+                r = person.add(space.id, "New.")
+            else:
+                r = person.call(method, path, json=None if method in ("GET", "DELETE") else body)
+            told = (route, name, r.status_code, r.text[:200])
+            assert r.status_code < 500, told
+            if method != "GET":
+                # Refused for what it would do, not for how it was asked.
+                assert r.status_code in (403, 404), told
+            elif name in ("nobody", "curator"):
+                assert r.status_code == 404, told
+    levels.settle()
+    assert set(_docs(levels, "alpha")) == {"a.md"}
+    assert _space(levels, "alpha").status == "active"
