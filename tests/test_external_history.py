@@ -134,3 +134,59 @@ def test_kb_api_finds_the_current_version() -> None:
             await pipeline.aclose()
 
     assert asyncio.run(_find()) == "v1"
+
+
+def test_deleting_one_version_deletes_them_all(kb: Kb) -> None:
+    """The plain DELETE too (kb-ui's Documents): a version never goes alone, or the next save
+    would begin anew beside versions still there."""
+    v0, v1 = (external_version_id("alpha", "e-1", k) for k in range(2))
+    _save(kb, "alpaca")
+    _save(kb, "badger")
+    r = kb.client.delete(f"/documents/{v0}", params={"project": "alpha"}, headers=kb.key)
+    assert r.status_code == 200, r.text
+    assert set(r.json()["versions"]) == {v0, v1}
+    assert _docs(kb) == {}
+    assert _save(kb, "camel")["doc_id"] == v0
+    assert [d["valid_until"] for d in _docs(kb).values()] == [None]
+
+
+def test_a_version_held_back_is_made_up_for_by_the_next(
+    kb: Kb, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A version the security scan holds back supersedes nothing; the next one that is indexed
+    supersedes every version before it still current."""
+    from pipeline import api, content_security
+
+    v0, v1, v2 = (external_version_id("alpha", "e-1", k) for k in range(3))
+    _save(kb, "alpaca")
+    monkeypatch.setitem(api._runtime, "content_security_enabled", True)
+    finding = content_security.Finding("llm", "llm", "medium", "")
+    held = content_security.ScanResult("quarantine", 1.0, [finding])
+    with monkeypatch.context() as m:
+        m.setattr(content_security, "scan_content", lambda *_, **__: held)
+        assert _save(kb, "badger")["doc_id"] == v1
+    docs = _docs(kb)
+    assert (docs[v1]["status"], docs[v0]["valid_until"]) == ("review", None)
+    assert "alpaca" in _texts(kb)  # still the one searched
+    monkeypatch.setitem(api._runtime, "content_security_enabled", False)
+    assert _save(kb, "camel")["doc_id"] == v2
+    docs = _docs(kb)
+    assert [docs[v]["valid_until"] for v in (v0, v1, v2)] == [_day(), _day(), None]
+    now, everything = _texts(kb), _texts(kb, include_historical=True)
+    assert "camel" in now and "alpaca" not in now
+    assert "camel" in everything and "alpaca" in everything
+
+
+def test_erasing_takes_every_save_of_it_with_it(kb: Kb) -> None:
+    """Jobs keep the uploads they were given, and are queued with the id of the next version:
+    one that failed, or saved the same content again, never made that version."""
+    _save(kb, "alpaca")
+    _save(kb, "alpaca")  # queued as the next version, the same content
+    failed = kb.job(kb.upload("not a pdf", name="broken.pdf", project="alpha",
+                              external_id="e-1", keep_history="true"))  # fmt: skip
+    assert failed["status"] == "error"
+    assert failed["params"]["doc_id"] == external_version_id("alpha", "e-1", 1)
+    kb.result(kb.post(f"/documents/{external_doc_id('alpha', 'e-1')}/erase", project="alpha"))
+    job = kb.get(f"/jobs/{failed['job_id']}").json()
+    assert job["params"].get("erased") is True and "replay_relpath" not in job["params"]
+    assert job["error"] == "erased"

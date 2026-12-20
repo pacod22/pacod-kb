@@ -151,3 +151,15 @@ def erase_project_traces(project: str, doc_ids: list[str], config: Config) -> No
     _erase_log(doc_ids, [project])
     _erase_reviews(config, doc_ids)
     logger.info("Erased the traces of a project and its %d documents", len(doc_ids))
+
+
+def erase_external_traces(project: str, external_id: str, config: Config) -> None:
+    """Remove what the jobs that saved the document *external_id* of *project* kept, whichever
+    version they made or were to make: a job is queued with the id of the next version, which
+    it does not make when the content is the same, or when it fails."""
+
+    def about(job: dict[str, Any]) -> bool:
+        params = job.get("params") or {}
+        return params.get("external_id") == external_id and params.get("project") == project
+
+    _erase_jobs(config, about, external_id)

@@ -121,7 +121,7 @@ def running(
     """The fixture ``kb`` (conftest.py) in the storage mode *request* names."""
     from sqlalchemy import create_engine
 
-    from pipeline.api_routes import documents, maintenance, projects, query
+    from pipeline.api_routes import documents, ingest, maintenance, projects, query
     from pipeline.gateway import Gateway
     from pipeline.runtime_config import _CACHE
 
@@ -147,7 +147,7 @@ def running(
 
         store: Any = DatabaseDocumentStore(engine)
         factory = store.session_factory
-        for module in (api, documents, maintenance, projects, query):
+        for module in (api, documents, ingest, maintenance, projects, query):
             monkeypatch.setattr(module, "make_fts_db", fts)
     else:
         store, factory = make_document_store(config), None

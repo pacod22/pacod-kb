@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import unicodedata
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +46,7 @@ from pipeline.document_store import (
     DocumentStore,
 )
 from pipeline.gateway import Attribution
-from pipeline.indexer import PipelineEmbedder
+from pipeline.indexer import PipelineEmbedder, make_fts_db
 from pipeline.parsers.web import require_http_url
 from pipeline.vectorstore import QdrantVectorStore
 
@@ -143,14 +144,35 @@ def _queued(job_id: str, params: dict[str, Any]) -> dict[str, str]:
     return {"job_id": job_id, **({"doc_id": params["doc_id"]} if params.get("doc_id") else {})}
 
 
-def _superseded(
-    params: dict[str, Any], config: Config, store: DocumentStore
-) -> tuple[str | None, str | None]:
-    """Before a job's ingest: the version it would supersede, and the id the new one gets."""
-    if not (params.get("external_id") and params.get("keep_history")):
-        return None, None
-    new_id, prior = _versions(params, config, store)
-    return prior, new_id
+def _settle_versions(
+    params: dict[str, Any],
+    doc_id: str,
+    chunks: int,
+    config: Config,
+    vector_store: QdrantVectorStore,
+    store: DocumentStore,
+) -> None:
+    """Once a version of a named document is indexed, every other version of it still current
+    is superseded, as ``_do_index`` supersedes on the shared path. Not only the one before: a
+    version held back by the security scan, or with no text, superseded none, and the next one
+    that is indexed makes up for it."""
+    if not params.get("external_id") or not chunks:
+        return
+    from pipeline.acquisition import external_versions
+    from pipeline.versioning import supersede_document
+
+    _store = store if config.storage_backend == "database" else None
+    versions = external_versions(str(params["project"]), str(params["external_id"]), config, _store)
+    stale = [v for v, manifest, _f in versions if v != doc_id and not manifest.get("valid_until")]
+    if not stale:
+        return
+    today = datetime.now(UTC).date().isoformat()
+    fts_db = make_fts_db(config)
+    try:
+        for one in stale:
+            supersede_document(one, today, config, vector_store, fts_db, store=_store)
+    finally:
+        fts_db.close()
 
 
 class IngestUrlRequest(BaseModel):
@@ -209,7 +231,6 @@ def _run_ingest_url(
             trusted=bool(params.get("trusted", False)),
         )
         _update_job_progress(job_id, current=0, total=0, message="fetching & parsing source")
-        prior, new_id = _superseded(params, config, store)
         doc_id, folder = ingest_document(
             params["url"],
             _without_ai(config, params),
@@ -233,11 +254,12 @@ def _run_ingest_url(
                 config,
                 embedder,
                 vector_store,
-                prior if doc_id == new_id else params["supersedes"],
+                params["supersedes"],
                 store=_store,
                 doc_id=doc_id,
                 progress_cb=_job_progress_cb(job_id),
             )
+            _settle_versions(params, doc_id, chunks, config, vector_store, store)
         folder_name = folder.name if folder is not None else None
         _finish_job(job_id, result={"doc_id": doc_id, "folder": folder_name, "chunks": chunks})
 
@@ -407,7 +429,6 @@ def _run_ingest_file(
                 trusted=bool(params.get("trusted", False)),
             )
             _update_job_progress(job_id, current=0, total=0, message="parsing document")
-            prior, new_id = _superseded(params, config, store)
             doc_id, folder = ingest_document(
                 tmp_path,
                 _without_ai(config, params),
@@ -429,11 +450,12 @@ def _run_ingest_file(
                     config,
                     embedder,
                     vector_store,
-                    prior if doc_id == new_id else params["supersedes"],
+                    params["supersedes"],
                     store=_store,
                     doc_id=doc_id,
                     progress_cb=_job_progress_cb(job_id),
                 )
+                _settle_versions(params, doc_id, chunks, config, vector_store, store)
             folder_name = folder.name if folder is not None else None
             _finish_job(job_id, result={"doc_id": doc_id, "folder": folder_name, "chunks": chunks})
     finally:
@@ -582,6 +604,8 @@ def _run_ingest_text(
         chunks = _do_index(
             folder, config, embedder, vector_store, None, store=_store, doc_id=doc_id
         )
+        named = {"project": req.project, "external_id": req.external_id}
+        _settle_versions(named, doc_id, chunks, config, vector_store, store)
         status = str(store.load_manifest(doc_id).get("status") or "ok")
         _finish_job(job_id, result={"doc_id": doc_id, "chunks": chunks, "status": status})
 
