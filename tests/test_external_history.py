@@ -190,3 +190,37 @@ def test_erasing_takes_every_save_of_it_with_it(kb: Kb) -> None:
     job = kb.get(f"/jobs/{failed['job_id']}").json()
     assert job["params"].get("erased") is True and "replay_relpath" not in job["params"]
     assert job["error"] == "erased"
+
+
+def test_a_first_version_takes_the_place_of_a_document_of_no_name(kb: Kb) -> None:
+    """A document taken into a shared space and then replaced through kb-api: the first named
+    version supersedes it, and it goes with the named document when that is erased."""
+    plain = kb.result(kb.upload("# Note\n\nThe alpaca note.\n", project="alpha"))["doc_id"]
+    first = _save(kb, "badger", supersedes=plain)
+    v0 = external_doc_id("alpha", "e-1")
+    assert first["doc_id"] == v0
+    docs = _docs(kb)
+    assert docs[v0]["supersedes"] == plain and docs[plain]["valid_until"] == _day()
+    now = _texts(kb)
+    assert "badger" in now and "alpaca" not in now
+    # Once there is a version, it names what it supersedes itself.
+    assert _save(kb, "camel", supersedes=plain)["doc_id"] == external_version_id("alpha", "e-1", 1)
+    done = kb.result(kb.post(f"/documents/{v0}/erase", project="alpha"))
+    assert plain in done["versions"]
+    assert _docs(kb) == {}
+
+
+def test_only_a_document_of_no_name_of_the_project_is_superseded_so(kb: Kb) -> None:
+    _save(kb, "alpaca", external_id="other")
+    named = external_doc_id("alpha", "other")
+    beta = kb.result(kb.upload("# Beta\n\nIn beta.\n", project="beta"))["doc_id"]
+    for prior in (named, beta):
+        sent = kb.upload("# Note\n\nThe badger note.\n", project="alpha", external_id="e-1",
+                         keep_history="true", supersedes=prior)  # fmt: skip
+        if sent.status_code == 200:
+            assert kb.job(sent)["status"] == "error", prior
+        else:
+            assert sent.status_code in (404, 422), sent.text
+    # Without keep_history a named document names no other.
+    r = kb.upload("# Note", project="alpha", external_id="e-1", supersedes=named)
+    assert r.status_code == 422

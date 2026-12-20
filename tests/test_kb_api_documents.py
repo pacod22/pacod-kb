@@ -66,6 +66,7 @@ def test_a_document_is_read_shown_and_downloaded(
     doc = curator.get(f"/v1/documents/{shown['id']}").json()
     assert (doc["status"], doc["space"], doc["title"]) == ("ok", sales, "birds.md")
     assert "nightingale" in doc["text"] and doc["may_write"] is True
+    assert doc["may_read_for_entries"] is True
     assert _names(curator, sales) == ["birds.md"]
     for kind, sort in (("original", "birds"), ("markdown", "birds")):
         r = curator.get(f"/v1/documents/{doc['id']}/{kind}")

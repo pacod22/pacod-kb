@@ -50,7 +50,7 @@ export interface SpaceTree {
 	id_admin: boolean;
 	/** Reads kb's shared projects. */
 	shared: boolean;
-	/** kb's shared projects as spaces, read only for now; absent from an older kb-api. */
+	/** kb's shared projects as spaces, which kb's editors add to; absent from an older kb-api. */
 	shared_spaces?: SharedSpace[];
 }
 
@@ -346,6 +346,8 @@ export interface DocumentDetail extends DocumentRow {
 	extraction: Extraction | null;
 	test_reading: Extraction | null;
 	may_write: boolean;
+	/** Whether they may have it read for entries: not in a shared space, which has no types. */
+	may_read_for_entries: boolean;
 	/** Where it can be proposed, and how that stands; empty for who may not change it. */
 	sharing: SharingTarget[];
 	may_publish: boolean;

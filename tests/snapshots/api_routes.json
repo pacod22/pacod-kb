@@ -82,10 +82,48 @@
     },
     "Body_add_file_v1_spaces__space_id__documents_post": {
      "properties": {
+      "doc_type": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Doc Type"
+      },
       "file": {
        "contentMediaType": "application/octet-stream",
        "title": "File",
        "type": "string"
+      },
+      "json_convert": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Json Convert"
+      },
+      "llm_convert": {
+       "anyOf": [
+        {
+         "enum": [
+          "auto",
+          "true",
+          "false"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Llm Convert"
       },
       "mode": {
        "default": "basic",
@@ -106,6 +144,33 @@
        "default": false,
        "title": "Replace",
        "type": "boolean"
+      },
+      "trusted": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Trusted"
+      },
+      "validate_language": {
+       "anyOf": [
+        {
+         "enum": [
+          "auto",
+          "true",
+          "false"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Validate Language"
       }
      },
      "required": [
@@ -456,15 +521,81 @@
     },
     "NewPage": {
      "properties": {
+      "doc_type": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z][a-z0-9_]{0,39}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Doc Type"
+      },
+      "json_convert": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Json Convert"
+      },
+      "llm_convert": {
+       "anyOf": [
+        {
+         "enum": [
+          "auto",
+          "true",
+          "false"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Llm Convert"
+      },
       "replace": {
        "default": false,
        "title": "Replace",
        "type": "boolean"
       },
+      "trusted": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Trusted"
+      },
       "url": {
        "maxLength": 2000,
        "title": "Url",
        "type": "string"
+      },
+      "validate_language": {
+       "anyOf": [
+        {
+         "enum": [
+          "auto",
+          "true",
+          "false"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Validate Language"
       }
      },
      "required": [
@@ -4105,7 +4236,7 @@
      "summary": "List Documents"
     },
     "post": {
-     "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it.",
+     "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it. The rest: a shared\nspace's options (:class:`Reading`).",
      "operationId": "add_file_v1_spaces__space_id__documents_post",
      "parameters": [
       {

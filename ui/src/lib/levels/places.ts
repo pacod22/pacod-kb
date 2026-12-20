@@ -72,7 +72,7 @@ export function placesOf(tree: SpaceTree): Place[] {
 	]);
 }
 
-/** The shared spaces of `tree`: kb's shared projects, read only for now. Kept apart from
+/** The shared spaces of `tree`: kb's shared projects, which kb's editors add to. Kept apart from
  * {@link placesOf}, whose places are the levels' (Where, the Documents page's space rows,
  * search, explore): a shared project's documents are listed from the pipeline there. */
 export function sharedPlacesOf(tree: SpaceTree): Place[] {

@@ -32,6 +32,34 @@ export function jsonConvertOf(value: string): boolean {
 	return !['false', '0', 'off', 'no'].includes(value.toLowerCase());
 }
 
+/** The options a shared space's forms send kb-api (`Reading`): what was chosen, and nothing a
+ * space of the levels' forms leave out, so theirs send none. The security scan is bypassed or
+ * left to the pipeline's setting; `auto` of the others is sent as it is, which kb-api takes. */
+export interface SharedOptions {
+	doc_type?: string;
+	llm_convert?: 'auto' | 'true' | 'false';
+	validate_language?: 'auto' | 'true' | 'false';
+	trusted?: true;
+	json_convert?: boolean;
+}
+
+const TRI = new Set(['auto', 'true', 'false']);
+
+/** {@link SharedOptions} of a form's fields (`field`: a field's value, blank for none). */
+export function sharedOptionsOf(field: (name: string) => string): SharedOptions {
+	const options: SharedOptions = {};
+	const docType = field('doc_type');
+	if (docType) options.doc_type = docType;
+	for (const name of ['llm_convert', 'validate_language'] as const) {
+		const value = field(name).toLowerCase();
+		if (TRI.has(value)) options[name] = value as 'auto' | 'true' | 'false';
+	}
+	if (trustedOf(field('trusted'))) options.trusted = true;
+	const json = field('json_convert');
+	if (json) options.json_convert = jsonConvertOf(json);
+	return options;
+}
+
 const TRUE = new Set(['1', 'on', 't', 'true', 'y', 'yes']);
 const FALSE = new Set(['0', 'off', 'f', 'false', 'n', 'no']);
 

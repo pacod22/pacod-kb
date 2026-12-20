@@ -76,6 +76,10 @@ class Sending:
     private: bool
     before: tuple[str, str] | None  # an existing document's status and error
     advanced: bool = False  # read for entries too: its owner chose to have AI read it
+    # A shared space's: kept with its history (keep_history), and the version the pipeline
+    # holds now (blank: none yet), which a document taken in from the project supersedes.
+    shared: bool = False
+    replaces: str = ""
 
 
 def begin(
@@ -93,7 +97,12 @@ def begin(
 ) -> Sending:
     """*entry_id* and *field*: the entry it is a file of. *path*: the folders it came from.
     *mode*: ``advanced`` has it read for entries too, once it is read (kb_api/extracting.py)."""
-    space = visible(s, access, space_id, "write")
+    space = visible(s, access, space_id)
+    if not access.may_add_documents(space):
+        raise not_allowed()
+    if space.kind == "shared" and (mode == "advanced" or entry_id is not None):
+        # Its documents are read for searches only (pacod-main proposals/pacod-kb.md, policy).
+        raise Refused(422, "not_here", "Documents here are not read for entries.")
     doc = s.scalars(
         select(Document).where(
             Document.space_id == space.id,
@@ -140,6 +149,8 @@ def begin(
         private=space.kind == "private",
         before=before,
         advanced=mode == "advanced",
+        shared=space.kind == "shared",
+        replaces=doc.doc_id if before is not None else "",
     )
 
 
@@ -161,7 +172,12 @@ def accepted(s: Session, sending: Sending, job_id: str, doc_id: str, actor: str)
     doc = s.get(Document, sending.id)
     if doc is None:
         raise not_found()
-    doc.job_id, doc.doc_id, doc.error = job_id, doc_id, ""
+    doc.job_id, doc.error = job_id, ""
+    if not (sending.shared and sending.replaces):
+        # A shared space's document being replaced stays the version the pipeline holds until
+        # the new one is read (kb_api/worker.py), or the space's reading of its project would
+        # take that version for a document of its own (kb_api/shared.py).
+        doc.doc_id = doc_id
     doc.status, doc.added_at, doc.added_by = "reading", now(), actor
     space = s.get(Space, doc.space_id)
     entry = s.get(Entry, doc.entry_id) if doc.entry_id else None
@@ -236,7 +252,7 @@ def files_of(s: Session, entry_id: str) -> list[Document]:
 
 def erase(s: Session, access: Access, document_id: str) -> Document:
     doc, space = find(s, access, document_id)
-    if not access.may("write", space):
+    if not access.may_add_documents(space):
         raise not_allowed()
     if doc.status == "sending":
         must_be_settled(doc)

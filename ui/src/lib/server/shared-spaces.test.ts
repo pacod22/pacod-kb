@@ -1,5 +1,5 @@
 // kb's shared projects as spaces (kb_api/shared.py), as the levels' pages show them: on Spaces,
-// with their documents alone, read only; never twice on Documents, which lists the shared
+// with their documents alone, added to on Ingest; never twice on Documents, which lists the shared
 // projects from the pipeline still.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlacedDocument, SharedSpace, SpaceTree } from '#lib/api/levels.ts';
@@ -59,6 +59,9 @@ describe('a shared space', () => {
 		expect(documents.data).toMatchObject({
 			place: { id: 'spc_alpha', kind: 'shared', title: 'alpha', readable: true }
 		});
+		// Ingest posts its files and pages to theirs.
+		for (const route of ['/files', '/pages'])
+			expect((await outcome(spaceLayout(inSpace('spc_alpha', route)))).status).toBe(200);
 		for (const route of ['', '/entries', '/members', '/settings', '/published']) {
 			expect(await outcome(spaceLayout(inSpace('spc_alpha', route)))).toEqual({
 				status: 303,

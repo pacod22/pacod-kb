@@ -178,7 +178,7 @@ def _versions_of(
     """*doc_id*, and when it is a version of a named document (``external_id``), every version
     of that document, *doc_id* first, with its (project, external_id). A version never goes
     alone: the versions are found by their ids in order (``external_versions``)."""
-    from pipeline.acquisition import _existing, external_versions
+    from pipeline.acquisition import _existing, external_history
 
     found = _existing(doc_id, config, store)
     manifest = found[0] if found is not None else {}
@@ -186,7 +186,7 @@ def _versions_of(
     if not external_id or not project:
         return [doc_id], None
     named = (str(project), str(external_id))
-    versions = [v for v, _m, _f in external_versions(*named, config, store)]
+    versions = [v for v, _m, _f in external_history(*named, config, store)]
     return [doc_id, *(v for v in versions if v != doc_id)], named
 
 

@@ -71,7 +71,7 @@
 					<Icon name="download" size={14} /> Markdown
 				</a>
 			{/if}
-			{#if doc.may_write && doc.status === 'ok' && !doc.entry && !doc.web && !underWay}
+			{#if doc.may_read_for_entries && doc.status === 'ok' && !doc.entry && !doc.web && !underWay}
 				<form
 					method="post"
 					action="?/extract"
