@@ -245,10 +245,19 @@ async def list_spaces(ask: Asks) -> dict[str, Any]:
             )
         return out
 
+    def _shared(s: Session) -> list[dict[str, Any]]:
+        counts = spaces.counts(s)
+        return [
+            {**shown.space(access, x), **shown.count(access, x, counts), "project": x.project}
+            for x in spaces.shared(s, access)
+        ]
+
     return {
         "organisations": await ask.kb.db.run(_tree),
         "id_admin": access.id_admin,
         "shared": access.reads_shared,
+        # kb's shared projects, as spaces, for those who read them: read only for now.
+        "shared_spaces": await ask.kb.db.run(_shared),
     }
 
 
@@ -909,7 +918,8 @@ async def search(body: Search, ask: Asks) -> dict[str, Any]:
     space_of = {x.project: x for x in chosen if x.project_made}
     projects = list(space_of)
     if body.shared and ask.access.reads_shared:
-        projects += await ask.kb.pipeline.shared_projects()
+        # A shared space named in *spaces* is searched as that space, and only once.
+        projects += [p for p in await ask.kb.pipeline.shared_projects() if p not in space_of]
     hits: list[dict[str, Any]] = []
     # One run of the pipeline's log, its searches the steps (Activity).
     run = Run.new("srch", "search", title=body.query[:120], actor=ask.caller.sub)

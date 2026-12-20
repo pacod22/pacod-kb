@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from kb_api import worker as worker_module
-from kb_api.db import Audit, Document, Entry, EntryLink, EntryVersion, Space
+from kb_api.db import Audit, Document, Entry, EntryLink, EntryVersion
 from pipeline import api  # first: the routes import each other through it
 from pipeline.api_routes import ingest
 from tests.levels_support import Levels, Person
@@ -905,7 +905,7 @@ def test_an_organisation_with_entries_stays(
     levels.settle()
     assert admin.call("DELETE", path).status_code == 202
     levels.settle()
-    assert _rows(levels) == _rows(levels, Space) == []
+    assert _rows(levels) == levels.level_spaces() == []
 
 
 # ---- people who leave -----------------------------------------------------------------------

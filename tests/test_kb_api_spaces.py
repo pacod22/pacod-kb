@@ -171,7 +171,7 @@ def test_only_an_empty_organisation_is_removed(
     root.ok("DELETE", path)
     assert root.tree()["organisations"] == []
     levels.settle()
-    assert levels.rows() == []
+    assert levels.level_spaces() == []
     # The gateway's organisation stays; kb no longer claims it, and kb's roles there are gone.
     assert levels.fake.scopes[SCOPE]["products"] == ["gw"]
     assert not [b for b in levels.fake.bindings if SCOPE in b["path"]]

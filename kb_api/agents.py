@@ -55,7 +55,9 @@ class Agent:
 
 def reach(s: Session, agent: Agent) -> list[Space]:
     """The spaces whose publications the agent reads, the nearest first."""
-    query = select(Space).where(Space.status == "active", Space.kind != "private")
+    query = select(Space).where(
+        Space.status == "active", Space.kind.in_(("organisation", "workspace"))
+    )
     known = list(s.scalars(query))
     own = [x for x in known if path_of(x) in agent.scopes]
     around = {x.organisation_id for x in own}

@@ -87,8 +87,19 @@ def organisations(s: Session) -> list[Space]:
 
 
 def readable(s: Session, access: Access) -> list[Space]:
-    """Every space the person may read."""
-    return [x for x in s.scalars(select(Space)) if access.may("read", x)]
+    """Every space of the levels the person may read: the shared ones are not among them
+    (:func:`shared`), since searches reach their projects on their own."""
+    query = select(Space).where(Space.kind != "shared")
+    return [x for x in s.scalars(query) if access.may("read", x)]
+
+
+def shared(s: Session, access: Access) -> list[Space]:
+    """The shared spaces, for those who may read them: each one of kb's shared projects, kept
+    in step with the pipeline by kb_api/worker.py (kb_api/shared.py)."""
+    if not access.reads_shared:
+        return []
+    query = select(Space).where(Space.kind == "shared", Space.status == "active")
+    return sorted(s.scalars(query), key=lambda x: (x.name.casefold(), x.id))
 
 
 def own_space(s: Session, access: Access, organisation_id: str) -> Space | None:
