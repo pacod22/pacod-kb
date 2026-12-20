@@ -155,15 +155,24 @@ def watch_dropzone_loop(
     made after startup is honoured; ``None`` skips the scan. *kb* gives the way to kb-api
     (:meth:`KbApi.from_env`), asked again on each scan, so a key set later is taken.
 
-    *on_scan_done* is called with the result list after each scan that processes at least one
-    file; *on_scan_error* with the error when a scan cannot start (no key, no space, kb-api not
-    answering). Both are optional.
+    *on_scan_done* is called with the result list after each scan that sent or refused a file
+    (one where every file waits records nothing: the log says it, every *interval_secs*);
+    *on_scan_error* with the error when a scan cannot start (no key, no space, kb-api not
+    answering), once until it changes or a scan starts again. Both are optional.
     """
     logger.info(
         "Dropzone watcher started (interval=%ds, dir=%s)",
         interval_secs,
         config.kb_dropzone_dir,
     )
+    told: str | None = None  # the error last recorded
+
+    def failed(error: str) -> None:
+        nonlocal told
+        if on_scan_error is not None and error != told:
+            on_scan_error(error)
+        told = error
+
     while not stop_event.wait(interval_secs):
         dz = config.kb_dropzone_dir
         if not dz.exists() or not any(_is_candidate(p) for p in dz.iterdir()):
@@ -174,14 +183,15 @@ def watch_dropzone_loop(
             continue
         try:
             results = scan_dropzone(config, kb(), project)
-            if results and on_scan_done is not None:
-                on_scan_done(results)
         except KbApiError as exc:
             logger.warning("Dropzone: nothing sent: %s", exc.message)
-            if on_scan_error is not None:
-                on_scan_error(exc.message)
+            failed(exc.message)
+            continue
         except Exception as exc:
             logger.error("Dropzone watcher error: %s", exc)
-            if on_scan_error is not None:
-                on_scan_error(str(exc))
+            failed(str(exc))
+            continue
+        told = None
+        if on_scan_done is not None and any(r["status"] != "waiting" for r in results):
+            on_scan_done(results)
     logger.info("Dropzone watcher stopped")

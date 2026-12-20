@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ import pytest
 
 from kb_api import worker as worker_module
 from pipeline import kb_api_client as client_module
-from pipeline.dropzone import scan_dropzone
+from pipeline.dropzone import scan_dropzone, watch_dropzone_loop
 from pipeline.kb_api_client import KbApi, KbApiError
 from pipeline.watch import watch_sources
 from tests.levels_support import OPERATOR_KEY, Levels
@@ -135,6 +136,46 @@ def test_what_kb_api_refuses_fails_and_what_it_cannot_take_waits(
         scan_dropzone(config, kb(shared, "dropzone"), "nowhere")
     assert told.value.code == "no_space"
     assert {p.name for p in config.kb_dropzone_dir.iterdir() if p.is_file()} == {"b.md", "c.md"}
+
+
+class _Ticks(threading.Event):
+    """A stop event that lets the watcher scan *n* times, at once."""
+
+    def __init__(self, n: int) -> None:
+        super().__init__()
+        self.left = n
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self.left -= 1
+        return self.left < 0
+
+
+def test_the_watcher_records_what_changed_and_an_error_once(
+    shared: Levels, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = shared.kb.config
+    _dropped(shared, "a.md", "First words.")
+    scan_dropzone(config, kb(shared, "dropzone"), "alpha")  # not read yet: no settle
+    _dropped(shared, "a.md", "Second words.")
+    done: list[list[dict[str, Any]]] = []
+    errors: list[str] = []
+
+    def run(n: int, api: Any) -> None:
+        watch_dropzone_loop(config, _Ticks(n), 0, done.append, errors.append,
+                            kb=lambda: api, target=lambda: "alpha")  # fmt: skip
+
+    run(3, kb(shared, "dropzone"))  # a.md waits each time: nothing to record
+    assert (done, errors) == ([], [])
+
+    down = KbApi("dropzone", "http://kb-api.invalid", OPERATOR_KEY, client=None)
+    monkeypatch.setattr(down, "space_of", lambda _p: (_ for _ in ()).throw(
+        KbApiError(0, "unreachable", "kb-api cannot be reached")))  # fmt: skip
+    run(3, down)
+    assert errors == ["kb-api cannot be reached"]
+
+    shared.settle()
+    run(1, kb(shared, "dropzone"))
+    assert [[r["status"] for r in d] for d in done] == [["sent"]]
 
 
 # ---- URL watches -------------------------------------------------------------------------------
