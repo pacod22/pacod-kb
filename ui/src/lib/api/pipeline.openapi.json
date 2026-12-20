@@ -4804,6 +4804,11 @@
             "type": "boolean",
             "title": "No Ai",
             "default": false
+          },
+          "keep_history": {
+            "type": "boolean",
+            "title": "Keep History",
+            "default": false
           }
         },
         "type": "object",
@@ -5583,6 +5588,11 @@
           "no_ai": {
             "type": "boolean",
             "title": "No Ai",
+            "default": false
+          },
+          "keep_history": {
+            "type": "boolean",
+            "title": "Keep History",
             "default": false
           }
         },

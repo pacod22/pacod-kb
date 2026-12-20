@@ -198,7 +198,12 @@ class Pipeline:
             if exc.status == 404:
                 return None
             raise
-        ids = [d["doc_id"] for d in answer["documents"] if d.get("external_id") == external_id]
+        # The current version: a document kept with its history has superseded ones too.
+        ids = [
+            d["doc_id"]
+            for d in answer["documents"]
+            if d.get("external_id") == external_id and not d.get("valid_until")
+        ]
         return str(ids[0]) if ids else None
 
     @asynccontextmanager

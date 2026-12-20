@@ -272,3 +272,21 @@ def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(shared: Leve
     levels.settle()
     assert set(_docs(levels, "alpha")) == {"a.md"}
     assert _space(levels, "alpha").status == "active"
+
+
+def test_a_named_document_kept_with_its_history_is_one_row(shared: Levels) -> None:
+    """Versions of a document saved under one name (keep_history): the row follows the
+    current one."""
+    from pipeline.doc_ids import external_version_id
+
+    first = _upload(shared, "First.", "note.md", external_id="n-1", keep_history="true")
+    shared.settle()
+    row = _docs(shared, "alpha")["note.md"]
+    assert row.doc_id == first
+    _upload(shared, "Second.", "note.md", external_id="n-1", keep_history="true")
+    shared.settle()
+    again = _docs(shared, "alpha")
+    assert list(again) == ["note.md"]
+    assert (again["note.md"].id, again["note.md"].doc_id) == (
+        row.id, external_version_id("alpha", "n-1", 1),
+    )  # fmt: skip
