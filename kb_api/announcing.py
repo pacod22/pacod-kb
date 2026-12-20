@@ -2,8 +2,10 @@
 
 Each organisation with publications has one ``mcp_server`` there, the tools, and one ``dataset``
 for each publication, its workspaces' too: the title, the summary and the categories, never an
-entry. They are visible to that organisation alone. Finding one does not connect an agent: that
-is done at the gateway, whose address is announced.
+entry. They are visible to that organisation alone. The shared knowledge base's publications,
+which every agent reads, have an ``mcp_server`` and datasets of their own, visible to everyone
+signed in at the broker (``platform``). Finding one does not connect an agent: that is done at
+the gateway, whose address is announced.
 
 kb has one account at the broker, for all organisations: who reads what is not decided there.
 Its announcement is kept alive by heartbeats, and runs out soon after kb-api is gone. Only what
@@ -39,8 +41,13 @@ REFUSALS_MAX = 5  # times the rest is announced without what the broker refuses
 PROVIDER = {
     "name": "pacod-kb",
     "title": "Knowledge base",
-    "summary": "What organisations publish of their knowledge base, for AI agents to read.",
+    "summary": (
+        "What organisations publish of their knowledge base, and the shared knowledge base, for"
+        " AI agents to read."
+    ),
 }
+SHARED = "shared"  # the shared knowledge base's group, in its keys; no organisation's id
+SHARED_TITLE = "Shared knowledge base"
 CONNECTING = (
     "The tools are reached through the gateway. Finding them here does not connect an agent: "
     "whoever runs the gateway does that."
@@ -190,15 +197,25 @@ def resources(s: Session, broker: Broker | None) -> list[dict[str, Any]]:
                 kinds[publication.id]["Documents"] = None
 
     names = {x.organisation_id: x.name for x in spaces.values() if x.kind == "organisation"}
+    groups = [
+        (oid, f"organisation:{oid}", f"Knowledge of {names[oid]}", "", [
+            p for p in found
+            if spaces[p.space_id].kind != "shared" and spaces[p.space_id].organisation_id == oid
+        ])
+        for oid in sorted({spaces[p.space_id].organisation_id for p in found} & set(names))
+    ]  # fmt: skip
+    common = [p for p in found if spaces[p.space_id].kind == "shared"]
+    if common:
+        every = "Every agent reads it, whatever its organisation."
+        groups.append((SHARED, "platform", SHARED_TITLE, every, common))
     out = []
-    for oid in sorted({spaces[p.space_id].organisation_id for p in found} & set(names)):
-        inside = [p for p in found if spaces[p.space_id].organisation_id == oid]
+    for group, visibility, title, every, inside in groups:
         out.append(
             _resource(
-                broker, oid, f"{oid}/mcp", "mcp_server", "knowledge",
-                title=f"Knowledge of {names[oid]}",
+                broker, visibility, f"{group}/mcp", "mcp_server", "knowledge",
+                title=title,
                 summary="Tools to search and read what is published of the knowledge base.",
-                says=[],
+                says=[every] if every else [],
                 tags=[],
                 capabilities={
                     "mcp_protocol_version": mcp_tools.PROTOCOL,
@@ -211,14 +228,16 @@ def resources(s: Session, broker: Broker | None) -> list[dict[str, Any]]:
         )  # fmt: skip
         for p in inside:
             space = spaces[p.space_id]
+            where = f"{SHARED_TITLE} / {space.name}" if group == SHARED else space.name
             held = sorted(kinds[p.id], key=str.casefold)
-            says = [f"From: {space.name}"] + ([f"Holds: {'; '.join(held)}"] if held else [])
+            says = [f"From: {where}"] + ([f"Holds: {'; '.join(held)}"] if held else [])
             out.append(
                 _resource(
-                    broker, oid, f"{oid}/{p.id}", "dataset", p.id,
+                    broker, visibility, f"{group}/{p.id}", "dataset", p.id,
                     title=p.title,
-                    summary=p.summary or f"A part of the knowledge base of {space.name}."[:200],
-                    says=[*says, f"In the tools its name is “{p.title}”."],
+                    summary=p.summary or f"A part of the knowledge base of {where}."[:200],
+                    says=[*says, *([every] if every else []),
+                          f"In the tools its name is “{p.title}”."],
                     tags=held,
                 )
             )  # fmt: skip
@@ -227,7 +246,7 @@ def resources(s: Session, broker: Broker | None) -> list[dict[str, Any]]:
 
 def _resource(
     broker: Broker,
-    oid: str,
+    visibility: str,
     key: str,
     kind: str,
     name: str,
@@ -255,7 +274,7 @@ def _resource(
             }
         ],
         "pricing": {"free": True},
-        "access": {"visibility": f"organisation:{oid}"},
+        "access": {"visibility": visibility},
         **more,
     }
 

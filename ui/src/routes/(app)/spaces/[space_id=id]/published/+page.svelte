@@ -24,7 +24,8 @@
 		What AI agents may read of this space. They get nothing else, and never the fields that are for
 		people only.{#if place.kind === 'organisation'}{' '}Agents of the workspaces read what is
 			published here too.{:else if place.kind === 'shared'}{' '}Every agent of every organisation
-			reads what is published here, as the shared knowledge base. It is not announced on the broker.{/if}
+			reads what is published here, as the shared knowledge base, and everyone signed in at the
+			broker finds it there.{/if}
 	</p>
 	{#if data.may}
 		<a class="btn btn-sm btn-primary nowrap" href={at(`/spaces/${place.id}/published/new`)}>
@@ -40,7 +41,7 @@
 			<span class="small muted nowrap">{amountOf(p)}</span>
 		</div>
 		<div class="sc-body">
-			{#if data.announced !== 'off' && place.kind !== 'shared'}
+			{#if data.announced !== 'off'}
 				<div class="row tight">
 					{#if p.refused}
 						<span class="badge warn">not on the broker</span>

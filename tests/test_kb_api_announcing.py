@@ -175,23 +175,57 @@ def test_each_organisation_sees_its_own(
     assert len(keys) == len(set(keys))
 
 
-def test_what_a_shared_space_publishes_is_no_organisations_to_announce(
+def test_what_a_shared_space_publishes_is_announced_to_everyone_signed_in(
     shared: Levels, announcer: Announcer, broker: FakeBroker, curator: Person, acme: str,
 ) -> None:  # fmt: skip
-    """Every agent reads it (pacod-main proposals/pacod-kb.md, phase 5); the broker's
-    announcements are each an organisation's, so it is not among them, nor keeps theirs away."""
+    """Every agent reads it (pacod-main proposals/pacod-kb.md, phase 5), so everyone signed in at
+    the broker finds it (``platform``): tools and datasets of its own, beside an organisation's,
+    which stay that organisation's; never an entry or a document."""
     admin = shared.person("admin", "kb.admin")
     _upload(shared, f"The {SECRET}.", "bird.md")
     shared.settle()
     space = _space(shared, "alpha")
     kind = admin.makes_type(space.id, *F, name="Rule")
-    admin.writes(space.id, kind, "Keep right", note="Keep to the right.")
+    admin.writes(space.id, kind, "Keep right", note=f"The {SECRET} keeps right.")
     shared.settle()
-    admin.publishes(space.id, "Common rules")
-    curator.publishes(acme, "Wide")
+    made = admin.publishes(space.id, "Common rules")
+    _round(shared, announcer)
+    assert set(broker.there) == {"Shared knowledge base", "Common rules"}
+    wide = curator.publishes(acme, "Wide")
+    _round(shared, announcer)
+    seen = {t: (r["key"], r["access"]["visibility"]) for t, r in broker.there.items()}
+    assert seen == {
+        "Knowledge of Acme": (f"{ORG}/mcp", f"organisation:{ORG}"),
+        "Wide": (f"{ORG}/{wide}", f"organisation:{ORG}"),
+        "Shared knowledge base": ("shared/mcp", "platform"),
+        "Common rules": (f"shared/{made}", "platform"),
+    }
+    tools, rules = broker.there["Shared knowledge base"], broker.there["Common rules"]
+    assert tools["kind"] == "mcp_server" and rules["kind"] == "dataset"
+    assert len(tools["capabilities"]["mcp_tools"]) == 6
+    assert f"From: Shared knowledge base / {space.name}" in rules["description"]
+    assert "Holds: Documents; " in rules["description"]
+    for resource in (tools, rules):
+        assert "Every agent reads it" in resource["description"]
+    said = json.dumps(broker.leases, ensure_ascii=False)
+    for word in (SECRET, "Keep right", "bird"):
+        assert word not in said
+    # Refused by the broker: said on the shared space's page Published, the others still there.
+    broker.refuses = "Common"
+    admin.ok("PUT", f"/v1/publications/{made}", json={
+        "title": "Common rules again", "rule": {"whole": True},
+        "version": admin.ok("GET", f"/v1/publications/{made}")["version"],
+    })  # fmt: skip
+    shared.service.announcer = announcer
+    _round(shared, announcer)
+    assert set(broker.there) == {"Knowledge of Acme", "Wide", "Shared knowledge base"}
+    listed = admin.ok("GET", f"/v1/spaces/{space.id}/publications")
+    assert listed["announced"] == "announced"
+    assert [p["refused"] for p in listed["publications"]] == ["not this"]
+    # Withdrawn, it is gone from there, its tools with it.
+    assert admin.call("DELETE", f"/v1/publications/{made}").status_code == 200
     _round(shared, announcer)
     assert set(broker.there) == {"Knowledge of Acme", "Wide"}
-    assert "Rules" not in json.dumps(broker.leases)
 
 
 def test_it_is_announced_again_only_when_something_changed(

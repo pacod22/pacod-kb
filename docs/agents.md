@@ -41,8 +41,8 @@ role at pacod-id is needed for it, and none can keep an agent from it. The docum
 the project are published like the others, those added with the security scan skipped
 (`--trusted`) or switched off among them: kb does not know them apart, and kb's administrators
 decide what is published. In the tools' answers its publications come `from`
-"Shared knowledge base / *the project's space*" and are marked `common`. They are not announced
-on [pacod-broker](#announcing-on-pacod-broker), whose announcements are an organisation's.
+"Shared knowledge base / *the project's space*" and are marked `common`. On
+[pacod-broker](#announcing-on-pacod-broker) everyone signed in finds them.
 
 ## Private spaces
 
@@ -156,7 +156,10 @@ For each organisation that publishes something there is one `mcp_server`, the to
 `dataset` for each publication, with its title, its summary and the categories that are in it.
 Entries and documents are never named. Only that organisation's accounts find them at the broker:
 those whose role there, such as `broker.consumer`, is at the organisation. Administrators of the
-broker see all of them.
+broker see all of them. What kb's administrators publish of the
+[shared knowledge base](#the-shared-knowledge-base) has an `mcp_server` and datasets of its own,
+titled "Shared knowledge base", with the visibility `platform`: every agent reads it, so everyone
+signed in at the broker finds it.
 
 Finding something on the broker connects no agent. What is announced says where the gateway is;
 whoever runs that connects agents.
