@@ -17,6 +17,7 @@ import type { DocumentDetail, SpaceTree } from '#lib/api/levels.ts';
 import { doneText } from '#lib/levels/done.ts';
 import { isId } from '#lib/levels/ids.ts';
 import { placesOf, sharedPlacesOf, type Place } from '#lib/levels/places.ts';
+import { atLeast } from '#lib/nav.ts';
 import { at } from '#lib/paths.ts';
 import * as ingest from '#lib/pipeline/ingest.ts';
 import { UPLOAD } from './api.ts';
@@ -88,7 +89,8 @@ export async function ingestPage(
 		place,
 		groups: ingest.groupsOf(writable),
 		settings,
-		replacing
+		replacing,
+		mayTrust: atLeast(locals.person?.role ?? null, 'editor')
 	};
 }
 

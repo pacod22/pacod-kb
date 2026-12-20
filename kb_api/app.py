@@ -13,7 +13,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from pacod_id.client import ApiError
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -48,7 +48,7 @@ from kb_api.db import Database, Document, Entry, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
 from kb_api.fields import definition
 from kb_api.identity import Identity
-from kb_api.pipeline_client import Pipeline, PipelineRefused, Run, SharedOptions
+from kb_api.pipeline_client import Pipeline, PipelineRefused, ReadingOptions, Run
 from kb_api.registry import Organisation, refusal
 from kb_api.repeating import Repeating
 from kb_api.settings import Settings
@@ -363,6 +363,24 @@ async def rename_space(space_id: str, body: Naming, ask: Asks) -> dict[str, Any]
     return await _shown(ask, space.id)
 
 
+class Policy(BaseModel):
+    """What a space's curators set of its policy (kb_api/spaces.py); None: as it is."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    keep_history: bool | None = None  # a replaced document's earlier versions kept
+    advanced: bool | None = None  # its documents may be read for entries
+    reading_options: bool | None = None  # its forms offer the shared projects' options
+
+
+@router.patch("/spaces/{space_id}/policy")
+async def set_policy(space_id: str, body: Policy, ask: Asks) -> dict[str, Any]:
+    """Change the space's policy: its curators', a shared space's kb's administrators'."""
+    changes = body.model_dump(exclude_none=True)
+    space = await ask.kb.db.run(lambda s: spaces.set_policy(s, ask.access, space_id, changes))
+    return await _shown(ask, space.id)
+
+
 @router.delete("/spaces/{space_id}", status_code=202)
 async def remove_space(space_id: str, ask: Asks) -> dict[str, Any]:
     await ask.kb.db.run(lambda s: spaces.remove(s, ask.access, space_id))
@@ -468,9 +486,8 @@ Tri = Literal["auto", "true", "false"]
 
 
 class Reading(BaseModel):
-    """How a shared space's document is read: the options kb-ui offered for the shared
-    projects (pacod-main proposals/pacod-kb.md, the policy). None: not given. A space of the
-    levels takes none of them."""
+    """How a document is read: the options kb-ui offered for the shared projects, which a
+    space offers when its policy says so (pacod-main proposals/pacod-kb.md). None: not given."""
 
     doc_type: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,39}$")
     llm_convert: Tri | None = None
@@ -482,28 +499,35 @@ class Reading(BaseModel):
         """Whether any of these options was given (a page's address and the like are not)."""
         return any(getattr(self, k) is not None for k in Reading.model_fields)
 
-    def options(self, sending: documents.Sending) -> SharedOptions | None:
-        """For the pipeline: a shared space's always (it keeps its history), else None."""
-        if not sending.shared:
-            if self.given():
-                raise Refused(422, "not_here", "These options are for the shared spaces.")
-            return None
+    def options(self, sending: documents.Sending, *, may_trust: bool) -> ReadingOptions | None:
+        """For the pipeline, as the space's policy has it (None: nothing beyond its defaults).
+        Skipping the security scan, which keeps text meant to mislead an AI from agents, is
+        for kb's editors and administrators alone (*may_trust*), as it was in the shared
+        projects."""
+        if self.given() and not sending.reading_options:
+            raise Refused(422, "not_here", "These options are not offered here.")
+        if self.trusted and not may_trust:
+            raise Refused(403, "not_allowed", "Only kb's editors may skip the security scan.")
         tri = {"auto": None, "true": True, "false": False}
-        return SharedOptions(
-            doc_type=self.doc_type or "generic",
-            llm_convert=tri[self.llm_convert or "auto"],
-            validate_language=tri[self.validate_language or "auto"],
-            trusted=bool(self.trusted),
-            json_convert=self.json_convert is not False,
-            supersedes=sending.replaces,
-        )
+        found = ReadingOptions(keep_history=sending.keep_history, supersedes=sending.supersedes)
+        if sending.reading_options:
+            found = ReadingOptions(
+                doc_type=self.doc_type or "generic",
+                llm_convert=tri[self.llm_convert or "auto"],
+                validate_language=tri[self.validate_language or "auto"],
+                trusted=bool(self.trusted),
+                json_convert=self.json_convert is not False,
+                keep_history=sending.keep_history,
+                supersedes=sending.supersedes,
+            )
+        return found if found.fields() else None
 
 
 def _begun(
-    s: Session, reading: Reading, sending: documents.Sending
-) -> tuple[documents.Sending, SharedOptions | None]:
+    s: Session, ask: Asking, reading: Reading, sending: documents.Sending
+) -> tuple[documents.Sending, ReadingOptions | None]:
     """Refused in the same transaction as *sending* began, so nothing of it stays."""
-    return sending, reading.options(sending)
+    return sending, reading.options(sending, may_trust=ask.access.role in ("admin", "editor"))
 
 
 @router.post("/spaces/{space_id}/documents", status_code=202)
@@ -535,9 +559,10 @@ async def add_file(
         raise Refused(422, "bad_options", known) from exc
     name = documents.file_name(file.filename)
     folders = documents.folder_path(path, name)
-    sending, shared = await ask.kb.db.run(
+    sending, options = await ask.kb.db.run(
         lambda s: _begun(
             s,
+            ask,
             reading,
             documents.begin(
                 s, ask.access, space_id, name,
@@ -545,7 +570,7 @@ async def add_file(
             ),  # fmt: skip
         )
     )
-    return await _send_file(ask, sending, name, file, shared)
+    return await _send_file(ask, sending, name, file, options)
 
 
 async def _send_file(
@@ -553,7 +578,7 @@ async def _send_file(
     sending: documents.Sending,
     name: str,
     file: UploadFile,
-    shared: SharedOptions | None = None,
+    options: ReadingOptions | None = None,
 ) -> dict[str, Any]:
     send = _Send(ask, sending)
     async with send:
@@ -566,7 +591,7 @@ async def _send_file(
             # has a file read in Advanced mode does.
             no_ai=sending.private and not sending.advanced,
             actor=ask.caller.sub,
-            shared=shared,
+            reading=options,
         )
     return await send.taken(job_id, doc_id)
 
@@ -579,9 +604,10 @@ class NewPage(Reading):
 @router.post("/spaces/{space_id}/pages", status_code=202)
 async def add_page(space_id: str, body: NewPage, ask: Asks) -> dict[str, Any]:
     url = documents.page_address(body.url)
-    sending, shared = await ask.kb.db.run(
+    sending, options = await ask.kb.db.run(
         lambda s: _begun(
             s,
+            ask,
             body,
             documents.begin(s, ask.access, space_id, url, web=True, replace=body.replace),
         )
@@ -594,7 +620,7 @@ async def add_page(space_id: str, body: NewPage, ask: Asks) -> dict[str, Any]:
             url,
             no_ai=sending.private,
             actor=ask.caller.sub,
-            shared=shared,
+            reading=options,
         )
     return await send.taken(job_id, doc_id)
 
@@ -620,8 +646,8 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
             "extraction": shown.extraction(s, ask, read),
             "test_reading": shown.extraction(s, ask, tested),
             "may_write": may_write,
-            # A shared space's documents are not read for entries: it has no types.
-            "may_read_for_entries": may_write and space.kind != "shared",
+            # Its space's policy says whether its documents are read for entries.
+            "may_read_for_entries": may_write and space.advanced,
             # Where it can be proposed, and how that stands.
             "sharing": sharing.state(s, ask.access, doc) if shares else [],
             "may_publish": ask.access.may("curate", space),
@@ -678,7 +704,7 @@ async def extract_document(
         # A test's trial saves need what a reading's saves do.
         if not ask.access.may("write", space) or (test and not ask.access.kb_admin):
             raise not_allowed()
-        if space.kind == "shared":
+        if not space.advanced:
             raise Refused(422, "not_here", "Documents here are not read for entries.")
         if doc.entry_id is not None:
             raise Refused(422, "of_an_entry", "The files of an entry are not read for entries.")
@@ -969,14 +995,17 @@ async def add_entry_file(
     """*field*: which of the entry's fields for files it goes to."""
     name = documents.file_name(file.filename)
 
-    def _begin(s: Session) -> documents.Sending:
+    def _begin(s: Session) -> tuple[documents.Sending, ReadingOptions | None]:
         entry, space = entries.file_field(s, ask.access, entry_id, field)
-        return documents.begin(
+        sending = documents.begin(
             s, ask.access, space.id, name,
             web=False, replace=replace, entry_id=entry.id, field=field,
         )  # fmt: skip
+        # Kept with its history where the space's policy keeps it; no options of its own.
+        return _begun(s, ask, Reading(), sending)
 
-    return await _send_file(ask, await ask.kb.db.run(_begin), name, file)
+    sending, options = await ask.kb.db.run(_begin)
+    return await _send_file(ask, sending, name, file, options)
 
 
 # ---- search --------------------------------------------------------------------------------------

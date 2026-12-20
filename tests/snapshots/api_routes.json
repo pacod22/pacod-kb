@@ -656,6 +656,47 @@
      "title": "NewProposal",
      "type": "object"
     },
+    "Policy": {
+     "additionalProperties": false,
+     "description": "What a space's curators set of its policy (kb_api/spaces.py); None: as it is.",
+     "properties": {
+      "advanced": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Advanced"
+      },
+      "keep_history": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Keep History"
+      },
+      "reading_options": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Reading Options"
+      }
+     },
+     "title": "Policy",
+     "type": "object"
+    },
     "Recovery": {
      "properties": {
       "ids": {
@@ -5323,6 +5364,74 @@
      "summary": "Add Page"
     }
    },
+   "/v1/spaces/{space_id}/policy": {
+    "patch": {
+     "description": "Change the space's policy: its curators', a shared space's kb's administrators'.",
+     "operationId": "set_policy_v1_spaces__space_id__policy_patch",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Policy"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Set Policy V1 Spaces  Space Id  Policy Patch",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Set Policy"
+    }
+   },
    "/v1/spaces/{space_id}/publications": {
     "get": {
      "operationId": "list_publications_v1_spaces__space_id__publications_get",
@@ -6143,6 +6252,13 @@
     "PATCH"
    ],
    "rename_space"
+  ],
+  [
+   "/v1/spaces/{space_id}/policy",
+   [
+    "PATCH"
+   ],
+   "set_policy"
   ],
   [
    "/v1/spaces/{space_id}",

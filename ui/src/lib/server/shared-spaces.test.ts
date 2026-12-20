@@ -52,7 +52,7 @@ const inSpace = (spaceId: string, route: string) =>
 	}) as never;
 
 describe('a shared space', () => {
-	it('is found under /spaces/<id>, its pages but those of members, leavers, agents and settings', async () => {
+	it('is found under /spaces/<id>, its pages but those of members, leavers and agents', async () => {
 		stub.answers['GET /v1/spaces'] = ok(withShared());
 		const documents = await outcome(spaceLayout(inSpace('spc_alpha', '/documents')));
 		expect(documents.status).toBe(200);
@@ -69,7 +69,7 @@ describe('a shared space', () => {
 			'/pages'
 		])
 			expect((await outcome(spaceLayout(inSpace('spc_alpha', route)))).status, route).toBe(200);
-		for (const route of ['/members', '/leavers', '/agents', '/settings']) {
+		for (const route of ['/members', '/leavers', '/agents']) {
 			expect(await outcome(spaceLayout(inSpace('spc_alpha', route)))).toEqual({
 				status: 303,
 				location: '/kb/spaces/spc_alpha'

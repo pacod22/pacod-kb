@@ -25,7 +25,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from kb_api.db import Document, Entry, Space, now
-from kb_api.spaces import new_id
+from kb_api.spaces import POLICIES, new_id
 
 KIND = "shared"
 _ERROR_MAX = 500
@@ -45,7 +45,7 @@ def keep_projects(s: Session, projects: list[dict[str, Any]]) -> list[Space]:
             space = Space(
                 id=new_id("spc"), kind=KIND, organisation_id="", owner=None, name=name,
                 slug=slug, project=slug, project_made=True, in_step=True, status="active",
-                created_at=now(), created_by="",
+                created_at=now(), created_by="", **POLICIES[KIND],
             )  # fmt: skip
             s.add(space)
         elif space.name != name:

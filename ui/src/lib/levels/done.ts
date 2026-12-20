@@ -14,6 +14,7 @@ const DONE: Record<string, string> = {
 	workspace: 'The workspace is there. Give it members next.',
 	organisation: 'The organisation is in the knowledge base. Name its first curator next.',
 	renamed: 'Renamed.',
+	policy: 'Its policy is saved.',
 	removed: 'It is being removed, with everything in it.',
 	saved: 'Saved.',
 	file: 'Added. It can be read here as soon as it has been processed.',

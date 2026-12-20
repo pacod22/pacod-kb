@@ -76,10 +76,16 @@ class Sending:
     private: bool
     before: tuple[str, str] | None  # an existing document's status and error
     advanced: bool = False  # read for entries too: its owner chose to have AI read it
-    # A shared space's: kept with its history (keep_history), and the version the pipeline
-    # holds now (blank: none yet), which a document taken in from the project supersedes.
+    # A shared space's, and the version the pipeline holds now of the one it replaces (blank:
+    # none), which stays its doc_id until the new one is read (accepted).
     shared: bool = False
     replaces: str = ""
+    # As the space's policy has it read: a replaced document's history kept; the reading
+    # options taken. *supersedes*: a document taken in from a shared project, which the first
+    # version kb-api sends takes the place of, its history kept whatever the policy.
+    keep_history: bool = False
+    reading_options: bool = False
+    supersedes: str = ""
 
 
 def begin(
@@ -104,8 +110,8 @@ def begin(
     space = visible(s, access, space_id)
     if not access.may_add_documents(space):
         raise not_allowed()
-    if space.kind == "shared" and mode == "advanced":
-        # Its documents are read for searches only (pacod-main proposals/pacod-kb.md, policy).
+    if mode == "advanced" and not space.advanced:
+        # Its policy: read for searches only (pacod-main proposals/pacod-kb.md).
         raise Refused(422, "not_here", "Documents here are not read for entries.")
     if replaces:
         doc = s.get(Document, replaces)
@@ -151,6 +157,8 @@ def begin(
                 Extraction.document_id == doc.id, Extraction.status.in_(("waiting", "asking"))
             )
         )
+    # One taken in from a shared project, replaced through kb-api for the first time.
+    adopted = space.kind == "shared" and before is not None and not doc.added_by and doc.doc_id
     return Sending(
         id=doc.id,
         space_id=space.id,
@@ -161,6 +169,9 @@ def begin(
         advanced=mode == "advanced",
         shared=space.kind == "shared",
         replaces=doc.doc_id if before is not None else "",
+        keep_history=space.keep_history or bool(adopted),
+        reading_options=space.reading_options,
+        supersedes=doc.doc_id if adopted else "",
     )
 
 

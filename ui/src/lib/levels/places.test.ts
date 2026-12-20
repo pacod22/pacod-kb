@@ -83,7 +83,7 @@ describe('placesOf', () => {
 		).toBe('private');
 	});
 
-	it('gives an organisation’s settings and its removal to the id admin, a workspace’s to curators', () => {
+	it('gives an organisation’s removal to the id admin, its settings to its curators too (its policy), a workspace’s to curators', () => {
 		let [org, , ws] = placesOf(tree({ read: true }));
 		expect([org.hasSettings, org.removable, ws.hasSettings, ws.removable]).toEqual([
 			false,
@@ -92,7 +92,7 @@ describe('placesOf', () => {
 			false
 		]);
 		[org, , ws] = placesOf(tree({ read: true, curate: true }));
-		expect([org.hasSettings, org.removable, ws.removable]).toEqual([false, false, true]);
+		expect([org.hasSettings, org.removable, ws.removable]).toEqual([true, false, true]);
 		[org] = placesOf(tree({}, true));
 		expect([org.hasSettings, org.removable]).toEqual([true, true]);
 	});
