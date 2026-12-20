@@ -173,13 +173,27 @@ export interface SharedRow {
 	space: string;
 }
 
-/** The documents of the shared spaces the person reads, by the pipeline's id of each: a version
- * of the past, or one kb-api has not read in yet, is none of them. */
+/** The documents of the active project's shared space, by the pipeline's id of each (the pages of
+ * the shared project are the active one's): a version of the past, or one kb-api has not read in
+ * yet, is none of them. A pipeline that does not say which project is active: every shared
+ * space's the person reads. */
 async function sharedRows(locals: Locals): Promise<Map<string, SharedRow>> {
 	const kb = kbOf(locals);
-	const tree = await asked<SpaceTree>(kb.GET('/v1/spaces'));
+	const [tree, settings] = await Promise.all([
+		asked<SpaceTree>(kb.GET('/v1/spaces')),
+		pipelineOf(locals)
+			.GET('/settings')
+			.then(({ data, response }: Answer) => (response.status === 200 ? data : null))
+			.catch(() => null)
+	]);
+	const active = got(settings, 'active_project', '');
+	const shared = sharedPlacesOf(tree);
+	const which =
+		typeof active === 'string' && active
+			? shared.filter((p) => 'project' in p.space && p.space.project === active)
+			: shared;
 	const found = new Map<string, SharedRow>();
-	for (const place of sharedPlacesOf(tree)) {
+	for (const place of which) {
 		const { documents } = await asked<{ documents: (DocumentRow & { doc_id?: string })[] }>(
 			kb.GET('/v1/spaces/{space_id}/documents', { params: { path: { space_id: place.id } } })
 		);

@@ -388,6 +388,28 @@ describe('deleting the chosen documents', () => {
 	});
 });
 
+describe('the shared space a document is of', () => {
+	it('is the active project’s alone: another project’s documents are not asked for', async () => {
+		sharedSpace([['doc_1', 'd1']]);
+		stub.answers['GET /settings'] = ok({ active_project: 'beta' });
+		expect(await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])))).toEqual({
+			status: 409,
+			body: {
+				message:
+					'Deleted 0 document(s); 1 failed: d1 is no document of a shared space: a past version, or one not yet taken in'
+			}
+		});
+		expect(sent()).not.toContain('GET /v1/spaces/spc_alpha/documents');
+		stub.sent.length = 0;
+		stub.answers['GET /settings'] = ok({ active_project: 'alpha' });
+		stub.answers['DELETE /v1/documents/doc_1'] = ok({ id: 'doc_1' }, 202);
+		expect(
+			await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])))
+		).toMatchObject({ status: 303 });
+		expect(erasing()).toEqual(['DELETE /v1/documents/doc_1']);
+	});
+});
+
 describe('re-indexing a document', () => {
 	it('from the list: the document the form names, its job named with it', async () => {
 		stub.answers[`POST /reindex/${encodeURIComponent(ODD)}`] = ok({ job_id: 'j1' });

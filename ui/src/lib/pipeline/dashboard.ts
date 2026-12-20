@@ -134,8 +134,7 @@ export function barOptions(bar: Bar): Option[] {
 	}));
 }
 
-/** What a dashboard action changes or starts; a document's re-index (4d); Ingest's shared forms
- * (4f). */
+/** What a dashboard action changes or starts; a document's re-index (4d). */
 export type Which =
 	| 'security'
 	| 'converter'
@@ -147,9 +146,7 @@ export type Which =
 	| 'watch'
 	| 'regenerate'
 	| 'convert'
-	| 'reindex'
-	| 'ingest'
-	| 'urls';
+	| 'reindex';
 
 /** What an action answers: done (with the job it started), or why not, for the form it came from. */
 export interface Outcome {

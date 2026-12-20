@@ -61,7 +61,7 @@ def test_a_file_is_replaced_by_its_id(levels: Levels, curator: Person, sales: st
     assert first.status_code == 202, first.text
     levels.settle()
     doc = first.json()["id"]
-    r = curator.add(sales, "The lark sings.", "larks-2025.md", replaces=doc)
+    r = curator.add(sales, "The lark sings.", "larks-2025.txt", replaces=doc)
     assert (r.status_code, r.json()["id"]) == (202, doc), r.text
     levels.settle()
     listed = curator.get(f"/v1/spaces/{sales}/documents").json()["documents"]
@@ -71,6 +71,10 @@ def test_a_file_is_replaced_by_its_id(levels: Levels, curator: Person, sales: st
     shown = curator.get(f"/v1/documents/{doc}").json()
     assert "lark" in shown["text"] and "nightingale" not in shown["text"]
     assert len(_at_pipeline(levels, sales)) == 1
+    # Of another type: it is downloaded as what it is, by the name it was added with.
+    original = curator.get(f"/v1/documents/{doc}/original")
+    assert original.status_code == 200 and b"lark" in original.content
+    assert "larks-2025.txt" in original.headers["content-disposition"]
 
 
 def test_a_document_is_read_shown_and_downloaded(
