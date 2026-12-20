@@ -74,89 +74,81 @@ def fetch(
         raise typer.Exit(code=1)
 
 
+def _default_project() -> str:
+    """The project the CLI means when none is named: the default one, as ``kb query`` takes."""
+    from pipeline.config import load_config
+    from pipeline.document_store import make_document_store
+    from pipeline.projects import make_project_registry
+
+    config = load_config()
+    store = make_document_store(config)
+    registry = make_project_registry(config, getattr(store, "_factory", None))
+    return registry.ensure_default(config.qdrant_collection).slug
+
+
 @app.command()
 def ingest(
-    source: str = typer.Argument(..., help="File path or URL to ingest"),
-    doc_type: str = typer.Option("legal_code", "--doc-type", help=_DOC_TYPE_HELP),
-    source_version: str = typer.Option("", "--source-version", help="Free-text version label"),
-    supersedes: str | None = typer.Option(
-        None, "--supersedes", help="doc_id of the prior version this document supersedes"
+    source: str = typer.Argument(..., help="File path or URL to add"),
+    project: str = typer.Option(
+        "", "--project", help="The shared project (default: the default one)"
     ),
-    skip_index: bool = typer.Option(False, "--skip-index", help="Skip embedding and indexing"),
+    doc_type: str | None = typer.Option(None, "--doc-type", help=_DOC_TYPE_HELP),
+    replace: bool = typer.Option(
+        False, "--replace", help="A document of the same name becomes this one's earlier version"
+    ),
+    replaces: str = typer.Option(
+        "", "--replaces", help="The name of the document (a file) this one is a new version of"
+    ),
     trusted: bool = typer.Option(
         False, "--trusted", help="Bypass the content-security scan (use only for trusted sources)"
     ),
     json_raw: bool = typer.Option(
         False, "--json-raw", help="Store .json files verbatim instead of converting to Markdown"
     ),
+    wait: bool = typer.Option(True, "--wait/--no-wait", help="Wait until it is read"),
 ) -> None:
-    """Ingest a document (file or URL) into the knowledge base."""
-    from pipeline.acquisition import ingest_document
-    from pipeline.config import load_config
+    """Add a document (file or URL) to a shared project, through kb-api (docs/levels.md): its
+    space's policy says whether a new version keeps the one before as history."""
+    from pipeline.kb_api_client import KbApi, KbApiError
 
-    config = load_config()
-
-    from pipeline.document_store import make_document_store
-    from pipeline.indexer import index_document, make_embedder, make_fts_db
-    from pipeline.vectorstore import make_vector_store
-
-    store = make_document_store(config)
-    _store = store if config.storage_backend == "database" else None
-
+    web = source.startswith(("http://", "https://"))
+    options: dict[str, object] = {"doc_type": doc_type}
+    if trusted:
+        options["trusted"] = True
+    if json_raw:
+        options["json_convert"] = False
     try:
-        doc_id, folder = ingest_document(
-            source,
-            config,
-            doc_type=doc_type,
-            source_version=source_version,
-            supersedes=supersedes,
-            trusted=trusted,
-            store=_store,
-            json_convert=not json_raw,
-        )
-    except Exception as exc:
-        typer.echo(f"ERROR: {exc}", err=True)
-        raise typer.Exit(code=1) from exc
-
-    folder_label = folder.name if folder is not None else "(database)"
-    typer.echo(f"OK  {doc_id[:8]}  {folder_label}")
-
-    if skip_index:
-        return
-
-    embedder = make_embedder(config)
-    vector_store = make_vector_store(config)
-    fts_db = make_fts_db(config)
-
-    try:
-        if folder is None and _store is not None:
-            manifest = _store.load_manifest(doc_id)
-            body = _store.load_body(doc_id)
-            chunks = index_document(
-                None,
-                config,
-                embedder,
-                vector_store,
-                fts_db,
-                doc_data=(manifest, body),
-            )
-            _store.update_manifest(doc_id, chunk_count=len(chunks))
+        kb = KbApi.from_env("cli")
+        space = kb.space_of(project or _default_project())
+        if web:
+            if replaces:
+                raise KbApiError(422, "not_a_file", "--replaces names a file: a web page is "
+                                 "read again with --replace")  # fmt: skip
+            taken = kb.add_page(space["id"], source, replace=replace, options=options)
         else:
-            chunks = index_document(folder, config, embedder, vector_store, fts_db)
-        typer.echo(f"     {len(chunks)} chunks indexed")
-
-        if supersedes:
-            from datetime import UTC, datetime
-
-            from pipeline.versioning import supersede_document
-
-            today = datetime.now(UTC).date().isoformat()
-            supersede_document(supersedes, today, config, vector_store, fts_db, store=_store)
-            typer.echo(f"     superseded {supersedes[:8]}  valid_until={today}")
-    except Exception as exc:
-        typer.echo(f"WARN: indexing failed (non-fatal): {exc}", err=True)
-    finally:
-        fts_db.close()
+            path = Path(source)
+            if not path.is_file():
+                raise KbApiError(404, "no_file", f"No such file: {source}")
+            earlier = ""
+            if replaces:
+                found = kb.named(space["id"], replaces)
+                if found is None:
+                    missing = f"No document {replaces!r} in {space['name']}"
+                    raise KbApiError(404, "not_found", missing)
+                earlier = str(found["id"])
+            taken = kb.add_file(
+                space["id"], path.name, path.read_bytes(),
+                replace=replace, replaces=earlier, options=options,
+            )  # fmt: skip
+        doc = kb.wait(str(taken["id"])) if wait else kb.document(str(taken["id"]))
+    except KbApiError as exc:
+        typer.echo(f"ERROR: {exc.message}", err=True)
+        raise typer.Exit(code=1) from exc
+    line = f"{doc['id']}  {str(doc.get('doc_id') or '')[:8]}  {space['project']}  {doc['name']}"
+    if doc["status"] == "failed":
+        typer.echo(f"FAILED  {line}: {doc.get('error') or 'it could not be read'}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"{doc['status'].upper()}  {line}")
 
 
 @app.command()
