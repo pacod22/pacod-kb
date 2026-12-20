@@ -215,9 +215,10 @@ fetch: ## Fetch URL(s) to Markdown files — make fetch URL="https://..." [DOC_T
 	@test -n "$(URL)" || (echo 'Usage: make fetch URL="https://..." [DOC_TYPE=legal_code] [OUT=/dir]'; exit 1)
 	$(RUN) kb fetch $(URL) --doc-type $(DOC_TYPE) --output-dir $(OUT)
 
+# DOC_TYPE is a reading option, which a space's policy may not offer: sent only when given.
 ingest: ## Ingest a URL — make ingest URL="https://..." [DOC_TYPE=web_page]
 	@test -n "$(URL)" || (echo 'Usage: make ingest URL="https://..." [DOC_TYPE=web_page]'; exit 1)
-	$(RUN) kb ingest $(URL) --doc-type $(DOC_TYPE)
+	$(RUN) kb ingest $(URL) $(if $(filter-out file,$(origin DOC_TYPE)),--doc-type $(DOC_TYPE))
 
 ingest-file: ## Ingest a host file, keeping its name — make ingest-file FILE=/path/file.pdf
 	@test -n "$(FILE)" || (echo "Usage: make ingest-file FILE=/absolute/path/to/file"; exit 1)

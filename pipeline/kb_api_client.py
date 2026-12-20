@@ -21,15 +21,20 @@ _sleep = time.sleep  # how a wait waits (a test has kb-api's background work don
 
 class KbApiError(Exception):
     """kb-api said no (*status* 4xx: asking again will not help), or could not be asked
-    (*status* 0 or 5xx: later, it may)."""
+    (*status* 0 or 5xx: later, it may). A document kb-api is still reading or erasing is
+    :attr:`busy` (409): that one, asked again later, may be taken."""
 
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
 
     @property
+    def busy(self) -> bool:
+        return self.status == 409 and self.code == "busy"
+
+    @property
     def refused(self) -> bool:
-        return 400 <= self.status < 500
+        return 400 <= self.status < 500 and not self.busy
 
 
 class KbApi:

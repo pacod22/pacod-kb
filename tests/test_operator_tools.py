@@ -94,6 +94,24 @@ def test_the_dropzone_sends_its_files_to_kb_api(shared: Levels) -> None:
     assert _manifests(shared)[first["doc_id"]]["valid_until"] is not None
 
 
+def test_a_new_version_of_a_file_still_being_read_waits_for_it(shared: Levels) -> None:
+    config = shared.kb.config
+    _dropped(shared, "a.md", "First words.")
+    _dropped(shared, "b.md", "Other words.")
+    scan_dropzone(config, kb(shared, "dropzone"), "alpha")  # not read yet: no settle
+    _dropped(shared, "a.md", "Second words.")
+    _dropped(shared, "c.md", "More words.")
+    results = scan_dropzone(config, kb(shared, "dropzone"), "alpha")
+    # kb-api is busy with a.md alone: it waits, and the files after it are sent.
+    assert [(r["file"], r["status"]) for r in results] == [("a.md", "waiting"), ("c.md", "sent")]
+    assert (config.kb_dropzone_dir / "a.md").exists()
+    assert not any(config.kb_failed_dir.iterdir())
+    shared.settle()
+    assert [r["status"] for r in scan_dropzone(config, kb(shared, "dropzone"), "alpha")] == ["sent"]
+    shared.settle()
+    assert _in_space(shared)["a.md"]["status"] == "ok"
+
+
 def test_what_kb_api_refuses_fails_and_what_it_cannot_take_waits(
     shared: Levels, monkeypatch: pytest.MonkeyPatch
 ) -> None:

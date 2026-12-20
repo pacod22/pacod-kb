@@ -80,8 +80,9 @@ def scan_dropzone(
     """One pass over the dropzone: each stable file to *project*'s shared space.
 
     Returns one result for each file looked at: ``sent`` (with kb-api's ``document``),
-    ``refused`` (with the ``error``), or ``waiting`` when kb-api could not be asked (the scan
-    stops there; the file and those after it stay). A shared space kb-api does not know (yet)
+    ``refused`` (with the ``error``), or ``waiting``: the file stays, for the next scan, while
+    kb-api is still reading its earlier version, and when kb-api could not be asked (the scan
+    stops there, and the files after it stay too). A shared space kb-api does not know (yet)
     raises :class:`KbApiError` before any file is touched.
     """
     with _scan_lock:
@@ -118,13 +119,17 @@ def _scan(
         try:
             taken = kb.add_file(space["id"], file_path.name, content, replace=True)
         except KbApiError as exc:
-            if not exc.refused:
+            if exc.busy:  # its earlier version is being read: this one, at the next scan
+                logger.info("Dropzone: %s waits: %s", file_path.name, exc.message)
+                results.append({"file": file_path.name, "status": "waiting", "error": exc.message})
+            elif not exc.refused:
                 logger.warning("Dropzone: %s waits: %s", file_path.name, exc.message)
                 results.append({"file": file_path.name, "status": "waiting", "error": exc.message})
                 break
-            logger.error("Dropzone: kb-api refused %s: %s", file_path.name, exc.message)
-            _move_safe(file_path, failed_dir)
-            results.append({"file": file_path.name, "status": "refused", "error": exc.message})
+            else:
+                logger.error("Dropzone: kb-api refused %s: %s", file_path.name, exc.message)
+                _move_safe(file_path, failed_dir)
+                results.append({"file": file_path.name, "status": "refused", "error": exc.message})
         else:
             logger.info("Dropzone: %s sent to %s (%s)", file_path.name, project, taken["id"])
             _move_safe(file_path, done_dir)

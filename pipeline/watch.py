@@ -40,8 +40,9 @@ def watch_sources(
     *within*: how long to wait for each page to be read, for its outcome; ``None`` does not
     wait (a pipeline job, which would keep the readings it waits for from running). Returns one
     result for each source: ``new``, ``unchanged``, ``updated``, ``review`` or ``error`` once
-    read; ``sent`` without waiting, or still being read after *within*; ``waiting`` when kb-api
-    could not be asked (the pass stops there).
+    read; ``sent`` without waiting, or still being read after *within*; ``waiting`` while kb-api
+    is still reading the page from before, and when kb-api could not be asked (the pass stops
+    there).
     """
     if not watch_file.exists():
         logger.warning("Watch file not found: %s", watch_file)
@@ -63,13 +64,19 @@ def watch_sources(
         try:
             taken = kb.add_page(space["id"], url, replace=True, options=options)
         except KbApiError as exc:
-            if not exc.refused:
+            if exc.busy:  # the page is being read: the next run reads it again
+                logger.info("Watch: %s waits: %s", label, exc.message)
+                results.append({"url": url, "label": label, "status": "waiting",
+                                "error": exc.message})  # fmt: skip
+            elif not exc.refused:
                 logger.warning("Watch: kb-api cannot be asked: %s", exc.message)
                 results.append({"url": url, "label": label, "status": "waiting",
                                 "error": exc.message})  # fmt: skip
                 break
-            logger.error("Watch: kb-api refused %s: %s", url, exc.message)
-            results.append({"url": url, "label": label, "status": "error", "error": exc.message})
+            else:
+                logger.error("Watch: kb-api refused %s: %s", url, exc.message)
+                results.append({"url": url, "label": label, "status": "error",
+                                "error": exc.message})  # fmt: skip
         else:
             document = str(taken["id"])
             result = {"url": url, "label": label, "document": document}
