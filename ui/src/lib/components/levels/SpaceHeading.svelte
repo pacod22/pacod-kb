@@ -31,10 +31,10 @@
 				only you see. The knowledge base's administrators see the names of its documents in their list
 				of documents, not what they hold.
 			{:else if place.kind === 'shared'}
-				One of the shared knowledge base's projects, for everyone with a role in the knowledge base.
-				Read only here: its documents are added and removed on
-				<a href={at('/pipeline/ingest')}>Ingest</a> and
-				<a href={at('/pipeline/documents')}>Documents</a>.
+				One of the shared knowledge base's projects, for everyone with a role in the knowledge base:
+				its editors add documents on <a href={at('/pipeline/ingest')}>Ingest</a>, and what the
+				pipeline's own tools add to the project shows here too. A replaced document's earlier
+				versions are kept as its history.
 			{:else}
 				A workspace of {org}.
 			{/if}

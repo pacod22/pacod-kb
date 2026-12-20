@@ -145,6 +145,12 @@
        "title": "Replace",
        "type": "boolean"
       },
+      "replaces": {
+       "default": "",
+       "maxLength": 64,
+       "title": "Replaces",
+       "type": "string"
+      },
       "trusted": {
        "anyOf": [
         {
@@ -4236,7 +4242,7 @@
      "summary": "List Documents"
     },
     "post": {
-     "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it. The rest: a shared\nspace's options (:class:`Reading`).",
+     "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of\nthe space, by its id, that this one replaces (a new version of it), whatever their names.\nThe rest: a shared space's options (:class:`Reading`).",
      "operationId": "add_file_v1_spaces__space_id__documents_post",
      "parameters": [
       {

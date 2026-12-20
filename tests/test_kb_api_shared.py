@@ -415,6 +415,40 @@ def test_replacing_a_document_taken_in_from_the_project(shared: Levels) -> None:
     assert not {adopted, named} & set(_manifests(shared))
 
 
+def test_a_document_is_replaced_by_its_id_whatever_the_names(shared: Levels) -> None:
+    """A document taken in from the project may have a name no upload matches: kb-ui names the
+    one it replaces by its id (`replaces`), and the row keeps its own name."""
+    from pipeline.doc_ids import external_doc_id
+
+    editor = shared.person("editor", "kb.editor")
+    adopted = _upload(shared, "Old words.", "a.md")
+    shared.settle()
+    space, row = _space(shared, "alpha"), _docs(shared, "alpha")["a.md"]
+    listed = editor.ok("GET", f"/v1/spaces/{space.id}/documents")["documents"]
+    assert [(d["id"], d["doc_id"]) for d in listed] == [(row.id, adopted)]
+    r = editor.add(space.id, "New words.", name="Law 2025.md", replaces=row.id)
+    assert r.status_code == 202, r.text
+    assert r.json()["id"] == row.id
+    shared.settle()
+    rows = _docs(shared, "alpha")
+    named = external_doc_id("alpha", row.id)
+    assert list(rows) == ["a.md"] and rows["a.md"].doc_id == named
+    assert _manifests(shared)[named]["supersedes"] == adopted
+    now, everything = _texts(shared), _texts(shared, include_historical=True)
+    assert "New" in now and "Old" not in now and "Old" in everything
+    # Nothing but a file of this space's own, by an id it has.
+    page = editor.post(f"/v1/spaces/{space.id}/pages", {"url": "https://example.com/p"})
+    assert page.status_code == 202, page.text
+    shared.settle()
+    web = _docs(shared, "alpha")["https://example.com/p"]
+    other = _space(shared, "beta")
+    for where, which in ((space.id, web.id), (space.id, "doc_nothing"), (other.id, row.id)):
+        refused = editor.add(where, "Words.", name="b.md", replaces=which)
+        assert refused.status_code == 404, (which, refused.text)
+    assert set(_docs(shared, "alpha")) == {"a.md", "https://example.com/p"}
+    assert _docs(shared, "beta") == {}
+
+
 def test_what_failed_stays_for_its_owner_to_see(shared: Levels) -> None:
     editor = shared.person("editor", "kb.editor")
     space = _space(shared, "alpha")

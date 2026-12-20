@@ -55,6 +55,24 @@ def _at_pipeline(levels: Levels, space: str) -> list[dict[str, Any]]:
 # ---- adding ----------------------------------------------------------------------------------
 
 
+def test_a_file_is_replaced_by_its_id(levels: Levels, curator: Person, sales: str) -> None:
+    """A new version of a file whatever its name: it keeps its own, and its folders."""
+    first = curator.add(sales, "The nightingale sings.", "birds.md", path="Notes/birds.md")
+    assert first.status_code == 202, first.text
+    levels.settle()
+    doc = first.json()["id"]
+    r = curator.add(sales, "The lark sings.", "larks-2025.md", replaces=doc)
+    assert (r.status_code, r.json()["id"]) == (202, doc), r.text
+    levels.settle()
+    listed = curator.get(f"/v1/spaces/{sales}/documents").json()["documents"]
+    assert [(d["id"], d["name"], d["path"]) for d in listed] == [(doc, "birds.md", "Notes")]
+    # The pipeline's ids are a shared space's alone to show.
+    assert "doc_id" not in listed[0]
+    shown = curator.get(f"/v1/documents/{doc}").json()
+    assert "lark" in shown["text"] and "nightingale" not in shown["text"]
+    assert len(_at_pipeline(levels, sales)) == 1
+
+
 def test_a_document_is_read_shown_and_downloaded(
     levels: Levels, curator: Person, sales: str
 ) -> None:

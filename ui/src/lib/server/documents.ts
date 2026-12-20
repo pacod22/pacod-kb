@@ -2,17 +2,20 @@
  * Documents (web/routers/ingest.py documents and space_documents; web/routers/pipeline.py
  * shared_documents, document_detail, delete_document_route and delete_bulk): the shared project's
  * documents for those with a kb role, the spaces' ones as kb-api lets the person see them, a shared
- * document's page, and deleting shared documents.
+ * document's page, and deleting shared documents. kb-ui reads the shared projects from the
+ * pipeline, and deletes through kb-api, as the person, the document of a shared space each is
+ * (pacod-main proposals/pacod-kb.md, phase 4): it writes no document to the pipeline.
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { DocumentPlace, DocumentRow, PlacedDocument, SpaceTree } from '#lib/api/levels.ts';
 import { underWay } from '#lib/levels/found.ts';
-import { placesOf } from '#lib/levels/places.ts';
+import { placesOf, sharedPlacesOf } from '#lib/levels/places.ts';
 import { atLeast } from '#lib/nav.ts';
 import { at } from '#lib/paths.ts';
 import {
 	documentOf,
 	got,
+	headOf,
 	manifestsOf,
 	newestFirst,
 	sharedOf,
@@ -157,7 +160,63 @@ export async function documentPage(locals: Locals, id: string) {
 			`Failed to load document: ${problemText(e, response.status, 'The pipeline')}`
 		);
 	if (!isDict(data)) error(502, 'The pipeline’s answer was not a document.');
-	return documentOf(data);
+	const page = documentOf(data);
+	const docId = got(page.manifest, 'doc_id', '');
+	const rows =
+		typeof docId === 'string' && docId ? await sharedRows(locals).catch(() => null) : null;
+	return { ...page, row: (typeof docId === 'string' && rows?.get(docId)) || null };
+}
+
+/** A shared project's document as kb-api keeps it: its id there, and its space. */
+export interface SharedRow {
+	id: string;
+	space: string;
+}
+
+/** The documents of the shared spaces the person reads, by the pipeline's id of each: a version
+ * of the past, or one kb-api has not read in yet, is none of them. */
+async function sharedRows(locals: Locals): Promise<Map<string, SharedRow>> {
+	const kb = kbOf(locals);
+	const tree = await asked<SpaceTree>(kb.GET('/v1/spaces'));
+	const found = new Map<string, SharedRow>();
+	for (const place of sharedPlacesOf(tree)) {
+		const { documents } = await asked<{ documents: (DocumentRow & { doc_id?: string })[] }>(
+			kb.GET('/v1/spaces/{space_id}/documents', { params: { path: { space_id: place.id } } })
+		);
+		for (const doc of documents)
+			if (doc.doc_id) found.set(doc.doc_id, { id: doc.id, space: place.id });
+	}
+	return found;
+}
+
+/** Erase, through kb-api, the documents of the shared spaces that are these pipeline ids: why each
+ * of the others is not erased. */
+async function erased(locals: Locals, ids: string[]): Promise<{ status: number; why: string }[]> {
+	let rows: Map<string, SharedRow>;
+	try {
+		rows = await sharedRows(locals);
+	} catch (e) {
+		if (!(e instanceof Refused)) throw e;
+		return [{ status: e.status, why: e.message }];
+	}
+	const kb = kbOf(locals);
+	const problems: { status: number; why: string }[] = [];
+	for (const id of ids) {
+		const row = rows.get(id);
+		if (!row) {
+			problems.push({
+				status: 409,
+				why: `${headOf(id, 8)} is no document of a shared space: a past version, or one not yet taken in`
+			});
+			continue;
+		}
+		const { error: e, response } = await kb.DELETE('/v1/documents/{document_id}', {
+			params: { path: { document_id: row.id } }
+		});
+		if (!response.ok)
+			problems.push({ status: response.status, why: problemText(e, response.status, 'kb-api') });
+	}
+	return problems;
 }
 
 /** Why a deletion was refused, said where it was asked. */
@@ -169,40 +228,27 @@ export interface Refusal {
 
 const failing = (status: number) => (status >= 400 && status <= 599 ? status : 502);
 
-/** A shared document gone, with its index data and files; done, the list. */
+/** A shared document erased, through kb-api, with every version of it; done, the list. */
 export async function deleteDocument(locals: Locals, id: string) {
-	const { error: e, response } = await pipelineOf(locals).DELETE('/documents/{doc_id}', {
-		params: { path: { doc_id: id } }
-	});
-	if (!response.ok)
-		return fail(failing(response.status), {
-			message: `Delete failed: ${problemText(e, response.status, 'The pipeline')}`
+	const [problem] = await erased(locals, [id]);
+	if (problem)
+		return fail(failing(problem.status), {
+			message: `Delete failed: ${problem.why}`
 		} satisfies Refusal);
 	redirect(303, listPath());
 }
 
 /**
- * The chosen shared documents gone, one after another (the pipeline deletes one at a time); done,
- * the list on the tab it was. Refused, how many went and why the others did not (the pipeline's
- * reasons, where the Python UI said httpx's, with the pipeline's address).
+ * The chosen shared documents erased, one after another, through kb-api; done, the list on the
+ * tab it was. Refused, how many went and why the others did not.
  */
 export async function deleteDocuments(locals: Locals, ids: string[], status: string) {
-	const pipeline = pipelineOf(locals);
 	if (ids.length === 0)
 		return fail(400, { message: 'No documents selected.', warn: true } satisfies Refusal);
-	const problems: string[] = [];
-	let first = 0;
-	for (const id of ids) {
-		const { error: e, response } = await pipeline.DELETE('/documents/{doc_id}', {
-			params: { path: { doc_id: id } }
-		});
-		if (response.ok) continue;
-		problems.push(problemText(e, response.status, 'The pipeline'));
-		first ||= response.status;
-	}
+	const problems = await erased(locals, ids);
 	if (problems.length > 0)
-		return fail(failing(first), {
-			message: `Deleted ${ids.length - problems.length} document(s); ${problems.length} failed: ${problems.join('; ')}`
+		return fail(failing(problems[0].status), {
+			message: `Deleted ${ids.length - problems.length} document(s); ${problems.length} failed: ${problems.map((p) => p.why).join('; ')}`
 		} satisfies Refusal);
 	redirect(303, listPath(status));
 }

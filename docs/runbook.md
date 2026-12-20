@@ -215,10 +215,10 @@ BROKER_TIMEOUT_SECONDS=5              # per call, 1 to 30
 ### 3.1 Ingesting
 
 From the UI (**Ingest**), from the dropzone, or with the CLI inside the pipeline container
-(`make ingest URL=…`, `make ingest-file FILE=…`, or `docker exec kb-pipeline kb …`). With levels,
-Ingest's **Where** chooses the shared project that is active or a space; a space's documents go
-through kb-api ([levels.md](levels.md#adding-documents-and-the-list-of-them)), and **Documents**
-lists both:
+(`make ingest URL=…`, `make ingest-file FILE=…`, or `docker exec kb-pipeline kb …`). Ingest's
+**Where** chooses a space, the shared projects' among them, and its documents go through kb-api
+([levels.md](levels.md#adding-documents-and-the-list-of-them)); what the dropzone and the CLI add
+to a shared project shows in its space within a minute, and **Documents** lists both:
 
 ```sh
 kb ingest path/to/file.pdf                    # any file: docs/entries.md, Which files are read

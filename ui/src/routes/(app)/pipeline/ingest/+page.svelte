@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Ingest from '#lib/components/pipeline/Ingest.svelte';
 
-	let { data, form } = $props();
+	let { data } = $props();
 </script>
 
-<Ingest {data} said={form} />
+<Ingest {data} />

@@ -151,7 +151,7 @@
 	const deleting: SubmitFunction = ({ cancel }) => {
 		if (
 			!confirm(
-				'Delete the selected documents? All index data and files will be permanently removed.'
+				'Delete the selected documents, with their past versions? All index data and files will be permanently removed.'
 			)
 		) {
 			cancel();
