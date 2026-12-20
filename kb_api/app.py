@@ -473,7 +473,8 @@ class Reading(BaseModel):
     json_convert: bool | None = None
 
     def given(self) -> bool:
-        return any(v is not None for v in self.model_dump().values())
+        """Whether any of these options was given (a page's address and the like are not)."""
+        return any(getattr(self, k) is not None for k in Reading.model_fields)
 
     def options(self, sending: documents.Sending) -> SharedOptions | None:
         """For the pipeline: a shared space's always (it keeps its history), else None."""
