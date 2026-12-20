@@ -12,7 +12,8 @@
 /** What a person may do in a space (kb_api/access.py ACTIONS). */
 export type Action = 'read' | 'write' | 'define' | 'curate' | 'members';
 
-export type SpaceKind = 'organisation' | 'workspace' | 'private';
+/** `shared`: one of kb's shared projects, which kb's roles at the platform read (kb_api/shared.py). */
+export type SpaceKind = 'organisation' | 'workspace' | 'private' | 'shared';
 
 /** shown.space */
 export interface Space {
@@ -49,6 +50,15 @@ export interface SpaceTree {
 	id_admin: boolean;
 	/** Reads kb's shared projects. */
 	shared: boolean;
+	/** kb's shared projects as spaces, read only for now; absent from an older kb-api. */
+	shared_spaces?: SharedSpace[];
+}
+
+/** A shared space in GET /v1/spaces: one of kb's shared projects. */
+export interface SharedSpace extends CountedSpace {
+	kind: 'shared';
+	/** The pipeline's project. */
+	project: string;
 }
 
 /** GET /v1/organisations: pacod-id's that the knowledge base does not have yet. */

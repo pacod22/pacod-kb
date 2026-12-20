@@ -5,7 +5,7 @@
 	import Messages from '#lib/components/Messages.svelte';
 	import KindIcon from '#lib/components/levels/KindIcon.svelte';
 	import { doneText } from '#lib/levels/done.ts';
-	import type { Place } from '#lib/levels/places.ts';
+	import { SHARED_NAME, type Place } from '#lib/levels/places.ts';
 	import { at } from '#lib/paths.ts';
 	import type { PageProps } from './$types';
 	import { stays } from '#lib/stays.ts';
@@ -24,7 +24,9 @@
 {#snippet count(place: Place)}
 	{@const entries = place.space.entries}
 	{@const docs = place.space.documents}
-	{#if entries !== null}
+	{#if place.kind === 'shared' && docs !== null}
+		<span class="small muted nowrap">{docs} {docs === 1 ? 'document' : 'documents'}</span>
+	{:else if entries !== null}
 		<span class="small muted nowrap">
 			{entries}
 			{entries === 1 ? 'entry' : 'entries'}, {docs}
@@ -34,7 +36,7 @@
 {/snippet}
 
 {#snippet line(place: Place, name: string, note: string)}
-	<a href={at(`/spaces/${place.id}`)}>
+	<a href={at(`/spaces/${place.id}${place.kind === 'shared' ? '/documents' : ''}`)}>
 		<span class="spread">
 			<span class="row tight">
 				<KindIcon kind={place.kind} />
@@ -164,8 +166,26 @@
 		</div>
 	</section>
 {:else}
-	<div class="empty">
-		{#if data.idAdmin}No organisation is in the knowledge base yet. Add one to begin.
-		{:else}No organisation is open to you.{/if}
-	</div>
+	{#if !data.shared.length}
+		<div class="empty">
+			{#if data.idAdmin}No organisation is in the knowledge base yet. Add one to begin.
+			{:else}No organisation is open to you.{/if}
+		</div>
+	{/if}
 {/each}
+
+{#if data.shared.length}
+	<section class="section-card">
+		<div class="sc-header">
+			<h2>{SHARED_NAME}</h2>
+			<a class="btn btn-sm" href={at('/pipeline/documents')}>All its documents</a>
+		</div>
+		<div class="sc-body">
+			<div class="list">
+				{#each data.shared as place (place.id)}
+					{@render line(place, place.space.name, 'read only')}
+				{/each}
+			</div>
+		</div>
+	</section>
+{/if}

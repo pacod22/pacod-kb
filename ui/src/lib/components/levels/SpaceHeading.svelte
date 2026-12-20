@@ -30,6 +30,11 @@
 				30 days. Until then those who look after {org} can copy things out of it, but for fields that
 				only you see. The knowledge base's administrators see the names of its documents in their list
 				of documents, not what they hold.
+			{:else if place.kind === 'shared'}
+				One of the shared knowledge base's projects, for everyone with a role in the knowledge base.
+				Read only here: its documents are added and removed on
+				<a href={at('/pipeline/ingest')}>Ingest</a> and
+				<a href={at('/pipeline/documents')}>Documents</a>.
 			{:else}
 				A workspace of {org}.
 			{/if}

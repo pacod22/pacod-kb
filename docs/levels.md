@@ -58,6 +58,13 @@ to anyone who may not read the space (kb-api `GET /v1/documents`). kb-ui reads a
 documents from kb-api, as the person, never from the pipeline
 ([below](#how-the-pipeline-keeps-levels-apart)).
 
+**Spaces** also lists the shared projects, under **Shared knowledge base**, for those with one of
+kb's own roles: kb-api keeps a read-only space of kind `shared` for each (`kb_api/shared.py`),
+with a document for each current version, read from the pipeline every minute. Such a space has
+its Documents tab alone. Its documents are still added on Ingest and removed on Documents, as
+before; Documents keeps listing them from the pipeline, so none is listed twice. (The first step
+of pacod-main's `proposals/pacod-kb.md`.)
+
 ## Roles
 
 [authz/kb.yaml](../authz/kb.yaml) defines them;

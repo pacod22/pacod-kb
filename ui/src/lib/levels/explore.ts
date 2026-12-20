@@ -12,7 +12,8 @@ import type { Place } from './places.ts';
 export const LEVELS: Record<SpaceKind, string> = {
 	private: 'Only you',
 	workspace: 'A workspace',
-	organisation: 'Everyone in an organisation'
+	organisation: 'Everyone in an organisation',
+	shared: 'The shared knowledge base'
 };
 
 /** The kinds of space among `kinds`, in the order of LEVELS (a legend's). */
