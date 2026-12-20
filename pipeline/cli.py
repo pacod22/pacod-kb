@@ -361,47 +361,43 @@ def watch(
     watch_file: str = typer.Option(
         "", "--watch-file", help="Path to watch.json (default: KB_ROOT/watch.json)"
     ),
+    project: str = typer.Option(
+        "", "--project", help="The shared project (default: the default one)"
+    ),
 ) -> None:
-    """Poll configured web sources for changes; re-ingest on sha256 change."""
+    """Read the web sources of watch.json again, through kb-api: a page that changed becomes a
+    new version (kept as history as its space's policy says)."""
     import time
-    from pathlib import Path
 
     from pipeline.config import load_config
-    from pipeline.indexer import make_embedder, make_fts_db
-    from pipeline.vectorstore import make_vector_store
+    from pipeline.kb_api_client import KbApi, KbApiError
     from pipeline.watch import watch_sources
 
     config = load_config()
     wf = Path(watch_file) if watch_file else config.kb_root / "watch.json"
-    embedder = make_embedder(config)
-    vector_store = make_vector_store(config)
-    fts_db = make_fts_db(config)
-
-    from pipeline.document_store import make_document_store
-
-    store = make_document_store(config)
-    _store = store if config.storage_backend == "database" else None
-
-    try:
-        while True:
-            results = watch_sources(config, wf, embedder, vector_store, fts_db, store=_store)
-            for r in results:
-                s = r["status"]
-                lbl = r.get("label", r["url"])
-                if s == "unchanged":
-                    typer.echo(f"  UNCHANGED  {lbl}")
-                elif s == "new":
-                    typer.echo(f"  NEW        {lbl}  ({r['doc_id']})")
-                elif s == "updated":
-                    typer.echo(f"  UPDATED    {lbl}  {r['prior_doc_id']} → {r['new_doc_id']}")
-                elif s == "error":
-                    typer.echo(f"  ERROR      {lbl}  {r['error']}", err=True)
-            if once:
-                break
-            typer.echo(f"Sleeping {interval}s…")
-            time.sleep(interval)
-    finally:
-        fts_db.close()
+    target = project or _default_project()
+    shown = {"new": "NEW", "unchanged": "UNCHANGED", "updated": "UPDATED", "review": "REVIEW",
+             "sent": "SENT", "waiting": "WAITING", "error": "ERROR"}  # fmt: skip
+    while True:
+        try:
+            results = watch_sources(wf, KbApi.from_env("watch"), target, within=600.0)
+        except KbApiError as exc:
+            typer.echo(f"ERROR: {exc.message}", err=True)
+            raise typer.Exit(code=1) from exc
+        for r in results:
+            label, s = r.get("label", r["url"]), str(r["status"])
+            line = f"  {shown.get(s, s.upper()):<10} {label}"
+            if s == "updated":
+                line += f"  {r['prior_doc_id']} → {r['new_doc_id']}"
+            elif r.get("doc_id"):
+                line += f"  ({r['doc_id']})"
+            if r.get("error"):
+                line += f"  {r['error']}"
+            typer.echo(line, err=s in ("error", "waiting"))
+        if once:
+            break
+        typer.echo(f"Sleeping {interval}s…")
+        time.sleep(interval)
 
 
 @app.command()

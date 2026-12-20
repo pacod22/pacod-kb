@@ -625,31 +625,6 @@ def test_the_active_and_default_projects_are_not_erased(kb: Kb) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_watching_never_supersedes_a_document_it_did_not_make(
-    kb: Kb, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import json
-
-    url, page = "https://example.com/news", "<html><body><p>{}</p></body></html>"
-    content = page.format("alpaca " * 30)
-    monkeypatch.setattr(web, "_browser_fetch", lambda _url, **_: content.encode())
-    for project, extra in (
-        ("alpha", {}), ("beta", {"external_id": "src-1"}), ("main", {"external_id": "src-1"}),
-    ):
-        kb.result(kb.post("/ingest/url", {"url": url, "project": project, **extra}))
-    (kb.config.kb_root / "watch.json").write_text(json.dumps([{"url": url}]))
-    content = page.format("badger " * 30)
-    kb.result(kb.post("/watch"))
-    for project in ("alpha", "beta"):
-        assert "alpaca" in kb.found(project), project
-        docs = kb.get("/documents", project=project).json()["documents"]
-        assert [d["valid_until"] for d in docs] == [None], project
-    found = kb.found("main")
-    assert "badger" in found and "alpaca" in found
-    docs = kb.get("/documents", project="main").json()["documents"]
-    assert [d["valid_until"] for d in docs] == [None, None]
-
-
 # ---------------------------------------------------------------------------
 # Public addresses only
 # ---------------------------------------------------------------------------

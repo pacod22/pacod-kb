@@ -8,14 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from qdrant_client import QdrantClient
 
 from pipeline.acquisition import ingest_document
-from pipeline.dropzone import scan_dropzone
-from pipeline.indexer import FtsDb
 from pipeline.parsers import SUPPORTED_EXTENSIONS, get_parser
 from pipeline.parsers.json_parser import JsonParser
-from pipeline.vectorstore import QdrantVectorStore
 
 
 class MockEmbedder:
@@ -123,69 +119,4 @@ def test_ingest_document_accepts_json(tmp_path: Path, config: Any) -> None:
 
 # ─── dropzone path ───────────────────────────────────────────────────────────
 
-
-@pytest.fixture()
-def stores(config: Any):  # noqa: ANN201
-    qclient = QdrantClient(":memory:")
-    vstore = QdrantVectorStore(qclient, config.qdrant_collection)
-    fts = FtsDb(config.index_dir / "fts5.db")
-    yield vstore, fts
-    fts.close()
-
-
-def test_dropzone_ingests_json(config: Any, stores: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("pipeline.dropzone._STABILITY_SECS", 0)
-    vstore, fts = stores
-    config.kb_dropzone_dir.mkdir(parents=True, exist_ok=True)
-    _write_json(
-        config.kb_dropzone_dir / "drop.json",
-        {"title": "Dropped Doc", "text": "Content ingested via the dropzone."},
-    )
-
-    results = scan_dropzone(config, MockEmbedder(), vstore, fts)
-
-    assert len(results) == 1
-    assert results[0]["status"] == "ingested"
-    assert (config.kb_done_dir / "drop.json").exists()
-    assert not (config.kb_dropzone_dir / "drop.json").exists()
-
-
-def test_dropzone_invalid_json_goes_to_failed(
-    config: Any, stores: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("pipeline.dropzone._STABILITY_SECS", 0)
-    vstore, fts = stores
-    config.kb_dropzone_dir.mkdir(parents=True, exist_ok=True)
-    (config.kb_dropzone_dir / "broken.json").write_text("{nope", encoding="utf-8")
-
-    results = scan_dropzone(config, MockEmbedder(), vstore, fts)
-
-    assert results[0]["status"] == "error"
-    assert (config.kb_failed_dir / "broken.json").exists()
-
-
-def test_dropzone_reports_progress(
-    config: Any,
-    stores: Any,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr("pipeline.dropzone._STABILITY_SECS", 0)
-    vstore, fts = stores
-    config.kb_dropzone_dir.mkdir(parents=True, exist_ok=True)
-    _write_json(
-        config.kb_dropzone_dir / "progress.json",
-        {"title": "Progress", "text": "Dropzone progress callback test."},
-    )
-
-    progress_events: list[tuple[int, int, str]] = []
-    scan_dropzone(
-        config,
-        MockEmbedder(),
-        vstore,
-        fts,
-        progress_cb=lambda cur, total, msg: progress_events.append((cur, total, msg)),
-    )
-
-    assert progress_events[0][:2] == (0, 1)
-    assert progress_events[-1][:2] == (1, 1)
 

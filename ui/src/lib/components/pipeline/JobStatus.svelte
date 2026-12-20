@@ -99,6 +99,11 @@
 									{:else if f.how === 'skipped'}
 										<span class="muted">already known</span>
 										<code class="muted">{f.doc}</code>
+									{:else if f.how === 'sent'}
+										<span class="text-success">sent to kb-api</span>
+										<code class="muted">{f.doc}</code>
+									{:else if f.how === 'waiting'}
+										<span class="muted">waits for kb-api</span>
 									{:else}
 										<span class="text-danger">error</span>
 										<span class="muted">{f.error}</span>

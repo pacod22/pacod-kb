@@ -118,9 +118,10 @@ def test_only_the_pipeline_and_kb_api_receive_the_levels_key() -> None:
 
 def test_kb_api_receives_every_variable_it_reads_and_no_one_elses_secret() -> None:
     assert _variables_read("kb_api") | _variables_read("kblog") == _env_names("kb-api")
+    # KB_OPERATOR_SECRET: kb-pipeline holds it, for the operator's tools, and kb-api checks it.
     ours = {
         "PIPELINE_LEVELS_SECRET", "PACOD_ID_SERVICE_SECRET", "KB_API_DB_PASSWORD",
-        "KB_ANNOUNCE_TOKEN",
+        "KB_ANNOUNCE_TOKEN", "KB_OPERATOR_SECRET",
     }  # fmt: skip
     secrets = re.compile("SECRET|PASSWORD|KEY|TOKEN|KEK|PEPPER")
     assert {n for n in _env_names("kb-api") if secrets.search(n)} == ours
@@ -131,6 +132,7 @@ def test_kb_api_receives_every_variable_it_reads_and_no_one_elses_secret() -> No
         "KB_ID_SERVICE_SECRET",
         "KB_API_DB_PASSWORD",
         "KB_ANNOUNCE_TOKEN",
+        "KB_OPERATOR_SECRET",
     }
 
 

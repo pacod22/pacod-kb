@@ -107,6 +107,36 @@ describe('the table’s Result', () => {
 			kind: 'scan',
 			lines: null
 		});
+		// Through kb-api: sent, refused (an error, with why) and waiting.
+		expect(
+			scan({
+				sent: 1,
+				refused: 1,
+				waiting: 1,
+				files: [
+					{ file: 'a.pdf', status: 'sent', document: 'doc_a' },
+					{ file: 'b.pdf', status: 'refused', error: 'These options are not offered here.' },
+					{ file: 'c.pdf', status: 'waiting', error: 'kb-api cannot be reached' }
+				]
+			})
+		).toEqual({
+			kind: 'scan',
+			lines: [
+				{ name: 'a.pdf', how: 'sent', doc: 'doc_a', chunks: '', error: '' },
+				{
+					name: 'b.pdf',
+					how: 'error',
+					doc: '',
+					chunks: '',
+					error: 'These options are not offered here.'
+				},
+				{ name: 'c.pdf', how: 'waiting', doc: '', chunks: '', error: 'kb-api cannot be reached' }
+			]
+		});
+		expect(scan({ sent: 0, refused: 0, waiting: 0, files: [] })).toEqual({
+			kind: 'scan',
+			lines: null
+		});
 		// An empty result is none, whatever the job.
 		expect(scan({})).toEqual({ kind: 'nothing' });
 	});
