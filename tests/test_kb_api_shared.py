@@ -349,7 +349,10 @@ def test_no_route_breaks_on_a_shared_space_or_lets_anyone_change_it(
     _upload(levels, "Text.", "a.md")
     levels.settle()
     space, doc = _space(levels, "alpha"), _docs(levels, "alpha")["a.md"]
-    routes = [r for r in RULES if "{space_id}" in r or "{document_id}" in r]
+    # A person's routes: the operator's tools' have tests of their own (test_kb_api_operator.py).
+    routes = [
+        r for r in RULES if ("{space_id}" in r or "{document_id}" in r) and RULES[r][0] is not None
+    ]
     assert len(routes) > 30
     for route in routes:
         method, path = route.split(" ", 1)

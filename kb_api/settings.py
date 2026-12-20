@@ -45,6 +45,8 @@ class Settings:
     gateway_url: str = ""
     tools_url: str = TOOLS_URL  # where the gateway finds the tools, as it is set there
     max_staleness: float = 60.0  # seconds after which the copy of pacod-id's feed is too old
+    # The operator's tools' key (KB_OPERATOR_SECRET; kb_api/access.py, Operator): blank: none.
+    operator_secret: str = ""
 
     @classmethod
     def from_env(cls) -> Settings | None:
@@ -68,6 +70,7 @@ class Settings:
             mcp_url=os.environ.get("KB_MCP_URL", "").strip(),
             gateway_url=os.environ.get("KB_GATEWAY_URL", "").strip().rstrip("/"),
             tools_url=os.environ.get("KB_TOOLS_URL", "").strip() or TOOLS_URL,
+            operator_secret=os.environ.get("KB_OPERATOR_SECRET", "").strip(),
         )
         missing = [
             name

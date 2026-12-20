@@ -18,7 +18,7 @@ from kb_api import (
     types,
     watching,
 )
-from kb_api.access import ACTIONS, Access
+from kb_api.access import ACTIONS, OPERATORS, Access
 from kb_api.asking import Asking
 from kb_api.db import Document, Entry, Extraction, Person, Space
 from kb_api.fields import definition
@@ -107,7 +107,8 @@ def names(s: Session, docs: list[Document]) -> dict[str, str]:
 def people(s: Session, subs: set[str]) -> dict[str, str]:
     """The name of each person, or their e-mail address when they gave none."""
     found = s.scalars(select(Person).where(Person.sub.in_(subs)))
-    return {p.sub: p.name or p.email for p in found}
+    tools = {sub: OPERATORS[sub] for sub in subs if sub in OPERATORS}  # the operator's tools
+    return {**tools, **{p.sub: p.name or p.email for p in found}}
 
 
 def where(
