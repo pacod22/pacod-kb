@@ -28,7 +28,8 @@ from pipeline.projects import make_project_registry
 from pipeline.vectorstore import QdrantVectorStore
 from tests.test_phase3 import MockEmbedder
 
-KEY = {"X-API-Key": "test-secret"}  # kb-ui's
+KEY = {"X-API-Key": "test-secret"}  # the operator's scripts' (and kb-ui's, without UI_KEY)
+UI_KEY = {"X-API-Key": "ui-secret"}  # kb-ui's: no document writes
 LEVELS_KEY = {"X-API-Key": "levels-secret"}  # kb-api's
 _MISSING = object()
 
@@ -132,6 +133,7 @@ def running(
     _CACHE.clear()
     monkeypatch.setattr(api, "_PIPELINE_API_SECRET", KEY["X-API-Key"])
     monkeypatch.setattr(api, "_PIPELINE_LEVELS_SECRET", LEVELS_KEY["X-API-Key"])
+    monkeypatch.setattr(api, "_PIPELINE_UI_SECRET", UI_KEY["X-API-Key"])
     monkeypatch.setattr(api.app.router, "lifespan_context", _noop)
     if request.param != "filesystem":
         config = dataclasses.replace(config, storage_backend="database")

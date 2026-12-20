@@ -201,12 +201,20 @@ That makes it kb-api's task.
 
 ## How the pipeline keeps levels apart
 
-Each level is a pipeline project whose name starts with `kbl_`. The pipeline has two keys:
+Each level is a pipeline project whose name starts with `kbl_`. The pipeline has three keys:
 
 | Key | Held by | Reaches |
 |---|---|---|
-| `PIPELINE_API_SECRET` | kb-ui, scripts | the shared projects |
+| `PIPELINE_API_SECRET` | the operator's scripts | the shared projects |
+| `PIPELINE_UI_SECRET` | kb-ui | the shared projects, without adding, replacing, copying or removing a document |
 | `PIPELINE_LEVELS_SECRET` | kb-api | everything |
+
+kb-ui adds and removes documents through kb-api, as the person, so its own key is refused the
+pipeline's document writes (`/ingest/*`, `DELETE /documents/{id}` and a document's `erase` and
+`copy`: `DOCUMENT_WRITES` in `pipeline/levels.py`) with 403. The operator's maintenance stays
+kb-ui's: a URL watch's or the dropzone's run, a job's restart, re-indexing, rebuilding, projects,
+settings and the Qdrant pages. `make setup` makes the key; until there is one, docker-compose.yml
+gives kb-ui the ordinary key, and the pipeline warns about it at start.
 
 kb-api itself is reached only from the internal networks, and each request carries the signed-in
 person's own access token, or an agent's at `/mcp`.
@@ -215,8 +223,10 @@ To a caller with the ordinary key a level does not exist: its project, documents
 and jobs answer 404 or are left out, and no project can be given such a name. kb-ui's Qdrant pages
 leave the `kbl_` collections out too, for admins as well.
 
-- **The two secrets must differ.** If they are the same, neither opens a level and the pipeline
-  says so in its log at start.
+- **The secrets must differ.** If the ordinary and the levels secret are the same, neither opens
+  a level. If kb-ui's is the ordinary one, it is the ordinary one, document writes and all; if
+  it is the levels one, kb-api reaches no level and writes no document. The pipeline says so in
+  its log at start.
 - **Without `PIPELINE_LEVELS_SECRET` there are no levels.** Levels that already exist stay hidden.
 - **AI calls** made for a level (converting its documents, reading them for entries) are listed
   in AI Management with their cost, without their texts.
@@ -233,6 +243,7 @@ leave the `kbl_` collections out too, for admins as well.
 - **The archive's Git history** (`GIT_AUTOCOMMIT`) never gets a level's documents: a commit would
   outlive the erasing of a document.
 
-`tests/test_levels_confinement.py` calls every route of the pipeline with the ordinary key. A new
-route makes it fail until the route is added to one of its lists. `tests/test_kb_api_access.py`
+`tests/test_levels_confinement.py` calls every route of the pipeline with the ordinary key, and
+`tests/test_pipeline_ui_key.py` with kb-ui's. A new route makes it fail until the route is added
+to one of its lists. `tests/test_kb_api_access.py`
 does the same for kb-api, with every kind of person at every level.

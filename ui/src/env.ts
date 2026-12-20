@@ -41,7 +41,8 @@ export const variables = defineEnvVars({
 		schema: urlOr('PIPELINE_API_URL', 'http://kb-pipeline:8000')
 	},
 	PIPELINE_API_SECRET: {
-		description: "The pipeline's shared key (its X-API-Key). Empty when the pipeline takes no key.",
+		description:
+			'The key kb-ui sends the pipeline (its X-API-Key): PIPELINE_UI_SECRET, which adds and removes no document, where docker-compose.yml has one, else the ordinary key. Empty when the pipeline takes no key.',
 		schema: secret
 	},
 	PACOD_ID_ISSUER: {

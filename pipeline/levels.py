@@ -1,11 +1,14 @@
 """Levels: the projects that hold what an organisation, a workspace or a person keeps.
 
 They are ordinary projects whose slug and Qdrant collection start with ``kbl_``; kb-api makes
-them and decides who reads them (docs/levels.md). The pipeline knows two callers:
+them and decides who reads them (docs/levels.md). The pipeline knows three callers:
 
 * **kb-api**, by ``PIPELINE_LEVELS_SECRET``: sees every project;
-* **everyone else** (kb-ui, scripts), by ``PIPELINE_API_SECRET``: to them a level does not
-  exist. They cannot list, read, search, change or name one.
+* **the operator's scripts**, by ``PIPELINE_API_SECRET``: to them a level does not exist. They
+  cannot list, read, search, change or name one;
+* **kb-ui**, by ``PIPELINE_UI_SECRET``: sees what the scripts see, and adds, replaces, copies or
+  removes no document (:data:`DOCUMENT_WRITES`): people's documents go through kb-api. Without
+  that key kb-ui holds the scripts' (and a warning says so at start).
 
 The prefix alone decides, so nothing has to be looked up, and what a deleted level leaves
 behind (an orphaned document, an old job) stays hidden too. Who is asking is kept in a context
@@ -29,6 +32,7 @@ from pipeline.document_store import DocumentStore
 from pipeline.projects import Project, ProjectStore, _slug, is_level
 
 __all__ = [
+    "DOCUMENT_WRITES",
     "Caller",
     "VisibleDocuments",
     "VisibleProjects",
@@ -39,8 +43,25 @@ __all__ = [
     "visible",
 ]
 
-# "internal": no request (a job, the CLI); "shared": PIPELINE_API_SECRET; "levels": kb-api.
-Caller = Literal["internal", "shared", "levels"]
+# "internal": no request (a job, the CLI); "shared": PIPELINE_API_SECRET; "ui":
+# PIPELINE_UI_SECRET (kb-ui's); "levels": kb-api.
+Caller = Literal["internal", "shared", "ui", "levels"]
+_CONFINED: tuple[Caller, ...] = ("shared", "ui")  # those to whom a level does not exist
+
+# The routes that add, replace, copy or remove a document: not kb-ui's (PIPELINE_UI_SECRET).
+# The operator's maintenance stays its: a URL watch's or the dropzone's run, a job's restart,
+# re-indexing, rebuilding, the Qdrant pages.
+DOCUMENT_WRITES = frozenset(
+    {
+        "POST /ingest/url",
+        "POST /ingest/urls",
+        "POST /ingest/file",
+        "POST /ingest/text",
+        "DELETE /documents/{doc_id}",
+        "POST /documents/{doc_id}/erase",
+        "POST /documents/{doc_id}/copy",
+    }
+)
 _caller: ContextVar[Caller] = ContextVar("kb_pipeline_caller", default="internal")
 
 
@@ -55,7 +76,7 @@ def by_levels_key() -> bool:
 
 def visible(name: str | None) -> bool:
     """Whether the caller may know of the project (or collection) *name*."""
-    return _caller.get() != "shared" or not is_level(name)
+    return _caller.get() not in _CONFINED or not is_level(name)
 
 
 def job_visible(params: dict[str, Any]) -> bool:
@@ -64,7 +85,7 @@ def job_visible(params: dict[str, Any]) -> bool:
     What kb-api queues is marked (``level``), whatever its parameters name.
     """
     return visible(params.get("project")) and (
-        _caller.get() != "shared" or not params.get("level")
+        _caller.get() not in _CONFINED or not params.get("level")
     )
 
 
@@ -116,7 +137,7 @@ class VisibleDocuments(DocumentStore):
 
     def hidden(self, doc_id: str) -> bool:
         """Whether a stored document with this full id is kept from the caller."""
-        if _caller.get() != "shared":
+        if _caller.get() not in _CONFINED:
             return False
         try:
             manifest = self.base.load_manifest(doc_id)
