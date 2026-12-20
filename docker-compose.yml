@@ -58,6 +58,9 @@ services:
       - LOG_FORMAT=${LOG_FORMAT:-json}
       - GIT_AUTOCOMMIT=${GIT_AUTOCOMMIT:-false}
       - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
+      # kb-ui's key: the first one's reach without adding or removing a document
+      # (docs/levels.md); blank = kb-ui holds the first one.
+      - PIPELINE_UI_SECRET=${PIPELINE_UI_SECRET:-}
       # The second key, which alone reaches the levels (docs/levels.md); blank = no levels.
       # Never in kb-ui.
       - PIPELINE_LEVELS_SECRET=${PIPELINE_LEVELS_SECRET:-}
@@ -209,7 +212,9 @@ services:
     # NODE_OPTIONS' flag. Behind a proxy, ADDRESS_HEADER=x-forwarded-for logs people's addresses.
     environment:
       - PIPELINE_API_URL=${PIPELINE_API_URL:-http://kb-pipeline:8000}
-      - PIPELINE_API_SECRET=${PIPELINE_API_SECRET:-}
+      # The key kb-ui sends: its own, which adds and removes no document (docs/levels.md), or,
+      # until one is set, the operator's.
+      - PIPELINE_API_SECRET=${PIPELINE_UI_SECRET:-${PIPELINE_API_SECRET:-}}
       # kb-api: the levels (docs/levels.md), and who is signed in.
       - KB_API_URL=${KB_API_URL:-http://kb-api:8000}
       # Seals the session cookie: 32 characters at least (make setup writes 64).

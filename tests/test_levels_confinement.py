@@ -1,4 +1,5 @@
-"""Levels are kb-api's alone: to the ordinary key (kb-ui's) they do not exist.
+"""Levels are kb-api's alone: to the ordinary key (the operator's scripts') they do not exist,
+nor to kb-ui's (tests/test_pipeline_ui_key.py).
 
 The walk calls every route of the pipeline with the ordinary key, naming a level wherever the
 route takes a name. A new route fails test_every_route_is_classified until it is sorted into

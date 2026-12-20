@@ -21,7 +21,7 @@ DELETED = "deleted-user"
 def erase_person(request: Request, sub: str, _auth: AuthDep) -> dict[str, int]:
     """Replace *sub* by ``deleted-user`` wherever kb recorded who acted: usage rows, AI
     interactions, who changed a setting or the reading agent, job parameters and the log's runs
-    (whose texts are blanked). Idempotent; the UI calls it when
+    (whose texts are blanked). Idempotent; kb-api calls it when
     pacod-id deletes an account, then confirms the deletion to pacod-id."""
     if not _ACTOR_RE.fullmatch(sub):
         raise HTTPException(status_code=400, detail="not a pacod-id id")

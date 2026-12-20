@@ -89,7 +89,8 @@ fi
 
 # ---- the secrets this machine lacks ----------------------------------------------------------------
 # KEY:kind:guard -- guard names the data the value is bound to once it exists.
-SECRETS="PIPELINE_API_SECRET:hex24: PIPELINE_LEVELS_SECRET:hex24: UI_SESSION_SECRET:hex32:
+SECRETS="PIPELINE_API_SECRET:hex24: PIPELINE_UI_SECRET:hex24: PIPELINE_LEVELS_SECRET:hex24:
+  UI_SESSION_SECRET:hex32:
   KB_DATABASE_PASSWORD:hex16:pg"
 if has_profile id; then
   # id-db.sh resets its role's password and pacod-id reads the client secrets at every

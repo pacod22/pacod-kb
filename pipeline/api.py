@@ -543,6 +543,9 @@ _API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 _PIPELINE_API_SECRET: str = os.environ.get("PIPELINE_API_SECRET", "")
 # kb-api's own key: the only one that reaches levels (pipeline/levels.py). Blank: none does.
 _PIPELINE_LEVELS_SECRET: str = os.environ.get("PIPELINE_LEVELS_SECRET", "")
+# kb-ui's key: the ordinary key's reach without its document writes (pipeline/levels.py).
+# Blank: kb-ui holds the ordinary key.
+_PIPELINE_UI_SECRET: str = os.environ.get("PIPELINE_UI_SECRET", "")
 _DROPZONE_INTERVAL: int = max(0, int(os.environ.get("DROPZONE_INTERVAL_SECS", "10")))
 
 
@@ -558,6 +561,8 @@ def _caller_of(api_key: str | None) -> levels.Caller:
     # The ordinary key first: were both secrets the same, it would open no level.
     if hmac.compare_digest(given, _PIPELINE_API_SECRET.encode()):
         return "shared"
+    if _PIPELINE_UI_SECRET and hmac.compare_digest(given, _PIPELINE_UI_SECRET.encode()):
+        return "ui"
     if _PIPELINE_LEVELS_SECRET and hmac.compare_digest(given, _PIPELINE_LEVELS_SECRET.encode()):
         return "levels"
     raise HTTPException(status_code=403, detail="Invalid API key")
@@ -617,6 +622,13 @@ async def _authenticate(
         raise HTTPException(status_code=400, detail="malformed X-KB-Actor")
     _current_actor.set(x_kb_actor)
     levels.set_caller(caller)
+    if caller == "ui":
+        route = request.scope.get("route")
+        if f"{request.method} {getattr(route, 'path', '')}" in levels.DOCUMENT_WRITES:
+            raise HTTPException(
+                status_code=403,
+                detail="kb-ui's key adds and removes no document: kb-api does (docs/levels.md)",
+            )
     if caller != "levels":
         await run_in_threadpool(_refuse_hidden, request)
 
@@ -841,6 +853,16 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.error(
             "PIPELINE_LEVELS_SECRET equals PIPELINE_API_SECRET: no key opens levels. "
             "Give kb-api a secret of its own."
+        )
+    if not _PIPELINE_UI_SECRET:
+        logger.warning(
+            "PIPELINE_UI_SECRET is empty: kb-ui holds the ordinary key, which adds and removes "
+            "documents. Set it (make setup generates one) and give it to kb-ui."
+        )
+    elif _PIPELINE_UI_SECRET in (_PIPELINE_API_SECRET, _PIPELINE_LEVELS_SECRET):
+        logger.error(
+            "PIPELINE_UI_SECRET equals another of the pipeline's keys: it is that key, not "
+            "kb-ui's. Give kb-ui a secret of its own."
         )
     embedder: PipelineEmbedder = make_embedder(config)
 
