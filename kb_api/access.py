@@ -1,7 +1,9 @@
 """Who may do what with which space.
 
-Roles come from pacod-id's feed and kb's rules (authz/kb.yaml); the one thing decided here
-alone is the private space, which no role reaches. Five actions:
+Roles come from pacod-id's feed and kb's rules (authz/kb.yaml); the things decided here alone
+are the private space, which no role reaches, and the shared space (one of kb's shared
+projects), which kb's roles at the platform read and nobody changes through kb-api yet. Five
+actions:
 
 * ``read``: see the space, what it holds and find it in searches;
 * ``write``: add, replace and erase documents and entries;
@@ -114,6 +116,9 @@ class Access:
     def may(self, action: Action, space: Space) -> bool:
         if space.status != "active":
             return False
+        if space.kind == "shared":
+            # Read only for now: kb-ui still adds to the shared projects itself.
+            return action == "read" and self.reads_shared
         if space.kind == "private":
             return (
                 space.owner == self.sub

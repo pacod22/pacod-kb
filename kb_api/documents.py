@@ -223,7 +223,7 @@ def every(s: Session) -> list[tuple[Document, Space]]:
     query = (
         select(Document, Space)
         .join(Space, Space.id == Document.space_id)
-        .where(Document.entry_id.is_(None), Space.status == "active")
+        .where(Document.entry_id.is_(None), Space.status == "active", Space.kind != "shared")
     )
     rows = [(doc, space) for doc, space in s.execute(query).tuples()]
     return sorted(rows, key=lambda row: row[0].added_at, reverse=True)

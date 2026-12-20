@@ -23,7 +23,7 @@ from pacod_id.client import ApiError
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from kb_api import extracting, leavers
+from kb_api import extracting, leavers, shared
 from kb_api.access import Access
 from kb_api.db import (
     Audit,
@@ -57,6 +57,10 @@ logger = logging.getLogger(__name__)
 BUSY_SECS = 2.0  # between rounds while something is unfinished
 IDLE_SECS = 30.0
 NAMES_EVERY_SECS = 600.0  # organisations' names are read from pacod-id again
+# kb's shared projects are read from the pipeline again (kb_api/shared.py): those whose count of
+# documents changed, and now and then every one, since a decision on a held document changes
+# no count.
+SHARED_EVERY_SECS, SHARED_ALL_EVERY_SECS = 60.0, 600.0
 RETRY_FIRST_SECS, RETRY_MAX_SECS = 2.0, 300.0
 DELETED = "deleted-user"  # as the pipeline calls them
 # So many entries are on their way to the search index at once: the pipeline remembers the
@@ -83,6 +87,10 @@ class Worker:
         self._later: dict[str, tuple[float, float]] = {}
         self._erase_jobs: dict[str, str] = {}  # a space's or a document's id -> the job
         self._names_at: float | None = None
+        # When the shared projects were read, and when every one of them; each one's count.
+        self._shared_at: float | None = None
+        self._shared_all_at: float | None = None
+        self._shared_counts: dict[str, int] = {}
         self._putting = asyncio.Lock()
         # The conversations of readings that ended are forgotten at start, then after each
         # round that took a reading on (extracting.forget_ended).
@@ -149,6 +157,7 @@ class Worker:
         if self._identity.fresh:
             await self._db.run(lambda s: leavers.sweep(s, self._is_member))
         await self._try("names", self._read_names)
+        await self._try("shared", self._read_shared)
 
         # Organisations before the workspaces in them: pacod-id refuses the other order.
         waiting = await self._db.run(_not_in_step)
@@ -242,6 +251,28 @@ class Worker:
                     space.name, space.slug = organisation.name, organisation.slug
 
         await self._db.run(_save)
+
+    async def _read_shared(self) -> None:
+        """Keep the shared spaces in step with kb's shared projects (kb_api/shared.py)."""
+        at = time.monotonic()
+        if self._shared_at is not None and at - self._shared_at < SHARED_EVERY_SECS:
+            return
+        every = self._shared_all_at is None or at - self._shared_all_at >= SHARED_ALL_EVERY_SECS
+        projects = await self._pipeline.shared_project_list()
+        found = await self._db.run(lambda s: shared.keep_projects(s, projects))
+        counts = {str(p["slug"]): int(p.get("doc_count") or 0) for p in projects}
+        for space in found:
+            if not every and self._shared_counts.get(space.project) == counts[space.project]:
+                continue
+            manifests = await self._pipeline.manifests(space.project)
+            if manifests is None:
+                continue  # gone meanwhile: the next reading drops its space
+            await self._db.run(partial(shared.keep_documents, space=space, manifests=manifests))
+            self._shared_counts[space.project] = counts[space.project]
+        self._shared_counts = {k: v for k, v in self._shared_counts.items() if k in counts}
+        self._shared_at = at
+        if every:
+            self._shared_all_at = at
 
     # ---- documents -------------------------------------------------------------------------
 

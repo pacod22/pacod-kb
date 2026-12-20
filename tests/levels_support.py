@@ -273,6 +273,11 @@ class Levels:
         with self.service.db.session() as s:
             return list(s.query(kind))
 
+    def level_spaces(self) -> list[Space]:
+        """The spaces of the levels: without the shared ones, one for each of kb's shared
+        projects (kb_api/shared.py)."""
+        return [x for x in self.rows() if x.kind != "shared"]
+
     def round(self) -> bool:
         """One round of kb-api's background work; True when something is left to do."""
         assert self.client.portal is not None

@@ -25,16 +25,18 @@ class Base(DeclarativeBase):
 
 
 class Space(Base):
-    """An organisation's, a workspace's or one person's part of the knowledge base."""
+    """An organisation's, a workspace's or one person's part of the knowledge base; or one of
+    kb's shared projects, as kb-api knows it (kind ``shared``, kb_api/shared.py)."""
 
     __tablename__ = "spaces"
 
     id: Mapped[str] = mapped_column(primary_key=True)
-    kind: Mapped[str]  # organisation | workspace | private
-    organisation_id: Mapped[str]  # pacod-id's id of the organisation it is, or is in
+    kind: Mapped[str]  # organisation | workspace | private | shared
+    # pacod-id's id of the organisation it is, or is in; shared: blank, it is in none
+    organisation_id: Mapped[str]
     owner: Mapped[str | None]  # private: the person
     name: Mapped[str]  # private: blank
-    slug: Mapped[str]  # organisation: pacod-id's; otherwise blank
+    slug: Mapped[str]  # organisation: pacod-id's; shared: the project's; otherwise blank
     project: Mapped[str]  # the pipeline's project that holds its documents
     project_made: Mapped[bool] = mapped_column(default=False)  # the pipeline has it
     in_step: Mapped[bool] = mapped_column(default=False)  # pacod-id knows it, by this name

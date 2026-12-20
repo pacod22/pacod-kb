@@ -81,6 +81,23 @@ class Pipeline:
         answer = await self._call("GET", "/projects")
         return [str(p["slug"]) for p in answer["projects"]]
 
+    async def shared_project_list(self) -> list[dict[str, Any]]:
+        """The projects that are no level's, as the pipeline tells of them: ``slug``, ``name``
+        and ``doc_count`` (every version of every document)."""
+        answer = await self._call("GET", "/projects")
+        return [p for p in answer["projects"] if not str(p["slug"]).startswith("kbl_")]
+
+    async def manifests(self, project: str) -> list[dict[str, Any]] | None:
+        """What the pipeline keeps of each document of *project*, each version too; None: the
+        project is gone."""
+        try:
+            answer = await self._call("GET", "/documents", params={"project": project})
+        except PipelineRefused as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return list(answer["documents"])
+
     async def shared_projects(self) -> list[str]:
         """The projects that are no level's."""
         at = time.monotonic()
