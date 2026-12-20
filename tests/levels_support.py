@@ -29,6 +29,7 @@ from tests.pipeline_support import LEVELS_KEY, PG_URL, Kb
 
 ORG = "org_acme"
 GATEWAY_URL = "http://gateway.test"
+OPERATOR_KEY = "operator-secret"  # kb-api's operator key (KB_OPERATOR_SECRET)
 
 
 def wait_until(cond: Callable[[], bool], within: float = 5.0) -> None:
@@ -347,6 +348,7 @@ def levels_running(
         ("PACOD_ID_SERVICE_SECRET", SERVICE_CLIENT[1]),
         ("KB_UI_ORIGIN", UI_ORIGIN),
         ("KB_GATEWAY_URL", GATEWAY_URL),
+        ("KB_OPERATOR_SECRET", OPERATOR_KEY),
     ):
         monkeypatch.setenv(name, value)
     # The background work runs when a test says so (Levels.settle), and tries again at once.

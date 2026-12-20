@@ -64,6 +64,10 @@ services:
       # The second key, which alone reaches the levels (docs/levels.md); blank = no levels.
       # Never in kb-ui.
       - PIPELINE_LEVELS_SECRET=${PIPELINE_LEVELS_SECRET:-}
+      # kb-api's operator key: the CLI, the dropzone and URL watches add the shared projects'
+      # documents through kb-api with it (docs/levels.md). Never in kb-ui.
+      - KB_OPERATOR_SECRET=${KB_OPERATOR_SECRET:-}
+      - KB_API_URL=${KB_API_URL:-http://kb-api:8000}
       # Vector store and embeddings
       - QDRANT_MODE=${QDRANT_MODE:-embedded}
       - QDRANT_URL=${QDRANT_URL:-http://pacod-qdrant:6333}
@@ -268,6 +272,8 @@ services:
       - PIPELINE_API_URL=${PIPELINE_API_URL:-http://kb-pipeline:8000}
       # The key that alone reaches the levels. The pipeline's other key is not for this service.
       - PIPELINE_LEVELS_SECRET=${PIPELINE_LEVELS_SECRET:-}
+      # The operator's tools' key (kb-pipeline's CLI, dropzone, URL watches); blank = none.
+      - KB_OPERATOR_SECRET=${KB_OPERATOR_SECRET:-}
       - PACOD_ID_ISSUER=${KB_ID_ISSUER:-http://127.0.0.1:18070}
       - PACOD_ID_INTERNAL_URL=${PACOD_ID_INTERNAL_URL:-http://pacod-id-internal:8071}
       - PACOD_ID_SERVICE_CLIENT_ID=pacod-kb-service

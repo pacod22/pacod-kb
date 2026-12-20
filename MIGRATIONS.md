@@ -210,8 +210,8 @@ No re-embedding and no schema change. What changes:
      yellow `review` badge. A document's events show `security_flagged: quarantined for review:
      …`. Only the ones whose findings are all `spam.*` (`spam.low_diversity`,
      `spam.repeated_lines`) were affected.
-  2. Delete each one (Documents → delete, or `DELETE /documents/{doc_id}`), then ingest the same
-     file or URL again. The scan now passes it, and it is indexed.
+  2. Delete each one (Documents → Delete, which goes through kb-api: the pipeline's
+     `DELETE /documents/{doc_id}` is kb-api's alone now), then ingest the same file or URL again. The scan now passes it, and it is indexed.
 - **`/query` validates its input.** `query` must be 1–4000 characters, `top_k` 1–50, and `as_of`
   a real `YYYY-MM-DD` date. Anything else is a 422; before, it was accepted.
 - **`as_of` searches find older versions reliably.** The date is applied inside the vector and

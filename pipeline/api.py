@@ -252,16 +252,18 @@ def _exclusive(detail: str = "a job is queued or running") -> Iterator[None]:
 
 
 @contextmanager
-def _job_slot(job_id: str) -> Iterator[bool]:
+def _job_slot(job_id: str, *, locked: bool = True) -> Iterator[bool]:
     """Run a background job under the mutation lock.
 
-    Waits up to ``_JOB_LOCK_TIMEOUT_SECS`` for the lock (a dropzone scan or a project
-    switch may hold it); past that it yields ``False`` after recording the job as
-    failed. Otherwise marks the job running, records any exception escaping the body
-    as the job's error, and always releases the lock. The body is responsible for
-    calling ``_finish_job`` with its result.
+    Waits up to ``_JOB_LOCK_TIMEOUT_SECS`` for the lock (a project switch may hold it);
+    past that it yields ``False`` after recording the job as failed. Otherwise marks the
+    job running, records any exception escaping the body as the job's error, and always
+    releases the lock. The body is responsible for calling ``_finish_job`` with its result.
+
+    ``locked=False`` is for a job that changes no store itself (a dropzone scan or a URL
+    watch only sends to kb-api, whose reading jobs come back to this queue and take the lock).
     """
-    if not _mutation_lock.acquire(timeout=_JOB_LOCK_TIMEOUT_SECS):
+    if locked and not _mutation_lock.acquire(timeout=_JOB_LOCK_TIMEOUT_SECS):
         _finish_job(job_id, error="another job is already running")
         yield False
         return
@@ -271,7 +273,8 @@ def _job_slot(job_id: str) -> Iterator[bool]:
     except Exception as exc:
         _finish_job(job_id, error=str(exc))
     finally:
-        _mutation_lock.release()
+        if locked:
+            _mutation_lock.release()
 
 
 def _get_job(job_id: str) -> dict[str, Any] | None:
@@ -543,8 +546,8 @@ _API_KEY_HEADER = APIKeyHeader(name="X-API-Key", auto_error=False)
 _PIPELINE_API_SECRET: str = os.environ.get("PIPELINE_API_SECRET", "")
 # kb-api's own key: the only one that reaches levels (pipeline/levels.py). Blank: none does.
 _PIPELINE_LEVELS_SECRET: str = os.environ.get("PIPELINE_LEVELS_SECRET", "")
-# kb-ui's key: the ordinary key's reach without its document writes (pipeline/levels.py).
-# Blank: kb-ui holds the ordinary key.
+# kb-ui's key: the ordinary key's reach (pipeline/levels.py), a key of its own so that either
+# can be changed alone. Blank: kb-ui holds the ordinary key.
 _PIPELINE_UI_SECRET: str = os.environ.get("PIPELINE_UI_SECRET", "")
 _DROPZONE_INTERVAL: int = max(0, int(os.environ.get("DROPZONE_INTERVAL_SECS", "10")))
 
@@ -622,13 +625,10 @@ async def _authenticate(
         raise HTTPException(status_code=400, detail="malformed X-KB-Actor")
     _current_actor.set(x_kb_actor)
     levels.set_caller(caller)
-    if caller == "ui":
+    if caller in levels.NO_DOCUMENT_WRITES:
         route = request.scope.get("route")
         if f"{request.method} {getattr(route, 'path', '')}" in levels.DOCUMENT_WRITES:
-            raise HTTPException(
-                status_code=403,
-                detail="kb-ui's key adds and removes no document: kb-api does (docs/levels.md)",
-            )
+            raise HTTPException(status_code=403, detail=levels.DOCUMENT_WRITES_REFUSED)
     if caller != "levels":
         await run_in_threadpool(_refuse_hidden, request)
 
@@ -856,8 +856,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     if not _PIPELINE_UI_SECRET:
         logger.warning(
-            "PIPELINE_UI_SECRET is empty: kb-ui holds the ordinary key, which adds and removes "
-            "documents. Set it (make setup generates one) and give it to kb-ui."
+            "PIPELINE_UI_SECRET is empty: kb-ui holds the ordinary key, and neither can be "
+            "changed without the other. Set it (make setup generates one) and give it to kb-ui."
         )
     elif _PIPELINE_UI_SECRET in (_PIPELINE_API_SECRET, _PIPELINE_LEVELS_SECRET):
         logger.error(
@@ -953,12 +953,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         _fts.close()
 
     def _dropzone_record_results(results: list[dict[str, Any]]) -> None:
-        counts: dict[str, int] = {"ingested": 0, "skipped": 0, "error": 0}
-        for r in results:
-            s = str(r.get("status", "error"))
-            counts[s] = counts.get(s, 0) + 1
+        from pipeline.api_routes.maintenance import dropzone_counts
+
         jid = _create_job("dropzone_scan", {"source": "auto"})
-        _finish_job(jid, result={"files": results, "source": "auto", **counts})
+        _finish_job(jid, result={"files": results, "source": "auto", **dropzone_counts(results)})
 
     def _dropzone_record_error(error: str) -> None:
         jid = _create_job("dropzone_scan", {"source": "auto"})
@@ -967,34 +965,32 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     _dropzone_stop = threading.Event()
     if _DROPZONE_INTERVAL > 0:
         from pipeline.dropzone import watch_dropzone_loop
+        from pipeline.kb_api_client import KbApi
 
+        if not os.environ.get("KB_OPERATOR_SECRET", "").strip():
+            logger.warning(
+                "KB_OPERATOR_SECRET is not set: the dropzone waits, as it adds documents through "
+                "kb-api with it (docs/levels.md)"
+            )
         threading.Thread(
             target=watch_dropzone_loop,
             args=(
                 config,
-                embedder,
-                vector_store,
                 _dropzone_stop,
-                _mutation_lock,
                 _DROPZONE_INTERVAL,
                 _dropzone_record_results,
                 _dropzone_record_error,
             ),
             kwargs={
-                # Same rule as every other API path: the store object is only
-                # passed in database mode (filesystem mode uses the file ops,
-                # including git autocommit).
-                "store": document_store if config.storage_backend == "database" else None,
-                # Read the active project on every scan so a project switch
-                # after startup redirects auto-ingest to the right collection.
-                # None (skip) while the active collection belongs to no project.
+                "kb": lambda: KbApi.from_env("dropzone"),
+                # Read the active project on every scan so a project switch after startup
+                # sends the files to the right space. None (skip) while the active collection
+                # belongs to no project.
                 "target": lambda: (
                     None
                     if _write_target_error(app) is not None
-                    else (app.state.vector_store, _runtime.get("active_project") or None)
+                    else _runtime.get("active_project") or None
                 ),
-                # The dashboard's converter/security switches, read on every scan.
-                "options": _ingest_options,
             },
             name="dropzone-watcher",
             daemon=True,

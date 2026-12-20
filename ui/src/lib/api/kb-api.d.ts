@@ -308,6 +308,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/operator/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Operator Spaces
+         * @description The shared spaces, one for each shared project, with their policies.
+         */
+        get: operations["operator_spaces_v1_operator_spaces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/operator/spaces/{space_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operator Documents */
+        get: operations["operator_documents_v1_operator_spaces__space_id__documents_get"];
+        put?: never;
+        /**
+         * Operator Add File
+         * @description *replace*: a file of the same name and folders here is replaced (a new version).
+         */
+        post: operations["operator_add_file_v1_operator_spaces__space_id__documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/operator/spaces/{space_id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Operator Add Page
+         * @description *replace*: the page, here already, is read again (a new version, if it changed).
+         */
+        post: operations["operator_add_page_v1_operator_spaces__space_id__pages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/operator/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Operator Document
+         * @description Where it is: kb-api's status, and the pipeline's id of the version it holds.
+         */
+        get: operations["operator_document_v1_operator_documents__document_id__get"];
+        put?: never;
+        post?: never;
+        /** Operator Erase */
+        delete: operations["operator_erase_v1_operator_documents__document_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/spaces/{space_id}/types": {
         parameters: {
             query?: never;
@@ -1273,6 +1355,36 @@ export interface components {
              * @enum {string}
              */
             mode?: "basic" | "advanced";
+            /**
+             * Path
+             * @default
+             */
+            path?: string;
+            /**
+             * Replaces
+             * @default
+             */
+            replaces?: string;
+            /** Doc Type */
+            doc_type?: string | null;
+            /** Llm Convert */
+            llm_convert?: ("auto" | "true" | "false") | null;
+            /** Validate Language */
+            validate_language?: ("auto" | "true" | "false") | null;
+            /** Trusted */
+            trusted?: boolean | null;
+            /** Json Convert */
+            json_convert?: boolean | null;
+        };
+        /** Body_operator_add_file_v1_operator_spaces__space_id__documents_post */
+        Body_operator_add_file_v1_operator_spaces__space_id__documents_post: {
+            /** File */
+            file: string;
+            /**
+             * Replace
+             * @default false
+             */
+            replace?: boolean;
             /**
              * Path
              * @default
@@ -2355,6 +2467,228 @@ export interface operations {
                 "application/json": components["schemas"]["Extract"] | null;
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_spaces_v1_operator_spaces_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kb-operator-key"?: string | null;
+                "x-kb-tool"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_documents_v1_operator_spaces__space_id__documents_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kb-operator-key"?: string | null;
+                "x-kb-tool"?: string | null;
+            };
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_add_file_v1_operator_spaces__space_id__documents_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kb-operator-key"?: string | null;
+                "x-kb-tool"?: string | null;
+            };
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_operator_add_file_v1_operator_spaces__space_id__documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_add_page_v1_operator_spaces__space_id__pages_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kb-operator-key"?: string | null;
+                "x-kb-tool"?: string | null;
+            };
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_document_v1_operator_documents__document_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kb-operator-key"?: string | null;
+                "x-kb-tool"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operator_erase_v1_operator_documents__document_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-kb-operator-key"?: string | null;
+                "x-kb-tool"?: string | null;
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             202: {

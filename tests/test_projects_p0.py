@@ -11,7 +11,6 @@ import json
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 
@@ -102,27 +101,6 @@ def test_ingest_without_project_uses_registry_default(config: Any, tmp_path: Pat
     default_slug = ProjectRegistry(config.kb_root).list()[0].slug
     assert manifest["project"] == default_slug
     assert manifest["project"] != "default"
-
-
-def test_dropzone_tags_requested_project(config: Any, qdrant: Any, fts: Any) -> None:
-    import os
-    import time
-
-    from pipeline.dropzone import scan_dropzone
-
-    dz = config.kb_dropzone_dir
-    dz.mkdir(parents=True, exist_ok=True)
-    f = dz / "note.md"
-    f.write_text("# Note\n\nbeta project content\n" + _FILLER, encoding="utf-8")
-    old = time.time() - 60
-    os.utime(f, (old, old))
-
-    results = scan_dropzone(config, MockEmbedder(), _vs(qdrant, "beta"), fts, project="beta")
-    assert results[0]["status"] == "ingested"
-    manifests = [json.loads(p.read_text()) for p in config.documents_dir.glob("*/manifest.json")]
-    assert [m["project"] for m in manifests] == ["beta"]
-    assert _fts_rows(fts, "beta") > 0
-    assert qdrant.count("beta").count > 0
 
 
 # ---------------------------------------------------------------------------
@@ -225,66 +203,6 @@ def test_retag_skipped_when_real_default_project_exists(config: Any, fts: Any) -
 # ---------------------------------------------------------------------------
 # Watch supersession safety
 # ---------------------------------------------------------------------------
-
-
-def _watch_file(config: Any) -> Path:
-    wf = config.kb_root / "watch.json"
-    wf.write_text(json.dumps([{"url": URL, "doc_type": "web_page"}]))
-    return wf
-
-
-def _set_source_uri(folder: Path, url: str) -> None:
-    mp = folder / "manifest.json"
-    m = json.loads(mp.read_text())
-    m["source_uri"] = url
-    mp.write_text(json.dumps(m))
-
-
-def test_quarantined_new_version_does_not_supersede(
-    config: Any, qdrant: Any, fts: Any, tmp_path: Path
-) -> None:
-    from pipeline.watch import watch_sources
-
-    vs = _vs(qdrant, "kb")
-    prior_id, prior = _ingest_index(config, _src(tmp_path, "v1.md", "# V1\n\nv1\n"), vs, fts, None)
-    _set_source_uri(prior, URL)
-    new_id, new = _ingest_index(config, _src(tmp_path, "v2.md", "# V2\n\nv2\n"), vs, fts, None)
-    m = json.loads((new / "manifest.json").read_text())
-    m["status"] = "review"
-    (new / "manifest.json").write_text(json.dumps(m))
-
-    with patch("pipeline.watch.ingest_document", return_value=(new_id, new)):
-        with patch("pipeline.watch.index_document", return_value=[]):
-            results = watch_sources(config, _watch_file(config), MockEmbedder(), vs, fts)
-
-    assert results[0]["status"] == "review"
-    assert json.loads((prior / "manifest.json").read_text())["valid_until"] is None
-
-
-def test_reverted_content_reinstates_old_version(
-    config: Any, qdrant: Any, fts: Any, tmp_path: Path
-) -> None:
-    from pipeline.versioning import supersede_document
-    from pipeline.watch import watch_sources
-
-    vs = _vs(qdrant, "kb")
-    a_id, a = _ingest_index(config, _src(tmp_path, "a.md", "# A\n\nversion a\n"), vs, fts, None)
-    b_id, b = _ingest_index(config, _src(tmp_path, "b.md", "# B\n\nversion b\n"), vs, fts, None)
-    _set_source_uri(a, URL)
-    _set_source_uri(b, URL)
-    supersede_document(a_id, "2026-01-01", config, vs, fts)  # history: A → B
-
-    # Source reverts to A's bytes: sha256 dedup hands back the old document.
-    with patch("pipeline.watch.ingest_document", return_value=(a_id, a)):
-        results = watch_sources(config, _watch_file(config), MockEmbedder(), vs, fts)
-
-    assert results[0]["status"] == "updated"
-    assert json.loads((a / "manifest.json").read_text())["valid_until"] is None
-    assert json.loads((b / "manifest.json").read_text())["valid_until"] is not None
-    current = fts._con.execute(
-        "SELECT DISTINCT doc_id FROM chunks_meta WHERE valid_until IS NULL"
-    ).fetchall()
-    assert [r[0] for r in current] == [a_id]
 
 
 def test_corrupt_projects_json_is_backed_up_not_overwritten(config: Any) -> None:

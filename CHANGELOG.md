@@ -171,6 +171,18 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The operator's tools add through kb-api** (docs/levels.md, The operator's tools): `kb ingest`,
+  the dropzone and URL watches send to kb-api's `/v1/operator/…` routes with its operator key
+  `KB_OPERATOR_SECRET` (`make setup` makes it; kb-pipeline holds it, kb-api checks it), into a
+  shared project's space, as `op_cli`, `op_dropzone` or `op_watch`. The pipeline then takes
+  documents from kb-api alone: the ordinary key (`PIPELINE_API_SECRET`) is refused the document
+  writes (`/ingest/*`, `DELETE /documents/{id}`, a document's `erase` and `copy`) with 403, as
+  kb-ui's key already was. `kb ingest --supersedes <doc-id>` is `--replaces <name>`, beside
+  `--replace` and `--project`; `--source-version` and `--skip-index` are gone. A dropped file of
+  a name the space has is a new version of it (it was a second document); a file kb-api refused
+  goes to `failed/`, and one it could not be asked about stays. A watched page that went back to
+  an earlier text is a new version with that text (the earlier one was reinstated). Rebuild the
+  kb images before the `make up` that makes the key.
 - **kb-ui is a SvelteKit app** (`ui/`, Node, port 3000 in its container) in place of the Python
   UI (`web/`, FastAPI, Jinja and htmx), at the same addresses under `/kb` and with the same
   client at pacod-id. It keeps no state: the session is a sealed cookie (everyone signs in

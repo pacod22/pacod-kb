@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -221,43 +220,6 @@ def test_quarantined_doc_is_purged_from_index(config: Any, tmp_path: Path) -> No
 # ---------------------------------------------------------------------------
 # Dropzone
 # ---------------------------------------------------------------------------
-
-
-def _age(path: Path) -> None:
-    old = time.time() - 60
-    os.utime(path, (old, old))
-
-
-def test_dropzone_ignores_dotfiles_and_reindexes_unindexed(config: Any) -> None:
-    from qdrant_client import QdrantClient
-
-    from pipeline.acquisition import ingest_document
-    from pipeline.dropzone import scan_dropzone
-    from pipeline.indexer import make_fts_db
-    from pipeline.vectorstore import QdrantVectorStore
-
-    dz = config.kb_dropzone_dir
-    dz.mkdir(parents=True, exist_ok=True)
-    (dz / ".DS_Store").write_bytes(b"\x00\x01")
-    _age(dz / ".DS_Store")
-
-    # Acquired earlier but never indexed (chunk_count 0)
-    doc = dz / "late.md"
-    doc.write_text("# Late\n\nindex me" + _EN, encoding="utf-8")
-    ingest_document(str(doc), config)
-    _age(doc)
-
-    client = QdrantClient(":memory:")
-    fts = make_fts_db(config)
-    try:
-        results = scan_dropzone(config, _MockEmbedder(), QdrantVectorStore(client, "kb"), fts)
-    finally:
-        fts.close()
-    assert [r["file"] for r in results] == ["late.md"]
-    assert results[0]["status"] == "ingested" and results[0]["chunks"] > 0
-    assert (dz / ".DS_Store").exists()
-    assert client.count("kb").count > 0
-    client.close()
 
 
 # ---------------------------------------------------------------------------

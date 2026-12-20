@@ -163,6 +163,13 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/documents": ("kb_admin", 200),
     "GET /v1/activity/{run_id}": ("kb_admin", 404),
     "GET /v1/activity/{run_id}/steps/{step_id}": ("kb_admin", 404),
+    # No person's: the operator's tools' alone, by kb-api's operator key (test_kb_api_operator.py).
+    "GET /v1/operator/spaces": (None, 200),
+    "GET /v1/operator/spaces/{space_id}/documents": (None, 200),
+    "POST /v1/operator/spaces/{space_id}/documents": (None, 202),
+    "POST /v1/operator/spaces/{space_id}/pages": (None, 202),
+    "GET /v1/operator/documents/{document_id}": (None, 200),
+    "DELETE /v1/operator/documents/{document_id}": (None, 202),
 }
 _DOCS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 

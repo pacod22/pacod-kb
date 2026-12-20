@@ -40,7 +40,7 @@ const given = (value: unknown) => value !== null && value !== undefined;
 /** One file of a dropzone scan, or one address of an ingest of addresses. */
 export interface Line {
 	name: string;
-	how: 'ingested' | 'skipped' | 'error';
+	how: 'ingested' | 'skipped' | 'sent' | 'waiting' | 'error';
 	doc: string;
 	chunks: string;
 	/** Why it failed, cut to the length the place shows. */
@@ -49,11 +49,12 @@ export interface Line {
 
 function lineOf(item: unknown, name: string, length: number): Line {
 	const it = dict(item);
-	const how = it.status === 'ingested' ? 'ingested' : it.status === 'skipped' ? 'skipped' : 'error';
+	// A dropzone's file is sent to kb-api, or waits for it; refused, it is an error.
+	const how = (['ingested', 'skipped', 'sent', 'waiting'] as const).find((s) => s === it.status);
 	return {
 		name: shown(it[name]),
-		how,
-		doc: shown(it.doc_id),
+		how: how ?? 'error',
+		doc: shown(it.document ?? it.doc_id),
 		chunks: shown(it.chunks),
 		error: head(truthy(it.error) ? String(it.error) : '', length)
 	};
@@ -72,10 +73,12 @@ function countsOf(result: Dict): Counts {
 	return { ingested: count('ingested'), skipped: count('skipped'), failed: count('error') };
 }
 
-/** A dropzone scan's files, or null when nothing was ingested, skipped or failed. */
+/** A dropzone scan's files, or null when it sent, refused and left waiting none (a scan before
+ * kb-api took the dropzone's files: ingested, skipped or failed none). */
 function scanned(result: Dict, length: number): Line[] | null {
 	const counts = countsOf(result);
-	if (!counts.ingested && !counts.skipped && !counts.failed) return null;
+	const toKbApi = ['sent', 'refused', 'waiting'].some((key) => truthy(result[key]));
+	if (!toKbApi && !counts.ingested && !counts.skipped && !counts.failed) return null;
 	return list(truthy(result.files) ? result.files : []).map((f) => lineOf(f, 'file', length));
 }
 

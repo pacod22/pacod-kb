@@ -30,7 +30,9 @@ FILE = external_doc_id(LEVEL, "f-1")
 
 _TYPE = {"key": "notes", "name": "Note", "fields": []}
 
-# Routes that take the name of something: named after the level's, they answer 404.
+# Routes that take the name of something: named after the level's, they answer 404. A document
+# write (levels.DOCUMENT_WRITES) is refused to this key before any name is read: only kb-api's
+# writes documents.
 NAMING = {
     "POST /reindex/{doc_id}",
     "POST /rebuild",
@@ -255,16 +257,17 @@ def test_every_route_is_classified() -> None:
 def test_a_named_level_is_not_found(kb: Kb, level: dict[str, Any]) -> None:
     for name in sorted(NAMING):
         method, path = _path(name, level)
+        wanted = 403 if name in levels.DOCUMENT_WRITES else 404
         # By its path where it has one, and by ?project= in any case.
         for params in ({"project": LEVEL}, *([{"project": "main"}, {}] if "{" in name else [])):
             body = {"project": "beta", "external_id": "stolen", "collection_name": "x"}
             r = kb.client.request(method, path, params=params, headers=KEY, json=body)
-            assert r.status_code == 404, (name, params, r.status_code, r.text)
+            assert r.status_code == wanted, (name, params, r.status_code, r.text)
             assert SECRET not in r.text, (name, params)
         if "{doc_id}" in name:
             short = path.replace(NOTE, NOTE[:10])
             r = kb.client.request(method, short, params={"project": "main"}, headers=KEY)
-            assert r.status_code in (400, 404), (name, r.status_code)  # no prefixes: 400
+            assert r.status_code in (400, wanted), (name, r.status_code)  # no prefixes: 400
     assert _holdings(kb) == level["before"]
 
 
@@ -273,7 +276,8 @@ def test_bodies(kb: Kb, level: dict[str, Any]) -> None:
         method, path = _path(name, level)
         for body, status in calls:
             r = kb.client.request(method, path, json=body, headers=KEY)
-            assert r.status_code == status, (name, body, r.status_code, r.text)
+            wanted = 403 if name in levels.DOCUMENT_WRITES else status
+            assert r.status_code == wanted, (name, body, r.status_code, r.text)
             assert SECRET not in r.text, (name, body)
             # A refusal repeats at most what the caller sent.
             assert NOTE not in r.text or NOTE in str(body), (name, body)
@@ -282,11 +286,13 @@ def test_bodies(kb: Kb, level: dict[str, Any]) -> None:
         for form, status in calls:
             files = {"file": ("a.md", b"# a\n")}
             r = kb.client.request(method, path, data=form, files=files, headers=KEY)
-            assert r.status_code == status, (name, form, r.status_code, r.text)
-    # A level document is copied into by kb-api only.
+            wanted = 403 if name in levels.DOCUMENT_WRITES else status
+            assert r.status_code == wanted, (name, form, r.status_code, r.text)
+    # Nothing is copied into a level, nor anywhere, but by kb-api.
     (public,) = [d["doc_id"] for d in kb.get("/documents", project="main").json()["documents"]]
     body = {"project": LEVEL, "external_id": "planted"}
-    assert kb.post(f"/documents/{public}/copy", body, project="main").status_code == 404
+    copied = kb.client.post(f"/documents/{public}/copy", json=body, headers=KEY)
+    assert copied.status_code == 403, copied.text
     assert kb.client.patch(
         "/projects/beta", json={"collection_name": "kbl_w1"}, headers=KEY
     ).status_code == 400
@@ -342,7 +348,7 @@ def test_a_levels_documents_stay_out_of_the_archives_git_history(
 
 
 def test_hidden_jobs_leave_the_page_of_visible_ones_full(kb: Kb) -> None:
-    mine = kb.job(kb.upload("# Mine\n\nMy text.\n", project="main"))["job_id"]
+    mine = kb.job(kb.post("/rebuild"))["job_id"]  # what kb-api queues is hidden: kb.upload's
     with kb.as_kb_api():
         kb.post("/projects", {"name": LEVEL})
         for i in range(60):

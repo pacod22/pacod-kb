@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -10,7 +11,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, FastAPI, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from pacod_id.client import ApiError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -41,13 +42,13 @@ from kb_api import (
     types,
 )
 from kb_api import announcing as announcing_module
-from kb_api.access import Role
+from kb_api.access import TOOLS, Operator, Role
 from kb_api.announcing import Announcer
 from kb_api.asking import Asking, Asks, Kb, SignedIn
 from kb_api.db import Database, Document, Entry, Space
 from kb_api.errors import Refused, not_allowed, not_found, unavailable
 from kb_api.fields import definition
-from kb_api.identity import Identity
+from kb_api.identity import Caller, Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused, ReadingOptions, Run
 from kb_api.registry import Organisation, refusal
 from kb_api.repeating import Repeating
@@ -738,6 +739,104 @@ async def erase_document(document_id: str, ask: Asks) -> dict[str, Any]:
     await ask.kb.db.run(lambda s: documents.erase(s, ask.access, document_id))
     ask.kb.worker.wake()
     return {"erased": document_id}
+
+
+# ---- the operator's tools --------------------------------------------------------------------
+# The pipeline's CLI, dropzone and URL watches add to the shared projects through these routes
+# (pacod-main proposals/pacod-kb.md, 6), with kb-api's operator key (X-KB-Operator-Key:
+# KB_OPERATOR_SECRET) and the tool's name (X-KB-Tool): in the shared spaces only, as a kb
+# administrator may (kb_api/access.py, Operator), read in Basic mode. Each route is a person's
+# route of the same name, for the tool.
+
+
+async def _operating(
+    request: Request,
+    x_kb_operator_key: Annotated[str | None, Header()] = None,
+    x_kb_tool: Annotated[str | None, Header()] = None,
+) -> Asking:
+    kb: Kb | None = request.app.state.kb
+    if kb is None:
+        raise unavailable("The knowledge base")
+    secret = kb.settings.operator_secret
+    if not secret:
+        raise Refused(403, "no_operator", "kb-api has no operator key (KB_OPERATOR_SECRET).")
+    if not hmac.compare_digest((x_kb_operator_key or "").encode(), secret.encode()):
+        raise Refused(403, "not_operator", "This is not the operator's key.")
+    tool = x_kb_tool or ""
+    if tool not in TOOLS:
+        raise Refused(400, "bad_tool", f"X-KB-Tool names the tool: {', '.join(TOOLS)}.")
+    access = Operator(tool)
+    return Asking(Caller(sub=access.sub, name=TOOLS[tool], email=""), access, kb)
+
+
+Operates = Annotated[Asking, Depends(_operating)]
+
+
+@router.get("/operator/spaces")
+async def operator_spaces(ask: Operates) -> dict[str, Any]:
+    """The shared spaces, one for each shared project, with their policies."""
+
+    def _list(s: Session) -> list[dict[str, Any]]:
+        rows = s.scalars(
+            select(Space)
+            .where(Space.kind == "shared", Space.status == "active")
+            .order_by(Space.name)
+        )
+        return [
+            {"id": x.id, "name": x.name, "project": x.project, **spaces.policy(x)}
+            for x in rows
+        ]
+
+    return {"spaces": await ask.kb.db.run(_list)}
+
+
+@router.get("/operator/spaces/{space_id}/documents")
+async def operator_documents(space_id: str, ask: Operates) -> dict[str, Any]:
+    return await list_documents(space_id, ask)
+
+
+@router.post("/operator/spaces/{space_id}/documents", status_code=202)
+async def operator_add_file(
+    space_id: str,
+    ask: Operates,
+    file: Annotated[UploadFile, File()],
+    replace: Annotated[bool, Form()] = False,
+    path: Annotated[str, Form(max_length=2000)] = "",
+    replaces: Annotated[str, Form(max_length=64)] = "",
+    doc_type: Annotated[str | None, Form()] = None,
+    llm_convert: Annotated[Tri | None, Form()] = None,
+    validate_language: Annotated[Tri | None, Form()] = None,
+    trusted: Annotated[bool | None, Form()] = None,
+    json_convert: Annotated[bool | None, Form()] = None,
+) -> dict[str, Any]:
+    """*replace*: a file of the same name and folders here is replaced (a new version)."""
+    return await add_file(
+        space_id, ask, file, replace=replace, mode="basic", path=path, replaces=replaces,
+        doc_type=doc_type, llm_convert=llm_convert, validate_language=validate_language,
+        trusted=trusted, json_convert=json_convert,
+    )  # fmt: skip
+
+
+@router.post("/operator/spaces/{space_id}/pages", status_code=202)
+async def operator_add_page(space_id: str, body: NewPage, ask: Operates) -> dict[str, Any]:
+    """*replace*: the page, here already, is read again (a new version, if it changed)."""
+    return await add_page(space_id, body, ask)
+
+
+@router.get("/operator/documents/{document_id}")
+async def operator_document(document_id: str, ask: Operates) -> dict[str, Any]:
+    """Where it is: kb-api's status, and the pipeline's id of the version it holds."""
+
+    def _one(s: Session) -> dict[str, Any]:
+        doc, _space = documents.find(s, ask.access, document_id)
+        return {**shown.document(doc, shown.names(s, [doc])), "doc_id": doc.doc_id}
+
+    return await ask.kb.db.run(_one)
+
+
+@router.delete("/operator/documents/{document_id}", status_code=202)
+async def operator_erase(document_id: str, ask: Operates) -> dict[str, Any]:
+    return await erase_document(document_id, ask)
 
 
 # ---- types of entries ----------------------------------------------------------------------------

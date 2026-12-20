@@ -14,7 +14,6 @@ from qdrant_client import QdrantClient
 from pipeline import content_security as cs
 from pipeline.acquisition import ingest_document
 from pipeline.config import Config
-from pipeline.dropzone import scan_dropzone
 from pipeline.indexer import FtsDb, index_document
 from pipeline.vectorstore import QdrantVectorStore
 
@@ -247,20 +246,6 @@ def test_api_do_index_path_honors_quarantine(config: Config, stores: Any, tmp_pa
 
 
 # ─── dropzone path ───────────────────────────────────────────────────────────
-
-
-def test_dropzone_malicious_file_goes_to_failed(
-    config: Config, stores: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("pipeline.dropzone._STABILITY_SECS", 0)
-    vstore, fts = stores
-    config.kb_dropzone_dir.mkdir(parents=True, exist_ok=True)
-    (config.kb_dropzone_dir / "evil.txt").write_text(_INJECTION, encoding="utf-8")
-
-    results = scan_dropzone(config, MockEmbedder(), vstore, fts)
-
-    assert results[0]["status"] == "error"
-    assert (config.kb_failed_dir / "evil.txt").exists()
 
 
 # ─── optional LLM screening (through the AI gateway) ─────────────────────────

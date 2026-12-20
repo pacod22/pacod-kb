@@ -19,7 +19,6 @@ from pipeline.api import (
     _document_vector_store,
     _enqueue,
     _finish_job,
-    _ingest_options,
     _job_busy,
     _job_progress_cb,
     _job_slot,
@@ -248,46 +247,49 @@ def _queue_rebuild(
 # ---------------------------------------------------------------------------
 
 
+def _project_or_refuse(project: str | None) -> str:
+    if not project:
+        raise ValueError("no active project to add to")
+    return project
+
+
 def _run_watch(
     job_id: str,
     watch_file: str | None,
     config: Config,
-    embedder: PipelineEmbedder,
-    vector_store: QdrantVectorStore,
-    store: DocumentStore,
     project: str | None = None,
 ) -> None:
-    with _job_slot(job_id) as acquired:
+    """The sources of watch.json, read again through kb-api (pipeline/watch.py). It does not
+    wait for the readings: they are jobs of this queue too."""
+    with _job_slot(job_id, locked=False) as acquired:
         if not acquired:
             return
         _update_job_progress(job_id, current=0, total=0, message="watch started")
-        _store = store if config.storage_backend == "database" else None
+        from pipeline.kb_api_client import KbApi
         from pipeline.watch import watch_sources
 
         wf = Path(watch_file) if watch_file else config.kb_root / "watch.json"
         if not wf.resolve().is_relative_to(config.kb_root.resolve()):
             raise ValueError("watch_file must be inside KB_ROOT")
-        fts_db = make_fts_db(config)
-        try:
-            results = watch_sources(
-                config,
-                wf,
-                embedder,
-                vector_store,
-                fts_db,
-                store=_store,
-                progress_cb=lambda cur, total, msg: _update_job_progress(
-                    job_id,
-                    current=cur,
-                    total=total,
-                    message=msg,
-                ),
-                project=project,
-                options=_ingest_options,
-            )
-        finally:
-            fts_db.close()
+        results = watch_sources(
+            wf,
+            _kb_api("watch", KbApi),
+            _project_or_refuse(project),
+            progress_cb=lambda cur, total, msg: _update_job_progress(
+                job_id, current=cur, total=total, message=msg
+            ),
+        )
         _finish_job(job_id, result={"sources": results})
+
+
+def _kb_api(tool: str, kind: Any) -> Any:
+    """kb-api for the operator's *tool*; a job that cannot ask it fails, saying why."""
+    from pipeline.kb_api_client import KbApiError
+
+    try:
+        return kind.from_env(tool)
+    except KbApiError as exc:
+        raise ValueError(exc.message) from exc
 
 
 @router.post("/watch")
@@ -300,16 +302,7 @@ def watch(
     _require_write_target(request)
     project = _runtime.get("active_project") or None
     job_id = _create_job("watch", {"watch_file": watch_file, "project": project})
-    _enqueue(
-        _run_watch,
-        job_id,
-        watch_file,
-        request.app.state.config,
-        request.app.state.embedder,
-        request.app.state.vector_store,
-        request.app.state.document_store,
-        project,
-    )
+    _enqueue(_run_watch, job_id, watch_file, request.app.state.config, project)
     return {"job_id": job_id}
 
 
@@ -318,45 +311,37 @@ def watch(
 # ---------------------------------------------------------------------------
 
 
-def _run_dropzone_scan(
-    job_id: str,
-    config: Config,
-    embedder: PipelineEmbedder,
-    vector_store: QdrantVectorStore,
-    store: DocumentStore,
-    project: str | None = None,
-) -> None:
-    with _job_slot(job_id) as acquired:
+def dropzone_counts(results: list[dict[str, Any]]) -> dict[str, int]:
+    """How many files a scan sent, kb-api refused, and left waiting."""
+    counts: dict[str, int] = {"sent": 0, "refused": 0, "waiting": 0}
+    for r in results:
+        s = str(r.get("status", "refused"))
+        counts[s] = counts.get(s, 0) + 1
+    return counts
+
+
+def _run_dropzone_scan(job_id: str, config: Config, project: str | None = None) -> None:
+    with _job_slot(job_id, locked=False) as acquired:
         if not acquired:
             return
         _update_job_progress(job_id, current=0, total=0, message="dropzone scan started")
-        _store = store if config.storage_backend == "database" else None
         from pipeline.dropzone import scan_dropzone
+        from pipeline.kb_api_client import KbApi, KbApiError
 
-        fts_db = make_fts_db(config)
         try:
             results = scan_dropzone(
                 config,
-                embedder,
-                vector_store,
-                fts_db,
-                store=_store,
+                _kb_api("dropzone", KbApi),
+                _project_or_refuse(project),
                 progress_cb=lambda cur, total, msg: _update_job_progress(
-                    job_id,
-                    current=cur,
-                    total=total,
-                    message=msg,
+                    job_id, current=cur, total=total, message=msg
                 ),
-                project=project,
-                options=_ingest_options,
             )
-        finally:
-            fts_db.close()
-        counts: dict[str, int] = {"ingested": 0, "skipped": 0, "error": 0}
-        for r in results:
-            s = str(r.get("status", "error"))
-            counts[s] = counts.get(s, 0) + 1
-        _finish_job(job_id, result={"files": results, "source": "manual", **counts})
+        except KbApiError as exc:
+            raise ValueError(exc.message) from exc
+        _finish_job(
+            job_id, result={"files": results, "source": "manual", **dropzone_counts(results)}
+        )
 
 
 @router.post("/dropzone/scan")
@@ -368,13 +353,5 @@ def scan_dropzone_api(
     _require_write_target(request)
     project = _runtime.get("active_project") or None
     job_id = _create_job("dropzone_scan", {"source": "manual", "project": project})
-    _enqueue(
-        _run_dropzone_scan,
-        job_id,
-        request.app.state.config,
-        request.app.state.embedder,
-        request.app.state.vector_store,
-        request.app.state.document_store,
-        project,
-    )
+    _enqueue(_run_dropzone_scan, job_id, request.app.state.config, project)
     return {"job_id": job_id}

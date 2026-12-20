@@ -235,6 +235,7 @@ def test_delete_document_prefix_http_errors(config: Any, monkeypatch: pytest.Mon
         yield
 
     monkeypatch.setattr(api, "_PIPELINE_API_SECRET", "test-secret")
+    monkeypatch.setattr(api, "_PIPELINE_LEVELS_SECRET", "levels-secret")  # kb-api's: it deletes
     monkeypatch.setattr(api.app.router, "lifespan_context", _noop)
     api.app.state.config = config
     api.app.state.document_store = FilesystemDocumentStore(config)
@@ -259,7 +260,7 @@ def test_delete_document_prefix_http_errors(config: Any, monkeypatch: pytest.Mon
         fm = {**base, "doc_id": doc_id, "source_sha256": doc_id, "title": doc_id[8:12]}
         fs.save(doc_id, fm, "# T\n\nbody\n", b"x", ".md")
 
-    with TestClient(api.app, headers={"X-API-Key": "test-secret"}) as c:
+    with TestClient(api.app, headers={"X-API-Key": "levels-secret"}) as c:
         assert c.delete("/documents/%25").status_code == 400
         assert c.delete("/documents/12345678").status_code == 409
         assert c.delete("/documents/ffffffff").status_code == 404

@@ -146,3 +146,54 @@ class Access:
 
     def may_make_workspaces(self, organisation: Space) -> bool:
         return self.may("curate", organisation)
+
+
+# The operator's tools, which kb-api's operator key (KB_OPERATOR_SECRET) speaks for: the
+# pipeline's CLI, its dropzone and its URL watches. Each is the actor of what it does, by a name
+# of the form the pipeline takes for one (X-KB-Actor): ``op_cli``, ``op_dropzone``, ``op_watch``.
+TOOLS: dict[str, str] = {
+    "cli": "The operator's CLI",
+    "dropzone": "The dropzone",
+    "watch": "A URL watch",
+}
+OPERATORS: dict[str, str] = {f"op_{tool}": name for tool, name in TOOLS.items()}
+
+
+class Operator(Access):
+    """One of the operator's tools, by kb-api's operator key: in the shared spaces, what a kb
+    administrator may do with their documents (see, add, replace, erase), and nothing anywhere
+    else. It is nobody at pacod-id, so no rule is asked: what is not decided here fails, as
+    the rules it has none of are never read."""
+
+    def __init__(self, tool: str) -> None:  # no catalog, no subject: on purpose
+        self.sub = f"op_{tool}"
+
+    @property
+    def id_admin(self) -> bool:
+        return False
+
+    @property
+    def kb_admin(self) -> bool:
+        return False  # the log of what AI and agents asked is no tool's
+
+    @property
+    def reads_shared(self) -> bool:
+        return True
+
+    @property
+    def role(self) -> Role | None:
+        return "admin"  # in the shared spaces: may skip the security scan, as kb's admins may
+
+    @property
+    def permissions(self) -> list[str]:
+        return []
+
+    @property
+    def levels(self) -> bool:
+        return False
+
+    def member_of(self, organisation_id: str) -> bool:
+        return False
+
+    def may(self, action: Action, space: Space) -> bool:
+        return space.status == "active" and space.kind == "shared" and action in ("read", "write")

@@ -143,26 +143,12 @@ def _restart_job(
         return job_id
     if job_type == "watch":
         _enqueue(
-            _run_watch,
-            job_id,
-            params.get("watch_file"),
-            request.app.state.config,
-            request.app.state.embedder,
-            vector_store,
-            request.app.state.document_store,
+            _run_watch, job_id, params.get("watch_file"), request.app.state.config,
             params.get("project"),
-        )
+        )  # fmt: skip
         return job_id
     if job_type == "dropzone_scan":
-        _enqueue(
-            _run_dropzone_scan,
-            job_id,
-            request.app.state.config,
-            request.app.state.embedder,
-            vector_store,
-            request.app.state.document_store,
-            params.get("project"),
-        )
+        _enqueue(_run_dropzone_scan, job_id, request.app.state.config, params.get("project"))
         return job_id
 
     raise HTTPException(status_code=400, detail=f"job type '{job_type}' cannot be restarted")

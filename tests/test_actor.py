@@ -13,6 +13,7 @@ from pipeline import api
 from pipeline.ledger import ledger_session_factory
 
 KEY = {"X-API-Key": "test-secret"}
+LEVELS_KEY = {"X-API-Key": "levels-secret"}  # kb-api's, which alone writes documents
 
 
 @pytest.fixture()
@@ -26,6 +27,7 @@ def pipeline_client(config: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[Te
 
     _CACHE.clear()
     monkeypatch.setattr(api, "_PIPELINE_API_SECRET", "test-secret")
+    monkeypatch.setattr(api, "_PIPELINE_LEVELS_SECRET", "levels-secret")
     monkeypatch.setattr(api.app.router, "lifespan_context", _noop)
     api.app.state.config = config
     api.app.state.ledger_factory = ledger_session_factory(config)
@@ -55,7 +57,7 @@ def test_the_actor_is_captured_when_a_job_is_queued(
     r = pipeline_client.post(
         "/ingest/url",
         json={"url": "https://example.com/a"},
-        headers={**KEY, "X-KB-Actor": "usr_alice1"},
+        headers={**LEVELS_KEY, "X-KB-Actor": "usr_alice1"},
     )
     assert r.status_code == 200, r.text
     assert api._jobs[r.json()["job_id"]]["params"]["actor"] == "usr_alice1"
@@ -72,7 +74,7 @@ def test_the_upload_route_keeps_the_actor_for_its_runner(
     r = pipeline_client.post(
         "/ingest/file",
         files={"file": ("n.md", b"# N\n\nbody\n", "text/markdown")},
-        headers={**KEY, "X-KB-Actor": "usr_up1"},
+        headers={**LEVELS_KEY, "X-KB-Actor": "usr_up1"},
     )
     assert r.status_code == 200, r.text
     # The route updates the job's params after creating it, and hands its dict to the runner.

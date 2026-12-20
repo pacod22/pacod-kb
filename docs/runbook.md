@@ -215,15 +215,18 @@ BROKER_TIMEOUT_SECONDS=5              # per call, 1 to 30
 ### 3.1 Ingesting
 
 From the UI (**Ingest**), from the dropzone, or with the CLI inside the pipeline container
-(`make ingest URL=…`, `make ingest-file FILE=…`, or `docker exec kb-pipeline kb …`). Ingest's
-**Where** chooses a space, the shared projects' among them, and its documents go through kb-api
-([levels.md](levels.md#adding-documents-and-the-list-of-them)); what the dropzone and the CLI add
-to a shared project shows in its space within a minute, and **Documents** lists both:
+(`make ingest URL=…`, `make ingest-file FILE=…`, or `docker exec kb-pipeline kb …`). Every way
+goes through kb-api ([levels.md](levels.md#adding-documents-and-the-list-of-them)): Ingest's
+**Where** chooses a space, the shared projects' among them; the CLI, the dropzone and URL
+watches add to a shared project's space with kb-api's operator key, `KB_OPERATOR_SECRET`
+([levels.md](levels.md#the-operators-tools)), and **Documents** names the tool as who added it:
 
 ```sh
 kb ingest path/to/file.pdf                    # any file: docs/entries.md, Which files are read
 kb ingest https://example.com/page --doc-type web_page
-kb ingest new_version.txt --supersedes <prior-doc-id>
+kb ingest notes.txt --project alpha           # the default project's space, if not given
+kb ingest notes.txt --replace                 # a new version of the space's notes.txt
+kb ingest new_version.txt --replaces notes.txt   # a new version of notes.txt, by another name
 kb ingest security-research-notes.md --trusted   # bypass the content-security scan
 kb fetch https://example.com/page --output-dir ./out   # Markdown files only, no KB storage
 kb query "what is the maximum penalty?" --top-k 5 [--historical]
@@ -232,14 +235,17 @@ kb reindex <doc-id-prefix>     ·   kb rebuild [--all-projects]
 kb export --output kb_export.json
 ```
 
-The CLI follows the env configuration (`LLM_CONVERTER_ENABLED`, `CONTENT_SECURITY_ENABLED`);
-the dashboard's switches apply to everything that runs inside the pipeline API (UI ingests, the
-dropzone, `/watch`).
+`kb ingest` waits until the document is read and says how it stands (`--no-wait` does not); a
+version kept as history or not is the space's policy. The dashboard's switches apply to every
+document, whichever way it came, since the pipeline reads them all in its API. `kb ingest` and
+`kb watch` refuse with "no KB_OPERATOR_SECRET" without the key, and with kb-api's answer when it
+refuses.
 
-**Dropzone.** Files placed in `KB_DROPZONE` (default `KB_ROOT/dropzone`) are ingested every
-`DROPZONE_INTERVAL_SECS` (0 = off): known ones are moved to `KB_DONE` as skipped, new ones are
-ingested and indexed and moved there, failures go to `KB_FAILED`. Files changed in the last two
-seconds wait for the next scan. Each scan that touches a file appears as a job.
+**Dropzone.** Files placed in `KB_DROPZONE` (default `KB_ROOT/dropzone`) are sent to the active
+project's space every `DROPZONE_INTERVAL_SECS` (0 = off): a name the space has already becomes a
+new version of it. A file moves to `KB_DONE` once kb-api took it, to `KB_FAILED` when kb-api
+refused it (why is in the log and the job), and stays while kb-api cannot be asked. Files changed
+in the last two seconds wait for the next scan. Each scan that touches a file appears as a job.
 
 **Watched web sources** (`KB_ROOT/watch.json`):
 
@@ -250,9 +256,15 @@ seconds wait for the next scan. Each scan that touches a file appears as a job.
 ]
 ```
 
-`kb watch --once` (or **Dashboard → Run watch**) re-fetches each source; a changed page is ingested
-and supersedes the prior version, an unchanged one is skipped, and a source that reverted
-reinstates the earlier version. `kb watch --interval 1800` polls.
+`kb watch --once` (or **Dashboard → Run watch**) asks kb-api to read each source again, as a new
+version of its page in the active project's space: an unchanged page keeps its version, a changed
+one becomes a new version, and so does one that went back to an earlier text. `kb watch` waits
+and says new, updated, unchanged, review or error for each; a run from the Dashboard only sends,
+and the space's Documents say the rest. `kb watch --interval 1800` polls.
+
+**Deploying `KB_OPERATOR_SECRET`.** Rebuild the kb images before the `make up` that makes the key
+(`make setup` here, `init-secrets.sh` in pacod-stack): an older kb-api knows no operator, and an
+older pipeline still writes in-process.
 
 Supported languages: `en`, `de`, `bg`, `ru`, `sr`, `mk`, `hr`, `sl` (others are refused; an
 undetectable language is accepted as `unknown` with a warning).
