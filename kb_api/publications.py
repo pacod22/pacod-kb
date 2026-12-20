@@ -334,8 +334,9 @@ def listed(s: Session, access: Access, space_id: str) -> dict[str, Any]:
     return {
         "publications": [_line(p, held) for p in found],
         "may": may,
-        # Where, at pacod-id, an agent's service account gets its role to read them.
-        "scope": path_of(space)[-1] if may else "",
+        # Where, at pacod-id, an agent's service account gets its role to read them: none for
+        # a shared space's, which every agent reads.
+        "scope": path_of(space)[-1] if may and space.kind != "shared" else "",
     }
 
 

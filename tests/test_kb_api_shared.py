@@ -294,6 +294,7 @@ _BODIES: dict[str, Any] = {
     "POST /v1/spaces/{space_id}/publications": {"title": "T", "rule": {"whole": True}},
     "POST /v1/spaces/{space_id}/publications/preview": {"rule": {"whole": True}},
     "PUT /v1/spaces/{space_id}/agents": {"on": True},
+    "PATCH /v1/spaces/{space_id}/policy": {"keep_history": True},
     "POST /v1/spaces/{space_id}/members/invitations": {
         "email": "someone@example.test", "role": "kb.ws_viewer"
     },
@@ -314,8 +315,9 @@ _NOBODYS = {
     "POST /v1/leavers/{space_id}/recover",
     "PUT /v1/spaces/{space_id}/agents",
 }
-# What kb's administrators alone do there: its types and publications.
+# What kb's administrators alone do there: its types, publications and policy.
 _ADMINS = {
+    "PATCH /v1/spaces/{space_id}/policy",
     "POST /v1/spaces/{space_id}/types",
     "POST /v1/spaces/{space_id}/import/space",
     "POST /v1/spaces/{space_id}/publications",
@@ -561,3 +563,39 @@ def test_a_document_being_replaced_is_not_taken_in_twice(
     assert shared.client.portal is not None
     shared.client.portal.call(shared.service.worker._read_shared)
     assert list(_docs(shared, "alpha")) == ["a.md"]
+
+
+def test_every_agent_reads_what_kb_admins_publish_of_a_shared_space(shared: Levels) -> None:
+    """kb's common knowledge (pacod-main proposals/pacod-kb.md, phase 5): what kb's
+    administrators publish of a shared space, every agent of every organisation reads, the
+    documents taken in from the project too; nothing else of it."""
+    admin = shared.person("admin", "kb.admin")
+    shared.add_organisation()
+    shared.add_organisation("Bolt", "org_bolt")
+    agents = [shared.agent(shared.at()), shared.agent(shared.at("org_bolt"), name="stranger")]
+    _upload(shared, "The nightingale sings at night.", "bird.md")
+    _upload(shared, "The carp swims in the pond.", "fish.md")
+    shared.settle()
+    space = _space(shared, "alpha")
+    bird = _docs(shared, "alpha")["bird.md"]
+    assert bird.added_by == ""  # taken in from the project
+    kind = admin.makes_type(space.id, *F, name="Rule")
+    right = admin.writes(space.id, kind, "Keep right", note="Keep to the right.")
+    admin.writes(space.id, kind, "Keep left", note="Keep to the left.")
+    shared.settle()
+    for agent in agents:
+        assert agent.ask("catalogue") == {"publications": [], "categories": [], "documents": 0}
+    made = admin.publishes(space.id, "Birds and rules", items=[bird.id, right["id"]])
+    shared.settle()
+    for agent in agents:
+        (told,) = agent.ask("catalogue")["publications"]
+        assert told["id"] == made and told["common"] is True
+        assert told["from"] == f"Shared knowledge base / {space.name}"
+        assert sorted(agent.titles()) == ["Keep right", "bird.md"]
+        assert "bird.md" in agent.finds("nightingale")
+        said = agent.everything("carp")
+        assert "carp" not in said and "Keep left" not in said
+    # Every agent reads it: no scope at pacod-id to give one a role at.
+    listed = admin.ok("GET", f"/v1/spaces/{space.id}/publications")
+    assert [p["id"] for p in listed["publications"]] == [made]
+    assert listed["may"] is True and listed["scope"] == ""

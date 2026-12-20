@@ -3,6 +3,8 @@
 An agent comes with the token of a service account of pacod-id, which holds the role ``agent`` at
 workspaces and organisations (kb_api/identity.py). It reads the publications of exactly these,
 and those of the organisations its workspaces are in. Its other roles, if any, count for nothing.
+Every agent reads what kb's shared spaces publish too, kb's common knowledge: kb's administrators
+decide what that is (pacod-main proposals/pacod-kb.md, phase 5).
 
 While it works for a person of these organisations, it also reads their private space there, if
 they let it (kb_api/own_agents.py).
@@ -37,6 +39,7 @@ DOCUMENTS = "documents"  # the category of what is in no entry
 PASSAGES = 3  # of one document, in what a search finds
 PEOPLE_MAX, GUESSES_MAX = 5, 3
 TEXT_MAX = 20_000  # characters of one text in an answer
+_SHARED_FROM = "Shared knowledge base / {}"  # where a shared space's publication is from
 SHORT_MAX = 300  # characters of a field in a list
 
 
@@ -54,20 +57,24 @@ class Agent:
 
 
 def reach(s: Session, agent: Agent) -> list[Space]:
-    """The spaces whose publications the agent reads, the nearest first."""
+    """The spaces whose publications the agent reads, the nearest first: its own, and then the
+    shared spaces, every agent's."""
     query = select(Space).where(
-        Space.status == "active", Space.kind.in_(("organisation", "workspace"))
+        Space.status == "active", Space.kind.in_(("organisation", "workspace", "shared"))
     )
-    known = list(s.scalars(query))
+    found = list(s.scalars(query))
+    known = [x for x in found if x.kind != "shared"]
+    common = sorted((x for x in found if x.kind == "shared"), key=lambda x: (x.name, x.id))
     own = [x for x in known if path_of(x) in agent.scopes]
     around = {x.organisation_id for x in own}
     wide = [
         x for x in known if x.kind == "organisation" and x.organisation_id in around
     ]
     unique = {x.id: x for x in (*own, *wide)}
-    return sorted(
+    nearest = sorted(
         unique.values(), key=lambda x: (x.kind == "organisation", x.name.casefold(), x.id)
     )
+    return [*nearest, *common]
 
 
 @dataclass(frozen=True)
@@ -102,7 +109,7 @@ class Library:
         self.s, self.origin = s, origin
         shared, own = reach(s, agent), []
         if agent.person is not None:
-            around = {x.organisation_id for x in shared}
+            around = {x.organisation_id for x in shared if x.kind != "shared"}
             own = own_agents.lent(s, agent.person, around)
         self.has_private = bool(own)
         self.spaces = {x.id: x for x in (*own, *shared)}  # the nearest first
@@ -360,8 +367,11 @@ class Library:
             told.append(
                 {
                     "id": publication.id, "title": publication.title,
-                    "summary": publication.summary, "from": space.name,
+                    "summary": publication.summary,
+                    "from": _SHARED_FROM.format(space.name) if space.kind == "shared"
+                    else space.name,
                     **({"private": True} if space.kind == "private" else {}),
+                    **({"common": True} if space.kind == "shared" else {}),
                     "entries": sum(x in self.entries for x in by),
                     "documents": sum(x in self.documents for x in by),
                 }
