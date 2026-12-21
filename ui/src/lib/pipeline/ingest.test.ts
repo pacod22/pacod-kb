@@ -279,3 +279,38 @@ describe('what became of one file Ingest sent by itself', () => {
 		expect(sent(200, { something: 'else' })).toMatchObject({ added: false, stop: false });
 	});
 });
+
+describe('a picked file, read before it is sent', () => {
+	it('is sent from memory: its name, type, date and contents as they were', async () => {
+		const picked = new File(['# a'], 'a.md', {
+			type: 'text/markdown',
+			lastModified: 1_700_000_000_000
+		});
+		const read = await ingest.readFirst(picked, 1024);
+		expect(read).not.toBe(picked);
+		expect([read?.name, read?.type, read?.lastModified, await read?.text()]).toEqual([
+			'a.md',
+			'text/markdown',
+			1_700_000_000_000,
+			'# a'
+		]);
+	});
+
+	it('is none when the browser cannot read it (moved, deleted, changed)', async () => {
+		const gone = new File(['x'], 'gone.md');
+		gone.arrayBuffer = () =>
+			Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+		expect(await ingest.readFirst(gone, 1024)).toBeNull();
+	});
+
+	it('is sent as it is, unread, when it is larger than the server takes', async () => {
+		const large = new File(['x'.repeat(2048)], 'large.pdf');
+		let reads = 0;
+		large.arrayBuffer = () => {
+			reads += 1;
+			return Promise.reject(new Error('not to be read'));
+		};
+		expect(await ingest.readFirst(large, 1024)).toBe(large);
+		expect(reads).toBe(0);
+	});
+});

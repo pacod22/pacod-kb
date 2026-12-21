@@ -154,6 +154,23 @@ export function sentFile(
 	}
 }
 
+/**
+ * A picked file, read before Ingest sends it: a copy in memory, or null when the browser cannot
+ * read it (moved, deleted or changed since it was picked). Sent from disk, such a file fails in
+ * Chromium, but Firefox sends the request's headers and never its body, and the upload waits
+ * (seen 2026-12-21, Firefox 162: Caddy read 0 bytes). A file over `most` is sent as it is: the
+ * server refuses it from its length alone, and reading it first would only cost memory.
+ */
+export async function readFirst(file: File, most: number): Promise<File | null> {
+	if (file.size > most) return file;
+	try {
+		const bytes = await file.arrayBuffer();
+		return new File([bytes], file.name, { type: file.type, lastModified: file.lastModified });
+	} catch {
+		return null;
+	}
+}
+
 /** What the page says of the pipeline's settings: the scan and the language check, each on
  * unless it says otherwise, and the active project, whose shared space editors find chosen. */
 export function settingsShown(settings: unknown) {
