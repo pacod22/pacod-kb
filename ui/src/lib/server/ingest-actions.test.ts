@@ -7,6 +7,7 @@ import type { PageData } from '../../routes/(app)/pipeline/ingest/$types';
 import * as shared from '../../routes/(app)/pipeline/ingest/+page.server.ts';
 import * as files from '../../routes/(app)/spaces/[space_id=id]/files/+page.server.ts';
 import * as pages from '../../routes/(app)/spaces/[space_id=id]/pages/+page.server.ts';
+import { readForm, unreadable } from './ingest.ts';
 import { BOUNDARY, event, formOf, ok, refused, stubKbApi, viewing } from './stub-kb-api.ts';
 
 const stub = stubKbApi();
@@ -355,6 +356,32 @@ describe('a space’s files', () => {
 			status: 422,
 			body: { error: 'a.md: A file’s name has 1 to 200 characters.' }
 		});
+	});
+
+	it('say a file kb-api failed on, whatever the status, and add the others', async () => {
+		stub.answers[docs()] = [
+			...refused(500, 'internal', 'Something went wrong.'),
+			...ok({ id: 'doc_b' }, 202),
+			...refused(502, 'pipeline_down', 'The pipeline did not answer.')
+		];
+		const three = ['a.md', 'b.md', 'c.md'].map((n): Part => ['files', fileOf(n)]);
+		const told = (await adding(three)) as { status: number; body: { error: string } };
+		expect(told.status).toBe(500);
+		expect(told.body.error.split('\n')).toEqual([
+			'a.md: Something went wrong.',
+			'c.md: The pipeline did not answer.',
+			"The others were added: they are in the space's Documents."
+		]);
+	});
+
+	it('say a body that does not parse, and not as an error page', async () => {
+		const request = new Request('http://kb.test/kb/spaces/spc_me/files', {
+			method: 'POST',
+			headers: { 'content-type': 'multipart/form-data; boundary=x' },
+			body: '--x\r\nContent-Disposition: form-data; name="files"; filename="a.md"\r\n\r\npart of a'
+		});
+		expect(await readForm(request)).toBeNull();
+		expect(unreadable()).toMatchObject({ status: 400 });
 	});
 
 	it('end with kb-api’s error page for anything else it answers', async () => {

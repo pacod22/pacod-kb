@@ -5,12 +5,14 @@
      The forms post to the space's own addresses as plain forms, as the Python UI's did: done, the
      browser goes on to its Documents; refused, Ingest is drawn there again with why (`error`). -->
 <script lang="ts">
+	import { deserialize } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
 	import KindIcon from '#lib/components/levels/KindIcon.svelte';
 	import { at } from '#lib/paths.ts';
 	import { policyOf } from '#lib/api/levels.ts';
-	import type { IngestData } from '#lib/pipeline/ingest.ts';
+	import { folderOf, hiddenFile, type IngestData } from '#lib/pipeline/ingest.ts';
 
 	let { data, error = null }: { data: IngestData; error?: string | null } = $props();
 
@@ -33,6 +35,63 @@
 				paths.push(file.webkitRelativePath);
 			}
 		for (const path of paths) sent.append('paths', path);
+	}
+
+	/** What the person sees of an upload in progress, and of the files it could not add. */
+	let sending = $state<string | null>(null);
+	let lost = $state<string[]>([]);
+
+	/**
+	 * Each file goes in a request of its own, to the same action, which answers as it does to Kit's
+	 * enhanced forms (`x-sveltekit-action`). A file the browser cannot read (moved, deleted, not
+	 * allowed) or that the server refuses is the only one lost: it is said, and the others are
+	 * added. Without scripts the form is sent whole, as before.
+	 */
+	async function sendEach(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
+		const form = event.currentTarget;
+		const picked: { file: File; path: string }[] = [];
+		for (const picker of form.querySelectorAll<HTMLInputElement>('input[type=file]'))
+			for (const file of picker.files ?? []) {
+				const path = folderOf([file.webkitRelativePath], 0, file.name);
+				if (file.name !== '' && !hiddenFile(path, file.name)) picked.push({ file, path });
+			}
+		if (!picked.length || sending !== null) return; // the server says nothing was chosen
+		event.preventDefault();
+		const fields = new FormData(form);
+		fields.delete('files');
+		fields.delete('paths');
+		lost = [];
+		let done = 0;
+		let location = '';
+		for (const { file, path } of picked) {
+			sending = `${done + lost.length + 1} of ${picked.length}: ${file.name}`;
+			try {
+				const body = new FormData();
+				for (const [name, value] of fields) body.append(name, value);
+				body.append('files', file, file.name);
+				if (path) body.append('paths', path);
+				const response = await fetch(form.action, {
+					method: 'POST',
+					body,
+					headers: { 'x-sveltekit-action': 'true' }
+				});
+				const result = deserialize(await response.text());
+				if (result.type === 'redirect') {
+					done += 1;
+					location = result.location;
+				} else if (result.type === 'failure') {
+					const said = (result.data as { error?: string } | undefined)?.error;
+					lost.push(`${file.name}: ${said ?? 'it was not added.'}`);
+				} else {
+					lost.push(`${file.name}: it was not added (${response.status}).`);
+				}
+			} catch {
+				lost.push(`${file.name}: the browser could not read or send it.`);
+			}
+		}
+		sending = null;
+		if (!lost.length && location) await goto(location);
+		else if (done) lost.push("The others were added: they are in the space's Documents.");
 	}
 </script>
 
@@ -185,6 +244,7 @@
 				class="stack"
 				id="add-files"
 				onformdata={withPaths}
+				onsubmit={sendEach}
 			>
 				{#if replacing}
 					<p>
@@ -239,6 +299,10 @@
 						administrators can read it.
 					</p>
 				{/if}
+				{#if sending !== null}
+					<p class="hint" role="status">Adding {sending}</p>
+				{/if}
+				<Messages error={lost.length ? lost.join('\n') : null} />
 				<div class="row">
 					{#if !replacing}
 						<label class="check">
