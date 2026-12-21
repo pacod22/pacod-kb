@@ -168,17 +168,27 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 		sent.append('path', path);
 		if (replaces) sent.append('replaces', replaces);
 		for (const [name, value] of Object.entries(options)) sent.append(name, String(value));
-		const answer = await attempt(
-			kb.POST('/v1/spaces/{space_id}/documents', {
-				...UPLOAD,
-				params: { path: { space_id: spaceId } },
-				body: { file: '', replace, mode, path, ...(replaces ? { replaces } : {}), ...options },
-				bodySerializer: () => sent
-			}),
-			{ everything: true }
-		);
+		let answer;
+		try {
+			answer = await attempt(
+				kb.POST('/v1/spaces/{space_id}/documents', {
+					...UPLOAD,
+					params: { path: { space_id: spaceId } },
+					body: { file: '', replace, mode, path, ...(replaces ? { replaces } : {}), ...options },
+					bodySerializer: () => sent
+				}),
+				{ everything: true }
+			);
+		} catch (e) {
+			// This one file could not be sent (the connection dropped, or its read failed): the
+			// others still go.
+			told.push({ status: 502, message: `${file.name}: it could not be sent (${reasonOf(e)}).` });
+			continue;
+		}
 		if (answer.ok) continue;
-		if (![409, 413, 422].includes(answer.status)) error(answer.status, answer.refused.error);
+		// Only a refusal that is the person's (not signed in, not allowed) ends the job: it would
+		// be the same for every file. Any other is this file's: it is said, and the others go on.
+		if ([401, 403].includes(answer.status)) error(answer.status, answer.refused.error);
 		let message = `${file.name}: ${answer.refused.error}`;
 		if (answer.refused.code === 'name_taken')
 			message += ' Tick “Replace” to put this one in its place.';
@@ -192,6 +202,33 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 	}
 	back(`/${spaceId}/documents`, mode === 'advanced' ? 'added-advanced' : 'added');
 }
+
+/** Why a send failed, in a few words, for the line that names the file. */
+function reasonOf(e: unknown): string {
+	const cause = (e as { cause?: { code?: unknown } } | null)?.cause?.code;
+	return typeof cause === 'string' ? cause : e instanceof Error ? e.message : 'unknown';
+}
+
+/**
+ * The form of an upload, read. A body that does not parse (the browser sent it truncated, since
+ * a file it was reading went away or could not be read) is told to the person as an upload's
+ * refusal, not as an error page: Ingest is drawn again with what to do. The browser sends each
+ * file by itself (Ingest.svelte), so that one such file is the only one that is lost.
+ */
+export async function readForm(request: Request): Promise<FormData | null> {
+	try {
+		return await request.formData();
+	} catch {
+		return null;
+	}
+}
+
+/** What is said when `readForm` could not read the body. */
+export const unreadable = () =>
+	fail(400, {
+		error:
+			'The upload could not be read: the browser did not send all of it, most likely because a file could not be read (moved, deleted, or not allowed). Choose the files again; a folder with such a file can be added without it.'
+	} satisfies Told);
 
 /** The most web pages one form adds. */
 export const PAGES_MAX = 200;
