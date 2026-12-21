@@ -13,9 +13,11 @@
 	import KindIcon from '#lib/components/levels/KindIcon.svelte';
 	import { at } from '#lib/paths.ts';
 	import { policyOf } from '#lib/api/levels.ts';
+	import { UPLOAD_MOST } from '#lib/limits.ts';
 	import {
 		folderOf,
 		hiddenFile,
+		readFirst,
 		sentFile,
 		type IngestData,
 		type SentFile
@@ -50,8 +52,9 @@
 
 	/**
 	 * Each file goes in a request of its own, to the same action, which answers as it does to Kit's
-	 * enhanced forms (`x-sveltekit-action`); `sentFile` reads each answer. A file the browser cannot
-	 * send or that the server refuses is the only one lost: it is said, and the others are added,
+	 * enhanced forms (`x-sveltekit-action`); `sentFile` reads each answer. Each is read first
+	 * (`readFirst`: Firefox stalls sending one it cannot read). A file the browser cannot read or
+	 * send, or that the server refuses, is the only one lost: it is said, and the others are added,
 	 * unless the sign-in ended or the person may not add here (it stops there). While it sends, the
 	 * form is not sent again: a second submit would post it whole. Without scripts the form is sent
 	 * whole, as before.
@@ -81,11 +84,18 @@
 		try {
 			for (const [index, { file, path }] of picked.entries()) {
 				sending = `${index + 1} of ${picked.length}: ${file.name}`;
+				const read = await readFirst(file, UPLOAD_MOST);
+				if (!read) {
+					lost.push(
+						`${file.name}: the browser could not read it: it may have been moved, deleted or changed since it was chosen.`
+					);
+					continue;
+				}
 				let sent: SentFile;
 				try {
 					const body = new FormData();
 					for (const [name, value] of fields) body.append(name, value);
-					body.append('files', file, file.name);
+					body.append('files', read, file.name);
 					if (path) body.append('paths', path);
 					const response = await fetch(form.action, {
 						method: 'POST',
@@ -104,7 +114,7 @@
 					sent = {
 						added: false,
 						stop: false,
-						line: `${file.name}: the browser could not read or send it.`
+						line: `${file.name}: the browser could not send it.`
 					};
 				}
 				if (sent.added) {
