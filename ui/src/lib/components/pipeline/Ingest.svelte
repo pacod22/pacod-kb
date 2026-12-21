@@ -3,7 +3,8 @@
      Basic and Advanced where its documents may be read for entries, the shared projects' reading
      options where it offers them (pacod-main proposals/pacod-kb.md).
      The forms post to the space's own addresses as plain forms, as the Python UI's did: done, the
-     browser goes on to its Documents; refused, Ingest is drawn there again with why (`error`). -->
+     browser goes on to its Documents; refused, Ingest is drawn there again with why (`error`).
+     With scripts, the files' form sends each file by itself (`sendEach`). -->
 <script lang="ts">
 	import { deserialize } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -12,7 +13,13 @@
 	import KindIcon from '#lib/components/levels/KindIcon.svelte';
 	import { at } from '#lib/paths.ts';
 	import { policyOf } from '#lib/api/levels.ts';
-	import { folderOf, hiddenFile, type IngestData } from '#lib/pipeline/ingest.ts';
+	import {
+		folderOf,
+		hiddenFile,
+		sentFile,
+		type IngestData,
+		type SentFile
+	} from '#lib/pipeline/ingest.ts';
 
 	let { data, error = null }: { data: IngestData; error?: string | null } = $props();
 
@@ -43,11 +50,17 @@
 
 	/**
 	 * Each file goes in a request of its own, to the same action, which answers as it does to Kit's
-	 * enhanced forms (`x-sveltekit-action`). A file the browser cannot read (moved, deleted, not
-	 * allowed) or that the server refuses is the only one lost: it is said, and the others are
-	 * added. Without scripts the form is sent whole, as before.
+	 * enhanced forms (`x-sveltekit-action`); `sentFile` reads each answer. A file the browser cannot
+	 * send or that the server refuses is the only one lost: it is said, and the others are added,
+	 * unless the sign-in ended or the person may not add here (it stops there). While it sends, the
+	 * form is not sent again: a second submit would post it whole. Without scripts the form is sent
+	 * whole, as before.
 	 */
 	async function sendEach(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
+		if (sending !== null) {
+			event.preventDefault();
+			return;
+		}
 		const form = event.currentTarget;
 		const picked: { file: File; path: string }[] = [];
 		for (const picker of form.querySelectorAll<HTMLInputElement>('input[type=file]'))
@@ -55,43 +68,62 @@
 				const path = folderOf([file.webkitRelativePath], 0, file.name);
 				if (file.name !== '' && !hiddenFile(path, file.name)) picked.push({ file, path });
 			}
-		if (!picked.length || sending !== null) return; // the server says nothing was chosen
+		if (!picked.length || !data.place) return; // the server says nothing was chosen
 		event.preventDefault();
+		const documents = at(`/spaces/${data.place.id}/documents`);
 		const fields = new FormData(form);
 		fields.delete('files');
 		fields.delete('paths');
 		lost = [];
 		let done = 0;
+		let left = 0;
 		let location = '';
-		for (const { file, path } of picked) {
-			sending = `${done + lost.length + 1} of ${picked.length}: ${file.name}`;
-			try {
-				const body = new FormData();
-				for (const [name, value] of fields) body.append(name, value);
-				body.append('files', file, file.name);
-				if (path) body.append('paths', path);
-				const response = await fetch(form.action, {
-					method: 'POST',
-					body,
-					headers: { 'x-sveltekit-action': 'true' }
-				});
-				const result = deserialize(await response.text());
-				if (result.type === 'redirect') {
-					done += 1;
-					location = result.location;
-				} else if (result.type === 'failure') {
-					const said = (result.data as { error?: string } | undefined)?.error;
-					lost.push(`${file.name}: ${said ?? 'it was not added.'}`);
-				} else {
-					lost.push(`${file.name}: it was not added (${response.status}).`);
+		try {
+			for (const [index, { file, path }] of picked.entries()) {
+				sending = `${index + 1} of ${picked.length}: ${file.name}`;
+				let sent: SentFile;
+				try {
+					const body = new FormData();
+					for (const [name, value] of fields) body.append(name, value);
+					body.append('files', file, file.name);
+					if (path) body.append('paths', path);
+					const response = await fetch(form.action, {
+						method: 'POST',
+						body,
+						headers: { 'x-sveltekit-action': 'true' }
+					});
+					const text = await response.text();
+					let result: unknown = null;
+					try {
+						result = deserialize(text);
+					} catch {
+						// Not an action's answer: sentFile says so.
+					}
+					sent = sentFile(file.name, response.status, result, documents);
+				} catch {
+					sent = {
+						added: false,
+						stop: false,
+						line: `${file.name}: the browser could not read or send it.`
+					};
 				}
-			} catch {
-				lost.push(`${file.name}: the browser could not read or send it.`);
+				if (sent.added) {
+					done += 1;
+					location = sent.location;
+					continue;
+				}
+				lost.push(sent.line);
+				if (sent.stop) {
+					left = picked.length - index - 1;
+					break;
+				}
 			}
+		} finally {
+			sending = null;
 		}
-		sending = null;
-		if (!lost.length && location) await goto(location);
-		else if (done) lost.push("The others were added: they are in the space's Documents.");
+		if (!lost.length) return goto(location || documents);
+		if (left) lost.push(`${left} ${left === 1 ? 'file was' : 'files were'} not sent after it.`);
+		if (done) lost.push(`Added ${done} of ${picked.length}: see the space's Documents.`);
 	}
 </script>
 
@@ -309,7 +341,7 @@
 							<input type="checkbox" name="replace" value="true" /> Replace files of the same name
 						</label>
 					{/if}
-					<button class="btn btn-sm btn-primary push" type="submit">
+					<button class="btn btn-sm btn-primary push" type="submit" disabled={sending !== null}>
 						<Icon name="upload" size={14} />
 						{replacing ? 'Upload the new version' : 'Upload'}
 					</button>

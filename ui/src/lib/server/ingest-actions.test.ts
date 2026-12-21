@@ -7,7 +7,6 @@ import type { PageData } from '../../routes/(app)/pipeline/ingest/$types';
 import * as shared from '../../routes/(app)/pipeline/ingest/+page.server.ts';
 import * as files from '../../routes/(app)/spaces/[space_id=id]/files/+page.server.ts';
 import * as pages from '../../routes/(app)/spaces/[space_id=id]/pages/+page.server.ts';
-import { readForm, unreadable } from './ingest.ts';
 import { BOUNDARY, event, formOf, ok, refused, stubKbApi, viewing } from './stub-kb-api.ts';
 
 const stub = stubKbApi();
@@ -374,14 +373,34 @@ describe('a space’s files', () => {
 		]);
 	});
 
-	it('say a body that does not parse, and not as an error page', async () => {
-		const request = new Request('http://kb.test/kb/spaces/spc_me/files', {
-			method: 'POST',
-			headers: { 'content-type': 'multipart/form-data; boundary=x' },
-			body: '--x\r\nContent-Disposition: form-data; name="files"; filename="a.md"\r\n\r\npart of a'
-		});
-		expect(await readForm(request)).toBeNull();
-		expect(unreadable()).toMatchObject({ status: 400 });
+	it('say a body that does not parse, not as an error page, and log why', async () => {
+		const lines: unknown[][] = [];
+		const posted = event(
+			`--${BOUNDARY}\r\nContent-Disposition: form-data; name="files"; filename="a.md"\r\n\r\npart of a`,
+			{ space_id: 'spc_sales' },
+			'',
+			person
+		) as { locals: App.Locals };
+		posted.locals.log = (...line) => lines.push(line);
+		const told = (await outcome(files.actions.default(posted as never))) as {
+			status: number;
+			body: { error: string };
+		};
+		expect(told.status).toBe(400);
+		expect(told.body.error).toMatch(/^The upload could not be read, so nothing of it was added\./);
+		expect(stub.sent).toEqual([]);
+		expect(lines).toEqual([
+			[
+				'warn',
+				'kb_ui.upload',
+				'POST /kb/spaces/somewhere: its form did not parse',
+				expect.objectContaining({
+					error: 'Failed to parse body as FormData.',
+					cause: expect.stringMatching(/./),
+					content_type: `multipart/form-data; boundary=${BOUNDARY}`
+				})
+			]
+		]);
 	});
 
 	it('end with kb-api’s error page for anything else it answers', async () => {

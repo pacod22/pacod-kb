@@ -179,6 +179,16 @@ describe('/kb/healthz', () => {
 			client_ip: '10.0.0.7'
 		});
 	});
+
+	it('is the log a page writes its own lines to (`locals.log`)', async () => {
+		const asking = request(`${ORIGIN}/kb/login`);
+		await run(build(), asking);
+		asking.locals.log!('warn', 'kb_ui.upload', 'a page’s own line');
+		expect(lines.map((l) => [l.level, l.message])).toEqual([
+			['info', 'GET /kb/login 200'],
+			['warn', 'a page’s own line']
+		]);
+	});
 });
 
 describe('bodies', () => {

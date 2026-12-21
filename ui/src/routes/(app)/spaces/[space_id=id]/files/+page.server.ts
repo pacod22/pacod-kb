@@ -8,7 +8,7 @@ export const load: PageServerLoad = ({ locals, params, url }) =>
 
 export const actions = {
 	default: async ({ locals, params, request }) => {
-		const form = await readForm(request);
+		const form = await readForm(request, locals.log);
 		return form ? addFiles(locals, params.space_id, form) : unreadable();
 	}
 } satisfies Actions;

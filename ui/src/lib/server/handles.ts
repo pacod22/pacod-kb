@@ -90,6 +90,7 @@ export function handles({
 
 	const access: Handle = async ({ event, resolve }) => {
 		const started = performance.now();
+		event.locals.log = log;
 		let status = 500;
 		try {
 			const response = await resolve(event);
