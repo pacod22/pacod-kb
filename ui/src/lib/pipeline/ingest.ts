@@ -88,6 +88,72 @@ export function hiddenFile(folder: string, name: string): boolean {
 		.some((part) => part.startsWith('.') && part !== '.' && part !== '..');
 }
 
+/** What became of one file Ingest sent by itself: added, or the line that says why not, and
+ * whether the upload stops there (`stop`: the files after it would fare the same). */
+export type SentFile =
+	{ added: true; location: string } | { added: false; line: string; stop: boolean };
+
+/**
+ * One file's answer, as Ingest's `sendEach` reads it: `result`, the action's answer as Kit's
+ * `deserialize` read it (null when it was not an action's: a proxy's page, a sign-in page),
+ * `status`, the response's, `documents`, the path of the space's Documents. Added means the
+ * action sent the browser on to them; a redirect anywhere else came from the sign-in (it ended),
+ * and stops the upload, as does a refusal of the person (401, 403). Each line names the file once:
+ * the action's own lines name it already, its others (a form it could not read) do not.
+ */
+export function sentFile(
+	name: string,
+	status: number,
+	result: unknown,
+	documents: string
+): SentFile {
+	const named = (line: string) => (line.startsWith(`${name}: `) ? line : `${name}: ${line}`);
+	const answer = (result ?? {}) as {
+		type?: unknown;
+		status?: unknown;
+		location?: unknown;
+		data?: { error?: unknown };
+		error?: { message?: unknown };
+	};
+	const said = (text: unknown, otherwise: string) =>
+		named(typeof text === 'string' && text !== '' ? text : otherwise);
+	switch (answer.type) {
+		case 'redirect': {
+			const location = String(answer.location ?? '');
+			if (new URL(location, 'http://here').pathname === documents) return { added: true, location };
+			return {
+				added: false,
+				stop: true,
+				line: named(
+					'it was not added: the server sent the page elsewhere, most likely because the sign-in has ended. Sign in again, then add the files that are not in the space yet.'
+				)
+			};
+		}
+		case 'success':
+			return { added: true, location: documents };
+		case 'failure':
+			return {
+				added: false,
+				stop: false,
+				line: said(answer.data?.error, `it was not added (${status}).`)
+			};
+		case 'error': {
+			const code = typeof answer.status === 'number' ? answer.status : status;
+			return {
+				added: false,
+				stop: code === 401 || code === 403,
+				line: said(answer.error?.message, `it was not added (${code}).`)
+			};
+		}
+		default:
+			return {
+				added: false,
+				stop: false,
+				line: named(`it was not added: the server's answer could not be read (${status}).`)
+			};
+	}
+}
+
 /** What the page says of the pipeline's settings: the scan and the language check, each on
  * unless it says otherwise, and the active project, whose shared space editors find chosen. */
 export function settingsShown(settings: unknown) {

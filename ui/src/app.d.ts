@@ -1,5 +1,6 @@
 import type { components } from '#lib/api/kb-api.d.ts';
 import type { Refusal } from '#lib/gates.ts';
+import type { Fields, Level } from '#lib/logline.ts';
 import type { KbApi, PipelineApi } from '#lib/server/api.ts';
 import type { IdSession } from '@pacod/id-sveltekit';
 
@@ -25,6 +26,11 @@ declare global {
 			 * path asks for a role they lack (403, #lib/gates.ts).
 			 */
 			refused: Refusal | null;
+			/**
+			 * The UI's log (#lib/server/log.ts), set by the first handle: for a line a page adds of
+			 * its own, where its request's line alone would not say what went wrong.
+			 */
+			log?: (level: Level, logger: string, message: string, fields?: Fields) => void;
 		}
 
 		interface PageState {

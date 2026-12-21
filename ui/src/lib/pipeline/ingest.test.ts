@@ -198,3 +198,84 @@ describe('what a shared space’s forms say', () => {
 			expect(ingest.settingsShown(settings), JSON.stringify(settings)).toEqual(said);
 	});
 });
+
+describe('what became of one file Ingest sent by itself', () => {
+	const DOCS = '/kb/spaces/spc_me/documents';
+	const sent = (status: number, result: unknown) => ingest.sentFile('a.md', status, result, DOCS);
+
+	it('is added when the action sends the browser on to the space’s documents', () => {
+		expect(sent(200, { type: 'redirect', status: 303, location: `${DOCS}?done=added` })).toEqual({
+			added: true,
+			location: `${DOCS}?done=added`
+		});
+		expect(sent(200, { type: 'success', status: 200 })).toEqual({ added: true, location: DOCS });
+	});
+
+	it('stops the upload when it is sent anywhere else: the sign-in ended', () => {
+		const told = sent(200, {
+			type: 'redirect',
+			status: 303,
+			location: '/kb/login?ended=1&next=%2Fkb%2Fspaces%2Fspc_me%2Ffiles'
+		});
+		expect(told).toMatchObject({ added: false, stop: true });
+		expect(told).toHaveProperty(
+			'line',
+			expect.stringMatching(/^a\.md: it was not added: .*sign-in/)
+		);
+	});
+
+	it('names the file once: the action’s own lines name it, its others do not', () => {
+		const taken = 'a.md: That name is taken. Tick “Replace” to put this one in its place.';
+		expect(sent(409, { type: 'failure', status: 409, data: { error: taken } })).toEqual({
+			added: false,
+			stop: false,
+			line: taken
+		});
+		expect(
+			sent(400, { type: 'failure', status: 400, data: { error: 'It could not be read.' } })
+		).toEqual({
+			added: false,
+			stop: false,
+			line: 'a.md: It could not be read.'
+		});
+		expect(sent(500, { type: 'failure', status: 500 })).toMatchObject({
+			line: 'a.md: it was not added (500).'
+		});
+	});
+
+	it('says an error’s own message; one of the person (401, 403) stops the upload', () => {
+		const tooLarge = {
+			type: 'error',
+			status: 413,
+			error: { message: 'At most 200 MB can be sent at once.' }
+		};
+		expect(sent(413, tooLarge)).toEqual({
+			added: false,
+			stop: false,
+			line: 'a.md: At most 200 MB can be sent at once.'
+		});
+		const notAllowed = {
+			type: 'error',
+			status: 403,
+			error: { message: 'You may only read this space.' }
+		};
+		expect(sent(403, notAllowed)).toEqual({
+			added: false,
+			stop: true,
+			line: 'a.md: You may only read this space.'
+		});
+		expect(sent(500, { type: 'error', status: 500, error: {} })).toMatchObject({
+			stop: false,
+			line: 'a.md: it was not added (500).'
+		});
+	});
+
+	it('says an answer that is not an action’s (a proxy’s page), and goes on', () => {
+		expect(sent(502, null)).toEqual({
+			added: false,
+			stop: false,
+			line: "a.md: it was not added: the server's answer could not be read (502)."
+		});
+		expect(sent(200, { something: 'else' })).toMatchObject({ added: false, stop: false });
+	});
+});

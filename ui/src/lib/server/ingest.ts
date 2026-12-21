@@ -134,8 +134,9 @@ export interface Told {
  * Files, or a picked folder's, each sent to kb-api by itself (`mode`: `basic`, or `advanced`,
  * read for entries too; `paths`: of each file, in their order, the folder the page took it from).
  * A file without a name (a browser's, for a picker left empty), and a picked folder's hidden
- * files, are none: the Python UI sent the first on, which kb-api refused for its name. Those kb-api refuses (a
- * name taken, too large, not accepted) are said; anything else ends with its error page. A shared
+ * files, are none: the Python UI sent the first on, which kb-api refused for its name. A file kb-api
+ * refuses or fails on is said, and the others go on; only a refusal of the person (401, 403) ends
+ * with kb-api's error page, since it would be every file's. A shared
  * space's are sent with the options its form offers ({@link ingest.sharedOptionsOf}). `replaces`:
  * the file, by its id, that the one file chosen is a new version of.
  */
@@ -210,24 +211,41 @@ function reasonOf(e: unknown): string {
 }
 
 /**
- * The form of an upload, read. A body that does not parse (the browser sent it truncated, since
- * a file it was reading went away or could not be read) is told to the person as an upload's
- * refusal, not as an error page: Ingest is drawn again with what to do. The browser sends each
- * file by itself (Ingest.svelte), so that one such file is the only one that is lost.
+ * The form of an upload, read. A body that does not parse is told to the person as an upload's
+ * refusal, not as an error page: Ingest is drawn again with what to do. Why it did not parse is
+ * logged (`log`, the request's `locals.log`): Node's error says only that it failed, its `cause`
+ * where (seen 2026-12-21: a whole body from Firefox, refused). The browser sends each file by
+ * itself (Ingest.svelte), so that one such file is the only one that is lost.
  */
-export async function readForm(request: Request): Promise<FormData | null> {
+export async function readForm(
+	request: Request,
+	log?: App.Locals['log']
+): Promise<FormData | null> {
 	try {
 		return await request.formData();
-	} catch {
+	} catch (e) {
+		const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : null;
+		log?.(
+			'warn',
+			'kb_ui.upload',
+			`${request.method} ${new URL(request.url).pathname}: its form did not parse`,
+			{
+				error: e instanceof Error ? e.message : String(e),
+				cause,
+				content_type: request.headers.get('content-type'),
+				content_length: request.headers.get('content-length'),
+				user_agent: request.headers.get('user-agent')
+			}
+		);
 		return null;
 	}
 }
 
-/** What is said when `readForm` could not read the body. */
+/** What is said when `readForm` could not read the body. Why is not known here: the log says. */
 export const unreadable = () =>
 	fail(400, {
 		error:
-			'The upload could not be read: the browser did not send all of it, most likely because a file could not be read (moved, deleted, or not allowed). Choose the files again; a folder with such a file can be added without it.'
+			"The upload could not be read, so nothing of it was added. Try again; if it fails again, tell an administrator: kb-ui's log says why."
 	} satisfies Told);
 
 /** The most web pages one form adds. */
