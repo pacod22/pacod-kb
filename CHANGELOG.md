@@ -8,6 +8,34 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- The reader's step "Searching documents by meaning" (`search_passages`), off unless a version
+  switches it on in Agents → Reader: the vector store's passages nearest in meaning to a text, of
+  the other documents and the entries in the spaces the reader looks in, never the document it
+  reads, of an entry's files only those of a field shown to agents, of a private space's
+  documents only those read in Advanced mode. A draft saved before shows it off; published
+  versions keep what they had.
+
+- The MCP tool `search_passages`: the passages of the vector store nearest in meaning to a text,
+  each with its similarity and the entry or document it is of, within what the agent may read.
+  pacod-gw holds a new tool back: approve it at the gateway (pacod-personal `make setup` does).
+  The pipeline's `POST /query` takes `keyword: false` for it: the vector store alone, no keyword
+  search and no reranking, `score_kind` `vector`.
+
+- kb-api: every space offers the reading options (document type, conversion, language check,
+  JSON conversion, skipping the security scan for kb's editors), in Basic and Advanced mode
+  alike, and `vectors` (false: the document is indexed for keyword search alone, nothing of it
+  in the vector store; documents show `vectors`). Web pages can be read in Advanced mode
+  (`mode` on `POST /v1/spaces/{id}/pages`). In Advanced mode a document is converted by AI:
+  `llm_convert=false` is refused (`ai_needed`). A private space's document goes to an AI provider
+  when its owner chooses AI conversion, as in Advanced mode; with Auto it still goes to none.
+  The space policy's `reading_options` switch is gone (`PATCH …/policy` refuses it; the column
+  stays, unused).
+
+- `vectors=false` on `/ingest/file`, `/ingest/url` and `/ingest/urls`: the document is indexed
+  for keyword search alone, with no vectors in the vector store (nothing is embedded). Its front
+  matter and manifest say `vectors: false`, which a reindex and a rebuild follow; ingesting it
+  again with the switch changed indexes it again, even when its content is the same.
+
 - kb-api `GET /v1/documents`, for kb's administrators: every space's documents, newest first,
   each with where it is (`where`: kind, name, organisation, a private space's owner) and whether
   they may open it (`may_read`); of a space they may not read, no path, error or reading.
@@ -170,6 +198,14 @@ All notable changes to this project are recorded here. The format follows
   `/llm-config` (blank: none of its own). kb-api: `GET /v1/types` is kb admins' too.
 
 ### Changed
+
+- kb-ui's Ingest is one form for every space, private ones too: files, a folder and web pages
+  together, with the same reading options in Basic and Advanced mode (Advanced: conversion by
+  AI alone), and a box "Index in the vector store" (unticked: keyword search alone). It posts
+  to `/kb/pipeline/ingest?where=<space>`, open to anyone who may add to a space (kb-api
+  decides); a space's addresses of old (`/kb/spaces/<id>/files`, `/pages`) send the browser
+  there, and no form is drawn at them. Documents kept out of the vector store say "Keyword
+  search only". A space's Settings no longer have the reading options' switch.
 
 - **The operator's tools add through kb-api** (docs/levels.md, The operator's tools): `kb ingest`,
   the dropzone and URL watches send to kb-api's `/v1/operator/…` routes with its operator key

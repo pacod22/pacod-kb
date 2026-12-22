@@ -28,9 +28,9 @@ _RECORD_SECS = 3.0
 
 @dataclass(frozen=True)
 class ReadingOptions:
-    """How the pipeline reads a document beyond its defaults, as the space's policy has it: the
-    shared projects' options (where it offers them), a replaced one's history kept, and a
-    document of no name the first version takes the place of (*supersedes*)."""
+    """How the pipeline reads a document beyond its defaults: the options its sender chose, a
+    replaced one's history kept (as the space's policy has it), and a document of no name the
+    first version takes the place of (*supersedes*)."""
 
     doc_type: str | None = None
     llm_convert: bool | None = None
@@ -39,9 +39,12 @@ class ReadingOptions:
     json_convert: bool | None = None
     keep_history: bool = False
     supersedes: str = ""
+    vectors: bool = True  # False: indexed for keyword search alone, with no vectors
 
     def fields(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
+        if not self.vectors:
+            out["vectors"] = False
         if self.keep_history:
             out["keep_history"] = True
         if self.doc_type is not None:
@@ -294,11 +297,13 @@ class Pipeline:
         for_ai: bool = False,
         within_secs: float | None = None,
         run: Run | None = None,
+        keyword: bool = True,
     ) -> list[dict[str, Any]]:
         """The passages that mean something like *query*.
 
         *only*: a project's documents to look in, by the pipeline's ids. *for_ai*: the passages
-        are marked as what they are, so that they are not taken for instructions."""
+        are marked as what they are, so that they are not taken for instructions. *keyword*
+        False: the vector store alone, each passage's ``score`` its similarity to *query*."""
         targets: list[dict[str, Any]] = []
         for project in projects:
             ids = None if only is None else only[project]
@@ -308,6 +313,8 @@ class Pipeline:
             for start in range(0, len(ids), _IDS_MAX):  # several targets of a project add up
                 targets.append({"project": project, "doc_ids": ids[start : start + _IDS_MAX]})
         body = {"query": query, "top_k": top_k, "wrap_untrusted": for_ai, "targets": targets}
+        if not keyword:
+            body["keyword"] = False
         limit = {} if within_secs is None else {"timeout": within_secs}
         answer = await self._call("POST", "/query", json=body, actor=actor, run=run, **limit)
         results: list[dict[str, Any]] = answer["results"]

@@ -4809,6 +4809,11 @@
             "type": "boolean",
             "title": "Keep History",
             "default": false
+          },
+          "vectors": {
+            "type": "boolean",
+            "title": "Vectors",
+            "default": true
           }
         },
         "type": "object",
@@ -5594,6 +5599,11 @@
             "type": "boolean",
             "title": "Keep History",
             "default": false
+          },
+          "vectors": {
+            "type": "boolean",
+            "title": "Vectors",
+            "default": true
           }
         },
         "type": "object",
@@ -5625,6 +5635,11 @@
             "type": "boolean",
             "title": "Skip Index",
             "default": false
+          },
+          "vectors": {
+            "type": "boolean",
+            "title": "Vectors",
+            "default": true
           },
           "llm_convert": {
             "anyOf": [
@@ -5938,6 +5953,11 @@
               }
             ],
             "title": "Min Score"
+          },
+          "keyword": {
+            "type": "boolean",
+            "title": "Keyword",
+            "default": true
           }
         },
         "type": "object",

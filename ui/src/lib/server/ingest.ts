@@ -1,13 +1,15 @@
 /**
  * Ingest (web/routers/ingest.py ingest_page, add_files, add_page): the one place where people add
  * documents, always through kb-api, as the person, which decides. **Where** they go is a space the
- * person may add to: one of the levels', or a shared project's (kb's editors), whose form offers
- * the shared project's options in place of Basic and Advanced (pacod-main proposals/pacod-kb.md,
- * phase 4). kb-ui writes no document to the pipeline: what it reads of it here is its settings.
+ * person may add to: one of the levels', or a shared project's (kb's editors). Its one form takes
+ * files, a folder and web pages, with the same reading options in every space, in Basic mode or,
+ * where the space's policy has it, Advanced. kb-ui writes no document to the pipeline: what it
+ * reads of it here is its settings.
  *
- * The forms are actions of `spaces/<id>/files` and `spaces/<id>/pages`, as the Python UI posted
- * them, which the gate leaves to kb-api: a person with spaces alone has no role at the platform.
- * A refused one shows Ingest again there.
+ * The form is the page's own default action (`/pipeline/ingest?where=<space>`), which the gate
+ * leaves to kb-api: a person with spaces alone has no role at the platform. A refused one shows
+ * Ingest again, the space chosen. A space's own addresses of old (`spaces/<id>/files`, `/pages`)
+ * send the browser here.
  *
  * Uploads are read whole (`request.formData()`), as the Python UI read them, and sent on one file
  * a request, with the fields kb-api takes and nothing else.
@@ -130,21 +132,33 @@ export interface Told {
 	error: string;
 }
 
+/** The most web pages one form adds. */
+export const PAGES_MAX = 200;
+
+/** The space a form adds to: `?where=` of its action, an id; none is no such page. */
+export function whereOf(url: URL): string {
+	const where = queryOf(url, 'where');
+	if (!isId(where)) error(404, NOT_FOUND);
+	return where;
+}
+
 /**
- * Files, or a picked folder's, each sent to kb-api by itself (`mode`: `basic`, or `advanced`,
- * read for entries too; `paths`: of each file, in their order, the folder the page took it from).
- * A file without a name (a browser's, for a picker left empty), and a picked folder's hidden
- * files, are none: the Python UI sent the first on, which kb-api refused for its name. A file kb-api
- * refuses or fails on is said, and the others go on; only a refusal of the person (401, 403) ends
- * with kb-api's error page, since it would be every file's. A shared
- * space's are sent with the options its form offers ({@link ingest.sharedOptionsOf}). `replaces`:
- * the file, by its id, that the one file chosen is a new version of.
+ * What Ingest's one form adds to a space: files, or a picked folder's, each sent to kb-api by
+ * itself, then web pages, one a line, each by itself too, all with the same options
+ * ({@link ingest.readingOptionsOf}). `mode`: `basic`, or `advanced`, read for entries too;
+ * `paths`: of each file, in their order, the folder the page took it from. A file without a name
+ * (a browser's, for a picker left empty), and a picked folder's hidden files, are none: the
+ * Python UI sent the first on, which kb-api refused for its name. A file kb-api refuses or fails
+ * on is said, and the others go on; only a refusal of the person (401, 403) ends with kb-api's
+ * error page, since it would be every file's. A web page kb-api refuses is said, and the others
+ * go on; anything else it answers of one ends with its error page. `replaces`: the file, by its
+ * id, that the one file chosen is a new version of.
  */
-export async function addFiles(locals: Locals, spaceId: string, form: FormData) {
+export async function addAll(locals: Locals, spaceId: string, form: FormData) {
 	const kb = kbOf(locals);
 	const mode = fieldOf(form, 'mode', 'basic') === 'advanced' ? 'advanced' : ('basic' as const);
 	const replace = yes(form, 'replace');
-	const options = ingest.sharedOptionsOf((name) => fieldOf(form, name, ''));
+	const options = ingest.readingOptionsOf((name) => fieldOf(form, name, ''), mode);
 	const replaces = fieldOf(form, 'replaces', '');
 	const files = form.getAll('files');
 	const given = form.getAll('paths').map((p) => (typeof p === 'string' ? p : ''));
@@ -156,10 +170,22 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 			? [{ index, file }]
 			: []
 	);
-	if (!chosen.length) return fail(422, { error: 'Choose files, or a folder.' } satisfies Told);
-	if (replaces && chosen.length > 1)
+	const urls = ingest.urlsOf(
+		form
+			.getAll('url')
+			.filter((u) => typeof u === 'string')
+			.join('\n')
+	);
+	if (!chosen.length && !urls.length)
+		return fail(422, {
+			error: 'Choose files or a folder, or enter web addresses.'
+		} satisfies Told);
+	if (replaces && (chosen.length !== 1 || urls.length))
 		return fail(422, { error: 'A new version is one file.' } satisfies Told);
+	if (urls.length > PAGES_MAX)
+		return fail(422, { error: `At most ${PAGES_MAX} web pages at a time.` } satisfies Told);
 	const told: { status: number; message: string }[] = [];
+	const many = chosen.length + urls.length > 1;
 	for (const { index, file } of chosen) {
 		const path = ingest.folderOf(paths, index, file.name);
 		const sent = new FormData();
@@ -195,9 +221,21 @@ export async function addFiles(locals: Locals, spaceId: string, form: FormData) 
 			message += ' Tick “Replace” to put this one in its place.';
 		told.push({ status: answer.status, message });
 	}
+	for (const url of urls) {
+		const answer = await attempt(
+			kb.POST('/v1/spaces/{space_id}/pages', {
+				params: { path: { space_id: spaceId } },
+				body: { url, replace, mode, ...options }
+			})
+		);
+		if (answer.ok) continue;
+		let message = many ? `${url}: ${answer.refused.error}` : answer.refused.error;
+		if (answer.refused.code === 'name_taken') message += ' Tick “Replace” to read it again.';
+		told.push({ status: answer.status, message });
+	}
 	if (told.length) {
 		const lines = told.map((t) => t.message);
-		if (told.length < chosen.length)
+		if (told.length < chosen.length + urls.length)
 			lines.push("The others were added: they are in the space's Documents.");
 		return fail(told[0].status, { error: lines.join('\n') } satisfies Told);
 	}
@@ -247,46 +285,3 @@ export const unreadable = () =>
 		error:
 			"The upload could not be read, so nothing of it was added. Try again; if it fails again, tell an administrator: kb-ui's log says why."
 	} satisfies Told);
-
-/** The most web pages one form adds. */
-export const PAGES_MAX = 200;
-
-/**
- * Web pages, one a line, each read into the space by itself; a shared space's with the options
- * chosen. Those kb-api refuses (not a web address, here already) are said, and that the others
- * were added; anything else ends with its error page.
- */
-export async function addPage(locals: Locals, spaceId: string, form: FormData) {
-	const kb = kbOf(locals);
-	const urls = ingest.urlsOf(
-		form
-			.getAll('url')
-			.filter((u) => typeof u === 'string')
-			.join('\n')
-	);
-	if (!urls.length) return fail(422, { error: 'Enter a web address.' } satisfies Told);
-	if (urls.length > PAGES_MAX)
-		return fail(422, { error: `At most ${PAGES_MAX} web pages at a time.` } satisfies Told);
-	const replace = yes(form, 'replace');
-	const options = ingest.sharedOptionsOf((name) => fieldOf(form, name, ''));
-	const told: { status: number; message: string }[] = [];
-	for (const url of urls) {
-		const answer = await attempt(
-			kb.POST('/v1/spaces/{space_id}/pages', {
-				params: { path: { space_id: spaceId } },
-				body: { url, replace, ...options }
-			})
-		);
-		if (answer.ok) continue;
-		let message = urls.length > 1 ? `${url}: ${answer.refused.error}` : answer.refused.error;
-		if (answer.refused.code === 'name_taken') message += ' Tick “Replace” to read it again.';
-		told.push({ status: answer.status, message });
-	}
-	if (told.length) {
-		const lines = told.map((t) => t.message);
-		if (told.length < urls.length)
-			lines.push("The others were added: they are in the space's Documents.");
-		return fail(told[0].status, { error: lines.join('\n') } satisfies Told);
-	}
-	back(`/${spaceId}/documents`, 'added');
-}

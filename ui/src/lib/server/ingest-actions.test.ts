@@ -1,12 +1,12 @@
 // Ingest against a stub kb-api and pipeline (web/routers/ingest.py ingest_page, add_files,
 // add_page; web/routers/pipeline.py ingest_submit, ingest_urls_submit; tests/test_web_ingest.py,
-// test_web_spaces.py's Ingest cases): what the page offers whom, and what each form sends.
+// test_web_spaces.py's Ingest cases): what the page offers whom, and what its one form sends.
 import { describe, expect, it } from 'vitest';
 import type { CountedSpace, SpaceTree } from '#lib/api/levels.ts';
 import type { PageData } from '../../routes/(app)/pipeline/ingest/$types';
 import * as shared from '../../routes/(app)/pipeline/ingest/+page.server.ts';
-import * as files from '../../routes/(app)/spaces/[space_id=id]/files/+page.server.ts';
-import * as pages from '../../routes/(app)/spaces/[space_id=id]/pages/+page.server.ts';
+import * as files from '../../routes/(app)/spaces/[space_id=id]/files/+server.ts';
+import * as pages from '../../routes/(app)/spaces/[space_id=id]/pages/+server.ts';
 import { BOUNDARY, event, formOf, ok, refused, stubKbApi, viewing } from './stub-kb-api.ts';
 
 const stub = stubKbApi();
@@ -229,17 +229,21 @@ function browser(parts: Part[]): string {
 // ---- a space ------------------------------------------------------------------------------------
 
 const person = { sub: 'usr_me', role: null } as const;
+/** Ingest's form posted, its action's `?where=` the space. */
 const adding = (pairs: Part[], space = 'spc_sales') =>
-	outcome(files.actions.default(event(browser(pairs), { space_id: space }, '', person) as never));
+	outcome(shared.actions.default(event(browser(pairs), {}, `where=${space}`, person) as never));
 const DOCS = 'POST /v1/spaces/{id}/documents';
 const docs = (space = 'spc_sales') => DOCS.replace('{id}', space);
-/** What kb-api was sent of each file: where, the file's name, and the form's other fields. */
+/** What kb-api was sent of each file: where, the file's name, and the form's other fields (its
+ * web pages, sent as JSON, left out). */
 const each = (): Record<string, string>[] =>
-	stub.sent.map((s) => ({
-		to: s.path,
-		name: (s.form?.get('file') as File).name,
-		...(Object.fromEntries([...s.form!].filter(([k]) => k !== 'file')) as Record<string, string>)
-	}));
+	stub.sent
+		.filter((s) => s.form)
+		.map((s) => ({
+			to: s.path,
+			name: (s.form?.get('file') as File).name,
+			...(Object.fromEntries([...s.form!].filter(([k]) => k !== 'file')) as Record<string, string>)
+		}));
 
 describe('a space’s files', () => {
 	it('send each file to kb-api by itself, with the folder it came from; done, the space’s Documents', async () => {
@@ -328,7 +332,10 @@ describe('a space’s files', () => {
 				['files', fileOf('', '')],
 				['paths', 'x']
 			])
-		).toEqual({ status: 422, body: { error: 'Choose files, or a folder.' } });
+		).toEqual({
+			status: 422,
+			body: { error: 'Choose files or a folder, or enter web addresses.' }
+		});
 		expect(await adding([['mode', 'basic']])).toMatchObject({ status: 422 });
 		expect(stub.sent).toEqual([]);
 	});
@@ -377,12 +384,12 @@ describe('a space’s files', () => {
 		const lines: unknown[][] = [];
 		const posted = event(
 			`--${BOUNDARY}\r\nContent-Disposition: form-data; name="files"; filename="a.md"\r\n\r\npart of a`,
-			{ space_id: 'spc_sales' },
-			'',
+			{},
+			'where=spc_sales',
 			person
 		) as { locals: App.Locals };
 		posted.locals.log = (...line) => lines.push(line);
-		const told = (await outcome(files.actions.default(posted as never))) as {
+		const told = (await outcome(shared.actions.default(posted as never))) as {
 			status: number;
 			body: { error: string };
 		};
@@ -411,30 +418,46 @@ describe('a space’s files', () => {
 		});
 	});
 
-	it('show Ingest again at the space’s address, the space chosen', async () => {
-		stub.answers['GET /v1/spaces'] = ok(TREE);
-		const asked = viewing('/spaces/spc_sales/files') as { locals: object; url: URL };
-		const shown = (await files.load({
-			...asked,
-			locals: { ...asked.locals, person: personOf(null) },
-			params: { space_id: 'spc_sales' }
-		} as never)) as Shown;
-		expect(shown.place?.id).toBe('spc_sales');
-		await expect(
-			files.load({
-				...asked,
-				locals: { ...asked.locals, person: personOf(null) },
-				params: { space_id: 'spc_hr' }
-			} as never)
-		).rejects.toMatchObject({ status: 404 });
+	it('go to no space whose id the action does not give', async () => {
+		for (const where of ['', 'nonsense', 'SPC_ME'])
+			await expect(
+				outcome(
+					shared.actions.default(
+						event(browser([['files', fileOf('x.md')]]), {}, `where=${where}`, person) as never
+					)
+				),
+				where
+			).rejects.toMatchObject({ status: 404 });
+		expect(stub.sent).toEqual([]);
+	});
+
+	it('are no page at the space’s addresses of old, which send the browser to Ingest', async () => {
+		const at = (route: typeof files | typeof pages, query = '') =>
+			Promise.resolve()
+				.then(() =>
+					route.GET({
+						params: { space_id: 'spc_sales' },
+						url: new URL(`http://kb.test/kb/spaces/spc_sales/files${query}`)
+					} as never)
+				)
+				.catch((e: unknown) => e);
+		expect(await at(files)).toMatchObject({
+			status: 303,
+			location: '/kb/pipeline/ingest?where=spc_sales'
+		});
+		expect(await at(files, '?replaces=doc_law')).toMatchObject({
+			location: '/kb/pipeline/ingest?where=spc_sales&replaces=doc_law'
+		});
+		expect(await at(pages)).toMatchObject({
+			status: 303,
+			location: '/kb/pipeline/ingest?where=spc_sales'
+		});
 	});
 });
 
 describe('a space’s web pages', () => {
 	const posting = (pairs: [string, string][]) =>
-		outcome(
-			pages.actions.default(event(formOf(pairs), { space_id: 'spc_me' }, '', person) as never)
-		);
+		outcome(shared.actions.default(event(formOf(pairs), {}, 'where=spc_me', person) as never));
 
 	it('are sent as kb-api takes them; done, the space’s Documents', async () => {
 		stub.answers['POST /v1/spaces/spc_me/pages'] = ok({ id: 'doc_p' }, 202);
@@ -445,13 +468,13 @@ describe('a space’s web pages', () => {
 			])
 		).rejects.toMatchObject({ status: 303, location: '/kb/spaces/spc_me/documents?done=added' });
 		expect(stub.sent.map((s) => s.json)).toEqual([
-			{ url: 'https://example.com/page', replace: true }
+			{ url: 'https://example.com/page', replace: true, mode: 'basic' }
 		]);
 		// Nothing to add is said, without asking kb-api.
 		stub.sent.length = 0;
 		expect(await posting([])).toEqual({
 			status: 422,
-			body: { error: 'Enter a web address.' }
+			body: { error: 'Choose files or a folder, or enter web addresses.' }
 		});
 		expect(await posting([['url', ' \n ']])).toMatchObject({ status: 422 });
 		expect(stub.sent).toEqual([]);
@@ -592,7 +615,7 @@ describe('a shared space', () => {
 	it('sends its web page with the options chosen', async () => {
 		stub.answers['POST /v1/spaces/spc_alpha/pages'] = ok({ id: 'doc_p' }, 202);
 		await outcome(
-			pages.actions.default(
+			shared.actions.default(
 				event(
 					formOf([
 						['url', 'https://example.com/law'],
@@ -600,8 +623,8 @@ describe('a shared space', () => {
 						['llm_convert', 'auto'],
 						['trusted', 'auto']
 					]),
-					{ space_id: 'spc_alpha' },
-					'',
+					{},
+					'where=spc_alpha',
 					person
 				) as never
 			)
@@ -610,6 +633,7 @@ describe('a shared space', () => {
 			{
 				url: 'https://example.com/law',
 				replace: false,
+				mode: 'basic',
 				doc_type: 'legal_code',
 				llm_convert: 'auto'
 			}
@@ -681,18 +705,117 @@ describe('a new version of a file', () => {
 		expect(stub.sent).toEqual([]);
 	});
 
-	it('is shown again at the space’s address when refused, still of that file', async () => {
-		stub.answers['GET /v1/spaces'] = ok(TREE);
-		stub.answers['GET /v1/documents/doc_law'] = ok(FILE);
-		const asked = viewing('/spaces/spc_sales/files?replaces=doc_law') as {
-			locals: object;
-			url: URL;
+	it('is one file, without web pages', async () => {
+		expect(
+			await adding([
+				['files', fileOf('Law 2025.pdf')],
+				['url', 'https://example.com/law'],
+				['replaces', 'doc_law']
+			])
+		).toEqual({ status: 422, body: { error: 'A new version is one file.' } });
+		expect(stub.sent).toEqual([]);
+	});
+});
+
+describe('Ingest’s one form', () => {
+	it('sends the files, each by itself, then the web pages, each with the same options', async () => {
+		stub.answers[docs()] = ok({ id: 'doc_a' }, 202);
+		stub.answers['POST /v1/spaces/spc_sales/pages'] = ok({ id: 'doc_p' }, 202);
+		await expect(
+			adding([
+				['files', fileOf('a.md', '# A')],
+				['url', 'https://a.example\nhttps://b.example'],
+				['doc_type', 'report'],
+				['llm_convert', 'true'],
+				['validate_language', 'false'],
+				['json_convert', 'true'],
+				['vectors', 'false']
+			])
+		).rejects.toMatchObject({
+			status: 303,
+			location: '/kb/spaces/spc_sales/documents?done=added'
+		});
+		const options = {
+			doc_type: 'report',
+			llm_convert: 'true',
+			validate_language: 'false',
+			json_convert: true,
+			vectors: false
 		};
-		const shown = (await files.load({
-			...asked,
-			locals: { ...asked.locals, person: personOf(null) },
-			params: { space_id: 'spc_sales' }
-		} as never)) as Shown;
-		expect(shown.replacing).toEqual({ id: 'doc_law', name: 'Law.pdf' });
+		expect(asked()).toEqual([
+			'POST /v1/spaces/spc_sales/documents',
+			'POST /v1/spaces/spc_sales/pages',
+			'POST /v1/spaces/spc_sales/pages'
+		]);
+		expect(each()[0]).toEqual({
+			to: '/v1/spaces/spc_sales/documents',
+			name: 'a.md',
+			replace: 'false',
+			mode: 'basic',
+			path: '',
+			...Object.fromEntries(Object.entries(options).map(([k, v]) => [k, String(v)]))
+		});
+		expect(stub.sent.slice(1).map((s) => s.json)).toEqual([
+			{ url: 'https://a.example', replace: false, mode: 'basic', ...options },
+			{ url: 'https://b.example', replace: false, mode: 'basic', ...options }
+		]);
+	});
+
+	it('sends no conversion in Advanced mode, where kb-api converts by AI', async () => {
+		stub.answers[docs()] = ok({ id: 'doc_a' }, 202);
+		stub.answers['POST /v1/spaces/spc_sales/pages'] = ok({ id: 'doc_p' }, 202);
+		await expect(
+			adding([
+				['files', fileOf('a.md')],
+				['url', 'https://a.example'],
+				['mode', 'advanced'],
+				['llm_convert', 'false']
+			])
+		).rejects.toMatchObject({ location: '/kb/spaces/spc_sales/documents?done=added-advanced' });
+		expect(each()[0]).toEqual({
+			to: '/v1/spaces/spc_sales/documents',
+			name: 'a.md',
+			replace: 'false',
+			mode: 'advanced',
+			path: ''
+		});
+		expect(stub.sent[1].json).toEqual({
+			url: 'https://a.example',
+			replace: false,
+			mode: 'advanced'
+		});
+	});
+
+	it('keeps them out of the vector store only when its box is not ticked', async () => {
+		stub.answers[docs()] = ok({ id: 'doc_a' }, 202);
+		// The page sends a hidden no before the box, which sends yes when ticked: the last counts.
+		for (const vectors of [['false'], ['false', 'true'], []])
+			await adding([['files', fileOf('a.md')], ...vectors.map((v): Part => ['vectors', v])]).catch(
+				() => null
+			);
+		expect(each().map((e) => e.vectors)).toEqual(['false', undefined, undefined]);
+	});
+
+	it('names each web page kb-api refused, beside the files', async () => {
+		stub.answers[docs()] = ok({ id: 'doc_a' }, 202);
+		stub.answers['POST /v1/spaces/spc_sales/pages'] = refused(
+			422,
+			'bad_url',
+			'That is not a web address.'
+		);
+		expect(
+			await adding([
+				['files', fileOf('a.md')],
+				['url', 'javascript:alert(1)']
+			])
+		).toEqual({
+			status: 422,
+			body: {
+				error: [
+					'javascript:alert(1): That is not a web address.',
+					"The others were added: they are in the space's Documents."
+				].join('\n')
+			}
+		});
 	});
 });

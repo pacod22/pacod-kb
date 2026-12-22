@@ -24,12 +24,9 @@ describe('a space’s policy', () => {
 				['reading_options', 'true']
 			])
 		).toMatchObject({ status: 303, location: '/kb/spaces/spc_sales/settings?done=policy' });
+		// The reading options' switch of old is no more: every space offers them.
 		expect(stub.sent.map((s) => [s.method, s.path, s.json])).toEqual([
-			[
-				'PATCH',
-				'/v1/spaces/spc_sales/policy',
-				{ keep_history: true, advanced: false, reading_options: true }
-			]
+			['PATCH', '/v1/spaces/spc_sales/policy', { keep_history: true, advanced: false }]
 		]);
 	});
 
@@ -41,17 +38,9 @@ describe('a space’s policy', () => {
 	});
 
 	it('is its kind’s, from a kb-api that does not say it', () => {
-		expect(policyOf({ kind: 'shared' })).toEqual({
-			keep_history: true,
-			advanced: false,
-			reading_options: true
-		});
-		expect(policyOf({ kind: 'workspace' })).toEqual({
-			keep_history: false,
-			advanced: true,
-			reading_options: false
-		});
-		const own = { keep_history: true, advanced: true, reading_options: true };
+		expect(policyOf({ kind: 'shared' })).toEqual({ keep_history: true, advanced: false });
+		expect(policyOf({ kind: 'workspace' })).toEqual({ keep_history: false, advanced: true });
+		const own = { keep_history: true, advanced: false };
 		expect(policyOf({ kind: 'workspace', policy: own })).toBe(own);
 	});
 });

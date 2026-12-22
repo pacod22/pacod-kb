@@ -24,13 +24,13 @@ _SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?")
 
 
 # What each kind of space starts with (Space's policy): a shared space keeps a replaced
-# document's history and offers the shared projects' reading options, and is not read for
-# entries; the levels' spaces are, and replace a document in place.
-POLICY = ("keep_history", "advanced", "reading_options")
+# document's history and is not read for entries; the levels' spaces are, and replace a
+# document in place. The reading options are offered everywhere (kb_api/app.py Reading).
+POLICY = ("keep_history", "advanced")
 POLICIES: dict[str, dict[str, bool]] = {
-    "shared": {"keep_history": True, "advanced": False, "reading_options": True},
+    "shared": {"keep_history": True, "advanced": False},
     **{
-        kind: {"keep_history": False, "advanced": True, "reading_options": False}
+        kind: {"keep_history": False, "advanced": True}
         for kind in ("organisation", "workspace", "private")
     },
 }

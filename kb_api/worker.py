@@ -49,7 +49,14 @@ from kb_api.errors import Refused
 from kb_api.fields import definition
 from kb_api.identity import Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused, Run
-from kb_api.reading_tools import scope, with_title
+from kb_api.reading_tools import (
+    DEFAULT_TOOLS,
+    SEARCH_PASSAGES,
+    Near,
+    scope,
+    searchable,
+    with_title,
+)
 from kb_api.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -453,12 +460,14 @@ class Worker:
             error = str(job.get("error") or "It could not be read for entries.")
         result = (job or {}).get("result") or {}
         needs = await self._db.run(lambda s: _needs(s, self._access(x.started_by), x, result))
+        near: dict[str, list[Near]] = {}
         if needs is None:
             body: str | None = None
             meant: dict[str, list[str]] = {}
         else:
             body = await self._body(needs)
             meant = await self._meant(x, needs, result) if not error else {}
+            near = await self._near(x, needs, result) if not error else {}
 
         def _take(s: Session) -> tuple[Run, list[dict[str, Any]], bool] | None:
             """What the turn came to, as steps of the reading's run of the log."""
@@ -487,7 +496,7 @@ class Worker:
                 extracting.failed(current, GONE)
                 return run, [], True
             steps = extracting.take_turn(
-                s, access, space, doc, current, result, body=body, meant=meant
+                s, access, space, doc, current, result, body=body, meant=meant, near=near
             )
             return run, steps, current.status != "waiting"
 
@@ -547,6 +556,41 @@ class Worker:
                      for h in hits]  # fmt: skip
             meant[query] = list(dict.fromkeys(e for e in found if e))
         return meant
+
+    async def _near(
+        self, x: Extraction, needs: _Needs, result: dict[str, Any]
+    ) -> dict[str, list[Near]]:
+        """What the vector store holds nearest in meaning for the turn's search_passages: of
+        the reading's scope alone (kb_api/reading_tools.searchable), never the document itself."""
+        if not needs.searchable:
+            return {}
+        queries = []
+        for call in result.get("tool_calls") or []:
+            if isinstance(call, dict) and call.get("name") == SEARCH_PASSAGES:
+                query = str(_json(call.get("arguments")).get("query") or "").strip()
+                if query and query not in queries:
+                    queries.append(query)
+        only = {project: list(ids) for project, ids in needs.searchable.items()}
+        near: dict[str, list[Near]] = {}
+        for query in queries[: extracting.QUERIES_MAX]:
+            try:
+                hits = await self._pipeline.search(
+                    query, list(only), needs.limit, actor=x.started_by, only=only,
+                    run=needs.run, keyword=False,
+                )  # fmt: skip
+            except (PipelineRefused, Refused) as exc:
+                logger.info("A search of the vector store of reading %s failed: %s", x.id, exc)
+                continue
+            found = []
+            for h in hits:
+                item = needs.searchable.get(str(h["project"]), {}).get(str(h["source_id"]))
+                if item is not None:
+                    kind, item_id = item
+                    found.append(
+                        Near(kind, item_id, str(h["text"]), float(h.get("score") or 0.0))
+                    )
+            near[query] = found
+        return near
 
     # ---- entries ---------------------------------------------------------------------------
 
@@ -765,6 +809,8 @@ class _Needs:
     by_meaning: bool
     limit: int
     indexed: dict[str, dict[str, str]] = field(default_factory=dict)
+    # For search_passages, when the version has it and the turn asked: what it searches.
+    searchable: dict[str, dict[str, tuple[str, str]]] = field(default_factory=dict)
 
 
 def _needs(
@@ -799,6 +845,12 @@ def _needs(
             ids = {str(row[0]): str(row[1]) for row in s.execute(query)}
             if ids:
                 needs.indexed.setdefault(there.project, {}).update(ids)
+    asks = any(
+        isinstance(c, dict) and c.get("name") == SEARCH_PASSAGES
+        for c in result.get("tool_calls") or []
+    )
+    if asks and SEARCH_PASSAGES in (given.get("tools") or DEFAULT_TOOLS):
+        needs.searchable = searchable(s, access, space, doc.id)
     return needs
 
 

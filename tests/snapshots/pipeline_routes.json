@@ -136,6 +136,11 @@
        "default": "auto",
        "title": "Validate Language",
        "type": "string"
+      },
+      "vectors": {
+       "default": true,
+       "title": "Vectors",
+       "type": "boolean"
       }
      },
      "required": [
@@ -921,6 +926,11 @@
         }
        ],
        "title": "Validate Language"
+      },
+      "vectors": {
+       "default": true,
+       "title": "Vectors",
+       "type": "boolean"
       }
      },
      "required": [
@@ -995,6 +1005,11 @@
         }
        ],
        "title": "Validate Language"
+      },
+      "vectors": {
+       "default": true,
+       "title": "Vectors",
+       "type": "boolean"
       }
      },
      "required": [
@@ -1207,6 +1222,11 @@
       "include_historical": {
        "default": false,
        "title": "Include Historical",
+       "type": "boolean"
+      },
+      "keyword": {
+       "default": true,
+       "title": "Keyword",
        "type": "boolean"
       },
       "min_score": {

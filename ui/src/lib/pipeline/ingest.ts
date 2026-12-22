@@ -1,7 +1,7 @@
 /**
  * Ingest as the Python UI read its forms and drew its page (web/routers/ingest.py ingest_page,
- * _folder, _hidden; pipeline/ingest.html), and the shared project's options, which a shared
- * space's forms offer (web/routers/pipeline.py ingest_context).
+ * _folder, _hidden; pipeline/ingest.html), and the reading options, once the shared project's
+ * (web/routers/pipeline.py ingest_context), which every space's form offers now.
  */
 import type { Place } from '#lib/levels/places.ts';
 import { shown, truthy as jinjaTruthy } from '#lib/jinja.ts';
@@ -26,31 +26,40 @@ export function jsonConvertOf(value: string): boolean {
 	return !['false', '0', 'off', 'no'].includes(value.toLowerCase());
 }
 
-/** The options a shared space's forms send kb-api (`Reading`): what was chosen, and nothing a
- * space of the levels' forms leave out, so theirs send none. The security scan is bypassed or
- * left to the pipeline's setting; `auto` of the others is sent as it is, which kb-api takes. */
-export interface SharedOptions {
+/** The options Ingest's form sends kb-api (`Reading`), the same for every space and both modes:
+ * what was chosen, and nothing of what was not. The security scan is bypassed or left to the
+ * pipeline's setting; `auto` of the others is sent as it is, which kb-api takes. `vectors` is
+ * sent when the documents are kept out of the vector store (keyword search alone). */
+export interface ReadingOptions {
 	doc_type?: string;
 	llm_convert?: 'auto' | 'true' | 'false';
 	validate_language?: 'auto' | 'true' | 'false';
 	trusted?: true;
 	json_convert?: boolean;
+	vectors?: false;
 }
 
 const TRI = new Set(['auto', 'true', 'false']);
 
-/** {@link SharedOptions} of a form's fields (`field`: a field's value, blank for none). */
-export function sharedOptionsOf(field: (name: string) => string): SharedOptions {
-	const options: SharedOptions = {};
+/** {@link ReadingOptions} of a form's fields (`field`: a field's value, the last one sent, blank
+ * for none). In Advanced mode no conversion is sent: kb-api has the document converted by AI,
+ * whatever a form without scripts still had chosen. */
+export function readingOptionsOf(
+	field: (name: string) => string,
+	mode: 'basic' | 'advanced' = 'basic'
+): ReadingOptions {
+	const options: ReadingOptions = {};
 	const docType = field('doc_type');
 	if (docType) options.doc_type = docType;
 	for (const name of ['llm_convert', 'validate_language'] as const) {
 		const value = field(name).toLowerCase();
 		if (TRI.has(value)) options[name] = value as 'auto' | 'true' | 'false';
 	}
+	if (mode === 'advanced') delete options.llm_convert;
 	if (trustedOf(field('trusted'))) options.trusted = true;
 	const json = field('json_convert');
 	if (json) options.json_convert = jsonConvertOf(json);
+	if (formBool(field('vectors')) === false) options.vectors = false;
 	return options;
 }
 
@@ -201,7 +210,8 @@ export interface IngestData {
 	/** The space the page adds to (none: there is none they may add to). */
 	place: Place | null;
 	groups: [string, Place[]][];
-	/** The pipeline's settings, as a shared space's options say them, for those with a kb role. */
+	/** The pipeline's settings, as the options' hints say them, for those with a kb role (others
+	 * are told that Auto follows the knowledge base's setting). */
 	settings: ReturnType<typeof settingsShown> | null;
 	/** The file a new version is added of. */
 	replacing: { id: string; name: string } | null;

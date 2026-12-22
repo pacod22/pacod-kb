@@ -87,11 +87,13 @@ class Narrow:
 
 @dataclass(frozen=True)
 class Passage:
-    """Something a search by meaning found: the space, the pipeline's id of it, and the text."""
+    """Something a search by meaning found: the space, the pipeline's id of it, and the text;
+    *score*, how near it is (the vector store's similarity, when it alone was searched)."""
 
     space: str
     doc_id: str
     text: str
+    score: float = 0.0
 
 
 @dataclass
@@ -515,6 +517,22 @@ class Library:
             if entry.id not in out and self._says(entry, words):
                 out[entry.id] = Found(entry)
         return list(out.values())[:count]
+
+    def passages(self, narrow: Narrow, hits: list[Passage]) -> list[dict[str, Any]]:
+        """What a search of the vector store found, passage by passage, the nearest first: each
+        with its similarity and what it is of (an entry, a document, an entry's file)."""
+        inside, docs = self.within(narrow)
+        mine = {e.id for e in inside}
+        files = [d for d in self.files.values() if d.entry_id in mine]
+        items: list[Entry | Document] = [*inside, *docs, *files]
+        by_doc = {(x.space_id, x.doc_id): x for x in items}
+        out = []
+        for hit in hits:
+            item = by_doc.get((hit.space, hit.doc_id))
+            if item is not None:
+                told = {"text": hit.text, "similarity": round(hit.score, 4)}
+                out.append({**told, "of": self.brief(item), **self.page(item)})
+        return out
 
     def told(self, found: Found) -> dict[str, Any]:
         """What was found, as the agent gets it."""

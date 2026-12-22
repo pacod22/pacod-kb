@@ -220,6 +220,9 @@ Its tools:
   some words;
 - **find_entries** and **get_entry**: entries by their words and by meaning, and an entry's
   values, its links and what links to it;
+- **search_passages**, off unless a version of the reader switches it on (Agents → Reader,
+  "Searching documents by meaning"): the vector store's passages nearest in meaning to a text, of
+  the other documents and the entries in the spaces below, each with its similarity;
 - **put_entry**, **link** and **drop**: stage an entry with its values, each with the words of the
   document it took it from, stage a relation, or take one back. Each answers at once what saving
   would do (make it, complete one there, find it the same, see a value that differs);
@@ -250,7 +253,11 @@ and the workspaces the person reads; from a workspace, its organisation; from an
 the organisation alone. It never sees someone else's private space, nor a workspace beside the
 document's. Of an entry it sees only the fields shown to agents: it may write an email address
 the document gives, but is never shown one a field for colleagues holds. Matching by email
-address is kb's, not the model's.
+address is kb's, not the model's. With **search_passages** on it also reads passages of the
+other documents of these spaces: never the document it reads, of an entry's files only those of a
+field shown to agents, of a private space's documents only those its owner had read in Advanced
+mode (which went to the AI provider already), and nothing the security scan holds back. What
+those documents say then goes to the AI provider too.
 
 **Nothing is saved until it finishes.** What it stages is kept apart, then saved in one go.
 **finish** is refused once while something staged cannot be saved, and once while a second opinion

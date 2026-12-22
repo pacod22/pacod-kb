@@ -1590,6 +1590,11 @@ export interface components {
              * @default false
              */
             keep_history?: boolean;
+            /**
+             * Vectors
+             * @default true
+             */
+            vectors?: boolean;
         };
         /** Body_restore_snapshot_qdrant_collections__collection__snapshots_restore_post */
         Body_restore_snapshot_qdrant_collections__collection__snapshots_restore_post: {
@@ -1910,6 +1915,11 @@ export interface components {
              * @default false
              */
             keep_history?: boolean;
+            /**
+             * Vectors
+             * @default true
+             */
+            vectors?: boolean;
         };
         /** IngestUrlsRequest */
         IngestUrlsRequest: {
@@ -1930,6 +1940,11 @@ export interface components {
              * @default false
              */
             skip_index?: boolean;
+            /**
+             * Vectors
+             * @default true
+             */
+            vectors?: boolean;
             /** Llm Convert */
             llm_convert?: boolean | null;
             /** Validate Language */
@@ -2026,6 +2041,11 @@ export interface components {
             rerank?: boolean | null;
             /** Min Score */
             min_score?: number | null;
+            /**
+             * Keyword
+             * @default true
+             */
+            keyword?: boolean;
         };
         /**
          * QueryTarget

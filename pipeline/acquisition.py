@@ -294,6 +294,7 @@ def ingest_document(
     external_id: str | None = None,
     attribution: Attribution | None = None,
     keep_history: bool = False,
+    vectors: bool = True,
 ) -> tuple[str, Path | None]:
     """Ingest a document and return (doc_id, doc_folder).
 
@@ -317,6 +318,8 @@ def ingest_document(
     then supersedes once the new one is indexed, as on the shared path. *supersedes* with it:
     a document of no name of the project that the first version takes the place of (ignored once
     there is one).
+    *vectors* — ``False``: it is indexed for keyword search alone, with no vectors in the vector
+    store (``vectors: false`` in its front matter, which every later indexing follows).
     """
     if external_id is not None:
         check_external_id(external_id)
@@ -372,7 +375,7 @@ def ingest_document(
             source_uri=source_str if is_url else replaces[0].get("source_uri"),
             source_version=source_version,
             doc_type=doc_type,
-        ):
+        ) and (replaces[0].get("vectors") is not False) == vectors:
             logger.info("Document %s unchanged — skipping", doc_id[:8])
             return doc_id, replaces[1]
         if keep_history and replaces is not None:
@@ -573,6 +576,7 @@ def ingest_document(
         "valid_until": None,
         "project": project or default_project_slug(config, getattr(store, "_factory", None)),
         **({"external_id": external_id} if external_id is not None else {}),
+        **({} if vectors else {"vectors": False}),
         **type_meta,
     }
 

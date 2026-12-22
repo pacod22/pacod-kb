@@ -17,12 +17,21 @@ function concrete(path: string): string {
 	return path.replace(/\{[^}]+\}/g, 'abc_1');
 }
 
+/** Routes that ask otherwise than the Python UI's did, on purpose: Ingest's one form posts to
+ * the page, for anyone who may add to a space (kb-api decides), where Python's form there was
+ * the shared project's, an editor's. */
+const CHANGED: Record<string, Need> = { 'POST /kb/pipeline/ingest': 'person' };
+
 describe('needOf', () => {
 	it('asks of every route of the Python UI what it asked', () => {
 		const gated = rows.filter((row) => row.needs !== 'open');
 		expect(gated.length).toBeGreaterThan(150);
 		const wrong = gated
-			.map((row) => ({ ...row, got: needOf(row.method, concrete(row.path)) }))
+			.map((row) => ({
+				...row,
+				needs: CHANGED[`${row.method} ${row.path}`] ?? row.needs,
+				got: needOf(row.method, concrete(row.path))
+			}))
 			.filter((row) => row.got !== row.needs)
 			.map((row) => `${row.method} ${row.path}: ${row.got}, not ${row.needs}`);
 		expect(wrong).toEqual([]);
@@ -50,8 +59,9 @@ describe('needOf', () => {
 		expect(needOf('POST', '/kb/pipelines')).toBe('person');
 		expect(needOf('GET', '/kb/usersettings')).toBe('person');
 		expect(needOf('POST', '/kb/pipeline/query/more')).toBe('editor');
-		expect(needOf('POST', '/kb/pipeline/ingest')).toBe('editor');
+		expect(needOf('POST', '/kb/pipeline/ingest')).toBe('person');
 		expect(needOf('GET', '/kb/pipeline/ingest/more')).toBe('viewer');
+		expect(needOf('POST', '/kb/pipeline/ingest/more')).toBe('editor');
 	});
 });
 
@@ -180,9 +190,9 @@ describe('routePath', () => {
 		expect(needOf('POST', routePath('/(app)/pipeline/query/elsewhere'))).toBe('editor');
 	});
 
-	it('holds Ingest open to anyone, its shared forms to an editor, a space’s to kb-api', () => {
+	it('holds Ingest and its one form open to anyone, a space’s to kb-api', () => {
 		expect(needOf('GET', routePath('/(app)/pipeline/ingest'))).toBe('person');
-		expect(needOf('POST', routePath('/(app)/pipeline/ingest'))).toBe('editor');
+		expect(needOf('POST', routePath('/(app)/pipeline/ingest'))).toBe('person');
 		for (const route of ['/(app)/spaces/[space_id=id]/files', '/(app)/spaces/[space_id=id]/pages'])
 			for (const method of ['GET', 'POST'] as const)
 				expect(needOf(method, routePath(route)), route).toBe('person');

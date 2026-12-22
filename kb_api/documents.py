@@ -80,12 +80,12 @@ class Sending:
     # none), which stays its doc_id until the new one is read (accepted).
     shared: bool = False
     replaces: str = ""
-    # As the space's policy has it read: a replaced document's history kept; the reading
-    # options taken. *supersedes*: a document taken in from a shared project, which the first
-    # version kb-api sends takes the place of, its history kept whatever the policy.
+    # As the space's policy has it read: a replaced document's history kept. *supersedes*: a
+    # document taken in from a shared project, which the first version kb-api sends takes the
+    # place of, its history kept whatever the policy.
     keep_history: bool = False
-    reading_options: bool = False
     supersedes: str = ""
+    vectors: bool = True  # False: indexed for keyword search alone
 
 
 def begin(
@@ -101,12 +101,14 @@ def begin(
     path: str = "",
     mode: str = "basic",
     replaces: str = "",
+    vectors: bool = True,
 ) -> Sending:
     """*entry_id* and *field*: the entry it is a file of. *path*: the folders it came from.
-    *mode*: ``advanced`` has it read for entries too, once it is read (kb_api/extracting.py).
-    *replaces*: a file of the space by its id, which this one replaces whatever its name: it
-    keeps its own name and folders (a document taken in from a shared project has a name no
-    upload need match)."""
+    *mode*: ``advanced`` has it read for entries too, once it is read (kb_api/extracting.py),
+    a file or a web page alike. *replaces*: a file of the space by its id, which this one
+    replaces whatever its name: it keeps its own name and folders (a document taken in from a
+    shared project has a name no upload need match). *vectors*: False, it is indexed for
+    keyword search alone, with nothing of it in the vector store."""
     space = visible(s, access, space_id)
     if not access.may_add_documents(space):
         raise not_allowed()
@@ -170,8 +172,8 @@ def begin(
         shared=space.kind == "shared",
         replaces=doc.doc_id if before is not None else "",
         keep_history=space.keep_history or bool(adopted),
-        reading_options=space.reading_options,
         supersedes=doc.doc_id if adopted else "",
+        vectors=vectors,
     )
 
 
@@ -193,7 +195,7 @@ def accepted(s: Session, sending: Sending, job_id: str, doc_id: str, actor: str)
     doc = s.get(Document, sending.id)
     if doc is None:
         raise not_found()
-    doc.job_id, doc.error = job_id, ""
+    doc.job_id, doc.error, doc.vectors = job_id, "", sending.vectors
     if not (sending.shared and sending.replaces):
         # A shared space's document being replaced stays the version the pipeline holds until
         # the new one is read (kb_api/worker.py), or the space's reading of its project would

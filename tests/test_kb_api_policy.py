@@ -1,6 +1,6 @@
 """Each space's policy (pacod-main proposals/pacod-kb.md, phase 5): a replaced document's history
-kept, Advanced mode, the shared projects' reading options. Each kind starts with its own; its
-curators change it (a shared space's: kb's administrators)."""
+kept, Advanced mode. Each kind starts with its own; its curators change it (a shared space's:
+kb's administrators). The reading options are no longer the policy's: every space offers them."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from tests.levels_support import Levels, Person
 from tests.test_kb_api_shared import _docs, _manifests, _space, _upload
 from tests.test_kb_api_shared import shared as shared  # noqa: F401 - the fixture
 
-LEVELS = {"keep_history": False, "advanced": True, "reading_options": False}
-SHARED = {"keep_history": True, "advanced": False, "reading_options": True}
+LEVELS = {"keep_history": False, "advanced": True}
+SHARED = {"keep_history": True, "advanced": False}
 
 
 @pytest.fixture()
@@ -44,12 +44,13 @@ def test_each_kind_starts_with_its_own_and_its_curators_change_it(
     writer = levels.person("writer", "kb.ws_editor", *levels.at(workspace=sales))
     assert _policy(curator, sales) == _policy(curator, acme) == LEVELS
     assert _set(writer, sales, keep_history=True) == 403
-    assert _set(curator, sales, keep_history=True, reading_options=True) == 200
-    assert _policy(writer, sales) == {**LEVELS, "keep_history": True, "reading_options": True}
+    assert _set(curator, sales, keep_history=True) == 200
+    assert _policy(writer, sales) == {**LEVELS, "keep_history": True}
     assert _set(curator, sales, advanced=False) == 200
     assert _policy(curator, sales)["advanced"] is False
-    # Nothing it does not know.
+    # Nothing it does not know, the reading options' switch of old neither.
     assert _set(curator, sales, everything=True) == 422
+    assert _set(curator, sales, reading_options=True) == 422
     # A private space has no curator: it keeps its kind's.
     own = next(
         x["private"]["id"] for x in writer.ok("GET", "/v1/spaces")["organisations"] if x["private"]
@@ -107,12 +108,9 @@ def test_a_space_that_keeps_history_keeps_a_replaced_documents(
     assert "owl" in curator.ok("GET", f"/v1/documents/{doc}")["text"]
 
 
-def test_reading_options_are_the_policys_and_skipping_the_scan_kbs_editors(
+def test_every_space_offers_the_reading_options_and_skipping_the_scan_is_kbs_editors(
     levels: Levels, curator: Person, sales: str
 ) -> None:
-    refused = curator.add(sales, "Words.", name="a.md", doc_type="regulation")
-    assert refused.status_code == 422, refused.text
-    assert _set(curator, sales, reading_options=True) == 200
     added = curator.add(sales, "Words.", name="a.md", doc_type="regulation")
     assert added.status_code == 202, added.text
     levels.settle()

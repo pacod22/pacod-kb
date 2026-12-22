@@ -47,7 +47,8 @@ acme, curator, sales, kinds = readings.acme, readings.curator, readings.sales, r
 
 SONNET = "anthropic/claude-sonnet-5-5"
 RUNTIME = {"extract_model": SONNET, "extract_max_tokens": 9000}
-EVERY_TOOL = {name for names in TOOLS_OF.values() for name in names}
+# The tools of the capabilities on unless switched off (search_passages is off unless on).
+EVERY_TOOL = {name for s in SLOTS if s.default_on for name in TOOLS_OF.get(s.type, ())}
 
 # A version of the fixed reader, as it was stored.
 FIXED = {
@@ -168,7 +169,8 @@ def test_the_reader_is_adopted_once_with_every_capability_and_nothing_of_its_own
 
     compiled = store.load_compiled(ledger)
     assert compiled is not None and dict(compiled.values) == {}
-    assert compiled.on == {s.type for s in SLOTS}
+    assert compiled.on == {s.type for s in SLOTS if s.default_on}
+    assert "tool.search_passages" not in compiled.on
     # Every setting inherited: AI Management's, the environment's, the code's.
     set_prompt_text(ledger, "reader_agent_system", "Read it my way.")
     reading = resolve(compiled, session_factory=ledger, runtime=RUNTIME)

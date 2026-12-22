@@ -1314,6 +1314,9 @@ def index_document(
     mode).  In filesystem mode (*doc_folder* is a real Path), *doc_data* is
     ignored and all reads come from the folder.
 
+    A document with ``vectors: false`` (pipeline/acquisition.py) is indexed for keyword
+    search alone: nothing is embedded, and the vector store keeps none of its chunks.
+
     Does NOT modify acquisition outputs — only reads document.md and writes
     to the index stores (Qdrant + FTS5) and updates chunk_count in manifest.
     """
@@ -1408,9 +1411,14 @@ def index_document(
 
     # Embed (reusing unchanged chunks' vectors) and write to stores
     n_chunks = len(chunks)
-    known = _reusable_vectors(chunks, config, embedder, vector_store, vector_cache)
+    with_vectors = front.get("vectors") is not False
+    known = (
+        _reusable_vectors(chunks, config, embedder, vector_store, vector_cache)
+        if with_vectors
+        else {}
+    )
     vectors: list[list[float] | None] = [known.get(i) for i in range(n_chunks)]
-    todo = [i for i in range(n_chunks) if vectors[i] is None]
+    todo = [i for i in range(n_chunks) if vectors[i] is None] if with_vectors else []
     embed_cb: EmbedProgressCb | None = None
     if progress_cb is not None:
         msg = f"embedding {len(todo)} chunks" + (f" ({len(known)} reused)" if known else "")
@@ -1429,7 +1437,8 @@ def index_document(
 
     if progress_cb is not None:
         progress_cb(n_chunks, n_chunks, "writing to index")
-    vector_store.upsert(chunks, [v for v in vectors if v is not None], doc_meta)
+    if with_vectors:
+        vector_store.upsert(chunks, [v for v in vectors if v is not None], doc_meta)
     fts_db.upsert_batch(
         chunks, doc_project, retrieved_at=str(front.get("retrieved_at") or "") or None
     )
@@ -1444,5 +1453,10 @@ def index_document(
 
             write_json_atomic(manifest_path, manifest)
 
-    logger.info("Indexed %s: %d chunks", name_for_log, len(chunks))
+    logger.info(
+        "Indexed %s: %d chunks%s",
+        name_for_log,
+        len(chunks),
+        "" if with_vectors else " (keyword search only)",
+    )
     return chunks

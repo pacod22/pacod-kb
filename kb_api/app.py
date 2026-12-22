@@ -371,7 +371,6 @@ class Policy(BaseModel):
 
     keep_history: bool | None = None  # a replaced document's earlier versions kept
     advanced: bool | None = None  # its documents may be read for entries
-    reading_options: bool | None = None  # its forms offer the shared projects' options
 
 
 @router.patch("/spaces/{space_id}/policy")
@@ -487,41 +486,44 @@ Tri = Literal["auto", "true", "false"]
 
 
 class Reading(BaseModel):
-    """How a document is read: the options kb-ui offered for the shared projects, which a
-    space offers when its policy says so (pacod-main proposals/pacod-kb.md). None: not given."""
+    """How a document is read: the options every space offers, in Basic and Advanced mode alike
+    (pacod-main proposals/pacod-kb.md). None: not given, the pipeline's own default."""
 
     doc_type: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,39}$")
     llm_convert: Tri | None = None
     validate_language: Tri | None = None
     trusted: bool | None = None  # the security scan skipped: known-safe content only
     json_convert: bool | None = None
-
-    def given(self) -> bool:
-        """Whether any of these options was given (a page's address and the like are not)."""
-        return any(getattr(self, k) is not None for k in Reading.model_fields)
+    vectors: bool | None = None  # False: keyword search alone, nothing in the vector store
 
     def options(self, sending: documents.Sending, *, may_trust: bool) -> ReadingOptions | None:
-        """For the pipeline, as the space's policy has it (None: nothing beyond its defaults).
-        Skipping the security scan, which keeps text meant to mislead an AI from agents, is
-        for kb's editors and administrators alone (*may_trust*), as it was in the shared
-        projects."""
-        if self.given() and not sending.reading_options:
-            raise Refused(422, "not_here", "These options are not offered here.")
+        """For the pipeline (None: nothing beyond its defaults). In Advanced mode a document is
+        converted by AI: its reading needs an AI provider anyway. Skipping the security scan,
+        which keeps text meant to mislead an AI from agents, is for kb's editors and
+        administrators alone (*may_trust*), as it was in the shared projects."""
         if self.trusted and not may_trust:
             raise Refused(403, "not_allowed", "Only kb's editors may skip the security scan.")
+        if sending.advanced and self.llm_convert == "false":
+            raise Refused(422, "ai_needed", "In Advanced mode a document is converted by AI.")
         tri = {"auto": None, "true": True, "false": False}
-        found = ReadingOptions(keep_history=sending.keep_history, supersedes=sending.supersedes)
-        if sending.reading_options:
-            found = ReadingOptions(
-                doc_type=self.doc_type or "generic",
-                llm_convert=tri[self.llm_convert or "auto"],
-                validate_language=tri[self.validate_language or "auto"],
-                trusted=bool(self.trusted),
-                json_convert=self.json_convert is not False,
-                keep_history=sending.keep_history,
-                supersedes=sending.supersedes,
-            )
+        found = ReadingOptions(
+            doc_type=self.doc_type,
+            llm_convert=True if sending.advanced else tri[self.llm_convert or "auto"],
+            validate_language=tri[self.validate_language or "auto"],
+            trusted=bool(self.trusted),
+            json_convert=self.json_convert,
+            vectors=self.vectors is not False,
+            keep_history=sending.keep_history,
+            supersedes=sending.supersedes,
+        )
         return found if found.fields() else None
+
+
+def _no_ai(sending: documents.Sending, options: ReadingOptions | None) -> bool:
+    """Whether nothing of it may go to an AI provider: what is private goes to none unless its
+    owner asks for it, by having it read in Advanced mode or converted by AI."""
+    asked = sending.advanced or (options is not None and options.llm_convert is True)
+    return sending.private and not asked
 
 
 def _begun(
@@ -545,15 +547,16 @@ async def add_file(
     validate_language: Annotated[Tri | None, Form()] = None,
     trusted: Annotated[bool | None, Form()] = None,
     json_convert: Annotated[bool | None, Form()] = None,
+    vectors: Annotated[bool | None, Form()] = None,
 ) -> dict[str, Any]:
     """*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).
     *path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of
     the space, by its id, that this one replaces (a new version of it), whatever their names.
-    The rest: a shared space's options (:class:`Reading`)."""
+    The rest: how it is read (:class:`Reading`)."""
     try:
         reading = Reading(
             doc_type=doc_type, llm_convert=llm_convert, validate_language=validate_language,
-            trusted=trusted, json_convert=json_convert,
+            trusted=trusted, json_convert=json_convert, vectors=vectors,
         )  # fmt: skip
     except ValidationError as exc:
         known = "These options are not ones the knowledge base has."
@@ -568,6 +571,7 @@ async def add_file(
             documents.begin(
                 s, ask.access, space_id, name,
                 web=False, replace=replace, path=folders, mode=mode, replaces=replaces,
+                vectors=reading.vectors is not False,
             ),  # fmt: skip
         )
     )
@@ -588,9 +592,7 @@ async def _send_file(
             sending.id,
             name,
             file.file,
-            # What is private goes to no AI provider unless its owner asks for it: one who
-            # has a file read in Advanced mode does.
-            no_ai=sending.private and not sending.advanced,
+            no_ai=_no_ai(sending, options),
             actor=ask.caller.sub,
             reading=options,
         )
@@ -600,6 +602,8 @@ async def _send_file(
 class NewPage(Reading):
     url: str = Field(max_length=documents.URL_MAX)
     replace: bool = False
+    # advanced: once read, the page is read for entries too, as a file is.
+    mode: extracting.Mode = "basic"
 
 
 @router.post("/spaces/{space_id}/pages", status_code=202)
@@ -610,7 +614,11 @@ async def add_page(space_id: str, body: NewPage, ask: Asks) -> dict[str, Any]:
             s,
             ask,
             body,
-            documents.begin(s, ask.access, space_id, url, web=True, replace=body.replace),
+            documents.begin(
+                s, ask.access, space_id, url,
+                web=True, replace=body.replace, mode=body.mode,
+                vectors=body.vectors is not False,
+            ),  # fmt: skip
         )
     )
     send = _Send(ask, sending)
@@ -619,7 +627,7 @@ async def add_page(space_id: str, body: NewPage, ask: Asks) -> dict[str, Any]:
             sending.project,
             sending.id,
             url,
-            no_ai=sending.private,
+            no_ai=_no_ai(sending, options),
             actor=ask.caller.sub,
             reading=options,
         )
@@ -808,12 +816,13 @@ async def operator_add_file(
     validate_language: Annotated[Tri | None, Form()] = None,
     trusted: Annotated[bool | None, Form()] = None,
     json_convert: Annotated[bool | None, Form()] = None,
+    vectors: Annotated[bool | None, Form()] = None,
 ) -> dict[str, Any]:
     """*replace*: a file of the same name and folders here is replaced (a new version)."""
     return await add_file(
         space_id, ask, file, replace=replace, mode="basic", path=path, replaces=replaces,
         doc_type=doc_type, llm_convert=llm_convert, validate_language=validate_language,
-        trusted=trusted, json_convert=json_convert,
+        trusted=trusted, json_convert=json_convert, vectors=vectors,
     )  # fmt: skip
 
 

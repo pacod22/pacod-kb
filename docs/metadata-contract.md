@@ -39,10 +39,11 @@ untrusted input to a downstream model.
 | `targets` | – | Projects to search as one index, instead of one collection: `[{"project": "a"}, {"project": "b", "doc_ids": ["…"]}]`. Without `doc_ids` the whole project; with an empty list none of it. `[]` finds nothing. An unknown project is a 404. |
 | `rerank` | – | Override the `reranker_enabled` setting for this request. Takes effect only while the reranker is loaded; a request never loads it. |
 | `min_score` | – | 0–1: drop results whose reranker relevance is lower. Ignored when not reranked. |
+| `keyword` | true | False: the vector store alone, without keyword search and the reranker. A document indexed without vectors is not found. |
 
 Invalid input is a 422.
 
-**Response:** `{"results": [...], "reranked": bool, "score_kind": "rerank" | "rrf"}`
+**Response:** `{"results": [...], "reranked": bool, "score_kind": "rerank" | "rrf" | "vector"}`
 
 Each result holds:
 
@@ -59,6 +60,8 @@ Each result holds:
     0–1). It is comparable across queries, so a threshold such as `min_score` means something.
   - Otherwise it is the reciprocal-rank-fusion score (`rrf_score`, at most about 0.033). That
     value only orders one result list and is not comparable across queries.
+  - With `keyword` false it is the vector store's similarity of the chunk to the query
+    (`score_kind` `vector`); `rrf_score` is 0.
 - `rerank_score` is `null` when the request was not reranked. This happens when the reranker is
   off, still loading, or busy past `RERANK_GATE_TIMEOUT_MS`; search then keeps the fused order.
 - Before October 2026, `score` was always the RRF score.
@@ -126,6 +129,7 @@ database mode stores the same fields in `kb_documents`.
 | `source_uri` | Original URL or file path |
 | `source_sha256` | SHA-256 of the source bytes |
 | `external_id` | The caller's own name for the document, when it gave one |
+| `vectors` | `false` when it was ingested with `vectors=false` (`/ingest/file`, `/ingest/url`, `/ingest/urls`): its chunks are in the keyword index alone, never in the vector store, and every later indexing (reindex, rebuild) keeps it so; absent otherwise |
 | `doc_type` | Legal: `legal_code`, `regulation`, `directive`, `decision`, `circular`; content: `article`, `paper`, `report`, `document`, `guide`; general: `generic`, `web_page` |
 | `status` | `"ok"` \| `"review"` (quarantined by the content-security scan; never indexed) \| `"error"` |
 | `project` | The project (an isolated collection) the document belongs to |

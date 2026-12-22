@@ -146,6 +146,8 @@
 				<dd><span class="break">{doc.path}</span></dd>{/if}
 			{#if doc.mode === 'advanced'}<dt>Read</dt>
 				<dd>Advanced: also for entries</dd>{/if}
+			{#if doc.vectors === false}<dt>Search</dt>
+				<dd>Keyword search only: not in the vector store</dd>{/if}
 			<dt>Added</dt>
 			<dd>{doc.added_at.slice(0, 10)}{doc.added_by.name ? `, by ${doc.added_by.name}` : ''}</dd>
 		</dl>

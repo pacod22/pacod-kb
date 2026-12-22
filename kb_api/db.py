@@ -49,9 +49,11 @@ class Space(Base):
     for_agents: Mapped[bool] = mapped_column(default=False)
     # Its policy, which its curators set (kb_api/spaces.py set_policy); each kind starts with
     # its own (spaces.POLICIES). A replaced document's earlier versions kept; Advanced mode
-    # (documents read for entries); the shared projects' reading options offered.
+    # (documents read for entries).
     keep_history: Mapped[bool] = mapped_column(default=False)
     advanced: Mapped[bool] = mapped_column(default=True)
+    # Whether the shared projects' reading options were offered: kept, no longer used (every
+    # space offers them).
     reading_options: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[str]
     created_by: Mapped[str]
@@ -84,6 +86,8 @@ class Document(Base):
     # basic: read and kept for searches; advanced: then read for entries too (kb_api/extracting.py).
     mode: Mapped[str] = mapped_column(default="basic")
     path: Mapped[str] = mapped_column(default="")  # the folders it came from, as "a/b"
+    # False: indexed for keyword search alone, with nothing of it in the vector store.
+    vectors: Mapped[bool] = mapped_column(default=True)
 
 
 class Extraction(Base):
@@ -685,6 +689,10 @@ MIGRATIONS: list[list[str]] = [
         "ALTER TABLE spaces ADD COLUMN reading_options boolean NOT NULL DEFAULT false",
         "UPDATE spaces SET keep_history = true, advanced = false, reading_options = true"
         " WHERE kind = 'shared'",
+    ],
+    [
+        # A document indexed for keyword search alone, with no vectors (its sender's choice).
+        "ALTER TABLE documents ADD COLUMN vectors boolean NOT NULL DEFAULT true",
     ],
 ]
 

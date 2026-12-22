@@ -32,6 +32,7 @@
 							{#if d.title !== d.name || d.path}
 								<div class="small muted break">{d.path ? `${d.path}/` : ''}{d.name}</div>
 							{/if}
+							{#if d.vectors === false}<div class="small muted">Keyword search only</div>{/if}
 							{#if d.error}<div class="small text-danger break">{d.error}</div>{/if}
 						</td>
 						<td data-label="Status"><DocBadges status={d.status} read={d.read_for_entries} /></td>

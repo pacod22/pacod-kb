@@ -45,9 +45,10 @@ from kb_api.db import (
 from kb_api.fields import Definition, definition
 from kb_api.pipeline_client import Run
 from kb_api.reading_tools import (
+    DEFAULT_TOOLS,
     FINISH,
-    KB_TOOLS,
     SECOND_OPINION,
+    Near,
     Tools,
     Working,
     answer_text,
@@ -318,9 +319,12 @@ def take_turn(
     *,
     body: str,
     meant: dict[str, list[str]],
+    near: dict[str, list[Near]] | None = None,
 ) -> list[dict[str, Any]]:
     """What the model answered in a turn: its tools run, their answers kept for the next turn;
-    or, at the end, what it staged saved. The steps of the reading's run that say so."""
+    or, at the end, what it staged saved. The steps of the reading's run that say so. *meant*
+    and *near*: what searches of the pipeline found for the turn's find_entries and
+    search_passages, by query (asked before, outside the transaction)."""
     w, given = Working.of(x), settings_of(x)
     count(x, result)
     x.turns += 1
@@ -337,9 +341,9 @@ def take_turn(
         w.plan = said[:2000]
 
     here = _Reading(s, access, space, doc, x, w, given, body)
-    tools = Tools(s, access, space, w, given, body, meant)
+    tools = Tools(s, access, space, w, given, body, meant, near, doc.id)
     types = {t["key"]: t for t in w.types}
-    allowed = set(given.get("tools") or KB_TOOLS)
+    allowed = set(given.get("tools") or DEFAULT_TOOLS)
     answers: list[tuple[str, dict[str, Any]]] = []
     steps: list[dict[str, Any]] = []
     done = False
@@ -417,6 +421,8 @@ def _run(
         return tools.find_entries(str(args.get("query") or ""), args.get("type") or None)
     if name == "get_entry":
         return tools.get_entry(str(args.get("id") or ""))
+    if name == "search_passages":
+        return tools.search_passages(str(args.get("query") or ""))
     if name == "read_document":
         start, length = args.get("start"), args.get("length")
         return tools.read_document(
