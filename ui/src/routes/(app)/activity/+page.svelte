@@ -205,7 +205,9 @@
 											</span>{/if}
 									</td>
 									<td data-label="What"><a href={at(row.href)}>{row.title}</a></td>
-									<td data-label="Who" class="xs"><code class="small break">{row.who}</code></td>
+									<td data-label="Who" class="xs nowrap">
+										<code class="small" title={row.whoWhole}>{row.who}</code>
+									</td>
 									<td data-label="Steps" class="num">{row.steps}</td>
 									<td data-label="Tokens" class="num">{row.tokens}</td>
 									<td data-label="Cost" class="num">

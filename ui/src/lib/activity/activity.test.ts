@@ -1897,6 +1897,25 @@ describe('a run’s parts, as the templates drew them', () => {
 		for (const [started, text] of cases)
 			expect(activity.startedText(started || ''), JSON.stringify(started)).toBe(text);
 	});
+	it('shortens a person’s or an agent’s id in Who, the whole id kept for the hover', () => {
+		const person = 'usr_0123456789abcdef0123456789abcdef';
+		const agent = 'svc_fedcba9876543210fedcba9876543210';
+		const cases: [unknown, string, string | null][] = [
+			[{ actor: person }, 'usr_012345…', person],
+			[{ agent }, 'svc_fedcba…', agent],
+			[{ actor: person, agent }, 'svc_fedcba…', agent],
+			[{ actor: 'deleted-user' }, 'deleted-user', null],
+			[{ actor: 'usr_short' }, 'usr_short', null],
+			[{ actor: 'USR_0123456789abcdef' }, 'USR_0123456789abcdef', null],
+			[{ actor: 'usr_0123-456789abcdef' }, 'usr_0123-456789abcdef', null],
+			[{ actor: null }, '', null],
+			[{}, '', null]
+		];
+		for (const [run, who, whole] of cases) {
+			const row = activity.rowOf(run);
+			expect([row.who, row.whoWhole], JSON.stringify(run)).toEqual([who, whole]);
+		}
+	});
 });
 
 describe('what the templates drew of kb-api’s answers (Jinja’s own, part by part, where it did not raise)', () => {
