@@ -8,6 +8,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `vectors=false` on `/ingest/file`, `/ingest/url` and `/ingest/urls`: the document is indexed
+  for keyword search alone, with no vectors in the vector store (nothing is embedded). Its front
+  matter and manifest say `vectors: false`, which a reindex and a rebuild follow; ingesting it
+  again with the switch changed indexes it again, even when its content is the same.
+
 - kb-api `GET /v1/documents`, for kb's administrators: every space's documents, newest first,
   each with where it is (`where`: kind, name, organisation, a private space's owner) and whether
   they may open it (`may_read`); of a space they may not read, no path, error or reading.

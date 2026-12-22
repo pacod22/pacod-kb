@@ -126,6 +126,7 @@ database mode stores the same fields in `kb_documents`.
 | `source_uri` | Original URL or file path |
 | `source_sha256` | SHA-256 of the source bytes |
 | `external_id` | The caller's own name for the document, when it gave one |
+| `vectors` | `false` when it was ingested with `vectors=false` (`/ingest/file`, `/ingest/url`, `/ingest/urls`): its chunks are in the keyword index alone, never in the vector store, and every later indexing (reindex, rebuild) keeps it so; absent otherwise |
 | `doc_type` | Legal: `legal_code`, `regulation`, `directive`, `decision`, `circular`; content: `article`, `paper`, `report`, `document`, `guide`; general: `generic`, `web_page` |
 | `status` | `"ok"` \| `"review"` (quarantined by the content-security scan; never indexed) \| `"error"` |
 | `project` | The project (an isolated collection) the document belongs to |

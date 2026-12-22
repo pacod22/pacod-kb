@@ -203,6 +203,8 @@ class IngestUrlRequest(BaseModel):
     # With external_id: a changed document becomes a new version and the current one is
     # superseded (kept for as_of and include_historical), instead of being replaced.
     keep_history: bool = False
+    # False: indexed for keyword search alone, with no vectors in the vector store.
+    vectors: bool = True
 
     @model_validator(mode="after")
     def _external(self) -> IngestUrlRequest:
@@ -247,6 +249,7 @@ def _run_ingest_url(
             external_id=params.get("external_id"),
             attribution=_attribution(job_id, params),
             keep_history=bool(params.get("keep_history")),
+            vectors=params.get("vectors") is not False,
         )
         chunks = 0
         if not params["skip_index"]:
@@ -300,6 +303,7 @@ class IngestUrlsRequest(BaseModel):
     doc_type: str = "generic"
     source_version: str = ""
     skip_index: bool = False
+    vectors: bool = True
     llm_convert: bool | None = None
     validate_language: bool | None = None
     trusted: bool = False
@@ -344,6 +348,7 @@ def _run_ingest_urls(
                     project=params.get("project") or _runtime.get("active_project") or None,
                     public_only=bool(params.get("public_only", False)),
                     attribution=_attribution(job_id, params),
+                    vectors=params.get("vectors") is not False,
                 )
                 chunks = 0
                 if not params["skip_index"]:
@@ -443,6 +448,7 @@ def _run_ingest_file(
                 external_id=params.get("external_id"),
                 attribution=_attribution(job_id, params),
                 keep_history=bool(params.get("keep_history")),
+                vectors=params.get("vectors") is not False,
             )
             chunks = 0
             if not params["skip_index"]:
@@ -494,6 +500,7 @@ async def ingest_file(
     external_id: str | None = Form(None),
     no_ai: bool = Form(False),
     keep_history: bool = Form(False),
+    vectors: bool = Form(True),
 ) -> dict[str, str]:
     try:
         _check_external(external_id, project, supersedes, skip_index, keep_history)
@@ -528,6 +535,7 @@ async def ingest_file(
         "external_id": external_id,
         "no_ai": no_ai,
         "keep_history": keep_history,
+        "vectors": vectors,
     }
     params.update(await asyncio.to_thread(_named, params, request.app))
     job_id = _create_job("ingest_file", params)

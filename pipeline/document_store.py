@@ -519,7 +519,7 @@ def _session_scope(session_factory: Any) -> Iterator[Any]:
 
 # Optional manifest fields stored in KbDocument.extra (JSON) in database mode.
 _EXTRA_FIELDS = frozenset(
-    {"external_id", "meta_author", "meta_published_date", "meta_publication_venue"}
+    {"external_id", "meta_author", "meta_published_date", "meta_publication_venue", "vectors"}
 )
 
 

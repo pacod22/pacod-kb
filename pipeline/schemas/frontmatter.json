@@ -89,6 +89,10 @@
       "type": ["string", "null"],
       "description": "The caller's own name for the document, unique in its project"
     },
+    "vectors": {
+      "type": "boolean",
+      "description": "false: indexed for keyword search only, with no vectors in the vector store (absent: true)"
+    },
     "meta_author": {
       "type": ["string", "null"],
       "description": "Article author(s) extracted from HTML metadata (article doc_type only)"
