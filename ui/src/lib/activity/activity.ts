@@ -146,7 +146,10 @@ export interface Row {
 	kind: string;
 	level: boolean;
 	title: string;
+	/** Who ran it, a person's or an AI agent's id shortened (`shortId`). */
 	who: string;
+	/** The whole id, for the hover, where `who` shortened it; else null. */
+	whoWhole: string | null;
 	steps: string;
 	tokens: string;
 	cost: string | null;
@@ -167,17 +170,28 @@ export function runPath(id: unknown): string {
 	}
 }
 
-/** _runs.html's row. */
+/** A pacod-id id (`usr_`, `svc_` and 32 more) as the list shows it: its prefix and the first
+ * six after it, then `…`. Anything else (`deleted-user`, a short value) whole. Not as
+ * _runs.html drew it (the whole id): the one part of the row that departs from the template. */
+export function shortId(id: string): string {
+	const parts = /^([a-z]{2,8}_)([0-9A-Za-z]{12,})$/.exec(id);
+	return parts === null ? id : `${parts[1]}${parts[2].slice(0, 6)}…`;
+}
+
+/** _runs.html's row, the Who column's id shortened. */
 export function rowOf(run: unknown): Row {
 	const field = (key: string) => got(run, key, undefined);
 	const cost = costText(field('cost_usd'), 4);
+	const who = jinja.shown(or(field('agent'), field('actor'), ''));
+	const whoShort = shortId(who);
 	return {
 		href: runPath(field('id')),
 		started: startedText(field('started_at')),
 		kind: named(KINDS, field('kind')),
 		level: jinja.truthy(field('level')),
 		title: jinja.shown(or(field('title'), field('id'))),
-		who: jinja.shown(or(field('agent'), field('actor'), '')),
+		who: whoShort,
+		whoWhole: whoShort === who ? null : who,
 		steps: jinja.shown(field('steps')),
 		tokens: tokens(field('input_tokens'), field('output_tokens')),
 		cost: cost === null ? null : `${cost} ${jinja.shown(or(field('currency'), 'USD'))}`,
