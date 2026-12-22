@@ -261,6 +261,16 @@ NODE_TYPES: dict[str, NodeType] = {
             where="kb-api",
         ),
         NodeType(
+            "tool.search_passages",
+            "Searching documents by meaning",
+            "search_passages: the passages nearest in meaning to a text, from the vector store, "
+            "of the other documents and the entries in the same spaces as find_entries (an "
+            "entry's file only in a field shown to agents), with their similarity. It reads "
+            "more than entries: what those documents say. Off unless switched on.",
+            toggleable=True,
+            where="kb-api",
+        ),
+        NodeType(
             "tool.working_set",
             "Staging",
             "put_entry, link, drop, check and finish: what the agent stages is kept apart until "
@@ -310,6 +320,7 @@ TOOLS_OF: dict[str, tuple[str, ...]] = {
     "tool.find_in_document": ("find_in_document",),
     "tool.find_entries": ("find_entries",),
     "tool.get_entry": ("get_entry",),
+    "tool.search_passages": ("search_passages",),
     "tool.working_set": ("put_entry", "link", "drop", "check", "finish"),
     "tool.second_opinion": ("second_opinion",),
 }
@@ -331,6 +342,8 @@ SLOTS: tuple[Slot, ...] = (
     Slot("find_text", "tool.find_in_document", False),
     Slot("find", "tool.find_entries", False),
     Slot("get", "tool.get_entry", False),
+    # Off unless switched on: versions published before it do not gain it, nor its searches.
+    Slot("passages", "tool.search_passages", False, default_on=False),
     Slot("working", "tool.working_set", True),
     Slot("review", "tool.second_opinion", False),
     Slot("decisions", "policy.decisions", True),

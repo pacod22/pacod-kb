@@ -7,7 +7,9 @@ holds what may not be left to it:
 - **What it may look at**: the document, and the entries of the document's space and of the
   spaces above it that whoever had it read may read (:func:`scope`), only their fields meant for
   agents. It never sees an entry of a narrower space, nor one it would have to be told of by a
-  link from an entry it may see.
+  link from an entry it may see. With search_passages on, also passages of the other documents
+  of these spaces (:func:`searchable`): an entry's file only in a field meant for agents, and
+  nothing the security scan holds back.
 - **What it stages** is a working set (:class:`Working`), saved once, at the end
   (kb_api/reading_save.py). The tools that stage say at once what saving would make of it.
 """
@@ -26,14 +28,15 @@ from sqlalchemy.orm import Session
 
 from kb_api import entries, sharing
 from kb_api.access import Access
-from kb_api.db import Entry, EntryLink, Extraction, Space
+from kb_api.db import Document, Entry, EntryLink, EntryType, Extraction, Space
 from kb_api.fields import ELSEWHERE, Definition, FieldDef, definition, fold, plain
 
-SECOND_OPINION, FINISH = "second_opinion", "finish"
+SECOND_OPINION, FINISH, SEARCH_PASSAGES = "second_opinion", "finish", "search_passages"
 # The tools of a version (pipeline/agents/registry.py) that kb-api runs.
 KB_TOOLS = (
     "find_entries",
     "get_entry",
+    SEARCH_PASSAGES,
     "read_document",
     "find_in_document",
     "put_entry",
@@ -48,6 +51,7 @@ TEXT_MAX = 50_000  # characters of a staged value
 SHORT_MAX = 2000  # of a quote, a reason, a summary
 HIT_CHARS = 300  # of an entry found, its values in brief
 PASSAGES_MAX, PASSAGE_CHARS = 20, 400
+NEAR_CHARS = 1200  # of a passage search_passages found
 ANSWER_MAX = 30_000  # characters of one tool's answer, as the reader is told it
 _OPEN, _CLOSE = "<<UNTRUSTED_DOCUMENT_DATA>>", "<<END_UNTRUSTED_DOCUMENT_DATA>>"
 _FORGED_OPEN = re.compile(r"<<\s*untrusted[\s_]*document[\s_]*data\s*>>", re.IGNORECASE)
@@ -69,6 +73,67 @@ def scope(s: Session, access: Access, space: Space) -> list[Space]:
 def for_agents(of: Definition, space_kind: str) -> list[FieldDef]:
     """The fields of an entry that agents are shown."""
     return [f for f in of.here(space_kind) if f.shown_to == "agents"]
+
+
+@dataclass(frozen=True)
+class Near:
+    """A passage a search of the vector store found: of an ``entry`` or a ``document`` (kb's
+    id), its text and its similarity to what was asked."""
+
+    kind: str
+    item_id: str
+    text: str
+    similarity: float
+
+
+def searchable(
+    s: Session, access: Access, space: Space, document_id: str
+) -> dict[str, dict[str, tuple[str, str]]]:
+    """What search_passages searches, as the pipeline names it: project -> its doc id -> (kind,
+    kb's id). The entries of the reading's scope that the security scan lets through, and its
+    documents but the one read: of an entry's files only those of a field meant for agents."""
+    out: dict[str, dict[str, tuple[str, str]]] = {}
+    for there in scope(s, access, space):
+        if not there.project_made:
+            continue
+        ids = out.setdefault(there.project, {})
+        rows = s.scalars(
+            select(Entry).where(
+                Entry.space_id == there.id, Entry.status == "active", Entry.doc_id != ""
+            )
+        )
+        kinds: dict[str, Definition] = {}
+        shown: dict[str, Entry] = {}
+        for entry in rows:
+            if not entry.held:
+                ids[entry.doc_id] = ("entry", entry.id)
+                shown[entry.id] = entry
+        docs = s.scalars(
+            select(Document).where(
+                Document.space_id == there.id, Document.status == "ok", Document.doc_id != ""
+            )
+        )
+        for doc in docs:
+            if doc.id == document_id:
+                continue
+            if doc.entry_id is not None:
+                owner = shown.get(doc.entry_id)
+                if owner is None:
+                    continue
+                if owner.type_id not in kinds:
+                    kinds[owner.type_id] = definition(
+                        s.get_one(EntryType, owner.type_id).definition
+                    )
+                if not _file_for_agents(kinds[owner.type_id], there.kind, doc.field):
+                    continue
+            ids[doc.doc_id] = ("document", doc.id)
+        if not ids:
+            del out[there.project]
+    return out
+
+
+def _file_for_agents(of: Definition, space_kind: str, key: str | None) -> bool:
+    return any(f.key == key and f.kind == "file" for f in for_agents(of, space_kind))
 
 
 # ---- the document --------------------------------------------------------------------------
@@ -229,6 +294,14 @@ def definitions(types: list[dict[str, Any]]) -> list[dict[str, Any]]:
             {"id": _text("The entry's id, as find_entries gave it.")},
         ),
         _tool(
+            SEARCH_PASSAGES,
+            "The passages nearest in meaning to a text, of the other documents and the entries "
+            "in this space and the spaces above it, each with its similarity (higher is nearer) "
+            "and what it is of: what the knowledge base already says of something. Not this "
+            "document: read_document and find_in_document read it.",
+            {"query": _text("What the passages should be about, in a few words.")},
+        ),
+        _tool(
             "read_document",
             "Read a part of the document, from a position (its first characters were given "
             "at the start).",
@@ -314,9 +387,12 @@ class Tools:
         agent: dict[str, Any],
         body: str,
         meant: dict[str, list[str]],
+        near: dict[str, list[Near]] | None = None,
+        document_id: str = "",
     ) -> None:
         self.s, self.access, self.space = s, access, space
         self.working, self.agent, self.body, self.meant = working, agent, body, meant
+        self.near, self.document_id = near or {}, document_id
         self.reader = entries.Reader(s, access)
         self.scope = scope(s, access, space)
         self.in_scope = {x.id: x for x in self.scope}
@@ -384,6 +460,45 @@ class Tools:
                 found[meant.id] = self.hit(meant, "meaning")
         hits = list(found.values())[:limit]
         return {"found": hits} if hits else {"found": [], "note": "Nothing like it is there."}
+
+    def search_passages(self, query: str) -> dict[str, Any]:
+        query, limit = query.strip(), int(self.agent.get("find_limit") or 10)
+        if not query:
+            return {"error": "Say what to look for."}
+        found = []
+        for near in self.near.get(query, []):
+            of = self._near_of(near)
+            if of is not None:
+                similarity, passage = round(near.similarity, 4), near.text[:NEAR_CHARS]
+                found.append({"of": of, "similarity": similarity, "passage": passage})
+            if len(found) == limit:
+                break
+        if not found:
+            return {"found": 0, "note": "Nothing near it in meaning is there."}
+        return {"found": len(found), "passages": fenced(json.dumps(found, ensure_ascii=False))}
+
+    def _near_of(self, near: Near) -> dict[str, str] | None:
+        """What a passage is of, if the reader may still look at it."""
+        if near.kind == "entry":
+            entry = self.visible(near.item_id)
+            if entry is None or entry.held:
+                return None
+            return {**self._named(entry), "where": self.where(entry)}
+        doc = self.s.get(Document, near.item_id)
+        if doc is None or doc.id == self.document_id or doc.status != "ok":
+            return None
+        there = self.in_scope.get(doc.space_id)
+        if there is None:
+            return None
+        if doc.entry_id is not None:
+            entry = self.visible(doc.entry_id)
+            if entry is None or entry.held:
+                return None
+            _, of, kind = self._of(entry)
+            if not _file_for_agents(of, kind, doc.field):
+                return None
+        where = "here" if there.id == self.space.id else f"the {there.kind} space “{there.name}”"
+        return {"document": doc.id, "name": doc.title or doc.name, "where": where}
 
     def get_entry(self, entry_id: str) -> dict[str, Any]:
         entry = self.visible(entry_id)
