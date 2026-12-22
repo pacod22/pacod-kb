@@ -130,7 +130,7 @@ def test_what_is_announced(
     assert set(broker.there) == {"Knowledge of Acme", "Our terms"}
     tools, terms = broker.there["Knowledge of Acme"], broker.there["Our terms"]
     assert (tools["kind"], tools["key"]) == ("mcp_server", f"{ORG}/mcp")
-    assert len(tools["capabilities"]["mcp_tools"]) == 6
+    assert len(tools["capabilities"]["mcp_tools"]) == 7
     assert (terms["kind"], terms["key"], terms["name"]) == ("dataset", f"{ORG}/{made}", made)
     assert terms["summary"] == "Words we use."
     assert "Holds: Documents; Wählers" in terms["description"]
@@ -202,7 +202,7 @@ def test_what_a_shared_space_publishes_is_announced_to_everyone_signed_in(
     }
     tools, rules = broker.there["Shared knowledge base"], broker.there["Common rules"]
     assert tools["kind"] == "mcp_server" and rules["kind"] == "dataset"
-    assert len(tools["capabilities"]["mcp_tools"]) == 6
+    assert len(tools["capabilities"]["mcp_tools"]) == 7
     assert f"From: Shared knowledge base / {space.name}" in rules["description"]
     assert "Holds: Documents; " in rules["description"]
     for resource in (tools, rules):
