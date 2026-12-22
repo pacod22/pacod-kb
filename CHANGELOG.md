@@ -8,6 +8,16 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- kb-api: every space offers the reading options (document type, conversion, language check,
+  JSON conversion, skipping the security scan for kb's editors), in Basic and Advanced mode
+  alike, and `vectors` (false: the document is indexed for keyword search alone, nothing of it
+  in the vector store; documents show `vectors`). Web pages can be read in Advanced mode
+  (`mode` on `POST /v1/spaces/{id}/pages`). In Advanced mode a document is converted by AI:
+  `llm_convert=false` is refused (`ai_needed`). A private space's document goes to an AI provider
+  when its owner chooses AI conversion, as in Advanced mode; with Auto it still goes to none.
+  The space policy's `reading_options` switch is gone (`PATCH …/policy` refuses it; the column
+  stays, unused).
+
 - `vectors=false` on `/ingest/file`, `/ingest/url` and `/ingest/urls`: the document is indexed
   for keyword search alone, with no vectors in the vector store (nothing is embedded). Its front
   matter and manifest say `vectors: false`, which a reindex and a rebuild follow; ingesting it

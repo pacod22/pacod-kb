@@ -182,14 +182,15 @@ def test_a_watched_page_is_read_again(shared: Levels, pages: dict[str, bytes]) -
     assert _manifests(shared)[first]["valid_until"] is not None
 
 
-def test_the_spaces_policy_holds_for_the_tools(shared: Levels) -> None:
+def test_the_reading_options_and_the_spaces_policy_hold_for_the_tools(shared: Levels) -> None:
     space = _space(shared)
-    admin = shared.person("admin", "kb.admin")
-    admin.ok("PATCH", f"/v1/spaces/{space.id}/policy", json={"reading_options": False})
     path = f"/v1/operator/spaces/{space.id}/documents"
     r = tool(shared, "POST", path, data={"doc_type": "note"}, **_file("Typed."))
-    assert (r.status_code, r.json()["error"]["code"]) == (422, "not_here")
-    # The scan may be skipped where the options are offered, as a kb administrator may.
-    admin.ok("PATCH", f"/v1/spaces/{space.id}/policy", json={"reading_options": True})
-    r = tool(shared, "POST", path, data={"trusted": "true"}, **_file("Trusted."))
     assert r.status_code == 202, r.text
+    # The scan may be skipped, as a kb administrator may.
+    r = tool(shared, "POST", path, data={"trusted": "true"}, **_file("Trusted.", "t.md"))
+    assert r.status_code == 202, r.text
+    # Advanced mode is the space's policy, which a shared space starts without.
+    pages = f"/v1/operator/spaces/{space.id}/pages"
+    r = tool(shared, "POST", pages, json={"url": "https://example.com/", "mode": "advanced"})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "not_here")

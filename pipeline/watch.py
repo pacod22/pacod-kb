@@ -11,7 +11,7 @@ watch.json::
 
     [{"url": "https://example.com/policy", "doc_type": "web_page", "label": "Policy"}]
 
-``doc_type`` is sent where the space's policy offers the reading options.
+``doc_type`` is sent with each (every space offers the reading options).
 """
 
 from __future__ import annotations
@@ -49,7 +49,6 @@ def watch_sources(
         return []
     sources: list[dict[str, Any]] = json.loads(watch_file.read_text(encoding="utf-8"))
     space = kb.space_of(project)
-    offered = bool(space.get("reading_options"))
     before = {str(d["id"]): str(d.get("doc_id") or "") for d in kb.documents(space["id"])}
 
     results: list[dict[str, Any]] = []
@@ -59,7 +58,7 @@ def watch_sources(
     for idx, entry in enumerate(sources, start=1):
         url: str = entry["url"]
         label: str = entry.get("label", url)
-        options = {"doc_type": entry.get("doc_type", "web_page")} if offered else {}
+        options = {"doc_type": entry.get("doc_type", "web_page")}
         logger.info("Checking %s (%s)", label, url)
         try:
             taken = kb.add_page(space["id"], url, replace=True, options=options)

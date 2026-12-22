@@ -177,6 +177,17 @@
         }
        ],
        "title": "Validate Language"
+      },
+      "vectors": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Vectors"
       }
      },
      "required": [
@@ -273,6 +284,17 @@
         }
        ],
        "title": "Validate Language"
+      },
+      "vectors": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Vectors"
       }
      },
      "required": [
@@ -662,6 +684,15 @@
        ],
        "title": "Llm Convert"
       },
+      "mode": {
+       "default": "basic",
+       "enum": [
+        "basic",
+        "advanced"
+       ],
+       "title": "Mode",
+       "type": "string"
+      },
       "replace": {
        "default": false,
        "title": "Replace",
@@ -698,6 +729,17 @@
         }
        ],
        "title": "Validate Language"
+      },
+      "vectors": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Vectors"
       }
      },
      "required": [
@@ -777,17 +819,6 @@
         }
        ],
        "title": "Keep History"
-      },
-      "reading_options": {
-       "anyOf": [
-        {
-         "type": "boolean"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Reading Options"
       }
      },
      "title": "Policy",
@@ -4828,7 +4859,7 @@
      "summary": "List Documents"
     },
     "post": {
-     "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of\nthe space, by its id, that this one replaces (a new version of it), whatever their names.\nThe rest: a shared space's options (:class:`Reading`).",
+     "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of\nthe space, by its id, that this one replaces (a new version of it), whatever their names.\nThe rest: how it is read (:class:`Reading`).",
      "operationId": "add_file_v1_spaces__space_id__documents_post",
      "parameters": [
       {

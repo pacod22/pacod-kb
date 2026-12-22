@@ -162,7 +162,7 @@ export interface paths {
          * @description *mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).
          *     *path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of
          *     the space, by its id, that this one replaces (a new version of it), whatever their names.
-         *     The rest: a shared space's options (:class:`Reading`).
+         *     The rest: how it is read (:class:`Reading`).
          */
         post: operations["add_file_v1_spaces__space_id__documents_post"];
         delete?: never;
@@ -1375,6 +1375,8 @@ export interface components {
             trusted?: boolean | null;
             /** Json Convert */
             json_convert?: boolean | null;
+            /** Vectors */
+            vectors?: boolean | null;
         };
         /** Body_operator_add_file_v1_operator_spaces__space_id__documents_post */
         Body_operator_add_file_v1_operator_spaces__space_id__documents_post: {
@@ -1405,6 +1407,8 @@ export interface components {
             trusted?: boolean | null;
             /** Json Convert */
             json_convert?: boolean | null;
+            /** Vectors */
+            vectors?: boolean | null;
         };
         /** Changed */
         Changed: {
@@ -1592,6 +1596,8 @@ export interface components {
             trusted?: boolean | null;
             /** Json Convert */
             json_convert?: boolean | null;
+            /** Vectors */
+            vectors?: boolean | null;
             /** Url */
             url: string;
             /**
@@ -1599,6 +1605,12 @@ export interface components {
              * @default false
              */
             replace?: boolean;
+            /**
+             * Mode
+             * @default basic
+             * @enum {string}
+             */
+            mode?: "basic" | "advanced";
         };
         /** NewProposal */
         NewProposal: {
@@ -1631,8 +1643,6 @@ export interface components {
             keep_history?: boolean | null;
             /** Advanced */
             advanced?: boolean | null;
-            /** Reading Options */
-            reading_options?: boolean | null;
         };
         /** Recovery */
         Recovery: {

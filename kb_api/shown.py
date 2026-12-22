@@ -63,6 +63,7 @@ def document(
         "title": doc.title or doc.name,
         "web": doc.web,
         "mode": doc.mode,
+        "vectors": doc.vectors,  # False: found by its words alone, not by meaning
         "status": doc.status,
         "error": doc.error,
         "added_at": doc.added_at,

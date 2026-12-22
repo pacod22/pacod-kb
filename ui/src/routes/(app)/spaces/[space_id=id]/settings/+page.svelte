@@ -16,7 +16,7 @@
 	const renamable = $derived(
 		place.kind === 'organisation' ? place.idAdmin : place.kind === 'workspace'
 	);
-	const SWITCHES: ['keep_history' | 'advanced' | 'reading_options', string, string][] = [
+	const SWITCHES: ['keep_history' | 'advanced', string, string][] = [
 		[
 			'keep_history',
 			'Keep earlier versions',
@@ -26,11 +26,6 @@
 			'advanced',
 			'Advanced mode',
 			'Documents may be read for entries by an AI model, of this space’s types.'
-		],
-		[
-			'reading_options',
-			'Reading options',
-			'Its forms offer the document type, conversion, language check and JSON handling (and, to kb’s editors, skipping the security scan).'
 		]
 	];
 </script>

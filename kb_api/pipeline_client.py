@@ -28,9 +28,9 @@ _RECORD_SECS = 3.0
 
 @dataclass(frozen=True)
 class ReadingOptions:
-    """How the pipeline reads a document beyond its defaults, as the space's policy has it: the
-    shared projects' options (where it offers them), a replaced one's history kept, and a
-    document of no name the first version takes the place of (*supersedes*)."""
+    """How the pipeline reads a document beyond its defaults: the options its sender chose, a
+    replaced one's history kept (as the space's policy has it), and a document of no name the
+    first version takes the place of (*supersedes*)."""
 
     doc_type: str | None = None
     llm_convert: bool | None = None
@@ -39,9 +39,12 @@ class ReadingOptions:
     json_convert: bool | None = None
     keep_history: bool = False
     supersedes: str = ""
+    vectors: bool = True  # False: indexed for keyword search alone, with no vectors
 
     def fields(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
+        if not self.vectors:
+            out["vectors"] = False
         if self.keep_history:
             out["keep_history"] = True
         if self.doc_type is not None:

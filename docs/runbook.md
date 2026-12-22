@@ -270,8 +270,9 @@ Supported languages: `en`, `de`, `bg`, `ru`, `sr`, `mk`, `hr`, `sl` (others are 
 undetectable language is accepted as `unknown` with a warning).
 
 **Advanced mode** (Ingest with a space as Where whose [policy](levels.md#a-spaces-policy) has
-it, or `mode=advanced` on kb-api's `POST /v1/spaces/{id}/documents`) reads a file for entries
-after it has been ingested
+it, or `mode=advanced` on kb-api's `POST /v1/spaces/{id}/documents` and `/pages`) converts a
+document by AI (`llm_convert` cannot be `false` there; without an AI gateway the deterministic
+parse is kept) and reads it for entries after it has been ingested
 ([entries.md](entries.md#reading-documents-for-entries)). The reader is an agent: kb-api's worker
 runs its loop, its tools on entries, its decisions and its budget, and has each turn of the model
 done by the pipeline as a short job `reading_turn` (`POST /reading/turn`, levels key only), on a

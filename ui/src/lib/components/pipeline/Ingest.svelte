@@ -314,7 +314,7 @@
 						</label>
 					</div>
 				{/if}
-				{#if policy.reading_options}{@render readingOptions('space-files')}{/if}
+				{@render readingOptions('space-files')}
 				{#if policy.advanced}
 					<div class="stack-sm" role="radiogroup" aria-label="How to read them">
 						<label class="check">
@@ -359,7 +359,7 @@
 			</form>
 			{#if !replacing}
 				<form method="post" action={at(`/spaces/${place.id}/pages`)} class="stack">
-					{#if policy.reading_options}{@render readingOptions('space-page')}{/if}
+					{@render readingOptions('space-page')}
 					<div class="field">
 						<label for="space-pages">Web pages</label>
 						<textarea

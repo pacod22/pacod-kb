@@ -30,11 +30,7 @@ export const actions: Actions = {
 		const answer = await attempt(
 			kbOf(locals).PATCH('/v1/spaces/{space_id}/policy', {
 				params: { path: { space_id: params.space_id } },
-				body: {
-					keep_history: ticked('keep_history'),
-					advanced: ticked('advanced'),
-					reading_options: ticked('reading_options')
-				}
+				body: { keep_history: ticked('keep_history'), advanced: ticked('advanced') }
 			})
 		);
 		if (!answer.ok) return fail(answer.status, answer.refused);

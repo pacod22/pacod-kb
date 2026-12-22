@@ -47,9 +47,14 @@ Documents are added in one place, **Ingest**, always to a space and through kb-a
 person: its **Where** offers every space the person may add to, the shared projects' among them
 for kb's editors (the active project's chosen for them first). A space's **Documents** tab lists
 what is in it, and its **Add documents** opens Ingest with the space chosen. Into a space go
-files, a folder with everything in it, or web pages, one address a line, in Basic or Advanced
-mode ([entries.md](entries.md#reading-documents-for-entries)), with the shared projects' reading
-options, as the space's [policy](#a-spaces-policy) has it. A file's **New version** (on its
+files, a folder with everything in it, and web pages, one address a line, in one form, in Basic
+mode (converted and indexed for searches) or, where the space's [policy](#a-spaces-policy) has
+it, Advanced mode (then also read for entries of the space's types:
+[entries.md](entries.md#reading-documents-for-entries)). Every space offers the same reading
+options in both modes: document type, conversion (Auto, Deterministic or AI; in Advanced mode
+always AI), the security scan (skipped by kb's editors alone), the language check, JSON
+conversion, and whether the documents go into the vector store (off, they are indexed for
+keyword search alone, and a search by meaning never finds them). A file's **New version** (on its
 page) replaces that file whatever the new one's name; it keeps its own name and folders. No one
 but kb-api writes a document to the pipeline: kb-ui sends people's, and the operator's tools
 (the CLI, the dropzone, URL watches) send theirs to a shared project's space
@@ -82,7 +87,7 @@ as the operator's maintenance. (Phases 1 to 5 of pacod-main's `proposals/pacod-k
 
 ## A space's policy
 
-Each space has three switches, on its page **Settings**, which its curators set: an
+Each space has two switches, on its page **Settings**, which its curators set: an
 organisation's and a workspace's curators, kb's `admin`s for a shared space
 (`PATCH /v1/spaces/{id}/policy`). A private space has no curator and keeps its kind's.
 
@@ -90,10 +95,10 @@ organisation's and a workspace's curators, kb's `admin`s for a shared space
 |---|---|---|---|
 | keep history | a replaced document becomes a new version, and the one before stays for `as_of` and `include_historical` ([metadata-contract.md](metadata-contract.md#document-ids)); off, it is replaced in place | on | off |
 | Advanced | documents are read for entries, in Ingest's Advanced mode and from a document's page | off | on |
-| reading options | Ingest offers the shared projects' options: document type, conversion, language check, JSON conversion | on | off |
 
 Skipping the security scan is kb's `editor`s' and `admin`s' alone, in any space, whatever the
-policy. Files of entries are sent as the policy says too.
+policy. Files of entries are sent as the policy says too. (A third switch, whether Ingest offered
+the reading options, is gone: every space offers them.)
 
 ## Roles
 
@@ -175,13 +180,15 @@ kb cannot know of them, so ask.
 Everyone with a role in an organisation, or in one of its workspaces, has one there. kb's
 administrators see the names of its documents in their list of every space's
 ([above](#adding-documents-and-the-list-of-them)), not what they hold. What is in
-it is sent to no AI provider, neither to convert it nor for the security scan. Its owner alone can
+it is sent to no AI provider, neither to convert it nor for the security scan, unless its owner
+asks for it: by choosing AI conversion, or Advanced mode, for what they add. Its owner alone can
 let the AI agents that work for them read it, which does send what they read to the agents' provider
 ([agents.md](agents.md#private-spaces)). And a file they add in Advanced mode, or read for entries
 later, goes to the AI provider to be read for entries ([entries.md](entries.md#reading-documents-for-entries)),
 and so does what the reader looks up while it reads: entries of the private space itself, of its
 organisation and of the workspaces its owner reads, with their fields for agents alone (a field
-for colleagues or for the owner is never sent). Basic mode sends nothing. A reading of a document
+for colleagues or for the owner is never sent). Basic mode with Auto or Deterministic conversion
+sends nothing. A reading of a document
 in a workspace or an organisation looks up nothing in anyone's private space. What the AI is sent
 and answers then, and what agents ask and are given, is kept in kb's log for kb's administrators
 ([below](#how-the-pipeline-keeps-levels-apart)).
@@ -209,7 +216,7 @@ through kb-api too, at its `/v1/operator/…` routes, with kb-api's operator key
 holds the key and kb-api checks it; `make setup` makes it. A request with it is the tool: in the
 shared spaces alone (never an organisation's, a workspace's or a private space) it lists, adds,
 replaces and erases documents as kb's administrators may, in Basic mode, as the space's
-[policy](#a-spaces-policy) says (its history and its reading options). It signs nobody in and
+[policy](#a-spaces-policy) says (its history), with the reading options. It signs nobody in and
 reaches no other route. What a tool adds names it as who added it: `op_cli`, `op_dropzone` or
 `op_watch` (shown as The operator's CLI, The dropzone, A URL watch).
 

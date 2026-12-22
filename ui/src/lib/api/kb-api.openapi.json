@@ -595,7 +595,7 @@
       },
       "post": {
         "summary": "Add File",
-        "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of\nthe space, by its id, that this one replaces (a new version of it), whatever their names.\nThe rest: a shared space's options (:class:`Reading`).",
+        "description": "*mode* ``advanced``: once read, the file is read for entries too (kb_api/extracting.py).\n*path*: the folders it came from, as a picked folder's path of it. *replaces*: a file of\nthe space, by its id, that this one replaces (a new version of it), whatever their names.\nThe rest: how it is read (:class:`Reading`).",
         "operationId": "add_file_v1_spaces__space_id__documents_post",
         "parameters": [
           {
@@ -5764,6 +5764,17 @@
               }
             ],
             "title": "Json Convert"
+          },
+          "vectors": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vectors"
           }
         },
         "type": "object",
@@ -5860,6 +5871,17 @@
               }
             ],
             "title": "Json Convert"
+          },
+          "vectors": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vectors"
           }
         },
         "type": "object",
@@ -6276,6 +6298,17 @@
             ],
             "title": "Json Convert"
           },
+          "vectors": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vectors"
+          },
           "url": {
             "type": "string",
             "maxLength": 2000,
@@ -6285,6 +6318,15 @@
             "type": "boolean",
             "title": "Replace",
             "default": false
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "basic",
+              "advanced"
+            ],
+            "title": "Mode",
+            "default": "basic"
           }
         },
         "type": "object",
@@ -6362,17 +6404,6 @@
               }
             ],
             "title": "Advanced"
-          },
-          "reading_options": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reading Options"
           }
         },
         "additionalProperties": false,

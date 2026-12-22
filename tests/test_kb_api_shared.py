@@ -531,19 +531,20 @@ def test_what_failed_stays_for_its_owner_to_see(shared: Levels) -> None:
     assert list(rows) == ["broken.pdf"] and rows["broken.pdf"].status == "failed"
 
 
-def test_the_shared_options_are_the_shared_spaces_alone(shared: Levels) -> None:
+def test_the_shared_options_are_every_spaces_but_the_scan_kbs_editors(shared: Levels) -> None:
     shared.add_organisation()
     member = shared.person("member", "kb.org_member", *shared.at())
     editor = shared.person("editor", "kb.editor")
     own = member.private()
     r = member.add(own, "Mine.", name="mine.md", doc_type="note")
-    assert r.status_code == 422 and r.json()["error"]["code"] == "not_here", r.text
+    assert r.status_code == 202, r.text
     r = member.post(f"/v1/spaces/{own}/pages", {"url": "https://example.com/", "trusted": True})
-    assert r.status_code == 422, r.text
+    assert r.status_code == 403 and r.json()["error"]["code"] == "not_allowed", r.text
     space = _space(shared, "alpha")
     assert editor.add(space.id, "x", name="x.md", llm_convert="maybe").status_code == 422
     shared.settle()
-    assert not [d for d in shared.rows(Document) if d.name in ("mine.md", "x.md")]
+    names = [d.name for d in shared.rows(Document)]
+    assert "mine.md" in names and "x.md" not in names and "https://example.com/" not in names
 
 
 def test_a_document_being_replaced_is_not_taken_in_twice(

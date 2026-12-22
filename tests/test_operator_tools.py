@@ -221,15 +221,11 @@ def test_watched_pages_are_read_again_through_kb_api(
     assert len({d["id"] for d in _in_space(shared).values()}) == 2
 
 
-def test_a_watch_follows_the_spaces_policy_and_says_what_failed(
+def test_a_watch_says_what_failed(
     shared: Levels, web: dict[str, str], tmp_path: Path
 ) -> None:
-    admin = shared.person("admin", "kb.admin")
-    space = kb(shared, "watch").space_of("alpha")
-    admin.ok("PATCH", f"/v1/spaces/{space['id']}/policy", json={"reading_options": False})
     wf = _watch_file(tmp_path, "https://example.com/policy", "ftp://example.com/file")
     results = watch_sources(wf, kb(shared, "watch"), "alpha", within=60.0)
-    # Without the options its doc_type is not sent, so kb-api takes the page.
     assert [r["status"] for r in results] == ["new", "error"]
     assert results[1]["error"] == "That is not a web address."
 

@@ -149,7 +149,8 @@ def test_spaces_from_before_their_policy_keep_what_their_kind_did(
 ) -> None:
     """A shared space kept history, offered the reading options and no Advanced mode; the others
     the other way round (pacod-main proposals/pacod-kb.md, phase 5)."""
-    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:-1])
+    before = next(i for i, step in enumerate(MIGRATIONS) if "reading_options" in str(step))
+    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:before])
     database.migrate()
     with database.session() as s:
         s.execute(OLD_SPACE)
