@@ -36,6 +36,10 @@ const OPEN_TO_PEOPLE = new Set(
 	['/pipeline/ingest', '/pipeline/documents', '/pipeline/documents/spaces'].map((p) => BASE + p)
 );
 
+/** Ingest's one form, posted: a space's people add through it, and kb-api decides. The Python
+ * UI's form here was the shared project's, an editor's (web-routes.json). */
+const OPEN_POSTS = new Set([BASE + '/pipeline/ingest']);
+
 /** Searches, posted: they change nothing, so a viewer may. */
 const READ_ONLY_POSTS = [
 	new RegExp(`^${BASE}/pipeline/query$`),
@@ -59,6 +63,7 @@ export function needOf(method: string, path: string): Need {
 	if (!ROLE_AREAS.some((area) => under(path, area))) return 'person';
 	const reads = READS.has(method) || READ_ONLY_POSTS.some((p) => p.test(path));
 	if (reads && OPEN_TO_PEOPLE.has(path)) return 'person';
+	if (!reads && OPEN_POSTS.has(path)) return 'person';
 	return reads ? 'viewer' : 'editor';
 }
 

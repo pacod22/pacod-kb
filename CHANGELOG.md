@@ -186,6 +186,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- kb-ui's Ingest is one form for every space, private ones too: files, a folder and web pages
+  together, with the same reading options in Basic and Advanced mode (Advanced: conversion by
+  AI alone), and a box "Index in the vector store" (unticked: keyword search alone). It posts
+  to `/kb/pipeline/ingest?where=<space>`, open to anyone who may add to a space (kb-api
+  decides); a space's addresses of old (`/kb/spaces/<id>/files`, `/pages`) send the browser
+  there, and no form is drawn at them. Documents kept out of the vector store say "Keyword
+  search only". A space's Settings no longer have the reading options' switch.
+
 - **The operator's tools add through kb-api** (docs/levels.md, The operator's tools): `kb ingest`,
   the dropzone and URL watches send to kb-api's `/v1/operator/…` routes with its operator key
   `KB_OPERATOR_SECRET` (`make setup` makes it; kb-pipeline holds it, kb-api checks it), into a

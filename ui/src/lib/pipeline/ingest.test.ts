@@ -136,6 +136,40 @@ describe('the shared forms, as the Python UI read them', () => {
 	});
 });
 
+describe('the reading options, as the one form sends them', () => {
+	const of = (fields: Record<string, string>, mode?: 'basic' | 'advanced') =>
+		ingest.readingOptionsOf((name) => fields[name] ?? '', mode);
+
+	it('are what was chosen, and nothing of what was not', () => {
+		expect(of({})).toEqual({});
+		expect(
+			of({
+				doc_type: 'report',
+				llm_convert: 'TRUE',
+				validate_language: 'auto',
+				trusted: 'auto',
+				json_convert: 'off',
+				vectors: 'false'
+			})
+		).toEqual({
+			doc_type: 'report',
+			llm_convert: 'true',
+			validate_language: 'auto',
+			json_convert: false,
+			vectors: false
+		});
+		expect(of({ llm_convert: 'maybe', trusted: 'bypass', vectors: 'true' })).toEqual({
+			trusted: true
+		});
+	});
+
+	it('send no conversion in Advanced mode, which kb-api has done by AI', () => {
+		expect(of({ llm_convert: 'false', doc_type: 'paper' }, 'advanced')).toEqual({
+			doc_type: 'paper'
+		});
+	});
+});
+
 describe('a picked folder’s files, as add_files read them', () => {
 	it('finds where each came from as _folder did, and its hidden ones as _hidden did', () => {
 		// [the paths sent, the file's index, its name, _folder, _hidden of that and the name]

@@ -332,6 +332,9 @@ export interface DocumentRow {
 	/** A web page: `name` is its address. */
 	web: boolean;
 	mode: string;
+	/** False: indexed for keyword search alone, nothing of it in the vector store; absent from an
+	 * older kb-api. */
+	vectors?: boolean;
 	status: DocumentStatus;
 	error: string | null;
 	added_at: string;

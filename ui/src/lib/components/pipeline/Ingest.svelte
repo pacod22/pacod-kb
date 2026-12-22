@@ -1,10 +1,10 @@
 <!-- Ingest (pipeline/ingest.html, _ingest_space.html): where a document goes, a space the person
-     may add to, and the forms that add it there through kb-api. Its policy says what they offer:
-     Basic and Advanced where its documents may be read for entries, the shared projects' reading
-     options where it offers them (pacod-main proposals/pacod-kb.md).
-     The forms post to the space's own addresses as plain forms, as the Python UI's did: done, the
-     browser goes on to its Documents; refused, Ingest is drawn there again with why (`error`).
-     With scripts, the files' form sends each file by itself (`sendEach`). -->
+     may add to, and the one form that adds files, a folder and web pages there through kb-api.
+     Every space offers the same reading options, in Basic mode and, where its policy has it,
+     Advanced mode, which converts by AI (pacod-main proposals/pacod-kb.md).
+     The form posts to this page's own action as a plain form: done, the browser goes on to the
+     space's Documents; refused, Ingest is drawn again with why (`error`). With scripts, each file
+     is sent by itself, then the web pages together (`sendEach`). -->
 <script lang="ts">
 	import { deserialize } from '$app/forms';
 	import { goto } from '$app/navigation';
@@ -19,6 +19,7 @@
 		hiddenFile,
 		readFirst,
 		sentFile,
+		urlsOf,
 		type IngestData,
 		type SentFile
 	} from '#lib/pipeline/ingest.ts';
@@ -30,6 +31,17 @@
 		['Content', ['article', 'paper', 'report', 'document', 'guide']],
 		['General', ['generic', 'web_page']]
 	];
+
+	/** Basic or Advanced: Advanced converts by AI, so its conversion offers nothing else. */
+	let mode = $state<'basic' | 'advanced'>('basic');
+	/** Advanced chosen, where the space chosen has it (another may have been chosen since). */
+	const advanced = $derived(
+		mode === 'advanced' && !!data.place && policyOf(data.place.space).advanced
+	);
+
+	/** What a setting of the pipeline's is, for the hints: unknown to those without a kb role. */
+	const globally = (on: boolean | undefined) =>
+		on === undefined ? 'follows the knowledge base’s setting' : on ? 'is ON' : 'is OFF';
 
 	/** As the Python UI's script sent a space's files: those of each picker, a picker left empty
 	 * sending nothing, and the folder each came from, in their order. */
@@ -46,18 +58,44 @@
 		for (const path of paths) sent.append('paths', path);
 	}
 
-	/** What the person sees of an upload in progress, and of the files it could not add. */
+	/** What the person sees of an upload in progress, and of what it could not add. */
 	let sending = $state<string | null>(null);
 	let lost = $state<string[]>([]);
 
+	/** One request to the form's action, answered as Kit's enhanced forms are
+	 * (`x-sveltekit-action`), read by `sentFile` (`name`: what its lines name). */
+	async function post(
+		action: string,
+		body: FormData,
+		name: string,
+		documents: string
+	): Promise<SentFile> {
+		try {
+			const response = await fetch(action, {
+				method: 'POST',
+				body,
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+			const text = await response.text();
+			let result: unknown = null;
+			try {
+				result = deserialize(text);
+			} catch {
+				// Not an action's answer: sentFile says so.
+			}
+			return sentFile(name, response.status, result, documents);
+		} catch {
+			return { added: false, stop: false, line: `${name}: the browser could not send it.` };
+		}
+	}
+
 	/**
-	 * Each file goes in a request of its own, to the same action, which answers as it does to Kit's
-	 * enhanced forms (`x-sveltekit-action`); `sentFile` reads each answer. Each is read first
-	 * (`readFirst`: Firefox stalls sending one it cannot read). A file the browser cannot read or
-	 * send, or that the server refuses, is the only one lost: it is said, and the others are added,
-	 * unless the sign-in ended or the person may not add here (it stops there). While it sends, the
-	 * form is not sent again: a second submit would post it whole. Without scripts the form is sent
-	 * whole, as before.
+	 * Each file goes in a request of its own, to the form's action; then the web pages, together.
+	 * Each file is read first (`readFirst`: Firefox stalls sending one it cannot read). A file the
+	 * browser cannot read or send, or that the server refuses, is the only one lost: it is said,
+	 * and the others are added, unless the sign-in ended or the person may not add here (it stops
+	 * there). While it sends, the form is not sent again: a second submit would post it whole.
+	 * Without scripts, or with web pages alone, the form is sent whole.
 	 */
 	async function sendEach(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		if (sending !== null) {
@@ -71,15 +109,26 @@
 				const path = folderOf([file.webkitRelativePath], 0, file.name);
 				if (file.name !== '' && !hiddenFile(path, file.name)) picked.push({ file, path });
 			}
-		if (!picked.length || !data.place) return; // the server says nothing was chosen
+		if (!picked.length || !data.place) return; // web pages alone, or nothing: the server says
 		event.preventDefault();
 		const documents = at(`/spaces/${data.place.id}/documents`);
 		const fields = new FormData(form);
 		fields.delete('files');
 		fields.delete('paths');
+		const pages = fields
+			.getAll('url')
+			.filter((u) => typeof u === 'string')
+			.join('\n');
+		fields.delete('url');
+		const withFields = () => {
+			const body = new FormData();
+			for (const [name, value] of fields) body.append(name, value);
+			return body;
+		};
 		lost = [];
 		let done = 0;
 		let left = 0;
+		let stopped = false;
 		let location = '';
 		try {
 			for (const [index, { file, path }] of picked.entries()) {
@@ -91,32 +140,10 @@
 					);
 					continue;
 				}
-				let sent: SentFile;
-				try {
-					const body = new FormData();
-					for (const [name, value] of fields) body.append(name, value);
-					body.append('files', read, file.name);
-					if (path) body.append('paths', path);
-					const response = await fetch(form.action, {
-						method: 'POST',
-						body,
-						headers: { 'x-sveltekit-action': 'true' }
-					});
-					const text = await response.text();
-					let result: unknown = null;
-					try {
-						result = deserialize(text);
-					} catch {
-						// Not an action's answer: sentFile says so.
-					}
-					sent = sentFile(file.name, response.status, result, documents);
-				} catch {
-					sent = {
-						added: false,
-						stop: false,
-						line: `${file.name}: the browser could not send it.`
-					};
-				}
+				const body = withFields();
+				body.append('files', read, file.name);
+				if (path) body.append('paths', path);
+				const sent = await post(form.action, body, file.name, documents);
 				if (sent.added) {
 					done += 1;
 					location = sent.location;
@@ -125,7 +152,19 @@
 				lost.push(sent.line);
 				if (sent.stop) {
 					left = picked.length - index - 1;
+					stopped = true;
 					break;
+				}
+			}
+			if (urlsOf(pages).length) {
+				if (stopped) lost.push('The web pages were not sent.');
+				else {
+					sending = 'the web pages';
+					const body = withFields();
+					body.append('url', pages);
+					const sent = await post(form.action, body, 'Web pages', documents);
+					if (sent.added) location = sent.location;
+					else lost.push(sent.line);
 				}
 			}
 		} finally {
@@ -133,92 +172,18 @@
 		}
 		if (!lost.length) return goto(location || documents);
 		if (left) lost.push(`${left} ${left === 1 ? 'file was' : 'files were'} not sent after it.`);
-		if (done) lost.push(`Added ${done} of ${picked.length}: see the space's Documents.`);
+		if (done) lost.push(`Added ${done} of ${picked.length} files: see the space's Documents.`);
 	}
 </script>
 
-{#snippet docType(id: string)}
-	<div class="field">
-		<label for={id}>Document type</label>
-		<select {id} name="doc_type">
-			{#each DOC_TYPES as [group, types] (group)}
-				<optgroup label={group}>
-					{#each types as type (type)}
-						<option value={type} selected={type === 'generic'}>{type}</option>
-					{/each}
-				</optgroup>
-			{/each}
-		</select>
-	</div>
-{/snippet}
-
-{#snippet choices(name: string, prefix: string, options: [string, string, string][])}
+{#snippet choices(name: string, options: [string, string, string][])}
 	<div class="row loose">
 		{#each options as [suffix, value, label], i (suffix)}
 			<label class="check">
-				<input type="radio" {name} id="{prefix}-{suffix}" {value} checked={i === 0} />
+				<input type="radio" {name} id="ingest-{suffix}" {value} checked={i === 0} />
 				{label}
 			</label>
 		{/each}
-	</div>
-{/snippet}
-
-<!-- The reading options, sent to kb-api with the files or pages of a space that offers them:
-     those the shared project's own forms offered but its source version and what a new document
-     supersedes (kb-api keeps a replaced one's history, as the policy says). Skipping the security
-     scan is offered to kb's editors alone. -->
-{#snippet readingOptions(prefix: string)}
-	<div class="grid-form">{@render docType(`${prefix}-doc-type`)}</div>
-	<div class="opts-group">
-		<div class="opts-header">Options</div>
-		<div class="config-row">
-			<div>
-				<div class="config-label">Conversion</div>
-				<div class="config-hint">Auto follows the global dashboard setting.</div>
-			</div>
-			{@render choices('llm_convert', prefix, [
-				['conv-auto', 'auto', 'Auto'],
-				['conv-det', 'false', 'Deterministic'],
-				['conv-ai', 'true', 'AI (LLM)']
-			])}
-		</div>
-		{#if data.mayTrust}
-			<div class="config-row">
-				<div>
-					<div class="config-label">Security scan</div>
-					<div class="config-hint">
-						Auto: scan {data.settings?.security ? 'is ON' : 'is OFF'} globally. Bypass for known-safe
-						content only.
-					</div>
-				</div>
-				{@render choices('trusted', prefix, [
-					['sec-auto', 'auto', 'Auto'],
-					['sec-bypass', 'true', 'Bypass (trusted)']
-				])}
-			</div>
-		{/if}
-		<div class="config-row">
-			<div>
-				<div class="config-label">Language validation</div>
-				<div class="config-hint">
-					Auto: validation {data.settings?.language ? 'is ON' : 'is OFF'} globally.
-				</div>
-			</div>
-			{@render choices('validate_language', prefix, [
-				['lang-auto', 'auto', 'Auto'],
-				['lang-on', 'true', 'Enforce'],
-				['lang-off', 'false', 'Skip']
-			])}
-		</div>
-		<div class="config-row" id="{prefix}-json-opts">
-			<div>
-				<div class="config-label">JSON handling</div>
-			</div>
-			{@render choices('json_convert', prefix, [
-				['json-md', 'true', 'Convert to Markdown'],
-				['json-raw', 'false', 'Store as raw JSON']
-			])}
-		</div>
 	</div>
 {/snippet}
 
@@ -271,6 +236,10 @@
 	{@const place = data.place}
 	{@const replacing = data.replacing}
 	{@const policy = policyOf(place.space)}
+	{@const query = new URLSearchParams({
+		where: place.id,
+		...(replacing ? { replaces: replacing.id } : {})
+	})}
 	<section class="section-card">
 		<div class="sc-header">
 			<h2 class="row tight"><KindIcon kind={place.kind} /> {place.title}</h2>
@@ -279,12 +248,10 @@
 		<div class="sc-body">
 			<form
 				method="post"
-				action={at(
-					`/spaces/${place.id}/files${replacing ? `?replaces=${encodeURIComponent(replacing.id)}` : ''}`
-				)}
+				action={at(`/pipeline/ingest?${query}`)}
 				enctype="multipart/form-data"
 				class="stack"
-				id="add-files"
+				id="add-documents"
 				onformdata={withPaths}
 				onsubmit={sendEach}
 			>
@@ -294,6 +261,132 @@
 						before is kept as its history where the space keeps one.
 					</p>
 					<input type="hidden" name="replaces" value={replacing.id} />
+				{/if}
+
+				{#if policy.advanced}
+					<div class="stack-sm" role="radiogroup" aria-label="How to read them">
+						<label class="check">
+							<input
+								type="radio"
+								name="mode"
+								value="basic"
+								checked={mode === 'basic'}
+								onchange={() => (mode = 'basic')}
+							/>
+							<span><strong>Basic</strong>: converted and indexed, for searches</span>
+						</label>
+						<label class="check">
+							<input
+								type="radio"
+								name="mode"
+								value="advanced"
+								checked={mode === 'advanced'}
+								onchange={() => (mode = 'advanced')}
+							/>
+							<span>
+								<strong>Advanced</strong>: converted by AI and indexed, then an AI model also reads
+								each document, its name and its folders, and fills in entries of this space’s types
+							</span>
+						</label>
+					</div>
+				{/if}
+
+				<div class="grid-form">
+					<div class="field">
+						<label for="ingest-doc-type">Document type</label>
+						<select id="ingest-doc-type" name="doc_type">
+							{#each DOC_TYPES as [group, types] (group)}
+								<optgroup label={group}>
+									{#each types as type (type)}
+										<option value={type} selected={type === 'generic'}>{type}</option>
+									{/each}
+								</optgroup>
+							{/each}
+						</select>
+					</div>
+				</div>
+				<div class="opts-group">
+					<div class="opts-header">Options</div>
+					<div class="config-row">
+						<div>
+							<div class="config-label">Conversion</div>
+							<div class="config-hint">
+								{#if advanced}
+									Advanced mode converts by AI.
+								{:else}
+									Auto follows the dashboard’s setting.
+								{/if}
+							</div>
+						</div>
+						{#if advanced}
+							{@render choices('llm_convert', [['conv-ai', 'true', 'AI (LLM)']])}
+						{:else}
+							{@render choices('llm_convert', [
+								['conv-auto', 'auto', 'Auto'],
+								['conv-det', 'false', 'Deterministic'],
+								['conv-ai', 'true', 'AI (LLM)']
+							])}
+						{/if}
+					</div>
+					<div class="config-row">
+						<div>
+							<div class="config-label">Security scan</div>
+							<div class="config-hint">
+								Auto: the scan {globally(data.settings?.security)}.{#if data.mayTrust}
+									Bypass for known-safe content only.{/if}
+							</div>
+						</div>
+						{#if data.mayTrust}
+							{@render choices('trusted', [
+								['sec-auto', 'auto', 'Auto'],
+								['sec-bypass', 'true', 'Bypass (trusted)']
+							])}
+						{:else}
+							<div class="row loose"><span class="small">Auto</span></div>
+						{/if}
+					</div>
+					<div class="config-row">
+						<div>
+							<div class="config-label">Language validation</div>
+							<div class="config-hint">
+								Auto: validation {globally(data.settings?.language)}.
+							</div>
+						</div>
+						{@render choices('validate_language', [
+							['lang-auto', 'auto', 'Auto'],
+							['lang-on', 'true', 'Enforce'],
+							['lang-off', 'false', 'Skip']
+						])}
+					</div>
+					<div class="config-row">
+						<div>
+							<div class="config-label">JSON handling</div>
+						</div>
+						{@render choices('json_convert', [
+							['json-md', 'true', 'Convert to Markdown'],
+							['json-raw', 'false', 'Store as raw JSON']
+						])}
+					</div>
+					<div class="config-row">
+						<div>
+							<div class="config-label">Vector store</div>
+							<div class="config-hint">
+								Off: indexed for keyword search alone. A search by meaning, and the agents’ passage
+								search, do not find them.
+							</div>
+						</div>
+						<div class="row loose">
+							<!-- Unticked, the box sends nothing: this says no, and a ticked box after it yes. -->
+							<input type="hidden" name="vectors" value="false" />
+							<label class="check">
+								<input type="checkbox" name="vectors" value="true" checked />
+								Index in the vector store (search by meaning)
+							</label>
+						</div>
+					</div>
+				</div>
+
+				{#if replacing}
 					<label class="row tight small">
 						File <input class="sm" type="file" name="files" required aria-label="File" />
 					</label>
@@ -313,34 +406,24 @@
 							/>
 						</label>
 					</div>
-				{/if}
-				{@render readingOptions('space-files')}
-				{#if policy.advanced}
-					<div class="stack-sm" role="radiogroup" aria-label="How to read them">
-						<label class="check">
-							<input type="radio" name="mode" value="basic" checked />
-							<span><strong>Basic</strong>: read and kept, for searches</span>
-						</label>
-						<label class="check">
-							<input type="radio" name="mode" value="advanced" />
-							<span>
-								<strong>Advanced</strong>: an AI model also reads each file, its name and its
-								folders, and fills in entries of this space's types
-							</span>
-						</label>
+					<div class="field">
+						<label for="ingest-pages">and web pages</label>
+						<textarea
+							id="ingest-pages"
+							class="mono"
+							name="url"
+							rows="3"
+							aria-describedby="ingest-pages-hint"
+							placeholder={'https://example.com/page\nhttps://example.com/another'}></textarea>
+						<p class="hint" id="ingest-pages-hint">One address a line.</p>
 					</div>
-					{#if place.kind === 'private'}
-						<p class="hint">
-							Advanced mode sends these files to the AI provider; Basic mode sends nothing of your
-							own space to AI.
-						</p>
-					{/if}
-					<p class="hint">
-						In Advanced mode, what the AI model is sent and answers is kept in this knowledge base's
-						log for a while (90 days unless its administrators chose otherwise), where its
-						administrators can read it.
-					</p>
 				{/if}
+
+				<p class="hint">
+					AI conversion and Advanced mode send the documents to the AI provider. What an AI model is
+					sent and answers is kept in this knowledge base’s log for a while (90 days unless its
+					administrators chose otherwise), where its administrators can read it.
+				</p>
 				{#if sending !== null}
 					<p class="hint" role="status">Adding {sending}</p>
 				{/if}
@@ -348,40 +431,16 @@
 				<div class="row">
 					{#if !replacing}
 						<label class="check">
-							<input type="checkbox" name="replace" value="true" /> Replace files of the same name
+							<input type="checkbox" name="replace" value="true" /> Replace files and web pages of the
+							same name
 						</label>
 					{/if}
 					<button class="btn btn-sm btn-primary push" type="submit" disabled={sending !== null}>
 						<Icon name="upload" size={14} />
-						{replacing ? 'Upload the new version' : 'Upload'}
+						{replacing ? 'Upload the new version' : 'Add'}
 					</button>
 				</div>
 			</form>
-			{#if !replacing}
-				<form method="post" action={at(`/spaces/${place.id}/pages`)} class="stack">
-					{@render readingOptions('space-page')}
-					<div class="field">
-						<label for="space-pages">Web pages</label>
-						<textarea
-							id="space-pages"
-							class="mono"
-							name="url"
-							rows="3"
-							required
-							aria-describedby="space-pages-hint"
-							placeholder={'https://example.com/page\nhttps://example.com/another'}></textarea>
-						<p class="hint" id="space-pages-hint">One address a line.</p>
-					</div>
-					<div class="row">
-						<label class="check">
-							<input type="checkbox" name="replace" value="true" /> Replace
-						</label>
-						<button class="btn btn-sm push" type="submit">
-							<Icon name="globe" size={14} /> Add web pages
-						</button>
-					</div>
-				</form>
-			{/if}
 		</div>
 	</section>
 {:else}
