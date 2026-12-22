@@ -99,3 +99,24 @@ def test_searched_by_meaning_alone_only_what_has_vectors_is_found(kb: Kb) -> Non
     assert [h["source_id"] for h in hits] == [other["doc_id"]]
     # With the words, the one without vectors too.
     assert kept in {h["source_id"] for h in kb.search("zebra", targets=only)}
+
+
+def test_a_version_without_vectors_is_superseded_and_reinstated(kb: Kb) -> None:
+    """Its validity goes to the vector store as to the keyword index: there, to nothing."""
+    from pipeline.api import make_fts_db  # as the fixture has it, for either storage
+    from pipeline.vectorstore import QdrantVectorStore
+    from pipeline.versioning import reinstate_document
+
+    v0, v1 = (external_version_id("alpha", "e-1", k) for k in range(2))
+    assert _save(kb, "zebra", keep_history="true", vectors="false")["doc_id"] == v0
+    assert _save(kb, "okapi", keep_history="true")["doc_id"] == v1
+    assert _manifest(kb, v0)["valid_until"]
+    assert "zebra" not in kb.found("alpha", query="zebra")
+    fts = make_fts_db(kb.config)
+    try:
+        vectors = QdrantVectorStore(kb.qdrant, "alpha", ensure=False)
+        reinstate_document(v0, kb.config, vectors, fts, store=kb.store)
+    finally:
+        fts.close()
+    assert _manifest(kb, v0)["valid_until"] is None and _points(kb, v0) == 0
+    assert "zebra" in kb.found("alpha", query="zebra")
