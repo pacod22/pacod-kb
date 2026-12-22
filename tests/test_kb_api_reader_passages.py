@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from kb_api.db import Document
+from kb_api.reading_tools import DEFAULT_TOOLS, KB_TOOLS
 from pipeline import api
 from pipeline.agents import store
 from pipeline.agents.registry import SLOTS, adopted_graph, registry_payload
@@ -53,6 +54,7 @@ def test_it_is_off_unless_switched_on(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:  # fmt: skip
     assert next(s for s in SLOTS if s.id == "passages").default_on is False
+    assert "search_passages" in KB_TOOLS and "search_passages" not in DEFAULT_TOOLS
     assert {"id": "passages", "type": "tool.search_passages", "enabled": False, "config": {}} in (
         adopted_graph()["nodes"]
     )
@@ -160,4 +162,23 @@ def test_of_an_entry_s_files_only_those_of_a_field_meant_for_agents(
     (answer,) = readings._answers(gw, 1, "search_passages")
     names = {x["of"]["name"] for x in _passages(answer) if "document" in x["of"]}
     assert "papers" in names and "drafts" not in names  # by their titles
+    assert SECRET not in json.dumps(answer)
+
+
+def test_of_a_private_space_only_what_its_owner_had_read_in_advanced_mode(
+    levels: Levels, acme: str, kinds: dict[str, str]
+) -> None:
+    """A document added there otherwise may have been kept from AI on purpose."""
+    ann = levels.person("ann", "kb.org_member", *levels.at())
+    mine = ann.private()
+    assert ann.add(mine, f"The website budget, {SECRET}.", "basic.md").status_code == 202
+    levels.settle()
+    _publish(api._ledger_factory, passages={"enabled": True})
+    _model(turn(FINISH))
+    _read(ann, mine, levels, "The website budget plan, read before.", "plan.md")
+    gw = _model(turn(ASK), turn(FINISH))
+    _read(ann, mine, levels)
+    (answer,) = readings._answers(gw, 1, "search_passages")
+    names = {x["of"]["name"] for x in _passages(answer) if "document" in x["of"]}
+    assert names == {"plan.md"}
     assert SECRET not in json.dumps(answer)

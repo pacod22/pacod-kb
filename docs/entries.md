@@ -255,8 +255,9 @@ document's. Of an entry it sees only the fields shown to agents: it may write an
 the document gives, but is never shown one a field for colleagues holds. Matching by email
 address is kb's, not the model's. With **search_passages** on it also reads passages of the
 other documents of these spaces: never the document it reads, of an entry's files only those of a
-field shown to agents, and nothing the security scan holds back. What those documents say then
-goes to the AI provider too.
+field shown to agents, of a private space's documents only those its owner had read in Advanced
+mode (which went to the AI provider already), and nothing the security scan holds back. What
+those documents say then goes to the AI provider too.
 
 **Nothing is saved until it finishes.** What it stages is kept apart, then saved in one go.
 **finish** is refused once while something staged cannot be saved, and once while a second opinion

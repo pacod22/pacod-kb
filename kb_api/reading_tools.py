@@ -45,6 +45,9 @@ KB_TOOLS = (
     "check",
     FINISH,
 )
+# Those a reading runs whose settings name none (from before versions): not search_passages,
+# which is off unless a version switches it on.
+DEFAULT_TOOLS = tuple(t for t in KB_TOOLS if t != SEARCH_PASSAGES)
 REF = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,39}$")
 STAGED_MAX, LINKS_STAGED_MAX, CELLS_MAX = 300, 1000, 80
 TEXT_MAX = 50_000  # characters of a staged value
@@ -91,7 +94,8 @@ def searchable(
 ) -> dict[str, dict[str, tuple[str, str]]]:
     """What search_passages searches, as the pipeline names it: project -> its doc id -> (kind,
     kb's id). The entries of the reading's scope that the security scan lets through, and its
-    documents but the one read: of an entry's files only those of a field meant for agents."""
+    documents but the one read: of an entry's files only those of a field meant for agents; of
+    a private space's only those its owner had read in Advanced mode (:func:`_may_go_to_ai`)."""
     out: dict[str, dict[str, tuple[str, str]]] = {}
     for there in scope(s, access, space):
         if not there.project_made:
@@ -114,7 +118,7 @@ def searchable(
             )
         )
         for doc in docs:
-            if doc.id == document_id:
+            if doc.id == document_id or not _may_go_to_ai(doc, there):
                 continue
             if doc.entry_id is not None:
                 owner = shown.get(doc.entry_id)
@@ -130,6 +134,13 @@ def searchable(
         if not ids:
             del out[there.project]
     return out
+
+
+def _may_go_to_ai(doc: Document, space: Space) -> bool:
+    """Whether a document's text may go to the AI provider in a passage. A private space's
+    document only when its owner had it read in Advanced mode, which sent it there already:
+    one added otherwise may have been kept from AI on purpose (kb_api/app.py's _no_ai)."""
+    return space.kind != "private" or doc.mode == "advanced"
 
 
 def _file_for_agents(of: Definition, space_kind: str, key: str | None) -> bool:
@@ -488,7 +499,7 @@ class Tools:
         if doc is None or doc.id == self.document_id or doc.status != "ok":
             return None
         there = self.in_scope.get(doc.space_id)
-        if there is None:
+        if there is None or not _may_go_to_ai(doc, there):
             return None
         if doc.entry_id is not None:
             entry = self.visible(doc.entry_id)

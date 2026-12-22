@@ -49,7 +49,14 @@ from kb_api.errors import Refused
 from kb_api.fields import definition
 from kb_api.identity import Identity
 from kb_api.pipeline_client import Pipeline, PipelineRefused, Run
-from kb_api.reading_tools import KB_TOOLS, SEARCH_PASSAGES, Near, scope, searchable, with_title
+from kb_api.reading_tools import (
+    DEFAULT_TOOLS,
+    SEARCH_PASSAGES,
+    Near,
+    scope,
+    searchable,
+    with_title,
+)
 from kb_api.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -842,7 +849,7 @@ def _needs(
         isinstance(c, dict) and c.get("name") == SEARCH_PASSAGES
         for c in result.get("tool_calls") or []
     )
-    if asks and SEARCH_PASSAGES in (given.get("tools") or KB_TOOLS):
+    if asks and SEARCH_PASSAGES in (given.get("tools") or DEFAULT_TOOLS):
         needs.searchable = searchable(s, access, space, doc.id)
     return needs
 

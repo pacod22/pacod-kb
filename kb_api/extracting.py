@@ -45,8 +45,8 @@ from kb_api.db import (
 from kb_api.fields import Definition, definition
 from kb_api.pipeline_client import Run
 from kb_api.reading_tools import (
+    DEFAULT_TOOLS,
     FINISH,
-    KB_TOOLS,
     SECOND_OPINION,
     Near,
     Tools,
@@ -343,7 +343,7 @@ def take_turn(
     here = _Reading(s, access, space, doc, x, w, given, body)
     tools = Tools(s, access, space, w, given, body, meant, near, doc.id)
     types = {t["key"]: t for t in w.types}
-    allowed = set(given.get("tools") or KB_TOOLS)
+    allowed = set(given.get("tools") or DEFAULT_TOOLS)
     answers: list[tuple[str, dict[str, Any]]] = []
     steps: list[dict[str, Any]] = []
     done = False

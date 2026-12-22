@@ -11,8 +11,9 @@ All notable changes to this project are recorded here. The format follows
 - The reader's step "Searching documents by meaning" (`search_passages`), off unless a version
   switches it on in Agents → Reader: the vector store's passages nearest in meaning to a text, of
   the other documents and the entries in the spaces the reader looks in, never the document it
-  reads, of an entry's files only those of a field shown to agents. A draft saved before shows it
-  off; published versions keep what they had.
+  reads, of an entry's files only those of a field shown to agents, of a private space's
+  documents only those read in Advanced mode. A draft saved before shows it off; published
+  versions keep what they had.
 
 - The MCP tool `search_passages`: the passages of the vector store nearest in meaning to a text,
   each with its similarity and the entry or document it is of, within what the agent may read.
