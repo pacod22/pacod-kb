@@ -2214,6 +2214,18 @@ main.content > div:empty,
 .table-col-job-time {
 	width: 7.5rem;
 }
+/* A column that takes the room the others leave, so that the table fits its container: what is
+   in its cells stays on one line, cut short with an ellipsis (the whole text in its title). */
+.table-col-fill {
+	width: 100%;
+	max-width: 0;
+}
+td.table-col-fill > * {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .meta-label-col,
 .payload-label-col {
 	width: 11rem;
@@ -4026,6 +4038,11 @@ ul.agent-suggestion-text {
 		padding: 2px 0;
 		border: 0;
 		text-align: left !important;
+	}
+
+	/* A card is as wide as the page: its filling column keeps its width. */
+	.stack-table .table-col-fill {
+		max-width: none;
 	}
 
 	.stack-table td[data-label]::before {

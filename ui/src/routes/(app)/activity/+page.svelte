@@ -184,7 +184,7 @@
 							<tr>
 								<th class="table-col-job-time">Started</th>
 								<th class="table-col-job-type">Kind</th>
-								<th>What</th>
+								<th class="table-col-fill">What</th>
 								<th>Who</th>
 								<th class="num">Steps</th>
 								<th class="num">Tokens</th>
@@ -204,7 +204,9 @@
 												space
 											</span>{/if}
 									</td>
-									<td data-label="What"><a href={at(row.href)}>{row.title}</a></td>
+									<td data-label="What" class="table-col-fill">
+										<a href={at(row.href)} title={row.title}>{row.title}</a>
+									</td>
 									<td data-label="Who" class="xs nowrap">
 										<code class="small" title={row.whoWhole}>{row.who}</code>
 									</td>
