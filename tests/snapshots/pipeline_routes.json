@@ -1224,6 +1224,11 @@
        "title": "Include Historical",
        "type": "boolean"
       },
+      "keyword": {
+       "default": true,
+       "title": "Keyword",
+       "type": "boolean"
+      },
       "min_score": {
        "anyOf": [
         {

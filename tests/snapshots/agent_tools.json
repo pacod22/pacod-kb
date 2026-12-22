@@ -64,6 +64,52 @@
       }
     }
   },
+  "search_passages": {
+    "hash": "sha256:d80bb6916576591c3f301b12752adb2dd76ac20735142e01897d345d98c103ec",
+    "definition": {
+      "name": "search_passages",
+      "title": "Search the vector store",
+      "description": "Finds the passages of entries and documents nearest in meaning to a text, from the vector store alone, the nearest first: each with its similarity to the text (higher is nearer) and what it is of. Documents kept out of the vector store are not found: search finds them by their words. get reads what a passage is of in full.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "What the passages should mean, in words."
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Only this category, as catalogue names it; “documents” for documents."
+          },
+          "publication": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Only this publication: its id or its title, from catalogue."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 8,
+            "description": "How many passages to give at most."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  },
   "list": {
     "hash": "sha256:54f94ba4a588df6b5a24087587b48af7ee0bb8eb99ff2a11a0649b48cbb041dd",
     "definition": {

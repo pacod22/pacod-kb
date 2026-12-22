@@ -72,6 +72,9 @@ class SearchOptions:
     candidate_k: per-leg depth when reranking (RETRIEVAL_CANDIDATE_K).
     rerank_top_n: fused candidates the reranker scores (RERANK_TOP_N).
     min_score: drop reranked results below this relevance (only when reranked).
+    keyword: False searches the vector store alone: no keyword search, no fusion and no
+    reranking; each result's score is its similarity to the query. A document indexed without
+    vectors (pipeline/indexer.py) is then never found.
     """
 
     keyword_mode: str = "legacy"
@@ -79,6 +82,7 @@ class SearchOptions:
     candidate_k: int = 50
     rerank_top_n: int = 10
     min_score: float | None = None
+    keyword: bool = True
 
 
 def _rrf(
@@ -97,10 +101,10 @@ def _rrf(
     return sorted(scores.items(), key=lambda x: x[1], reverse=True)
 
 
-def _scoped_vector_hits(
+def _scoped_vector_scores(
     scopes: Sequence[SearchScope], vector: list[float], top_k: int, **validity: Any
-) -> list[tuple[str, int]]:
-    """The nearest chunks over every scope's collection, ranked together by similarity."""
+) -> list[tuple[str, float]]:
+    """The nearest chunks over every scope's collection, with their similarity, best first."""
     best: dict[str, float] = {}
     for scope in scopes:
         doc_ids = sorted(scope.doc_ids) if scope.doc_ids is not None else None
@@ -108,7 +112,14 @@ def _scoped_vector_hits(
             vector, top_k, doc_ids=doc_ids, **validity
         ):
             best[chunk_id] = max(score, best.get(chunk_id, score))
-    ordered = sorted(best.items(), key=lambda hit: (-hit[1], hit[0]))[:top_k]
+    return sorted(best.items(), key=lambda hit: (-hit[1], hit[0]))[:top_k]
+
+
+def _scoped_vector_hits(
+    scopes: Sequence[SearchScope], vector: list[float], top_k: int, **validity: Any
+) -> list[tuple[str, int]]:
+    """The nearest chunks over every scope's collection, ranked together by similarity."""
+    ordered = _scoped_vector_scores(scopes, vector, top_k, **validity)
     return [(chunk_id, rank) for rank, (chunk_id, _) in enumerate(ordered, start=1)]
 
 
@@ -158,6 +169,8 @@ def search(
         raise ValueError("search needs a vector store or scopes")
 
     opts = options or SearchOptions()
+    if not opts.keyword:
+        reranker = None  # the vector store's own similarity is what is asked for
     # Older keyword stores (and test doubles) take no mode argument.
     mode_kw: dict[str, Any] = (
         {"mode": opts.keyword_mode} if opts.keyword_mode != "legacy" else {}
@@ -187,7 +200,15 @@ def search(
         if later_dates is not None
         else {"include_historical": use_historical}
     )
-    if scopes is not None:
+    similar: list[tuple[str, float]] = []  # the vector store alone: chunks with similarity
+    if not opts.keyword:
+        if scopes is not None:
+            similar = _scoped_vector_scores(scopes, query_vector, fetch_k, **validity)
+        else:
+            assert vector_store is not None
+            similar = vector_store.query_scored(query_vector, fetch_k, **validity)
+        vector_hits = [(chunk_id, rank) for rank, (chunk_id, _) in enumerate(similar, start=1)]
+    elif scopes is not None:
         vector_hits = _scoped_vector_hits(scopes, query_vector, fetch_k, **validity)
     else:
         assert vector_store is not None
@@ -200,17 +221,22 @@ def search(
                 (s.project, sorted(s.doc_ids) if s.doc_ids is not None else None) for s in scopes
             ]
         }
-    if later_dates is not None:
+    fts_hits: list[tuple[str, int]] = []
+    if opts.keyword and later_dates is not None:
         fts_hits = fts_db.search(
             query, fetch_k, include_historical=True, as_of=as_of, **scope_kw, **mode_kw
         )
-    else:
+    elif opts.keyword:
         fts_hits = fts_db.search(
             query, fetch_k, include_historical=use_historical, **scope_kw, **mode_kw
         )
     t3 = time.perf_counter()
 
-    fused = _rrf(vector_hits, fts_hits, keyword_weight=opts.keyword_weight)
+    fused: list[tuple[str, float]] = (
+        _rrf(vector_hits, fts_hits, keyword_weight=opts.keyword_weight)
+        if opts.keyword
+        else similar
+    )
     # One round-trip for all candidates (was two queries per fused hit).
     rows = fts_db.get_chunks_bulk([chunk_id for chunk_id, _ in fused])
 
@@ -246,7 +272,7 @@ def search(
                 byte_start=meta["byte_start"],
                 byte_end=meta["byte_end"],
                 valid_until=valid_until,
-                rrf_score=score,
+                rrf_score=score if opts.keyword else 0.0,
                 project=row_project,
             )
         )

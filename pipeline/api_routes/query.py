@@ -64,6 +64,9 @@ class QueryRequest(BaseModel):
     rerank: bool | None = None
     # Drop results whose reranker relevance (0-1) is lower; ignored when not reranked.
     min_score: float | None = Field(default=None, ge=0.0, le=1.0)
+    # False: the vector store alone (no keyword search, no reranking), each result's score its
+    # similarity to the query (score_kind "vector"). A document without vectors is not found.
+    keyword: bool = True
 
     @field_validator("as_of")
     @classmethod
@@ -171,6 +174,7 @@ def _asked(req: QueryRequest) -> dict[str, Any]:
         "min_score": req.min_score,
         "as_of": req.as_of,
         "include_historical": req.include_historical,
+        "keyword": req.keyword,
     }
 
 
@@ -233,6 +237,7 @@ def query(req: QueryRequest, request: Request, _auth: AuthDep) -> dict[str, Any]
                     candidate_k=config.retrieval_candidate_k,
                     rerank_top_n=config.rerank_top_n,
                     min_score=req.min_score,
+                    keyword=req.keyword,
                 ),
                 reranker=reranker,
                 trace=trace,
@@ -275,5 +280,5 @@ def query(req: QueryRequest, request: Request, _auth: AuthDep) -> dict[str, Any]
             for r in results
         ],
         "reranked": trace.reranked,
-        "score_kind": "rerank" if trace.reranked else "rrf",
+        "score_kind": "rerank" if trace.reranked else "rrf" if req.keyword else "vector",
     }

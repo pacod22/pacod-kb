@@ -2041,6 +2041,11 @@ export interface components {
             rerank?: boolean | null;
             /** Min Score */
             min_score?: number | null;
+            /**
+             * Keyword
+             * @default true
+             */
+            keyword?: boolean;
         };
         /**
          * QueryTarget

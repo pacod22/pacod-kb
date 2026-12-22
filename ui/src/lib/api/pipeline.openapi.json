@@ -5953,6 +5953,11 @@
               }
             ],
             "title": "Min Score"
+          },
+          "keyword": {
+            "type": "boolean",
+            "title": "Keyword",
+            "default": true
           }
         },
         "type": "object",

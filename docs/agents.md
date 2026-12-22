@@ -75,10 +75,14 @@ kb-api offers them at `POST /mcp` (the Model Context Protocol, revisions 2026-07
 |---|---|
 | `catalogue` | what there is: publications, categories (types of entries) and their fields |
 | `search` | what fits a question, by words and by meaning |
+| `search_passages` | the vector store's passages nearest in meaning to a text, each with its similarity and what it is of |
 | `list` | the entries of a category, filtered and sorted, with their number |
 | `get` | one entry in full, or the text of a document |
 | `related` | what an entry leads to, what leads to it, and its files |
 | `who_to_ask` | people who know about a topic, and why |
+
+`search_passages` searches the vector store alone: documents added with the vector store switched
+off are found by `search`, by their words, and not by it.
 
 `who_to_ask` goes by the types whose entries are people: `people: true` in a type's file, or the
 switch on its page.

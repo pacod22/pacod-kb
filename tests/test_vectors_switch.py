@@ -80,3 +80,22 @@ def test_the_same_file_with_the_switch_changed_is_indexed_again(kb: Kb) -> None:
     # Unchanged, it is left as it is.
     assert _save(kb, "zebra")["doc_id"] == doc_id
     assert _points(kb, doc_id) > 0
+
+
+def test_searched_by_meaning_alone_only_what_has_vectors_is_found(kb: Kb) -> None:
+    kept = _save(kb, "zebra", vectors="false")["doc_id"]
+    other = kb.result(kb.upload(NOTE.format("okapi"), project="alpha", external_id="e-2"))
+    whole = [{"project": "alpha"}]
+    r = kb.post("/query", {"query": "zebra", "top_k": 10, "keyword": False, "targets": whole})
+    assert r.status_code == 200, r.text
+    said = r.json()
+    assert said["score_kind"] == "vector" and said["reranked"] is False
+    (hit,) = said["results"]
+    assert hit["source_id"] == other["doc_id"]
+    assert hit["rrf_score"] == 0.0 and -1.0 <= hit["score"] <= 1.0
+    # Within chosen documents too.
+    only = [{"project": "alpha", "doc_ids": [kept, other["doc_id"]]}]
+    hits = kb.search("zebra", targets=only, keyword=False)
+    assert [h["source_id"] for h in hits] == [other["doc_id"]]
+    # With the words, the one without vectors too.
+    assert kept in {h["source_id"] for h in kb.search("zebra", targets=only)}

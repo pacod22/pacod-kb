@@ -297,11 +297,13 @@ class Pipeline:
         for_ai: bool = False,
         within_secs: float | None = None,
         run: Run | None = None,
+        keyword: bool = True,
     ) -> list[dict[str, Any]]:
         """The passages that mean something like *query*.
 
         *only*: a project's documents to look in, by the pipeline's ids. *for_ai*: the passages
-        are marked as what they are, so that they are not taken for instructions."""
+        are marked as what they are, so that they are not taken for instructions. *keyword*
+        False: the vector store alone, each passage's ``score`` its similarity to *query*."""
         targets: list[dict[str, Any]] = []
         for project in projects:
             ids = None if only is None else only[project]
@@ -311,6 +313,8 @@ class Pipeline:
             for start in range(0, len(ids), _IDS_MAX):  # several targets of a project add up
                 targets.append({"project": project, "doc_ids": ids[start : start + _IDS_MAX]})
         body = {"query": query, "top_k": top_k, "wrap_untrusted": for_ai, "targets": targets}
+        if not keyword:
+            body["keyword"] = False
         limit = {} if within_secs is None else {"timeout": within_secs}
         answer = await self._call("POST", "/query", json=body, actor=actor, run=run, **limit)
         results: list[dict[str, Any]] = answer["results"]
