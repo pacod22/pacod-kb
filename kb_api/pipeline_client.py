@@ -397,6 +397,18 @@ class Pipeline:
             raise
         return answer
 
+    async def restart_job(self, job_id: str) -> str | None:
+        """Have a document's job run again, from the copy of the file it kept: the new job's
+        id; None when the pipeline no longer keeps the job or its copy."""
+        try:
+            answer = await self._call("POST", f"/jobs/{job_id}/restart")
+        except PipelineRefused as exc:
+            # 400: a job of the time before copies were kept.
+            if exc.status in (400, 404):
+                return None
+            raise
+        return str(answer["job_id"])
+
     async def forget_job(self, job_id: str) -> None:
         """Remove a finished job's record, and the copy of the upload kept with it."""
         try:

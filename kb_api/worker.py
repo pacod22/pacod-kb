@@ -307,6 +307,9 @@ class Worker:
         job = await self._pipeline.job(doc.job_id)
         status, error, title = "failed", "", ""
         found: dict[str, str] = {}
+        # The job of one a restart cut short is kept, with its copy of the file: it can be
+        # read again from it (kb_api/documents.py begin_again). Every other is forgotten.
+        kept = False
         if job is None and doc.copy_of:
             await self._settle(doc, job_id="")
             raise PipelineRefused(0, "the pipeline was restarted")  # copied again, after a while
@@ -317,7 +320,7 @@ class Worker:
         elif job["status"] == "error":
             error = str(job.get("error") or "It could not be read.")
             if error == "interrupted by restart":
-                error = INTERRUPTED
+                error, kept = INTERRUPTED, True
         else:
             # Which document it became: queued, the pipeline named the one it was to be; a
             # document kept with its history (a shared space's) stays the version it was when
@@ -335,8 +338,10 @@ class Worker:
             found["doc_id"] = made
 
         done = {"status": status, "error": error[:ERROR_MAX], "copy_of": None, "copy_stamp": ""}
+        if status == "failed" and not kept:
+            found["job_id"] = ""  # nothing to read it again from
         await self._settle(doc, **done, **found, **({"title": title} if title else {}))
-        if job is not None:
+        if job is not None and not kept:
             await self._pipeline.forget_job(doc.job_id)
 
     async def _settle(self, doc: Document, **values: Any) -> None:
@@ -399,6 +404,8 @@ class Worker:
     async def _erase(self, doc: Document, project: str) -> None:
         if not await self._erased(doc.id, lambda: self._erase_document(doc, project)):
             return
+        if doc.job_id:  # a failed one's, kept with its copy of the file
+            await self._pipeline.forget_job(doc.job_id)
 
         def _gone(s: Session) -> None:
             current = s.get(Document, doc.id)
@@ -686,7 +693,9 @@ class Worker:
             files = s.scalars(select(Document).where(Document.entry_id == entry.id)).all()
             for doc in files:
                 if doc.status not in ("sending", "erasing"):
-                    doc.status, doc.job_id = "erasing", ""
+                    # A failed one's job, kept with its file, is forgotten with it (_erase).
+                    doc.job_id = doc.job_id if doc.status == "failed" else ""
+                    doc.status = "erasing"
             return bool(files)
 
         if await self._db.run(_files):

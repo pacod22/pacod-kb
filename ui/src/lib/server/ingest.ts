@@ -184,8 +184,13 @@ export async function addAll(locals: Locals, spaceId: string, form: FormData) {
 		return fail(422, { error: 'A new version is one file.' } satisfies Told);
 	if (urls.length > PAGES_MAX)
 		return fail(422, { error: `At most ${PAGES_MAX} web pages at a time.` } satisfies Told);
-	const told: { status: number; message: string }[] = [];
+	const told: { status: number; message: string; taken?: string }[] = [];
 	const many = chosen.length + urls.length > 1;
+	// Those that had failed here, read again in their place (kb-api's `again`).
+	let again = 0;
+	const readAgain = (data: unknown) => {
+		if ((data as { again?: unknown } | null)?.again === true) again += 1;
+	};
 	for (const { index, file } of chosen) {
 		const path = ingest.folderOf(paths, index, file.name);
 		const sent = new FormData();
@@ -212,13 +217,19 @@ export async function addAll(locals: Locals, spaceId: string, form: FormData) {
 			told.push({ status: 502, message: `${file.name}: it could not be sent (${reasonOf(e)}).` });
 			continue;
 		}
-		if (answer.ok) continue;
+		if (answer.ok) {
+			readAgain(answer.data);
+			continue;
+		}
 		// Only a refusal that is the person's (not signed in, not allowed) ends the job: it would
 		// be the same for every file. Any other is this file's: it is said, and the others go on.
 		if ([401, 403].includes(answer.status)) error(answer.status, answer.refused.error);
 		let message = `${file.name}: ${answer.refused.error}`;
-		if (answer.refused.code === 'name_taken')
+		if (answer.refused.code === 'name_taken') {
 			message += ' Tick “Replace” to put this one in its place.';
+			told.push({ status: answer.status, message, taken: file.name });
+			continue;
+		}
 		told.push({ status: answer.status, message });
 	}
 	for (const url of urls) {
@@ -228,18 +239,52 @@ export async function addAll(locals: Locals, spaceId: string, form: FormData) {
 				body: { url, replace, mode, ...options }
 			})
 		);
-		if (answer.ok) continue;
+		if (answer.ok) {
+			readAgain(answer.data);
+			continue;
+		}
 		let message = many ? `${url}: ${answer.refused.error}` : answer.refused.error;
 		if (answer.refused.code === 'name_taken') message += ' Tick “Replace” to read it again.';
 		told.push({ status: answer.status, message });
 	}
 	if (told.length) {
+		const refusals = told.length;
+		foldTaken(told);
 		const lines = told.map((t) => t.message);
-		if (told.length < chosen.length + urls.length)
+		if (again)
+			lines.push(
+				again === 1
+					? 'One that had failed here is read again in its place.'
+					: `${again} that had failed here are read again in their place.`
+			);
+		if (refusals < chosen.length + urls.length)
 			lines.push("The others were added: they are in the space's Documents.");
 		return fail(told[0].status, { error: lines.join('\n') } satisfies Told);
 	}
-	back(`/${spaceId}/documents`, mode === 'advanced' ? 'added-advanced' : 'added');
+	const done = mode === 'advanced' ? 'added-advanced' : 'added';
+	back(`/${spaceId}/documents`, again ? `${done}-again` : done);
+}
+
+/** Past this many, the files whose names are here already are said in one line: a folder picked
+ * again, its failed files read again, has the others all here already. */
+const TAKEN_EACH = 3;
+
+/** The files refused as here already, past {@link TAKEN_EACH}, folded into one line where the
+ * first of them was. */
+function foldTaken(told: { status: number; message: string; taken?: string }[]): void {
+	const taken = told.filter((t) => t.taken !== undefined);
+	if (taken.length <= TAKEN_EACH) return;
+	const names = taken.map((t) => t.taken);
+	const shown =
+		names.slice(0, 10).join(', ') + (names.length > 10 ? ` and ${names.length - 10} more` : '');
+	const at = told.indexOf(taken[0]);
+	const line = {
+		status: taken[0].status,
+		message: `${names.length} are here already, and are left as they are: ${shown}. Tick “Replace” to put new versions in their place.`,
+		taken: ''
+	};
+	const others = told.filter((t) => t.taken === undefined);
+	told.splice(0, told.length, ...others.slice(0, at), line, ...others.slice(at));
 }
 
 /** Why a send failed, in a few words, for the line that names the file. */

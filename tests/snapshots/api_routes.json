@@ -2172,6 +2172,64 @@
      "summary": "Get Document"
     }
    },
+   "/v1/documents/{document_id}/again": {
+    "post": {
+     "description": "A document that failed, read again from the copy of its file the pipeline kept (it\nkeeps one when a restart cut the reading short): 410 ``not_kept`` when it has none.",
+     "operationId": "read_document_again_v1_documents__document_id__again_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "document_id",
+       "required": true,
+       "schema": {
+        "title": "Document Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Read Document Again V1 Documents  Document Id  Again Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Read Document Again"
+    }
+   },
    "/v1/documents/{document_id}/extract": {
     "post": {
      "description": "Read a document for entries (again): in Advanced mode from now on.",
@@ -5390,6 +5448,66 @@
      "summary": "Add File"
     }
    },
+   "/v1/spaces/{space_id}/documents/again": {
+    "post": {
+     "description": "The space's failed documents read again, up to :data:`AGAIN_MAX` at a time: how many\nare; how many had their file no longer kept (each now says to add it again); how many are\n*left*, to be asked for again (the pipeline refused them just now, or there were more).",
+     "operationId": "read_failed_again_v1_spaces__space_id__documents_again_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": {
+           "type": "integer"
+          },
+          "title": "Response Read Failed Again V1 Spaces  Space Id  Documents Again Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Read Failed Again"
+    }
+   },
    "/v1/spaces/{space_id}/entries": {
     "get": {
      "description": "*where*: ``field:value`` each, for what the entries must hold. *first*, *last*: only what\nis on these days or between them.",
@@ -7342,6 +7460,20 @@
     "GET"
    ],
    "get_document"
+  ],
+  [
+   "/v1/documents/{document_id}/again",
+   [
+    "POST"
+   ],
+   "read_document_again"
+  ],
+  [
+   "/v1/spaces/{space_id}/documents/again",
+   [
+    "POST"
+   ],
+   "read_failed_again"
   ],
   [
    "/v1/documents/{document_id}/suggestions",

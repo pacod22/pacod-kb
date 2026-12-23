@@ -889,6 +889,124 @@
         }
       }
     },
+    "/v1/documents/{document_id}/again": {
+      "post": {
+        "summary": "Read Document Again",
+        "description": "A document that failed, read again from the copy of its file the pipeline kept (it\nkeeps one when a restart cut the reading short): 410 ``not_kept`` when it has none.",
+        "operationId": "read_document_again_v1_documents__document_id__again_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Read Document Again V1 Documents  Document Id  Again Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/spaces/{space_id}/documents/again": {
+      "post": {
+        "summary": "Read Failed Again",
+        "description": "The space's failed documents read again, up to :data:`AGAIN_MAX` at a time: how many\nare; how many had their file no longer kept (each now says to add it again); how many are\n*left*, to be asked for again (the pipeline refused them just now, or there were more).",
+        "operationId": "read_failed_again_v1_spaces__space_id__documents_again_post",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Space Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Read Failed Again V1 Spaces  Space Id  Documents Again Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/documents/{document_id}/suggestions": {
       "get": {
         "summary": "Document Suggestions",

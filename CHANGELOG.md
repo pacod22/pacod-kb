@@ -8,6 +8,16 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- **Read again** for documents that failed. A failed document is read again in its place when it
+  is added again without **Replace** (a folder picked again re-reads its failed files alone;
+  Ingest says the names already there in one line). When a restart of the pipeline cut a reading
+  short, kb-api keeps the job with its copy of the file: **Read again** on the document's page,
+  and **Read the failed ones again** on a space's Documents tab, read it from that copy (kb-api
+  `POST /v1/documents/{id}/again`, `POST /v1/spaces/{id}/documents/again`). The pipeline's
+  `POST /jobs/{id}/restart` restarts a document's reading (`ingest_file`, `ingest_url`) while
+  other jobs are queued, behind them; any other job still waits until none runs. Documents that
+  failed before this change kept no copy: they say to add them again.
+
 - kb-ui's Qdrant page lists the spaces' collections for kb's administrators, each with its
   space ("Private: Jane (Acme)", "Sales (Acme)"), and their pages read through kb-api: browse, a
   point, search and export, read only (no Manage tab, no deletes). kb-api's new

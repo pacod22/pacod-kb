@@ -400,6 +400,8 @@ async def list_documents(space_id: str, ask: Asks) -> dict[str, Any]:
         names = shown.names(s, docs)
         read = extracting.latest(s, [d.id for d in docs])
         listed = [shown.document(d, names, read.get(d.id)) for d in docs]
+        for row, doc in zip(listed, docs, strict=True):
+            row["may_read_again"] = documents.may_read_again(ask.access, space, doc)
         if space.kind == "shared":
             # The pipeline's id of each, which kb-ui's pages of the shared projects name them by.
             for row, doc in zip(listed, docs, strict=True):
@@ -467,6 +469,12 @@ class _Send:
             await self._undo()
         else:
             await self.ask.kb.db.run(lambda s: documents.lost(s, self.sending))
+            await self._forget_kept()
+
+    async def _forget_kept(self) -> None:
+        """The job a failed document it replaces kept, and its copy of the old file."""
+        if self.sending.kept_job:
+            await self.ask.kb.pipeline.forget_job(self.sending.kept_job)
 
     async def _undo(self) -> None:
         await self.ask.kb.db.run(lambda s: documents.refused(s, self.sending))
@@ -480,7 +488,9 @@ class _Send:
 
         told = await ask.kb.db.run(_accept)
         ask.kb.worker.wake()
-        return told
+        await self._forget_kept()
+        # *again*: it had failed, and is read again in its place.
+        return {**told, "again": self.sending.again}
 
 
 Tri = Literal["auto", "true", "false"]
@@ -653,6 +663,7 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
         tested = extracting.test_of(s, doc.id) if ask.access.kb_admin else None
         return {
             **shown.document(doc, shown.names(s, [doc])),
+            "may_read_again": documents.may_read_again(ask.access, space, doc),
             "extraction": shown.extraction(s, ask, read),
             "test_reading": shown.extraction(s, ask, tested),
             "may_write": may_write,
@@ -671,6 +682,62 @@ async def get_document(document_id: str, ask: Asks) -> dict[str, Any]:
         else None
     )
     return {**told, "text": str((stored or {}).get("body") or "")}
+
+
+async def _again(ask: Asking, document_id: str) -> bool:
+    """Read a failed document again: False when the pipeline no longer keeps its file."""
+    again = await ask.kb.db.run(lambda s: documents.begin_again(s, ask.access, document_id))
+    try:
+        job_id = await ask.kb.pipeline.restart_job(again.job_id)
+    except BaseException as exc:
+        await ask.kb.db.run(lambda s: documents.not_again(s, again))
+        if isinstance(exc, PipelineRefused) and exc.status == 409:
+            # Its space's collection is being moved (pipeline/api_routes/projects.py).
+            raise Refused(
+                409, "busy", "The document store is busy. Try again in a moment."
+            ) from exc
+        raise
+    if job_id is None:
+        await ask.kb.db.run(lambda s: documents.not_kept(s, again))
+        return False
+    await ask.kb.db.run(lambda s: documents.read_again(s, again, job_id, ask.caller.sub))
+    ask.kb.worker.wake()
+    # The new job has its own copy of the file.
+    await ask.kb.pipeline.forget_job(again.job_id)
+    return True
+
+
+@router.post("/documents/{document_id}/again", status_code=202)
+async def read_document_again(document_id: str, ask: Asks) -> dict[str, Any]:
+    """A document that failed, read again from the copy of its file the pipeline kept (it
+    keeps one when a restart cut the reading short): 410 ``not_kept`` when it has none."""
+    if not await _again(ask, document_id):
+        raise Refused(410, "not_kept", documents.NOT_KEPT)
+    return {"read_again": True}
+
+
+AGAIN_MAX = 200
+
+
+@router.post("/spaces/{space_id}/documents/again", status_code=202)
+async def read_failed_again(space_id: str, ask: Asks) -> dict[str, int]:
+    """The space's failed documents read again, up to :data:`AGAIN_MAX` at a time: how many
+    are; how many had their file no longer kept (each now says to add it again); how many are
+    *left*, to be asked for again (the pipeline refused them just now, or there were more)."""
+    ids = await ask.kb.db.run(lambda s: documents.failed_ones(s, ask.access, space_id))
+    counts = {"read_again": 0, "not_kept": 0, "left": max(0, len(ids) - AGAIN_MAX)}
+    for at, document_id in enumerate(ids[:AGAIN_MAX]):
+        try:
+            done = await _again(ask, document_id)
+        except (PipelineRefused, Refused) as exc:
+            if isinstance(exc, Refused) and exc.status < 500 and exc.code != "busy":
+                counts["left"] += 1  # changed meanwhile, or no longer read for entries here
+                continue
+            # The pipeline is busy or out of reach: the others would fare the same.
+            counts["left"] += min(len(ids), AGAIN_MAX) - at
+            break
+        counts["read_again" if done else "not_kept"] += 1
+    return counts
 
 
 @router.get("/documents/{document_id}/suggestions")

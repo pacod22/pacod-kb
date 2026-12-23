@@ -55,8 +55,20 @@ options in both modes: document type, conversion (Auto, Deterministic or AI; in 
 always AI), the security scan (skipped by kb's editors alone), the language check, JSON
 conversion, and whether the documents go into the vector store (off, they are indexed for
 keyword search alone, and a search by meaning never finds them). A file's **New version** (on its
-page) replaces that file whatever the new one's name; it keeps its own name and folders. No one
-but kb-api writes a document to the pipeline: kb-ui sends people's, and the operator's tools
+page) replaces that file whatever the new one's name; it keeps its own name and folders.
+
+A document that **failed** is read again in its place when it is added again, without
+**Replace**: a folder picked again re-reads its failed files alone, and leaves the others of the
+same name as they are (Ingest says them in one line); in the mode of the new upload, so Advanced
+mode has them read for entries too, by AI. When a restart of the pipeline cut a reading short,
+the pipeline keeps the job with its copy of the file, and **Read again** (on the document's page;
+**Read the failed ones again** on the space's Documents tab, up to 200 at a time) reads it from
+that copy (kb-api `POST /v1/documents/{id}/again`, `POST /v1/spaces/{id}/documents/again`;
+audited `document.again`). Every other failure keeps nothing: reading the same file again would
+fail the same way. A copy is forgotten once the document is read again, replaced or erased; one
+the pipeline no longer has is said on the document ("Its file is no longer kept. Add it again.").
+
+No one but kb-api writes a document to the pipeline: kb-ui sends people's, and the operator's tools
 (the CLI, the dropzone, URL watches) send theirs to a shared project's space
 ([The operator's tools](#the-operators-tools)).
 

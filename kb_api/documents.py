@@ -5,6 +5,10 @@ job runs), then ``ok``, ``held`` (kept back by the security scan) or ``failed``;
 ``erasing`` until its last trace is gone. kb_api/worker.py moves it on from ``reading`` and
 ``erasing``. One that is copied from another space (``copy_of``) begins as ``reading``, and the
 worker starts the pipeline's job too.
+
+One that failed can be read again (:func:`begin_again`) while the pipeline keeps its job, with
+the copy of its file: the worker keeps the job of one whose reading a restart cut short, and
+forgets every other. One that failed is also replaced by adding it again, without *replace*.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ ERROR_MAX = 300
 INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
 NO_ANSWER = "The document store did not answer. Add it again."
 NOT_COPIED = "The original was changed or erased before it could be copied."
+NOT_KEPT = "Its file is no longer kept. Add it again."
 
 
 def file_name(given: str | None) -> str:
@@ -74,7 +79,7 @@ class Sending:
     project: str
     project_made: bool
     private: bool
-    before: tuple[str, str] | None  # an existing document's status and error
+    before: tuple[str, str, str] | None  # an existing document's status, error and job
     advanced: bool = False  # read for entries too: its owner chose to have AI read it
     # A shared space's, and the version the pipeline holds now of the one it replaces (blank:
     # none), which stays its doc_id until the new one is read (accepted).
@@ -87,6 +92,11 @@ class Sending:
     supersedes: str = ""
     vectors: bool = True  # False: indexed for keyword search alone
     collection: str = ""  # its project's collection, should the pipeline not have it yet
+    # The job a failed document it replaces kept, with its copy of the old file: forgotten
+    # once the pipeline has the new one, or once nobody knows whether it has it.
+    kept_job: str = ""
+    # It replaces one that had failed, without the person asking for a replacement.
+    again: bool = False
 
 
 def begin(
@@ -149,10 +159,15 @@ def begin(
         s.add(doc)
     else:
         must_be_settled(doc)
-        if not replace:
+        # One that failed is read again in its place: adding a folder again re-reads those
+        # alone, whatever else of it is here already.
+        again = doc.status == "failed" and not replace
+        if not replace and not again:
             raise Refused(409, "name_taken", f"“{name}” is here already.")
-        before = (doc.status, doc.error)
-        doc.status, doc.field, doc.mode = "sending", field, mode
+        before = (doc.status, doc.error, doc.job_id)
+        # Its job is the old version's: should this one not get through, nothing reads that
+        # one again in its place.
+        doc.status, doc.field, doc.mode, doc.job_id = "sending", field, mode, ""
         doc.copy_of, doc.copy_stamp = None, ""
         # What was being found in the one it replaces is of no use.
         s.execute(
@@ -176,6 +191,8 @@ def begin(
         supersedes=doc.doc_id if adopted else "",
         vectors=vectors,
         collection=space.collection,
+        kept_job=before[2] if before is not None and before[0] == "failed" else "",
+        again=before is not None and before[0] == "failed" and not replace,
     )
 
 
@@ -230,7 +247,7 @@ def refused(s: Session, sending: Sending) -> None:
     if sending.before is None:
         s.delete(doc)
     else:
-        doc.status, doc.error = sending.before
+        doc.status, doc.error, doc.job_id = sending.before
 
 
 def lost(s: Session, sending: Sending) -> None:
@@ -282,8 +299,83 @@ def erase(s: Session, access: Access, document_id: str) -> Document:
     if doc.status == "sending":
         must_be_settled(doc)
     if doc.status != "erasing":
-        doc.status, doc.job_id = "erasing", ""
+        # A failed one's job, kept with its file, is forgotten with it (kb_api/worker.py).
+        doc.status, doc.job_id = "erasing", doc.job_id if doc.status == "failed" else ""
         s.execute(delete(Proposal).where(Proposal.document_id == doc.id))
         s.execute(delete(Suggestion).where(Suggestion.document_id == doc.id))
         record(s, access.sub, "document.erased", space.id, doc.id)
     return doc
+
+
+# ---- read again ------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Again:
+    """A failed document on its way to be read again: the job that kept its file, and the
+    error it had."""
+
+    id: str
+    space_id: str
+    job_id: str
+    error: str
+
+
+def may_read_again(access: Access, space: Space, doc: Document) -> bool:
+    return doc.status == "failed" and bool(doc.job_id) and access.may_add_documents(space)
+
+
+def failed_ones(s: Session, access: Access, space_id: str) -> list[str]:
+    """The space's documents that may be read again, oldest first."""
+    space = visible(s, access, space_id)
+    if not access.may_add_documents(space):
+        raise not_allowed()
+    query = select(Document).where(
+        Document.space_id == space.id, Document.status == "failed", Document.job_id != ""
+    )
+    return [doc.id for doc in sorted(s.scalars(query), key=lambda d: (d.added_at, d.id))]
+
+
+def begin_again(s: Session, access: Access, document_id: str) -> Again:
+    """Mark it ``sending`` while the pipeline is asked to read it again."""
+    doc, space = find(s, access, document_id)
+    if not access.may_add_documents(space):
+        raise not_allowed()
+    if doc.status != "failed" or not doc.job_id:
+        raise Refused(409, "not_failed", "Only one that failed, its file kept, is read again.")
+    if doc.mode == "advanced" and not space.advanced:
+        raise Refused(422, "not_here", "Documents here are not read for entries.")
+    again = Again(id=doc.id, space_id=space.id, job_id=doc.job_id, error=doc.error)
+    doc.status = "sending"
+    return again
+
+
+def read_again(s: Session, again: Again, job_id: str, actor: str) -> None:
+    """The pipeline reads it again, as job *job_id*."""
+    doc = s.get(Document, again.id)
+    if doc is None or doc.status != "sending":
+        return
+    doc.status, doc.error, doc.job_id = "reading", "", job_id
+    space = s.get(Space, doc.space_id)
+    entry = s.get(Entry, doc.entry_id) if doc.entry_id else None
+    if (
+        space is None
+        or space.status != "active"
+        or (entry is not None and entry.status != "active")
+    ):
+        doc.status, doc.job_id = "erasing", ""  # what it was for went meanwhile
+    record(s, actor, "document.again", doc.space_id, doc.id)
+
+
+def not_kept(s: Session, again: Again) -> None:
+    """The pipeline has no longer the file: it is to be added again."""
+    doc = s.get(Document, again.id)
+    if doc is not None and doc.status == "sending":
+        doc.status, doc.error, doc.job_id = "failed", NOT_KEPT, ""
+
+
+def not_again(s: Session, again: Again) -> None:
+    """It was not read again: as it was."""
+    doc = s.get(Document, again.id)
+    if doc is not None and doc.status == "sending":
+        doc.status, doc.error = "failed", again.error

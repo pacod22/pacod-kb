@@ -499,7 +499,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restart Job */
+        /**
+         * Restart Job
+         * @description Run a finished job again. A document's reading (``ingest_file``, ``ingest_url``) is
+         *     queued behind whatever runs, as a new one would be: kb-api reads a failed document again
+         *     so (its project's collection being moved: 409). Any other waits until nothing runs.
+         */
         post: operations["restart_job_jobs__job_id__restart_post"];
         delete?: never;
         options?: never;

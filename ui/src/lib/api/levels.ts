@@ -340,6 +340,9 @@ export interface DocumentRow {
 	added_at: string;
 	added_by: Someone;
 	read_for_entries: ExtractionBrief | null;
+	/** It failed, and the pipeline may keep its file: it can be read again from it (a space's
+	 * list and a document's page; absent elsewhere, and from an older kb-api). */
+	may_read_again?: boolean;
 }
 
 /** Which space a document is in, on a list of every space's (kb_api/shown.py `where`): a

@@ -104,6 +104,23 @@ def test_restarted_job_goes_to_its_own_project(kb: Kb) -> None:
     assert (kb.qdrant.count("alpha").count, kb.qdrant.count("main").count) == (1, 0)
 
 
+def test_a_reading_is_restarted_while_others_wait(kb: Kb) -> None:
+    """kb-api reads its failed documents again one after another: each restart queues behind
+    the last. A job of another kind still waits until nothing runs."""
+    read = kb.job(kb.upload(DOC, project="alpha"))
+    reindexed = kb.job(kb.post(f"/reindex/{read['result']['doc_id']}", project="alpha"))
+    waiting = api._create_job("ingest_file", {"project": "alpha"})  # queued, not yet run
+    assert api._job_busy()
+    with kb.as_kb_api():
+        again = kb.post(f"/jobs/{read['job_id']}/restart")
+        assert again.status_code == 200, again.text
+        assert kb.job(again)["status"] == "done"
+        assert kb.post(f"/jobs/{reindexed['job_id']}/restart").status_code == 409
+        # Not one that has not ended.
+        assert kb.post(f"/jobs/{waiting}/restart").status_code == 409
+    api._update_job(waiting, status="error", error="never run")
+
+
 def test_reindex_and_rebuild_stay_in_the_documents_project(kb: Kb) -> None:
     doc_id = kb.result(kb.upload(DOC, project="alpha"))["doc_id"]
     kb.result(kb.upload("# Main\n\nGiraffes.\n"))
