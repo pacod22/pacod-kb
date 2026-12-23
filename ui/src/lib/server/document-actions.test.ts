@@ -373,12 +373,16 @@ describe('deleting the chosen documents', () => {
 			}
 		});
 		expect(erasing()).toEqual(['DELETE /v1/documents/doc_2', 'DELETE /v1/documents/doc_3']);
-		// kb-api refusing the spaces is said, and nothing is erased.
+		// kb-api refusing the spaces is said, once, of each chosen, and nothing is erased.
 		stub.sent.length = 0;
 		stub.answers['GET /v1/spaces'] = refused(503, 'unavailable', 'kb-api is starting.');
-		expect(await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd2']])))).toEqual({
+		const both = posting(person('editor'), [
+			['doc_ids', 'd2'],
+			['doc_ids', 'd3']
+		]);
+		expect(await outcome(onList.delete(both))).toEqual({
 			status: 503,
-			body: { message: 'One was not erased: kb-api is starting.' }
+			body: { message: '2 were not erased: kb-api is starting.' }
 		});
 		expect(erasing()).toEqual([]);
 	});

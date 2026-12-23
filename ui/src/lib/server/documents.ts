@@ -227,7 +227,8 @@ async function erased(locals: Locals, ids: string[]): Promise<Erasure> {
 		rows = await sharedRows(locals);
 	} catch (e) {
 		if (!(e instanceof Refused)) throw e;
-		return { names: [], problems: [{ status: e.status, why: e.message }] };
+		// None of them could be looked for: each is not erased, for that reason.
+		return { names: [], problems: ids.map(() => ({ status: e.status, why: e.message })) };
 	}
 	const kb = kbOf(locals);
 	const names: string[] = [];
@@ -286,7 +287,8 @@ export async function deleteDocuments(locals: Locals, ids: string[], spaceDocs: 
 	const problems = [...shared.problems, ...spaces.problems];
 	if (problems.length > 0) {
 		const not = problems.length === 1 ? 'One was not erased' : `${problems.length} were not erased`;
-		const why = problems.map((p) => p.why).join('; ');
+		// Each reason once: those of a space kb-api refused, or of kb-api not answering, are alike.
+		const why = [...new Set(problems.map((p) => p.why))].join('; ');
 		return fail(failing(problems[0].status), {
 			message: [erasedSaid(names), `${not}: ${why}`].filter(Boolean).join(' ')
 		} satisfies Refusal);
