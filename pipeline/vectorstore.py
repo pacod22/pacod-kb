@@ -385,3 +385,58 @@ def make_vector_store(config: Config) -> QdrantVectorStore:
         client = QdrantClient(path=str(qdrant_path))
 
     return QdrantVectorStore(client, config.qdrant_collection)
+
+
+# Points copied per request by copy_collection: small enough for a Qdrant request's limits.
+_COPY_BATCH = 256
+
+
+def copy_collection(client: Any, old: str, new: str) -> int:
+    """Every point of collection *old*, vectors and payloads, into collection *new*, made
+    afresh with the same vectors and kb's payload indexes; the number of points it holds.
+
+    A *new* left over from an earlier attempt is made again first, so what it holds is a copy
+    of *old* as it is now. Raises ``RuntimeError`` when the counts differ: *old* is kept.
+    *old* missing: *new* is made empty.
+    """
+    from qdrant_client.models import Distance, PointStruct, VectorParams
+
+    size, distance = _VECTOR_SIZE, Distance.COSINE
+    if client.collection_exists(old):
+        params = client.get_collection(old).config.params.vectors
+        if isinstance(params, dict):
+            params = next(iter(params.values()))
+        size, distance = int(params.size), params.distance
+    if client.collection_exists(new):
+        client.delete_collection(new)
+    client.create_collection(
+        collection_name=new, vectors_config=VectorParams(size=size, distance=distance)
+    )
+    QdrantVectorStore(client, new)  # kb's payload indexes
+    if not client.collection_exists(old):
+        return 0
+    offset: Any = None
+    while True:
+        batch, offset = client.scroll(
+            collection_name=old,
+            offset=offset,
+            limit=_COPY_BATCH,
+            with_vectors=True,
+            with_payload=True,
+        )
+        if batch:
+            client.upsert(
+                collection_name=new,
+                points=[
+                    PointStruct(id=r.id, vector=r.vector or {}, payload=r.payload or {})
+                    for r in batch
+                ],
+                wait=True,
+            )
+        if offset is None:
+            break
+    held = int(client.count(collection_name=old, exact=True).count)
+    copied = int(client.count(collection_name=new, exact=True).count)
+    if held != copied:
+        raise RuntimeError(f"{new} holds {copied} points of the {held} in {old}")
+    return copied

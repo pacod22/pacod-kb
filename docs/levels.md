@@ -241,7 +241,11 @@ page became is in the space's Documents.
 
 ## How the pipeline keeps levels apart
 
-Each level is a pipeline project whose name starts with `kbl_`. The pipeline has three keys:
+Each level is a pipeline project whose name starts with `kbl_`. Its Qdrant collection is
+named after the space when it is made: `kbl_org_<organisation>_<id>`,
+`kbl_ws_<organisation>_<workspace>_<id>` or `kbl_private_<organisation>_<person>_<id>`, the person
+being their name, or else their e-mail address before the @, and the id the first six
+characters of the project's. A renamed space keeps its collection's name. The pipeline has three keys:
 
 | Key | Held by | Reaches |
 |---|---|---|

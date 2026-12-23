@@ -24,6 +24,8 @@ _IDS_MAX = 10_000
 _PAGE_SECS = 60.0
 # How long recording a step may take: the answer it logs is waiting.
 _RECORD_SECS = 3.0
+# How long moving a collection may take: every point is copied.
+_MOVE_SECS = 900.0
 
 
 @dataclass(frozen=True)
@@ -110,13 +112,28 @@ class Pipeline:
 
     # ---- spaces --------------------------------------------------------------------------
 
-    async def make_project(self, project: str) -> None:
-        """Make sure *project* exists."""
+    async def make_project(self, project: str, collection: str = "") -> None:
+        """Make sure *project* exists; new, its collection is *collection* (blank: named as
+        the project)."""
+        body = {"name": project, **({"collection_name": collection} if collection else {})}
         try:
-            await self._call("POST", "/projects", json={"name": project})
+            await self._call("POST", "/projects", json=body)
         except PipelineRefused as exc:
             if exc.status != 400 or project not in await self._projects():
                 raise
+
+    async def collections(self) -> dict[str, str]:
+        """Each project's collection, by the project."""
+        answer = await self._call("GET", "/projects")
+        return {str(p["slug"]): str(p["collection_name"]) for p in answer["projects"]}
+
+    async def move_collection(self, project: str, collection: str) -> None:
+        """*project*'s collection under the name *collection*, its points copied over; 409
+        while the pipeline is busy."""
+        await self._call(
+            "POST", f"/projects/{project}/collection", json={"collection_name": collection},
+            timeout=_MOVE_SECS,
+        )
 
     async def _projects(self) -> list[str]:
         answer = await self._call("GET", "/projects")

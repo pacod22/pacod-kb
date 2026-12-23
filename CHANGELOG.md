@@ -8,6 +8,17 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Each space's Qdrant collection is named after the space: `kbl_org_<organisation>_<id>`,
+  `kbl_ws_<organisation>_<workspace>_<id>`, `kbl_private_<organisation>_<person>_<id>`, the id
+  being the first six characters of its project's (kb_api/spaces.py `collection_name`). The
+  name is given when the space is made and stays when the space is renamed. The project keeps
+  its slug `kbl_<id>`. The collections of the spaces made before are moved to their names by
+  kb-api once after it starts: the pipeline's new `POST /projects/{slug}/collection` (kb-api's
+  key, a level's project) copies every point into the new collection, compares the counts,
+  points the project at it and deletes the old one. It answers 409 while any job is queued or
+  running, and while it runs nothing is written to that project (409); a job queued before
+  writes to the new collection.
+
 - The reader's step "Searching documents by meaning" (`search_passages`), off unless a version
   switches it on in Agents → Reader: the vector store's passages nearest in meaning to a text, of
   the other documents and the entries in the spaces the reader looks in, never the document it

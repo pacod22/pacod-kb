@@ -58,6 +58,7 @@ from kb_api.reading_tools import (
     with_title,
 )
 from kb_api.registry import Registry
+from kb_api.spaces import name_collections
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,8 @@ class Worker:
         # The conversations of readings that ended are forgotten at start, then after each
         # round that took a reading on (extracting.forget_ended).
         self._turns_forgotten = False
+        # Every space's collection under its name (spaces.collection_name): once after start.
+        self._collections_named = False
 
     # ---- life cycle ------------------------------------------------------------------------
 
@@ -165,6 +168,8 @@ class Worker:
             await self._db.run(lambda s: leavers.sweep(s, self._is_member))
         await self._try("names", self._read_names)
         await self._try("shared", self._read_shared)
+        if not self._collections_named:
+            await self._try("collections", self._name_collections)
 
         # Organisations before the workspaces in them: pacod-id refuses the other order.
         waiting = await self._db.run(_not_in_step)
@@ -201,6 +206,17 @@ class Worker:
         for sub in deleted:
             await self._try(f"delete {sub}", partial(self._erase_person, sub))
         return bool(waiting or unread or reading or unindexed or failed or leaving or doomed)
+
+    async def _name_collections(self) -> None:
+        """The spaces made before their collections were named after them get their names, and
+        the pipeline moves each collection it holds under another name to it."""
+        spaces = await self._db.run(name_collections)
+        held = await self._pipeline.collections() if spaces else {}
+        for project, collection in spaces:
+            if project in held and held[project] != collection:
+                await self._pipeline.move_collection(project, collection)
+                logger.info("Project %s: its collection is named after its space now", project)
+        self._collections_named = True
 
     async def _try(self, key: str, work: Callable[[], Awaitable[None]]) -> None:
         due, wait = self._later.get(key, (0.0, RETRY_FIRST_SECS))
@@ -354,7 +370,7 @@ class Worker:
             return
         source, home, there = found
         if not there.project_made:
-            await self._pipeline.make_project(project)
+            await self._pipeline.make_project(project, there.collection)
             await self._db.run(lambda s: project_made(s, there.id))
         try:
             job_id, doc_id = await self._pipeline.copy_document(
@@ -616,7 +632,7 @@ class Worker:
             return
         space, title, text = found
         if not space.project_made:
-            await self._pipeline.make_project(space.project)
+            await self._pipeline.make_project(space.project, space.collection)
             await self._db.run(lambda s: project_made(s, space.id))
         job_id, doc_id = await self._pipeline.send_text(space.project, entry.id, title, text)
 

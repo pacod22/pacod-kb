@@ -86,6 +86,7 @@ class Sending:
     keep_history: bool = False
     supersedes: str = ""
     vectors: bool = True  # False: indexed for keyword search alone
+    collection: str = ""  # its project's collection, should the pipeline not have it yet
 
 
 def begin(
@@ -174,6 +175,7 @@ def begin(
         keep_history=space.keep_history or bool(adopted),
         supersedes=doc.doc_id if adopted else "",
         vectors=vectors,
+        collection=space.collection,
     )
 
 

@@ -13,6 +13,18 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 ---
 
+## Upgrade notes: December 2026 — spaces' collections named after them
+
+Each space's Qdrant collection now has a name that says whose it is (`kbl_private_acme_jane_b5055b`
+rather than `kbl_b5055b355c4f0393eb96`). Nothing is to be done by hand: once kb-api starts, its
+worker names the collections of the spaces made before and asks the pipeline to move each one.
+A move copies every point, compares the counts and only then deletes the old collection. It
+waits until the pipeline has no job queued or running, and is tried again until it has happened
+(kb-api's log: "its collection is named after its space now"). Take a backup or a Qdrant
+snapshot first if a collection is large; a move that fails leaves the old collection as it was.
+
+---
+
 ## Upgrade notes: December 2026 — the new kb-ui
 
 kb-ui is now a SvelteKit app (`ui/`, Node) in place of the Python UI (`web/`): the same pages at

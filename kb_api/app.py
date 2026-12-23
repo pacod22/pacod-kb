@@ -452,7 +452,7 @@ class _Send:
         sending, kb = self.sending, self.ask.kb
         if not sending.project_made:
             try:
-                await kb.pipeline.make_project(sending.project)
+                await kb.pipeline.make_project(sending.project, sending.collection)
                 await kb.db.run(lambda s: documents.project_made(s, sending.space_id))
             except BaseException:
                 await self._undo()

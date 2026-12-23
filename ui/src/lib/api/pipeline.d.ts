@@ -407,6 +407,31 @@ export interface paths {
         patch: operations["update_project_projects__slug__patch"];
         trace?: never;
     };
+    "/projects/{slug}/collection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Collection
+         * @description A level's collection under another name (kb-api's, which names a space's collection
+         *     after the space: kb_api/spaces.py collection_name). Every point is copied into the new
+         *     collection, the counts compared, the project pointed at it and the old one deleted.
+         *     Nothing is written to the project meanwhile: 409 while any job is queued or running, and
+         *     a request for its vector store is 409 until it is done. Done already: nothing happens.
+         *     kb-api's key alone, a level alone: to the others no such project.
+         */
+        post: operations["move_collection_projects__slug__collection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{slug}/erase": {
         parameters: {
             query?: never;
@@ -1984,6 +2009,11 @@ export interface components {
             /** Assist Model */
             assist_model?: string | null;
         };
+        /** MovingCollection */
+        MovingCollection: {
+            /** Collection Name */
+            collection_name: string;
+        };
         /** NewCollection */
         NewCollection: {
             /** Name */
@@ -3042,6 +3072,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_collection_projects__slug__collection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovingCollection"];
             };
         };
         responses: {
