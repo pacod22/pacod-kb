@@ -45,6 +45,9 @@
 
 	// The spaces' rows, as last looked at (the page's own until then).
 	let space = $derived(data.space);
+	// Spaces' documents the person may erase are chosen with the shared ones, in one form.
+	const erasing = $derived(space.rows.some((d) => d.may_erase));
+	const choosing = $derived(data.shared || erasing);
 	let ended = $state(false);
 	let looks = $state(0);
 	$effect(() => {
@@ -86,7 +89,7 @@
 
 	const boxes = (selector: string) =>
 		table ? [...table.querySelectorAll<HTMLInputElement>(selector)] : [];
-	const SHOWN_BOXES = '#docs-tbody tr.doc-row:not(.hidden) .doc-check';
+	const SHOWN_BOXES = 'tbody tr.doc-row:not(.hidden) .doc-check';
 
 	function recount() {
 		const ticked = boxes('.doc-check:checked').length;
@@ -187,20 +190,20 @@
 		<a href={at('/pipeline/ingest')} class="btn btn-sm btn-primary">
 			<Icon name="upload" size={14} /> Add
 		</a>
+		{#if (data.shared && editor) || erasing}
+			<button
+				type="submit"
+				form="chosen"
+				id="bulk-delete-btn"
+				class="btn btn-sm btn-danger"
+				class:hidden={scripted && chosen === 0}
+			>
+				<Icon name="trash" size={14} /> Delete{#if scripted}{' '}(<span id="sel-count">
+						{chosen}
+					</span>){/if}
+			</button>
+		{/if}
 		{#if data.shared}
-			{#if editor}
-				<button
-					type="submit"
-					form="chosen"
-					id="bulk-delete-btn"
-					class="btn btn-sm btn-danger"
-					class:hidden={scripted && chosen === 0}
-				>
-					<Icon name="trash" size={14} /> Delete{#if scripted}{' '}(<span id="sel-count">
-							{chosen}
-						</span>){/if}
-				</button>
-			{/if}
 			<a href={at('/pipeline/export')} class="btn btn-sm">
 				<Icon name="download" size={14} /> Export JSON
 			</a>
@@ -208,7 +211,7 @@
 	</div>
 </header>
 
-{#if data.shared}
+{#if choosing}
 	<!-- Exports are downloads: the browser gets them itself (`data-sveltekit-reload`). -->
 	<form
 		id="chosen"
@@ -305,7 +308,7 @@
 			>
 				<thead>
 					<tr>
-						{#if data.shared}
+						{#if choosing}
 							<th class="table-col-check">
 								<input
 									type="checkbox"
@@ -315,6 +318,8 @@
 									onclick={toggleAll}
 								/>
 							</th>
+						{/if}
+						{#if data.shared}
 							<th class="table-col-doc">Doc ID</th>
 						{/if}
 						<th>Title</th>
@@ -329,7 +334,7 @@
 						<th class="table-col-actions"><span class="visually-hidden">Actions</span></th>
 					</tr>
 				</thead>
-				<SpaceRows rows={space.rows} shared={data.shared} />
+				<SpaceRows rows={space.rows} shared={data.shared} {choosing} />
 				<tbody id="docs-tbody">
 					<!-- Keyed by place and id: a row that moves after a deletion is drawn anew, unticked. -->
 					{#each data.manifests as m, i (`${i} ${shown(field(m, 'doc_id'))}`)}

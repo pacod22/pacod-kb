@@ -107,6 +107,7 @@ RULES: dict[str, tuple[str | None, int]] = {
     # The world's documents were read: none is read again (409, not_failed).
     "POST /v1/documents/{document_id}/again": ("write", 409),
     "POST /v1/spaces/{space_id}/documents/again": ("write", 202),
+    "POST /v1/spaces/{space_id}/documents/erase": ("write", 202),
     "GET /v1/documents/{document_id}/suggestions": ("read", 200),
     # Whoever may change the space the document is in: test_who_sees_and_decides_what_waits.
     "POST /v1/suggestions/{suggestion_id}/{decision}": ("own", 200),
@@ -272,6 +273,8 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
             body = {"type": world.type[level], "title": "New", "values": {"note": "x"}}
         if route.endswith("/entries/erase"):
             body = {"entries": [world.entry[level]]}
+        if route.endswith("/documents/erase"):
+            body = {"documents": [world.document[level]]}
         if route.endswith("/import"):
             body = {"type": world.type[level], "rows": [{"title": "One more"}]}
         if route.endswith("/import/space"):

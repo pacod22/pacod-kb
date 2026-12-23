@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
 	import Messages from '#lib/components/Messages.svelte';
@@ -17,6 +18,21 @@
 	const place = $derived(data.place);
 	// Those that failed and may be read again from the copies of their files kept.
 	const failed = $derived(data.docs.filter((d) => d.may_read_again).length);
+
+	// Documents chosen to be erased: kept while the list is looked at again, but for those that
+	// went or can no longer be erased.
+	let chosen = $state<string[]>([]);
+	const erasable = $derived(data.docs.filter((d) => d.may_erase));
+	$effect(() => {
+		const here = new Set(erasable.map((d) => d.id));
+		const kept = untrack(() => chosen).filter((id) => here.has(id));
+		if (kept.length !== untrack(() => chosen).length) chosen = kept;
+	});
+	const pick = (status: string) => {
+		chosen = erasable.filter((d) => d.status === status).map((d) => d.id);
+	};
+	const failedHere = $derived(erasable.some((d) => d.status === 'failed'));
+	const heldHere = $derived(erasable.some((d) => d.status === 'held'));
 
 	// While a document is read, read for entries or erased, look again in a moment.
 	$effect(() => {
@@ -51,4 +67,43 @@
 	</div>
 {/if}
 
-<div id="documents"><DocumentsTable docs={data.docs} /></div>
+{#if erasable.length}
+	<form
+		id="erase-documents"
+		method="post"
+		action="?/erase"
+		class="row tight"
+		use:enhance={stays(
+			asking(() =>
+				chosen.length
+					? `Erase ${chosen.length === 1 ? 'this document' : `these ${chosen.length} documents`} for good? It cannot be undone.`
+					: null
+			)
+		)}
+	>
+		<button class="btn btn-sm btn-quiet danger" type="submit" disabled={!chosen.length}>
+			<Icon name="trash" size={14} /> Erase the chosen
+		</button>
+		<span class="small muted">
+			{chosen.length
+				? chosen.length === 1
+					? '1 chosen'
+					: `${chosen.length} chosen`
+				: 'Choose the documents to erase'}
+		</span>
+		{#if failedHere}
+			<button class="btn btn-sm btn-quiet" type="button" onclick={() => pick('failed')}>
+				Choose the failed ones
+			</button>
+		{/if}
+		{#if heldHere}
+			<button class="btn btn-sm btn-quiet" type="button" onclick={() => pick('held')}>
+				Choose the held ones
+			</button>
+		{/if}
+	</form>
+{/if}
+
+<div id="documents">
+	<DocumentsTable docs={data.docs} form={erasable.length ? 'erase-documents' : null} bind:chosen />
+</div>

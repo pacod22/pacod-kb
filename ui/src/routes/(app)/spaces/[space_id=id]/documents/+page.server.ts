@@ -1,12 +1,13 @@
 // A space's documents. They are added on Ingest, with this space chosen; while any of them is
 // being read or erased the page asks for them again (`kb:documents`). Those that failed, their
-// files kept, are read again here.
-import { fail } from '@sveltejs/kit';
-import type { DocumentRow } from '#lib/api/levels.ts';
+// files kept, are read again here, and those chosen are erased.
+import { error, fail } from '@sveltejs/kit';
+import type { DocumentRow, ErasedDocuments } from '#lib/api/levels.ts';
 import type { ReadAgain } from '#lib/levels/again.ts';
 import { underWay } from '#lib/levels/found.ts';
+import { isId } from '#lib/levels/ids.ts';
 import { kbOf } from '#lib/server/clients.ts';
-import { attempt, got, mustRead } from '#lib/server/levels.ts';
+import { NOT_FOUND, attempt, back, got, mustRead } from '#lib/server/levels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, parent, depends }) => {
@@ -30,5 +31,30 @@ export const actions: Actions = {
 		);
 		if (!answer.ok) return fail(answer.status, answer.refused);
 		return { again: answer.data };
+	},
+
+	/** The documents chosen in the list, erased, each by itself: why any was not is said. */
+	erase: async ({ locals, params, request }) => {
+		const form = await request.formData();
+		const chosen = [...new Set(form.getAll('document').map(String))];
+		if (!chosen.every(isId)) error(404, NOT_FOUND);
+		if (!chosen.length) return fail(422, { error: 'Choose the documents to erase.' });
+		const answer = await attempt<ErasedDocuments>(
+			kbOf(locals).POST('/v1/spaces/{space_id}/documents/erase', {
+				params: { path: { space_id: params.space_id } },
+				body: { documents: chosen }
+			})
+		);
+		if (!answer.ok) return fail(answer.status, answer.refused);
+		const { erased, refused } = answer.data;
+		if (refused.length) {
+			const some = (n: number) => (n === 1 ? 'One document' : `${n} documents`);
+			const why = new Map<string, number>();
+			for (const one of refused) why.set(one.message, (why.get(one.message) ?? 0) + 1);
+			const lines = [`${some(erased.length)} ${erased.length === 1 ? 'is' : 'are'} being erased.`];
+			for (const [message, n] of why) lines.push(`${some(n)} not: ${message}`);
+			return fail(409, { error: lines.join('\n') });
+		}
+		back(`/${params.space_id}/documents`, chosen.length === 1 ? 'erased' : 'erased-many');
 	}
 };

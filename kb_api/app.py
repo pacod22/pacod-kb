@@ -402,6 +402,7 @@ async def list_documents(space_id: str, ask: Asks) -> dict[str, Any]:
         listed = [shown.document(d, names, read.get(d.id)) for d in docs]
         for row, doc in zip(listed, docs, strict=True):
             row["may_read_again"] = documents.may_read_again(ask.access, space, doc)
+            row["may_erase"] = documents.may_erase(ask.access, space, doc)
         if space.kind == "shared":
             # The pipeline's id of each, which kb-ui's pages of the shared projects name them by.
             for row, doc in zip(listed, docs, strict=True):
@@ -439,6 +440,7 @@ async def every_document(ask: Asks) -> dict[str, Any]:
                 told.update(title=doc.name, path="", error="", read_for_entries=None)
             told["where"] = shown.where(access, space, organisations, owners)
             told["may_read"] = may_read[space.id]
+            told["may_erase"] = documents.may_erase(access, space, doc)
             out.append(told)
         return out
 
@@ -815,6 +817,22 @@ async def erase_document(document_id: str, ask: Asks) -> dict[str, Any]:
     await ask.kb.db.run(lambda s: documents.erase(s, ask.access, document_id))
     ask.kb.worker.wake()
     return {"erased": document_id}
+
+
+class ErasingDocuments(BaseModel):
+    documents: list[Annotated[str, Field(max_length=100)]] = Field(
+        min_length=1, max_length=documents.ERASE_MAX
+    )
+
+
+@router.post("/spaces/{space_id}/documents/erase", status_code=202)
+async def erase_documents(space_id: str, body: ErasingDocuments, ask: Asks) -> dict[str, Any]:
+    """Several documents of the space erased at once; those that could not be, and why."""
+    told = await ask.kb.db.run(
+        lambda s: documents.erase_many(s, ask.access, space_id, body.documents)
+    )
+    ask.kb.worker.wake()
+    return told
 
 
 # ---- the operator's tools --------------------------------------------------------------------

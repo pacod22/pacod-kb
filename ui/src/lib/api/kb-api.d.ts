@@ -351,6 +351,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/spaces/{space_id}/documents/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Erase Documents
+         * @description Several documents of the space erased at once; those that could not be, and why.
+         */
+        post: operations["erase_documents_v1_spaces__space_id__documents_erase_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/operator/spaces": {
         parameters: {
             query?: never;
@@ -1622,6 +1642,11 @@ export interface components {
             /** Entries */
             entries: string[];
         };
+        /** ErasingDocuments */
+        ErasingDocuments: {
+            /** Documents */
+            documents: string[];
+        };
         /** Extract */
         Extract: {
             /**
@@ -2717,6 +2742,45 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["Extract"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    erase_documents_v1_spaces__space_id__documents_erase_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                space_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErasingDocuments"];
             };
         };
         responses: {

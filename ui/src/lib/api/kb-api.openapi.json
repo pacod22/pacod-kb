@@ -1273,6 +1273,74 @@
         }
       }
     },
+    "/v1/spaces/{space_id}/documents/erase": {
+      "post": {
+        "summary": "Erase Documents",
+        "description": "Several documents of the space erased at once; those that could not be, and why.",
+        "operationId": "erase_documents_v1_spaces__space_id__documents_erase_post",
+        "parameters": [
+          {
+            "name": "space_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Space Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ErasingDocuments"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Erase Documents V1 Spaces  Space Id  Documents Erase Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/operator/spaces": {
       "get": {
         "summary": "Operator Spaces",
@@ -6566,6 +6634,25 @@
           "entries"
         ],
         "title": "Erasing"
+      },
+      "ErasingDocuments": {
+        "properties": {
+          "documents": {
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "title": "ErasingDocuments"
       },
       "Extract": {
         "properties": {

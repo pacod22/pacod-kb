@@ -8,6 +8,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Several documents erased at once. A space's **Documents** tab has a box on each document the
+  person may erase, **Choose all**, **Choose the failed ones**, **Choose the held ones** and
+  **Erase the chosen** (asked first, with how many); on **Documents**, a space's rows the person
+  may erase have boxes too, and **Delete** erases them through kb-api with the shared project's.
+  kb-api's new `POST /v1/spaces/{id}/documents/erase` (`{documents: [id…]}`, 1 to 500) erases
+  each as `DELETE /v1/documents/{id}` would and answers `{erased, refused}`; a space's document
+  rows (and `GET /v1/documents`) carry `may_erase`.
+
 - **Read again** for documents that failed. A failed document is read again in its place when it
   is added again without **Replace** (a folder picked again re-reads its failed files alone;
   Ingest says the names already there in one line). When a restart of the pipeline cut a reading

@@ -79,6 +79,15 @@ to anyone who may not read the space (kb-api `GET /v1/documents`). kb-ui reads a
 documents from kb-api, as the person, never from the pipeline
 ([below](#how-the-pipeline-keeps-levels-apart)).
 
+Several documents are erased at once, as one is, by whoever may erase them (the space's
+`editor`s, its curators, a private space's owner): on a space's **Documents** tab, chosen by
+their boxes, or all, or **the failed ones** or **the held ones** at a click, then **Erase the
+chosen** (asked first, with how many); and on **Documents**, where a space's row the person may
+erase has a box beside the shared project's, and **Delete** erases those through kb-api, each
+space's at once (kb-api `POST /v1/spaces/{id}/documents/erase`, up to 500 a time; each audited
+`document.erased`). One that cannot be erased (being sent just now, or no longer there) is said
+why, and leaves the others be.
+
 **Spaces** also lists the shared projects, under **Shared knowledge base**, for those with one of
 kb's own roles: kb-api keeps a space of kind `shared` for each (`kb_api/shared.py`), with a
 document for each current version of what is in the project, read from the pipeline every

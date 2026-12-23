@@ -424,6 +424,25 @@
      "title": "Erasing",
      "type": "object"
     },
+    "ErasingDocuments": {
+     "properties": {
+      "documents": {
+       "items": {
+        "maxLength": 100,
+        "type": "string"
+       },
+       "maxItems": 500,
+       "minItems": 1,
+       "title": "Documents",
+       "type": "array"
+      }
+     },
+     "required": [
+      "documents"
+     ],
+     "title": "ErasingDocuments",
+     "type": "object"
+    },
     "Extract": {
      "properties": {
       "test": {
@@ -5508,6 +5527,74 @@
      "summary": "Read Failed Again"
     }
    },
+   "/v1/spaces/{space_id}/documents/erase": {
+    "post": {
+     "description": "Several documents of the space erased at once; those that could not be, and why.",
+     "operationId": "erase_documents_v1_spaces__space_id__documents_erase_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "space_id",
+       "required": true,
+       "schema": {
+        "title": "Space Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErasingDocuments"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "202": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Erase Documents V1 Spaces  Space Id  Documents Erase Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Erase Documents"
+    }
+   },
    "/v1/spaces/{space_id}/entries": {
     "get": {
      "description": "*where*: ``field:value`` each, for what the entries must hold. *first*, *last*: only what\nis on these days or between them.",
@@ -7509,6 +7596,13 @@
     "DELETE"
    ],
    "erase_document"
+  ],
+  [
+   "/v1/spaces/{space_id}/documents/erase",
+   [
+    "POST"
+   ],
+   "erase_documents"
   ],
   [
    "/v1/operator/spaces",

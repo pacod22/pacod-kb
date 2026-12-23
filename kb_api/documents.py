@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -28,6 +29,7 @@ NAME_MAX = 200
 PATH_MAX = 500
 URL_MAX = 2000
 ERROR_MAX = 300
+ERASE_MAX = 500  # documents erased at once
 INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
 NO_ANSWER = "The document store did not answer. Add it again."
 NOT_COPIED = "The original was changed or erased before it could be copied."
@@ -305,6 +307,32 @@ def erase(s: Session, access: Access, document_id: str) -> Document:
         s.execute(delete(Suggestion).where(Suggestion.document_id == doc.id))
         record(s, access.sub, "document.erased", space.id, doc.id)
     return doc
+
+
+def may_erase(access: Access, space: Space, doc: Document) -> bool:
+    return doc.status not in ("sending", "erasing") and access.may_add_documents(space)
+
+
+def erase_many(s: Session, access: Access, space_id: str, ids: list[str]) -> dict[str, Any]:
+    """Several documents of one space erased at once, each as :func:`erase` would, by itself:
+    one that cannot be erased is said why and leaves the others be."""
+    space = visible(s, access, space_id)
+    if not access.may_add_documents(space):
+        raise not_allowed()
+    erased: list[dict[str, str]] = []
+    refused: list[dict[str, str]] = []
+    for document_id in dict.fromkeys(ids):
+        try:
+            with s.begin_nested():
+                doc = s.get(Document, document_id)
+                if doc is None or doc.space_id != space.id:
+                    raise not_found()
+                erase(s, access, document_id)
+        except Refused as exc:
+            refused.append({"id": document_id, "code": exc.code, "message": exc.message})
+        else:
+            erased.append({"id": doc.id, "name": doc.name})
+    return {"erased": erased, "refused": refused}
 
 
 # ---- read again ------------------------------------------------------------------------------

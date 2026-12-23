@@ -388,6 +388,76 @@ describe('deleting the chosen documents', () => {
 	});
 });
 
+describe('deleting the chosen documents of spaces', () => {
+	it('erases them through kb-api, each space’s at once; the shared project is not asked', async () => {
+		stub.answers['POST /v1/spaces/spc_a/documents/erase'] = ok(
+			{
+				erased: [
+					{ id: 'doc_1', name: 'one.md' },
+					{ id: 'doc_2', name: 'two.md' }
+				],
+				refused: []
+			},
+			202
+		);
+		stub.answers['POST /v1/spaces/spc_b/documents/erase'] = ok(
+			{ erased: [{ id: 'doc_3', name: 'three.md' }], refused: [] },
+			202
+		);
+		const done = await outcome(
+			onList.delete(
+				posting(person('viewer'), [
+					['space_docs', 'spc_a/doc_1'],
+					['space_docs', 'spc_b/doc_3'],
+					['space_docs', 'spc_a/doc_2'],
+					['space_docs', 'spc_a/doc_1']
+				])
+			)
+		);
+		expect(done).toEqual({ status: 303, location: '/kb/pipeline/documents' });
+		expect(stub.sent.map((s) => [s.method, s.path, s.json])).toEqual([
+			['POST', '/v1/spaces/spc_a/documents/erase', { documents: ['doc_1', 'doc_2'] }],
+			['POST', '/v1/spaces/spc_b/documents/erase', { documents: ['doc_3'] }]
+		]);
+	});
+
+	it('with shared ones too; says why those that did not go did not', async () => {
+		sharedSpace([['doc_1', 'd1']]);
+		stub.answers['DELETE /v1/documents/doc_1'] = ok({ id: 'doc_1' }, 202);
+		stub.answers['POST /v1/spaces/spc_a/documents/erase'] = ok(
+			{
+				erased: [{ id: 'doc_2', name: 'two.md' }],
+				refused: [{ id: 'doc_3', code: 'busy', message: 'It is being read just now.' }]
+			},
+			202
+		);
+		stub.answers['POST /v1/spaces/spc_b/documents/erase'] = refused(
+			403,
+			'not_allowed',
+			'Not yours.'
+		);
+		const refusal = await outcome(
+			onList.delete(
+				posting(person('editor'), [
+					['doc_ids', 'd1'],
+					['space_docs', 'spc_a/doc_2'],
+					['space_docs', 'spc_a/doc_3'],
+					['space_docs', 'spc_b/doc_4'],
+					['space_docs', '../doc_5']
+				])
+			)
+		);
+		expect(refusal).toEqual({
+			status: 404,
+			body: {
+				message:
+					'Deleted 2 document(s); 3 failed: no such document; It is being read just now.; Not yours.'
+			}
+		});
+		expect(erasing()).toEqual(['DELETE /v1/documents/doc_1']);
+	});
+});
+
 describe('the shared space a document is of', () => {
 	it('is the active project’s alone: another project’s documents are not asked for', async () => {
 		sharedSpace([['doc_1', 'd1']]);
