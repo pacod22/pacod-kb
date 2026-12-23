@@ -1,7 +1,7 @@
 <!-- kb's Qdrant collections (qdrant/collections.html): a new one (an editor's), and each with its
      points, its export and, for an admin, its deletion. A collection a project owns goes with its
      project (the pipeline refuses it here), so it offers none. `?deleted=`: a collection Manage
-     has just deleted. -->
+     has just deleted. An admin sees the spaces' collections below, read only, through kb-api. -->
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Notice from '#lib/components/broker/Notice.svelte';
@@ -124,4 +124,44 @@
 			</tbody>
 		</table>
 	</div>
+{/if}
+
+{#if data.admin}
+	<section class="section-card">
+		<div class="sc-header">
+			<h2>Spaces’ collections</h2>
+			<span class="muted xs">
+				Each organisation, workspace and private space keeps its own. Read only; a look into a
+				private space’s is recorded.
+			</span>
+		</div>
+		<div class="sc-body">
+			{#if data.spacesUnread}
+				<Notice tone="warn"><span>{data.spacesUnread}</span></Notice>
+			{:else if !data.spaces?.length}
+				<div class="empty">No space keeps anything in the vector store yet.</div>
+			{:else}
+				<div class="table-shell">
+					<table class="compact">
+						<thead>
+							<tr>
+								<th>Space</th>
+								<th>Collection</th>
+								<th class="num">Points</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each data.spaces as c (c.name)}
+								<tr>
+									<td>{c.label}</td>
+									<td><a class="mono" href={path(c.name)}>{c.name}</a></td>
+									<td class="num">{c.points}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			{/if}
+		</div>
+	</section>
 {/if}

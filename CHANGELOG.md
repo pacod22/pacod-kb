@@ -8,6 +8,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- kb-ui's Qdrant page lists the spaces' collections for kb's administrators, each with its
+  space ("Private: Jane (Acme)", "Sales (Acme)"), and their pages read through kb-api: browse, a
+  point, search and export, read only (no Manage tab, no deletes). kb-api's new
+  `GET /v1/collections`, `GET /v1/collections/{collection}` (`…/points`, `…/points/{id}`,
+  `…/export`) and `POST /v1/collections/{collection}/search` are for kb's administrators
+  (`kb.settings.manage`); a look into a private space's is audited (`vectors.read`). The
+  pipeline's Qdrant read routes take a level's collection from kb-api's key alone; every write
+  route still refuses one, whatever the key.
+
 - Each space's Qdrant collection is named after the space: `kbl_org_<organisation>_<id>`,
   `kbl_ws_<organisation>_<workspace>_<id>`, `kbl_private_<organisation>_<person>_<id>`, the id
   being the first six characters of its project's (kb_api/spaces.py `collection_name`). The

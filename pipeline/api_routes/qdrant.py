@@ -5,9 +5,12 @@ delete, and snapshots.
 pacod-net: pacod-ap keeps its pacod_* collections there). These routes show and touch only
 kb's: names that start with ``KB_QDRANT_COLLECTION_PREFIX`` (default ``kb_``; kb's default
 collection is kb_chunks), and the collections kb's projects own, whose names may predate the
-prefix. Never a level's (``kbl_``), whichever key asks: what an organisation, a workspace or a
-person keeps is not for the holders of kb's platform roles. Anything else is a 404, as if it did
-not exist. An empty prefix allows every collection but the levels' (a Qdrant of kb's own).
+prefix. Never a level's (``kbl_``) to the ordinary key or kb-ui's: what an organisation, a
+workspace or a person keeps is not for the holders of kb's platform roles. kb-api's key reads a
+level's too (list, look, browse, a point, search, export), for kb's administrators, whom kb-api
+alone lets read them and records doing so (kb_api/collections.py); nobody changes one here, it
+changes with its space's documents. Anything else is a 404, as if it did not exist. An empty
+prefix allows every collection but the levels' (a Qdrant of kb's own).
 
 **Either mode.** The routes use the pipeline's own Qdrant client, so they work with an embedded
 Qdrant too; snapshots alone need a server (``QDRANT_MODE=server``), whose HTTP API they use, and
@@ -54,6 +57,7 @@ from qdrant_client.models import (
     VectorParams,
 )
 
+from pipeline import levels
 from pipeline.api import AuthDep
 from pipeline.api_routes.query import QueryRequest, query
 from pipeline.config import Config
@@ -78,11 +82,16 @@ def _client(request: Request) -> QdrantClient:
     return client
 
 
-def _owners(request: Request) -> dict[str, str]:
-    """Collection -> the slug of the project that owns it; levels' left out."""
+def _owners(request: Request, *, levels_too: bool = False) -> dict[str, str]:
+    """Collection -> the slug of the project that owns it; levels' left out, unless
+    *levels_too*."""
     registry = getattr(request.app.state, "project_registry", None)
     projects = registry.list() if registry is not None else []
-    return {p.collection_name: p.slug for p in projects if not is_level(p.collection_name)}
+    return {
+        p.collection_name: p.slug
+        for p in projects
+        if levels_too or not is_level(p.collection_name)
+    }
 
 
 def _is_kbs(name: str, owners: dict[str, str]) -> bool:
@@ -104,6 +113,19 @@ def kb_collection(collection: str, request: Request) -> str:
 
 
 KbCollection = Annotated[str, Depends(kb_collection)]
+
+
+def readable_collection(collection: str, request: Request, _auth: AuthDep) -> str:
+    """The path's collection, when the caller may read it and it exists (else 404): kb's, and
+    to kb-api a level's too. After the key check, which says who is asking."""
+    if levels.by_levels_key() and is_level(collection):
+        if not _client(request).collection_exists(collection):
+            raise _not_found()
+        return collection
+    return kb_collection(collection, request)
+
+
+ReadableCollection = Annotated[str, Depends(readable_collection)]
 
 
 def _new_name(request: Request, name: str) -> str:
@@ -178,10 +200,11 @@ def _point_id(value: str) -> int | str:
 def list_collections(request: Request, _auth: AuthDep) -> dict[str, Any]:
     """kb's collections, and whether snapshots can be taken here."""
     config: Config = request.app.state.config
-    client, owners = _client(request), _owners(request)
+    to_kb_api = levels.by_levels_key()
+    client, owners = _client(request), _owners(request, levels_too=to_kb_api)
     shown = []
     for c in client.get_collections().collections:
-        if not _is_kbs(c.name, owners):
+        if not (_is_kbs(c.name, owners) or (to_kb_api and is_level(c.name))):
             continue
         try:
             info = client.get_collection(c.name)
@@ -219,7 +242,9 @@ def create_collection(body: NewCollection, request: Request, _auth: AuthDep) -> 
 
 
 @router.get("/{collection}")
-def get_collection(collection: KbCollection, request: Request, _auth: AuthDep) -> dict[str, Any]:
+def get_collection(
+    collection: ReadableCollection, request: Request, _auth: AuthDep
+) -> dict[str, Any]:
     client = _client(request)
     info = client.get_collection(collection)
     size, distance = _vectors(info)
@@ -235,7 +260,7 @@ def get_collection(collection: KbCollection, request: Request, _auth: AuthDep) -
         "vector_size": size,
         "distance": str(getattr(distance, "value", distance)),
         "aliases": aliases,
-        "project": _owners(request).get(collection),
+        "project": _owners(request, levels_too=is_level(collection)).get(collection),
         "active": request.app.state.vector_store.collection_name == collection,
     }
 
@@ -298,7 +323,7 @@ def rename_collection(
 
 @router.get("/{collection}/points")
 def browse_points(
-    collection: KbCollection,
+    collection: ReadableCollection,
     request: Request,
     _auth: AuthDep,
     offset: Annotated[str, Query(max_length=100)] = "",
@@ -339,7 +364,7 @@ def browse_points(
 
 @router.get("/{collection}/points/{point_id}")
 def get_point(
-    collection: KbCollection, point_id: str, request: Request, _auth: AuthDep
+    collection: ReadableCollection, point_id: str, request: Request, _auth: AuthDep
 ) -> dict[str, Any]:
     found = _client(request).retrieve(
         collection_name=collection, ids=[_point_id(point_id)], with_payload=True
@@ -384,7 +409,7 @@ def delete_points(
 
 @router.get("/{collection}/export")
 def export_points(
-    collection: KbCollection,
+    collection: ReadableCollection,
     request: Request,
     _auth: AuthDep,
     point_ids: Annotated[list[str], Query(max_length=1000)] = [],  # noqa: B006 - FastAPI's
@@ -461,7 +486,7 @@ class Searching(BaseModel):
 
 @router.post("/{collection}/search")
 def search(
-    collection: KbCollection, body: Searching, request: Request, _auth: AuthDep
+    collection: ReadableCollection, body: Searching, request: Request, _auth: AuthDep
 ) -> dict[str, Any]:
     """POST /query in this collection, its texts unwrapped for a person to read."""
     asked = QueryRequest(

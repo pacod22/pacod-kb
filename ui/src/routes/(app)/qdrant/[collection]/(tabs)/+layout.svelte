@@ -10,10 +10,11 @@
 	let { data, children }: LayoutProps = $props();
 
 	const base = $derived(at(`/qdrant/${encodeURIComponent(page.params.collection ?? '')}`));
+	// A space's collection is read, not managed here: it changes with the space's documents.
 	const tabs = $derived([
 		['Browse', base],
 		['Search', `${base}/search`],
-		['Manage', `${base}/manage`]
+		...(data.space ? [] : [['Manage', `${base}/manage`]])
 	] as const);
 	const status = $derived(statusBadge(data.info.status));
 </script>
@@ -28,7 +29,14 @@
 			<a href={at('/qdrant')}>Collections</a><span aria-hidden="true">/</span>
 		</nav>
 		<h1 class="page-title">{page.params.collection}</h1>
-		<p class="page-subtitle">Collection details, browsing, search, and management.</p>
+		{#if data.space}
+			<p class="page-subtitle">
+				{data.space.label}’s collection, read only.
+				{#if data.space.kind === 'private'}Each look into it is recorded in kb-api’s audit log.{/if}
+			</p>
+		{:else}
+			<p class="page-subtitle">Collection details, browsing, search, and management.</p>
+		{/if}
 	</div>
 	<div class="page-actions">
 		<a href={at('/qdrant')} class="btn btn-sm"><Icon name="arrow-left" /> Collections</a>

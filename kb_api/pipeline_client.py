@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, BinaryIO
+from urllib.parse import quote
 
 import httpx
 
@@ -62,6 +63,10 @@ class ReadingOptions:
         if self.supersedes:
             out["supersedes"] = self.supersedes
         return out
+
+
+def _collection_path(collection: str, *rest: str) -> str:
+    return "/".join(["/qdrant/collections", *(quote(p, safe="") for p in (collection, *rest))])
 
 
 def _form_value(value: Any) -> str:
@@ -173,6 +178,44 @@ class Pipeline:
                 return None
             raise
         return str(answer["job_id"])
+
+    # ---- the spaces' collections, for kb's administrators (kb_api/collections.py) ---------
+
+    async def held_collections(self) -> list[dict[str, Any]]:
+        """Every collection kb keeps, the levels' too: ``name``, ``points``,
+        ``indexed_vectors`` and the ``project`` that owns it."""
+        answer = await self._call("GET", "/qdrant/collections")
+        return list(answer["collections"])
+
+    async def read_collection(
+        self, collection: str, *rest: str, params: dict[str, Any] | None = None
+    ) -> Any:
+        """``GET /qdrant/collections/{collection}/{rest…}``; None when there is no such thing."""
+        try:
+            return await self._call("GET", _collection_path(collection, *rest), params=params)
+        except PipelineRefused as exc:
+            if exc.status == 404:
+                return None
+            raise
+
+    async def search_collection(self, collection: str, body: dict[str, Any]) -> Any:
+        return await self._call("POST", _collection_path(collection, "search"), json=body)
+
+    @asynccontextmanager
+    async def export_collection(
+        self, collection: str, params: dict[str, Any]
+    ) -> AsyncIterator[httpx.Response]:
+        """The collection's points as the pipeline writes them, to be read in pieces."""
+        try:
+            async with self.http.stream(
+                "GET", _collection_path(collection, "export"), params=params
+            ) as r:
+                if not r.is_success:
+                    await r.aread()
+                    raise PipelineRefused(r.status_code, _detail(r))
+                yield r
+        except httpx.HTTPError as exc:
+            raise unavailable("The document store") from exc
 
     # ---- documents -----------------------------------------------------------------------
 

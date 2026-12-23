@@ -40,6 +40,7 @@ from kb_api import (
     spaces,
     suggestions,
     types,
+    vector_collections,
 )
 from kb_api import announcing as announcing_module
 from kb_api.access import TOOLS, Operator, Role
@@ -1214,6 +1215,7 @@ def _results(
 
 app.include_router(router)
 app.include_router(activity.router)
+app.include_router(vector_collections.router)
 app.include_router(explore_routes.router)
 app.include_router(export_routes.router)
 app.include_router(import_routes.router)

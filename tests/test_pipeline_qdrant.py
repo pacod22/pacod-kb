@@ -1,8 +1,10 @@
 """The pipeline's Qdrant routes (pipeline/api_routes/qdrant.py), against a real, in-memory Qdrant.
 
 They show and touch only kb's collections: KB_QDRANT_COLLECTION_PREFIX ("kb_") and those kb's
-projects own (main, alpha and beta here); pacod-ap's pacod_* collections, anything else, and a
-level's whichever key asks, are a 404. Ported from kb-ui's tests/test_web_qdrant_allowlist.py.
+projects own (main, alpha and beta here); pacod-ap's pacod_* collections and anything else are a
+404, and so is a level's to any key but kb-api's, which reads it (for kb's administrators,
+kb_api/vector_collections.py) and changes it no more than the others. Ported from kb-ui's
+tests/test_web_qdrant_allowlist.py.
 """
 
 from __future__ import annotations
@@ -93,18 +95,54 @@ def test_a_foreign_collection_is_not_found(shelf: Kb, method: str, path: str) ->
     assert shelf.qdrant.collection_exists(FOREIGN) and _count(shelf, FOREIGN) == 3
 
 
+# What kb-api's key may do with a level's collection: read it. The rest stays a 404 to it too.
+_LEVEL_READS = {
+    ("GET", "/qdrant/collections/{collection}"),
+    ("GET", "/qdrant/collections/{collection}/points"),
+    ("GET", "/qdrant/collections/{collection}/points/{point_id}"),
+    ("GET", "/qdrant/collections/{collection}/export"),
+    ("POST", "/qdrant/collections/{collection}/search"),
+}
+
+
+def _template(method: str, path: str) -> tuple[str, str]:
+    template = path.replace(LEVEL, "{collection}").replace(str(uuid.UUID(int=1)), "{point_id}")
+    return method, template
+
+
 @on_files
 @pytest.mark.parametrize("prefix", ["kb_", "", "kbl_"])
 @pytest.mark.parametrize(("method", "path"), _routes(LEVEL))
-def test_a_level_is_not_found_whatever_the_prefix_or_key(
+def test_a_level_is_not_found_but_by_kb_api_which_reads_it_alone(
     shelf: Kb, monkeypatch: pytest.MonkeyPatch, method: str, path: str, prefix: str
 ) -> None:
     monkeypatch.setenv("KB_QDRANT_COLLECTION_PREFIX", prefix)
-    for key in (KEY, LEVELS_KEY):
-        r = _call(shelf, method, path, key, json={"query": "x", "mode": "superseded"})
-        assert r.status_code == 404, (method, path, key, r.status_code)
-        assert LEVEL not in r.text or LEVEL in path
+    body = {"query": "x", "mode": "superseded", "new_name": "kb_x"}
+    r = _call(shelf, method, path, KEY, json=body)
+    assert r.status_code == 404, (method, path, r.status_code)
+    assert LEVEL not in r.text or LEVEL in path
+    if path.endswith("/search"):
+        # The shelf's vectors are too short for a search: test_kb_api_vector_collections.py.
+        return
+    r = _call(shelf, method, path, LEVELS_KEY, json=body)
+    if _template(method, path) in _LEVEL_READS:
+        assert r.status_code == 200, (method, path, r.status_code, r.text)
+    else:
+        assert r.status_code == 404, (method, path, r.status_code)
     assert shelf.qdrant.collection_exists(LEVEL) and _count(shelf, LEVEL) == 3
+
+
+@on_files
+def test_kb_api_reads_a_level(shelf: Kb) -> None:
+    base = f"/qdrant/collections/{LEVEL}"
+    info = _call(shelf, "GET", base, LEVELS_KEY).json()
+    assert info["points"] == 3
+    points = _call(shelf, "GET", f"{base}/points", LEVELS_KEY).json()["points"]
+    assert {p["source_id"] for p in points} == {"a", "b"}  # the current ones
+    exported = _call(shelf, "GET", f"{base}/export", LEVELS_KEY)
+    assert exported.status_code == 200 and json.loads(exported.text)["point_count"] == 3
+    # A collection that is not there is none either.
+    assert _call(shelf, "GET", "/qdrant/collections/kbl_none", LEVELS_KEY).status_code == 404
 
 
 def _listed(kb: Kb, key: dict[str, str] = KEY) -> dict[str, Any]:
@@ -121,11 +159,14 @@ def test_the_list_shows_kbs_collections_alone(shelf: Kb, monkeypatch: pytest.Mon
     assert set(shown) == {"main", "alpha", "beta", EXTRA}
     assert (shown["main"]["project"], shown[EXTRA]["project"]) == ("main", None)
     assert (shown[EXTRA]["points"], said["mode"], said["snapshots"]) == (3, "embedded", False)
-    assert {c["name"] for c in _listed(shelf, LEVELS_KEY)["collections"]} == set(shown)
-    # An empty prefix shows every collection but the levels'.
+    # kb-api sees the levels' too.
+    assert {c["name"] for c in _listed(shelf, LEVELS_KEY)["collections"]} == {*shown, LEVEL}
+    # An empty prefix shows every collection but the levels' (to all but kb-api).
     monkeypatch.setenv("KB_QDRANT_COLLECTION_PREFIX", "")
-    for key in (KEY, LEVELS_KEY):
-        assert {c["name"] for c in _listed(shelf, key)["collections"]} == {*shown, FOREIGN}
+    assert {c["name"] for c in _listed(shelf)["collections"]} == {*shown, FOREIGN}
+    assert {c["name"] for c in _listed(shelf, LEVELS_KEY)["collections"]} == {
+        *shown, FOREIGN, LEVEL
+    }
 
 
 @on_files

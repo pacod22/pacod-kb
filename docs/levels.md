@@ -267,7 +267,11 @@ person's own access token, or an agent's at `/mcp`.
 
 To a caller with the ordinary key a level does not exist: its project, documents, search results
 and jobs answer 404 or are left out, and no project can be given such a name. kb-ui's Qdrant pages
-leave the `kbl_` collections out too, for admins as well.
+show the `kbl_` collections to kb's administrators alone, under **Spaces' collections**, read
+through kb-api (`/v1/collections…`, `kb.settings.manage` at the platform): they can browse, open a
+point, search and export one, a private space's too, and change none (a space's points change
+with its documents). Each look into a private space's collection is written to kb-api's audit
+log (`vectors.read`, the administrator and the space).
 
 - **The secrets must differ.** If the ordinary and the levels secret are the same, neither opens
   a level, and no document is written. If kb-ui's is the ordinary one, it is the ordinary one; if

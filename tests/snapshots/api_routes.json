@@ -975,6 +975,33 @@
      "title": "Search",
      "type": "object"
     },
+    "Searching": {
+     "properties": {
+      "include_historical": {
+       "default": false,
+       "title": "Include Historical",
+       "type": "boolean"
+      },
+      "query": {
+       "maxLength": 4000,
+       "minLength": 1,
+       "title": "Query",
+       "type": "string"
+      },
+      "top_k": {
+       "default": 10,
+       "maximum": 50.0,
+       "minimum": 1.0,
+       "title": "Top K",
+       "type": "integer"
+      }
+     },
+     "required": [
+      "query"
+     ],
+     "title": "Searching",
+     "type": "object"
+    },
     "Seen": {
      "properties": {
       "field": {
@@ -1543,6 +1570,444 @@
       }
      },
      "summary": "Calendar"
+    }
+   },
+   "/v1/collections": {
+    "get": {
+     "description": "The spaces' collections, each with its space, its points and its indexed vectors.",
+     "operationId": "collections_v1_collections_get",
+     "parameters": [
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Collections V1 Collections Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Collections"
+    }
+   },
+   "/v1/collections/{collection}": {
+    "get": {
+     "operationId": "collection_v1_collections__collection__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Collection V1 Collections  Collection  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Collection"
+    }
+   },
+   "/v1/collections/{collection}/export": {
+    "get": {
+     "description": "The points' payloads as one JSON file: the chosen ones, a document's, or all of them.",
+     "operationId": "export_v1_collections__collection__export_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "point_ids",
+       "required": false,
+       "schema": {
+        "default": [],
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "title": "Point Ids",
+        "type": "array"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_id",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 200,
+        "title": "Doc Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_title",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Doc Title",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {}
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Export"
+    }
+   },
+   "/v1/collections/{collection}/points": {
+    "get": {
+     "description": "A page of points, without vectors; ``next_offset`` continues (blank: no more).",
+     "operationId": "points_v1_collections__collection__points_get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "offset",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 100,
+        "title": "Offset",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "active_only",
+       "required": false,
+       "schema": {
+        "default": true,
+        "title": "Active Only",
+        "type": "boolean"
+       }
+      },
+      {
+       "in": "query",
+       "name": "doc_title",
+       "required": false,
+       "schema": {
+        "default": "",
+        "maxLength": 1000,
+        "title": "Doc Title",
+        "type": "string"
+       }
+      },
+      {
+       "in": "query",
+       "name": "page_size",
+       "required": false,
+       "schema": {
+        "default": "50",
+        "enum": [
+         "50",
+         "100",
+         "1000",
+         "2000",
+         "5000",
+         "all"
+        ],
+        "title": "Page Size",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Points V1 Collections  Collection  Points Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Points"
+    }
+   },
+   "/v1/collections/{collection}/points/{point_id}": {
+    "get": {
+     "operationId": "point_v1_collections__collection__points__point_id__get",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      },
+      {
+       "in": "path",
+       "name": "point_id",
+       "required": true,
+       "schema": {
+        "title": "Point Id",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Point V1 Collections  Collection  Points  Point Id  Get",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Point"
+    }
+   },
+   "/v1/collections/{collection}/search": {
+    "post": {
+     "description": "The collection searched by meaning and by its words, its texts as they are.",
+     "operationId": "search_v1_collections__collection__search_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "collection",
+       "required": true,
+       "schema": {
+        "title": "Collection",
+        "type": "string"
+       }
+      },
+      {
+       "in": "header",
+       "name": "authorization",
+       "required": false,
+       "schema": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Authorization"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Searching"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Search V1 Collections  Collection  Search Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "summary": "Search"
     }
    },
    "/v1/documents": {
@@ -7087,6 +7552,48 @@
     "GET"
    ],
    "step"
+  ],
+  [
+   "/v1/collections",
+   [
+    "GET"
+   ],
+   "collections"
+  ],
+  [
+   "/v1/collections/{collection}",
+   [
+    "GET"
+   ],
+   "collection"
+  ],
+  [
+   "/v1/collections/{collection}/points",
+   [
+    "GET"
+   ],
+   "points"
+  ],
+  [
+   "/v1/collections/{collection}/points/{point_id}",
+   [
+    "GET"
+   ],
+   "point"
+  ],
+  [
+   "/v1/collections/{collection}/search",
+   [
+    "POST"
+   ],
+   "search"
+  ],
+  [
+   "/v1/collections/{collection}/export",
+   [
+    "GET"
+   ],
+   "export"
   ],
   [
    "/v1/calendar",

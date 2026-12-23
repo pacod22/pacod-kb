@@ -12,7 +12,7 @@ import * as fragment from '../../routes/(app)/qdrant/[collection]/browse/+page.s
 import * as exported from '../../routes/(app)/qdrant/[collection]/export/+server.ts';
 import * as point from '../../routes/(app)/qdrant/[collection]/points/[point_id]/+page.server.ts';
 import * as snapshotFile from '../../routes/(app)/qdrant/[collection]/snapshots/[name]/download/+server.ts';
-import { pipelineApi } from './api.ts';
+import { kbApi, pipelineApi } from './api.ts';
 import { RESTORE_MOST } from '#lib/limits.ts';
 import { NODE_WAITS_MS } from './api.ts';
 import { RESTORE_ROUTE } from './handles.ts';
@@ -58,7 +58,7 @@ const POINT = {
 const NOT_FOUND = { detail: 'Collection not found' };
 
 const locals = (role: Role) => ({
-	kb: null,
+	kb: kbApi('http://kb-api.test', 'the-token'),
 	pipeline: pipelineApi('http://pipeline.test', 'the-key', 'usr_me'),
 	person: { sub: 'usr_me', role },
 	refused: null
@@ -113,23 +113,64 @@ describe('the collections', () => {
 
 	it('are the pipeline’s, with what the person may do', async () => {
 		stub.answers['GET /qdrant/collections'] = ok(LISTING);
+		stub.answers['GET /v1/collections'] = ok({ collections: [] });
+		const none = { spaces: null, spacesUnread: null, ofSpace: false };
 		expect(await load('viewer')).toEqual({
 			listing: LISTING,
 			deleted: null,
 			editor: false,
-			admin: false
+			admin: false,
+			...none
 		});
 		expect(await load('editor')).toEqual({
 			listing: LISTING,
 			deleted: null,
 			editor: true,
-			admin: false
+			admin: false,
+			...none
 		});
+		expect(stub.sent.filter((s) => s.path === '/v1/collections')).toEqual([]);
 		expect(await load('admin')).toEqual({
 			listing: LISTING,
 			deleted: null,
 			editor: true,
-			admin: true
+			admin: true,
+			...none,
+			spaces: []
+		});
+	});
+
+	it('of the spaces are an admin’s, from kb-api, each named after its space', async () => {
+		stub.answers['GET /qdrant/collections'] = ok(LISTING);
+		const space = (kind: string, name: string, owner = '') => ({
+			id: `spc_${kind}`,
+			kind,
+			name,
+			organisation: 'Acme',
+			owner
+		});
+		stub.answers['GET /v1/collections'] = ok({
+			collections: [
+				{ name: 'kbl_org_acme_440c03', points: 0, space: space('organisation', 'Acme') },
+				{ name: 'kbl_ws_acme_sales_0891a7', points: 4, space: space('workspace', 'Sales') },
+				{ name: 'kbl_private_acme_jane_b5055b', points: 9, space: space('private', '', 'Jane') }
+			]
+		});
+		const loaded = (await load('admin')) as { spaces: { name: string; label: string }[] };
+		expect(loaded.spaces.map((c) => [c.name, c.label])).toEqual([
+			['kbl_org_acme_440c03', 'Acme'],
+			['kbl_ws_acme_sales_0891a7', 'Sales (Acme)'],
+			['kbl_private_acme_jane_b5055b', 'Private: Jane (Acme)']
+		]);
+		// kb-api's refusal is said, and the pipeline's list still shown.
+		stub.answers['GET /v1/collections'] = ok(
+			{ error: { code: 'not_allowed', message: 'Your role here does not allow this.' } },
+			403
+		);
+		expect(await load('admin')).toMatchObject({
+			listing: LISTING,
+			spaces: null,
+			spacesUnread: 'Your role here does not allow this.'
 		});
 	});
 
@@ -239,7 +280,27 @@ describe('a collection’s header', () => {
 			await outcome(() =>
 				head.load(given('/qdrant/kb%20a%2Fb', { collection: 'kb a/b' }, 'viewer'))
 			)
-		).toEqual({ info: INFO });
+		).toEqual({ info: INFO, space: null });
+	});
+
+	it('of a space’s collection is kb-api’s, with its space', async () => {
+		const space = { id: 'spc_p', kind: 'private', name: '', organisation: 'Acme', owner: 'Jane' };
+		const name = 'kbl_private_acme_jane_b5055b';
+		stub.answers[`GET /v1/collections/${name}`] = ok({ ...INFO, name, space });
+		expect(
+			await outcome(() => head.load(given(`/qdrant/${name}`, { collection: name }, 'admin')))
+		).toEqual({
+			info: { ...INFO, name, space },
+			space: { ...space, label: 'Private: Jane (Acme)' }
+		});
+		expect(stub.sent.map((s) => s.path)).toEqual([`/v1/collections/${name}`]);
+		stub.answers[`GET /v1/collections/${name}`] = ok(
+			{ error: { code: 'not_allowed', message: 'Your role here does not allow this.' } },
+			403
+		);
+		expect(
+			await outcome(() => head.load(given(`/qdrant/${name}`, { collection: name }, 'viewer')))
+		).toEqual({ error: 403, message: 'Your role here does not allow this.' });
 	});
 
 	it('is the shell’s 404 for one that is not kb’s', async () => {
@@ -263,7 +324,8 @@ describe('the points', () => {
 			points: [POINT],
 			next: PAGE.next_offset,
 			editor: true,
-			admin: false
+			admin: false,
+			ofSpace: false
 		});
 		await load('?active_only=false&active_only=true&doc_title=Doc+a&page_size=all&offset=7');
 		await load('?active_only=false&page_size=12');
@@ -365,7 +427,7 @@ describe('a point deleted', () => {
 					given(`/qdrant/kb_extra/points/${ID}`, { collection: 'kb_extra', point_id: ID }, 'viewer')
 				)
 			)
-		).toEqual({ point: detail, editor: false, admin: false });
+		).toEqual({ point: detail, editor: false, admin: false, ofSpace: false });
 	});
 });
 
@@ -644,7 +706,8 @@ describe('the Manage tab', () => {
 			unlisted: null,
 			renamed: 'kb_old',
 			editor: false,
-			admin: false
+			admin: false,
+			ofSpace: false
 		});
 	});
 
@@ -1121,5 +1184,74 @@ describe('a restore', () => {
 			status: 502,
 			message: LATE
 		});
+	});
+});
+
+describe('a space’s collection', () => {
+	const NAME = 'kbl_ws_acme_sales_0891a7';
+	const at = (rest = '') => `/v1/collections/${NAME}${rest}`;
+	const params = { collection: NAME };
+
+	it('is browsed through kb-api, with nothing to change', async () => {
+		stub.answers[`GET ${at('/points')}`] = ok({ points: [POINT], next_offset: null });
+		const loaded = await outcome(() =>
+			browse.load(given(`/qdrant/${NAME}?page_size=100`, params, 'admin'))
+		);
+		expect(loaded).toMatchObject({ points: [POINT], editor: false, admin: false, ofSpace: true });
+		expect(stub.sent.map((s) => [s.path, s.query.get('page_size')])).toEqual([
+			[at('/points'), '100']
+		]);
+	});
+
+	it('shows a point through kb-api', async () => {
+		const detail = { id: POINT.id, payload: { text: 'The zebra.' } };
+		stub.answers[`GET ${at(`/points/${POINT.id}`)}`] = ok(detail);
+		expect(
+			await outcome(() =>
+				point.load(
+					given(`/qdrant/${NAME}/points/${POINT.id}`, { ...params, point_id: POINT.id }, 'admin')
+				)
+			)
+		).toEqual({ point: detail, editor: false, admin: false, ofSpace: true });
+	});
+
+	it('is searched through kb-api', async () => {
+		const results = [{ text: 'The zebra.' }];
+		stub.answers[`POST ${at('/search')}`] = ok({ results });
+		const form: [string, string][] = [
+			['query', 'zebra'],
+			['top_k', '5']
+		];
+		expect(
+			await act(search.actions, 'default', `/qdrant/${NAME}/search`, params, form)
+		).toMatchObject({ status: 200, results });
+		expect(stub.sent.map((s) => [s.path, s.json])).toEqual([
+			[at('/search'), { query: 'zebra', top_k: 5, include_historical: false }]
+		]);
+	});
+
+	it('is exported through kb-api', async () => {
+		stub.answers[`GET ${at('/export')}`] = ok({ points: [] });
+		const answer = (await exported.GET(
+			given(`/qdrant/${NAME}/export?doc_id=abc`, params, 'admin')
+		)) as Response;
+		expect(answer.status).toBe(200);
+		expect(stub.sent.map((s) => [s.path, s.query.get('doc_id')])).toEqual([[at('/export'), 'abc']]);
+	});
+
+	it('has no Manage tab, and its points are deleted by nobody', async () => {
+		expect(
+			await outcome(() => manage.load(given(`/qdrant/${NAME}/manage`, params, 'admin')))
+		).toMatchObject({ error: 404 });
+		expect(
+			await act(browse.actions, 'deletePoint', `/qdrant/${NAME}`, params, [['point', POINT.id]])
+		).toMatchObject({ status: 403, which: 'point' });
+		expect(
+			await act(browse.actions, 'deletePoints', `/qdrant/${NAME}`, params, [
+				['mode', 'doc_id'],
+				['doc_id', 'abc']
+			])
+		).toMatchObject({ status: 403, which: 'bulk' });
+		expect(stub.sent).toEqual([]);
 	});
 });

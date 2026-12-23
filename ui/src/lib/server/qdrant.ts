@@ -34,12 +34,44 @@ import {
 } from '#lib/qdrant/qdrant.ts';
 import { lastText } from '#lib/levels/publishing.ts';
 import { fetchOrExplain, NODE_WAITS_MS, whenRead } from './api.ts';
-import { needRole, pipelineOf } from './clients.ts';
+import { kbOf, needRole, pipelineOf } from './clients.ts';
 
 type Locals = App.Locals;
 
 const PIPELINE = 'The pipeline';
+const KB_API = 'kb-api';
 const UNREAD = 'The pipeline’s answer could not be read.';
+
+/** A space's collection (an organisation's, a workspace's, a person's: `kbl_…`): kb's
+ * administrators read it through kb-api, which alone reaches it and records a look into a
+ * private space's (kb_api/vector_collections.py); nobody changes it here. */
+export const isSpaces = (collection: string) => collection.toLowerCase().startsWith('kbl_');
+
+/** The space a collection is of, as kb-api tells it. */
+export interface SpaceOf {
+	id: string;
+	kind: string;
+	name: string;
+	organisation: string;
+	owner: string;
+}
+
+/** A space's collection as the list shows it: `label`, what to call its space. */
+export interface SpacesCollection {
+	name: string;
+	points: number;
+	space: SpaceOf;
+	label: string;
+}
+
+const spaceIn = (c: unknown) => isDict(c) && isDict(c.space);
+
+/** What to call a space: "Private: Jane (Acme)", "Sales (Acme)", "Acme". */
+export function spaceLabel(space: SpaceOf): string {
+	const where = space.kind === 'organisation' ? '' : ` (${space.organisation})`;
+	if (space.kind === 'private') return `Private: ${space.owner || 'someone'}${where}`;
+	return `${space.name}${where}`;
+}
 
 /** How long a change that waits on Qdrant may take before it is said not to have answered: a
  * rename copies every point, and a snapshot is made or deleted before the pipeline answers. As long
@@ -62,8 +94,9 @@ const failing = (status: number) => (status >= 400 && status <= 599 ? status : 5
 
 type Call = Promise<{ data?: unknown; error?: unknown; response: Response }>;
 
-/** An answer the page needs: its data, or the shell's error page with the pipeline's reason. */
-async function needed<T>(call: Call, fits: (data: unknown) => boolean): Promise<T> {
+/** An answer the page needs: its data, or the shell's error page with the pipeline's (or
+ * kb-api's, `who`) reason. */
+async function needed<T>(call: Call, fits: (data: unknown) => boolean, who = PIPELINE): Promise<T> {
 	let answer;
 	try {
 		answer = await call;
@@ -71,7 +104,7 @@ async function needed<T>(call: Call, fits: (data: unknown) => boolean): Promise<
 		error(502, UNREAD);
 	}
 	const { data, error: e, response } = answer;
-	if (!response.ok) error(failing(response.status), problemText(e, response.status, PIPELINE));
+	if (!response.ok) error(failing(response.status), problemText(e, response.status, who));
 	if (!fits(data)) error(502, UNREAD);
 	return data as T;
 }
@@ -102,21 +135,49 @@ async function change(which: string, call: Call, done: string) {
 const refused = (which: string, status: number, message: string) =>
 	fail(status, { which, tone: 'bad', message } satisfies Said);
 
-const roles = (locals: Locals) => {
+/** What the person may change here: nothing in a space's collection, whatever their role. */
+const roles = (locals: Locals, collection = '') => {
 	const role = locals.person?.role ?? null;
-	return { editor: atLeast(role, 'editor'), admin: atLeast(role, 'admin') };
+	const may = !isSpaces(collection);
+	return {
+		editor: may && atLeast(role, 'editor'),
+		admin: may && atLeast(role, 'admin'),
+		ofSpace: !may
+	};
 };
+
+/** A change to a space's collection, refused before it is sent. */
+const unchangeable = (which: string) =>
+	refused(which, 403, 'A space’s collection changes with its documents, not here.');
 
 const listed = (data: unknown) =>
 	isDict(data) && Array.isArray(data.collections) && data.collections.every(isDict);
 
-/** The collections (collections.html); `deleted`, a collection Manage has just deleted. */
+/** The collections (collections.html); `deleted`, a collection Manage has just deleted. An
+ * administrator sees the spaces' too, or why they could not be listed. */
 export async function collectionsPage(locals: Locals, url: URL) {
 	const listing = await needed<QdrantCollections>(
 		pipelineOf(locals).GET('/qdrant/collections'),
 		listed
 	);
-	return { listing, deleted: url.searchParams.get('deleted'), ...roles(locals) };
+	const mine = roles(locals);
+	let spaces: SpacesCollection[] | null = null;
+	let spacesUnread: string | null = null;
+	if (mine.admin) {
+		try {
+			const { data, error: e, response } = await kbOf(locals).GET('/v1/collections');
+			if (!response.ok) spacesUnread = problemText(e, response.status, KB_API);
+			else if (listed(data) && (data as { collections: unknown[] }).collections.every(spaceIn))
+				spaces = (data as { collections: SpacesCollection[] }).collections.map((c) => ({
+					...c,
+					label: spaceLabel(c.space)
+				}));
+			else spacesUnread = UNREAD;
+		} catch {
+			spacesUnread = UNREAD;
+		}
+	}
+	return { listing, spaces, spacesUnread, deleted: url.searchParams.get('deleted'), ...mine };
 }
 
 /** A new collection (`create_collection`): an editor's, by the gate. */
@@ -148,13 +209,21 @@ export async function deleteCollection(locals: Locals, form: FormData) {
 /** The collection's figures, for its pages' header (collection.html): its layout's load, which
  * reads no address, so paging the points reads it no more. */
 export async function collectionHead(locals: Locals, collection: string) {
+	if (isSpaces(collection)) {
+		const info = await needed<QdrantCollection & { space: SpaceOf }>(
+			kbOf(locals).GET('/v1/collections/{collection}', { params: { path: { collection } } }),
+			(data) => isDict(data) && isDict(data.space),
+			KB_API
+		);
+		return { info, space: { ...info.space, label: spaceLabel(info.space) } };
+	}
 	const info = await needed<QdrantCollection>(
 		pipelineOf(locals).GET('/qdrant/collections/{collection}', {
 			params: { path: { collection } }
 		}),
 		isDict
 	);
-	return { info };
+	return { info, space: null };
 }
 
 /** Where `?tab=` sent the Python UI's collection page: search and manage are pages here. */
@@ -169,25 +238,39 @@ export async function browsePage(locals: Locals, collection: string, url: URL) {
 	const browse: Browse = browseOf(url.searchParams);
 	const why = browseRefusal(browse);
 	if (why) error(400, why);
-	const page = await needed<QdrantPoints>(
-		pipelineOf(locals).GET('/qdrant/collections/{collection}/points', {
-			params: {
-				path: { collection },
-				query: {
-					offset: browse.offset,
-					active_only: browse.activeOnly === 'true',
-					doc_title: browse.docTitle,
-					page_size: browse.pageSize
-				}
-			}
-		}),
-		(data) => isDict(data) && Array.isArray(data.points) && data.points.every(isDict)
-	);
-	return { browse, points: page.points, next: String(page.next_offset ?? ''), ...roles(locals) };
+	const query = {
+		offset: browse.offset,
+		active_only: browse.activeOnly === 'true',
+		doc_title: browse.docTitle,
+		page_size: browse.pageSize
+	};
+	const fits = (data: unknown) =>
+		isDict(data) && Array.isArray(data.points) && data.points.every(isDict);
+	const page = isSpaces(collection)
+		? await needed<QdrantPoints>(
+				kbOf(locals).GET('/v1/collections/{collection}/points', {
+					params: { path: { collection }, query }
+				}),
+				fits,
+				KB_API
+			)
+		: await needed<QdrantPoints>(
+				pipelineOf(locals).GET('/qdrant/collections/{collection}/points', {
+					params: { path: { collection }, query }
+				}),
+				fits
+			);
+	return {
+		browse,
+		points: page.points,
+		next: String(page.next_offset ?? ''),
+		...roles(locals, collection)
+	};
 }
 
 /** One point deleted from the browse view or its page (`delete_point`): an editor's, by the gate. */
 export async function deletePoint(locals: Locals, collection: string, pointId: string) {
+	if (isSpaces(collection)) return unchangeable('point');
 	if (!pointId) return refused('point', 400, 'Name the point.');
 	return change(
 		'point',
@@ -209,6 +292,7 @@ export async function deletePointThenBack(locals: Locals, collection: string, po
 /** Bulk delete (`bulk_delete`): a document's points, an editor's; every superseded one, an
  * admin's (said by the form, as Python said it). */
 export async function deletePoints(locals: Locals, collection: string, form: FormData) {
+	if (isSpaces(collection)) return unchangeable('bulk');
 	const bulk = bulkOf(form, roles(locals).admin);
 	if ('refused' in bulk)
 		return fail(bulk.status, {
@@ -230,13 +314,23 @@ export async function deletePoints(locals: Locals, collection: string, form: For
 
 /** One point's page (point.html). */
 export async function pointPage(locals: Locals, collection: string, pointId: string) {
-	const point = await needed<QdrantPointDetail>(
-		pipelineOf(locals).GET('/qdrant/collections/{collection}/points/{point_id}', {
-			params: { path: { collection, point_id: pointId } }
-		}),
-		(data) => isDict(data) && isDict(data.payload)
-	);
-	return { point, ...roles(locals) };
+	const path = { collection, point_id: pointId };
+	const fits = (data: unknown) => isDict(data) && isDict(data.payload);
+	const point = isSpaces(collection)
+		? await needed<QdrantPointDetail>(
+				kbOf(locals).GET('/v1/collections/{collection}/points/{point_id}', {
+					params: { path }
+				}),
+				fits,
+				KB_API
+			)
+		: await needed<QdrantPointDetail>(
+				pipelineOf(locals).GET('/qdrant/collections/{collection}/points/{point_id}', {
+					params: { path }
+				}),
+				fits
+			);
+	return { point, ...roles(locals, collection) };
 }
 
 /** What a collection's search gives back: the form as sent, and the results or why none. */
@@ -258,18 +352,25 @@ export async function searchCollection(locals: Locals, collection: string, form:
 	};
 	const asked = searchOf(form);
 	if ('refused' in asked) return fail(400, { ...sent, error: asked.refused } satisfies Searched);
+	const body = { query: asked.query, top_k: asked.topK, include_historical: asked.historical };
+	const spaces = isSpaces(collection);
 	let answer;
 	try {
-		answer = await pipelineOf(locals).POST('/qdrant/collections/{collection}/search', {
-			params: { path: { collection } },
-			body: { query: asked.query, top_k: asked.topK, include_historical: asked.historical }
-		});
+		answer = spaces
+			? await kbOf(locals).POST('/v1/collections/{collection}/search', {
+					params: { path: { collection } },
+					body
+				})
+			: await pipelineOf(locals).POST('/qdrant/collections/{collection}/search', {
+					params: { path: { collection } },
+					body
+				});
 	} catch {
 		return fail(502, { ...sent, error: UNREAD } satisfies Searched);
 	}
 	const { data, error: e, response } = answer;
 	if (!response.ok) {
-		const why = `Search failed: ${problemText(e, response.status, PIPELINE)}`;
+		const why = `Search failed: ${problemText(e, response.status, spaces ? KB_API : PIPELINE)}`;
 		return fail(failing(response.status), { ...sent, error: why } satisfies Searched);
 	}
 	const results = isDict(data) ? (Object.hasOwn(data, 'results') ? data.results : []) : null;
@@ -283,6 +384,7 @@ export async function searchCollection(locals: Locals, collection: string, form:
  * failure); `renamed`, the name the collection had before a rename brought it here. Its aliases
  * come with the header. */
 export async function managePage(locals: Locals, collection: string, url: URL) {
+	if (isSpaces(collection)) error(404, 'A space’s collection is not managed here.');
 	let snapshots: SnapshotRow[] | null = null;
 	let unlisted: string | null = null;
 	try {
