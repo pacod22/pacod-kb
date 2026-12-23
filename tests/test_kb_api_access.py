@@ -104,6 +104,10 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/documents/{document_id}/{kind}": ("read", 200),
     "DELETE /v1/documents/{document_id}": ("write", 202),
     "POST /v1/documents/{document_id}/extract": ("write", 202),
+    # The world's documents were read: none is read again (409, not_failed).
+    "POST /v1/documents/{document_id}/again": ("write", 409),
+    "POST /v1/spaces/{space_id}/documents/again": ("write", 202),
+    "POST /v1/spaces/{space_id}/documents/erase": ("write", 202),
     "GET /v1/documents/{document_id}/suggestions": ("read", 200),
     # Whoever may change the space the document is in: test_who_sees_and_decides_what_waits.
     "POST /v1/suggestions/{suggestion_id}/{decision}": ("own", 200),
@@ -163,6 +167,13 @@ RULES: dict[str, tuple[str | None, int]] = {
     "GET /v1/documents": ("kb_admin", 200),
     "GET /v1/activity/{run_id}": ("kb_admin", 404),
     "GET /v1/activity/{run_id}/steps/{step_id}": ("kb_admin", 404),
+    # The spaces' Qdrant collections, read only (test_kb_api_vector_collections.py).
+    "GET /v1/collections": ("kb_admin", 200),
+    "GET /v1/collections/{collection}": ("kb_admin", 200),
+    "GET /v1/collections/{collection}/points": ("kb_admin", 200),
+    "GET /v1/collections/{collection}/points/{point_id}": ("kb_admin", 404),
+    "POST /v1/collections/{collection}/search": ("kb_admin", 200),
+    "GET /v1/collections/{collection}/export": ("kb_admin", 200),
     # No person's: the operator's tools' alone, by kb-api's operator key (test_kb_api_operator.py).
     "GET /v1/operator/spaces": (None, 200),
     "GET /v1/operator/spaces/{space_id}/documents": (None, 200),
@@ -229,6 +240,8 @@ class World:
             title = f"The {SECRET}s of the {kind}"
             self.publication[kind] = curator.publishes(self.space[kind], title)
         levels.settle()
+        rows = {x.id: x for x in levels.rows()}
+        self.collection = {kind: rows[space].collection for kind, space in self.space.items()}
 
 
 FIELDS = [
@@ -243,6 +256,7 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
         space_id=world.space[level], document_id=world.document[level], kind="original",
         type_id=world.type[level], entry_id=world.entry[level],
         publication_id=world.publication[level], run_id="run_none", step_id=1,
+        collection=world.collection[level], point_id="00000000-0000-0000-0000-000000000000",
     )  # fmt: skip
     if route.endswith("/documents") and method == "POST":
         return person.add(world.space[level], "New.", name=f"{person.sub}.md")
@@ -259,6 +273,8 @@ def _ask(world: World, person: Person, route: str, level: str) -> Any:
             body = {"type": world.type[level], "title": "New", "values": {"note": "x"}}
         if route.endswith("/entries/erase"):
             body = {"entries": [world.entry[level]]}
+        if route.endswith("/documents/erase"):
+            body = {"documents": [world.document[level]]}
         if route.endswith("/import"):
             body = {"type": world.type[level], "rows": [{"title": "One more"}]}
         if route.endswith("/import/space"):

@@ -55,8 +55,20 @@ options in both modes: document type, conversion (Auto, Deterministic or AI; in 
 always AI), the security scan (skipped by kb's editors alone), the language check, JSON
 conversion, and whether the documents go into the vector store (off, they are indexed for
 keyword search alone, and a search by meaning never finds them). A file's **New version** (on its
-page) replaces that file whatever the new one's name; it keeps its own name and folders. No one
-but kb-api writes a document to the pipeline: kb-ui sends people's, and the operator's tools
+page) replaces that file whatever the new one's name; it keeps its own name and folders.
+
+A document that **failed** is read again in its place when it is added again, without
+**Replace**: a folder picked again re-reads its failed files alone, and leaves the others of the
+same name as they are (Ingest says them in one line); in the mode of the new upload, so Advanced
+mode has them read for entries too, by AI. When a restart of the pipeline cut a reading short,
+the pipeline keeps the job with its copy of the file, and **Read again** (on the document's page;
+**Read the failed ones again** on the space's Documents tab, up to 200 at a time) reads it from
+that copy (kb-api `POST /v1/documents/{id}/again`, `POST /v1/spaces/{id}/documents/again`;
+audited `document.again`). Every other failure keeps nothing: reading the same file again would
+fail the same way. A copy is forgotten once the document is read again, replaced or erased; one
+the pipeline no longer has is said on the document ("Its file is no longer kept. Add it again.").
+
+No one but kb-api writes a document to the pipeline: kb-ui sends people's, and the operator's tools
 (the CLI, the dropzone, URL watches) send theirs to a shared project's space
 ([The operator's tools](#the-operators-tools)).
 
@@ -66,6 +78,15 @@ too: the name, where and how it stands, not what it holds, and opening one is re
 to anyone who may not read the space (kb-api `GET /v1/documents`). kb-ui reads a space's
 documents from kb-api, as the person, never from the pipeline
 ([below](#how-the-pipeline-keeps-levels-apart)).
+
+Several documents are erased at once, as one is, by whoever may erase them (the space's
+`editor`s, its curators, a private space's owner): on a space's **Documents** tab, chosen by
+their boxes, or all, or **the failed ones** or **the held ones** at a click, then **Erase the
+chosen** (asked first, with how many); and on **Documents**, where a space's row the person may
+erase has a box beside the shared project's, and **Delete** erases those through kb-api, each
+space's at once (kb-api `POST /v1/spaces/{id}/documents/erase`, up to 500 a time; each audited
+`document.erased`). One that cannot be erased (being sent just now, or no longer there) is said
+why, and leaves the others be.
 
 **Spaces** also lists the shared projects, under **Shared knowledge base**, for those with one of
 kb's own roles: kb-api keeps a space of kind `shared` for each (`kb_api/shared.py`), with a
@@ -241,7 +262,11 @@ page became is in the space's Documents.
 
 ## How the pipeline keeps levels apart
 
-Each level is a pipeline project whose name starts with `kbl_`. The pipeline has three keys:
+Each level is a pipeline project whose name starts with `kbl_`. Its Qdrant collection is
+named after the space when it is made: `kbl_org_<organisation>_<id>`,
+`kbl_ws_<organisation>_<workspace>_<id>` or `kbl_private_<organisation>_<person>_<id>`, the person
+being their name, or else their e-mail address before the @, and the id the first six
+characters of the project's. A renamed space keeps its collection's name. The pipeline has three keys:
 
 | Key | Held by | Reaches |
 |---|---|---|
@@ -263,7 +288,11 @@ person's own access token, or an agent's at `/mcp`.
 
 To a caller with the ordinary key a level does not exist: its project, documents, search results
 and jobs answer 404 or are left out, and no project can be given such a name. kb-ui's Qdrant pages
-leave the `kbl_` collections out too, for admins as well.
+show the `kbl_` collections to kb's administrators alone, under **Spaces' collections**, read
+through kb-api (`/v1/collections…`, `kb.settings.manage` at the platform): they can browse, open a
+point, search and export one, a private space's too, and change none (a space's points change
+with its documents). Each look into a private space's collection is written to kb-api's audit
+log (`vectors.read`, the administrator and the space).
 
 - **The secrets must differ.** If the ordinary and the levels secret are the same, neither opens
   a level, and no document is written. If kb-ui's is the ordinary one, it is the ordinary one; if

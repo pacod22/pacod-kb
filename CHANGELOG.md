@@ -8,6 +8,44 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Several documents erased at once. A space's **Documents** tab has a box on each document the
+  person may erase, **Choose all**, **Choose the failed ones**, **Choose the held ones** and
+  **Erase the chosen** (asked first, with how many); on **Documents**, a space's rows the person
+  may erase have boxes too, and **Delete** erases them through kb-api with the shared project's.
+  kb-api's new `POST /v1/spaces/{id}/documents/erase` (`{documents: [id…]}`, 1 to 500) erases
+  each as `DELETE /v1/documents/{id}` would and answers `{erased, refused}`; a space's document
+  rows (and `GET /v1/documents`) carry `may_erase`.
+
+- **Read again** for documents that failed. A failed document is read again in its place when it
+  is added again without **Replace** (a folder picked again re-reads its failed files alone;
+  Ingest says the names already there in one line). When a restart of the pipeline cut a reading
+  short, kb-api keeps the job with its copy of the file: **Read again** on the document's page,
+  and **Read the failed ones again** on a space's Documents tab, read it from that copy (kb-api
+  `POST /v1/documents/{id}/again`, `POST /v1/spaces/{id}/documents/again`). The pipeline's
+  `POST /jobs/{id}/restart` restarts a document's reading (`ingest_file`, `ingest_url`) while
+  other jobs are queued, behind them; any other job still waits until none runs. Documents that
+  failed before this change kept no copy: they say to add them again.
+
+- kb-ui's Qdrant page lists the spaces' collections for kb's administrators, each with its
+  space ("Private: Jane (Acme)", "Sales (Acme)"), and their pages read through kb-api: browse, a
+  point, search and export, read only (no Manage tab, no deletes). kb-api's new
+  `GET /v1/collections`, `GET /v1/collections/{collection}` (`…/points`, `…/points/{id}`,
+  `…/export`) and `POST /v1/collections/{collection}/search` are for kb's administrators
+  (`kb.settings.manage`); a look into a private space's is audited (`vectors.read`). The
+  pipeline's Qdrant read routes take a level's collection from kb-api's key alone; every write
+  route still refuses one, whatever the key.
+
+- Each space's Qdrant collection is named after the space: `kbl_org_<organisation>_<id>`,
+  `kbl_ws_<organisation>_<workspace>_<id>`, `kbl_private_<organisation>_<person>_<id>`, the id
+  being the first six characters of its project's (kb_api/spaces.py `collection_name`). The
+  name is given when the space is made and stays when the space is renamed. The project keeps
+  its slug `kbl_<id>`. The collections of the spaces made before are moved to their names by
+  kb-api once after it starts: the pipeline's new `POST /projects/{slug}/collection` (kb-api's
+  key, a level's project) copies every point into the new collection, compares the counts,
+  points the project at it and deletes the old one. It answers 409 while any job is queued or
+  running, and while it runs nothing is written to that project (409); a job queued before
+  writes to the new collection.
+
 - The reader's step "Searching documents by meaning" (`search_passages`), off unless a version
   switches it on in Agents → Reader: the vector store's passages nearest in meaning to a text, of
   the other documents and the entries in the spaces the reader looks in, never the document it

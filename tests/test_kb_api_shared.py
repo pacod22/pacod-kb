@@ -291,6 +291,7 @@ _BODIES: dict[str, Any] = {
         "file": {"format": "pacod-kb space", "version": 1, "types": [], "entries": []}
     },
     "POST /v1/spaces/{space_id}/entries/erase": {"entries": ["ent_none"]},
+    "POST /v1/spaces/{space_id}/documents/erase": {"documents": ["doc_none"]},
     "POST /v1/spaces/{space_id}/publications": {"title": "T", "rule": {"whole": True}},
     "POST /v1/spaces/{space_id}/publications/preview": {"rule": {"whole": True}},
     "PUT /v1/spaces/{space_id}/agents": {"on": True},

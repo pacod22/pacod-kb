@@ -250,6 +250,12 @@ export interface EntryVersion {
 }
 
 /** POST /v1/spaces/{id}/entries/erase */
+/** POST /v1/spaces/{id}/documents/erase */
+export interface ErasedDocuments {
+	erased: { id: string; name: string }[];
+	refused: { id: string; code: string; message: string }[];
+}
+
 export interface ErasedMany {
 	erased: { id: string; title: string }[];
 	refused: { id: string; code: string; message: string }[];
@@ -340,6 +346,11 @@ export interface DocumentRow {
 	added_at: string;
 	added_by: Someone;
 	read_for_entries: ExtractionBrief | null;
+	/** It failed, and the pipeline may keep its file: it can be read again from it (a space's
+	 * list and a document's page; absent elsewhere, and from an older kb-api). */
+	may_read_again?: boolean;
+	/** Whether they may erase it, on a space's list (absent elsewhere). */
+	may_erase?: boolean;
 }
 
 /** Which space a document is in, on a list of every space's (kb_api/shown.py `where`): a

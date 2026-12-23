@@ -340,6 +340,52 @@ describe('a space’s files', () => {
 		expect(stub.sent).toEqual([]);
 	});
 
+	it('say how many that had failed were read again in their place', async () => {
+		stub.answers[docs()] = [...ok({ id: 'doc_a', again: true }, 202), ...ok({ id: 'doc_b' }, 202)];
+		const two = ['a.md', 'b.md'].map((n): Part => ['files', fileOf(n)]);
+		await expect(adding(two)).rejects.toMatchObject({
+			status: 303,
+			location: '/kb/spaces/spc_sales/documents?done=added-again'
+		});
+		stub.answers[docs()] = [
+			...ok({ id: 'doc_a', again: true }, 202),
+			...ok({ id: 'doc_b', again: true }, 202),
+			...refused(413, 'too_large', 'The file is too large.')
+		];
+		const three = ['a.md', 'b.md', 'c.md'].map((n): Part => ['files', fileOf(n)]);
+		expect(await adding([...three, ['mode', 'advanced']])).toEqual({
+			status: 413,
+			body: {
+				error: [
+					'c.md: The file is too large.',
+					'2 that had failed here are read again in their place.',
+					"The others were added: they are in the space's Documents."
+				].join('\n')
+			}
+		});
+	});
+
+	it('say the many names here already in one line, a folder picked again', async () => {
+		const names = Array.from({ length: 12 }, (_, i) => `f${i}.md`);
+		stub.answers[docs()] = [
+			...refused(413, 'too_large', 'The file is too large.'),
+			...names.flatMap(() => refused(409, 'name_taken', 'It is here already.')),
+			...ok({ id: 'doc_z', again: true }, 202)
+		];
+		const parts = ['big.md', ...names, 'z.md'].map((n): Part => ['files', fileOf(n)]);
+		expect(await adding(parts)).toEqual({
+			status: 413,
+			body: {
+				error: [
+					'big.md: The file is too large.',
+					`12 are here already, and are left as they are: ${names.slice(0, 10).join(', ')} and 2 more. Tick “Replace” to put new versions in their place.`,
+					'One that had failed here is read again in its place.',
+					"The others were added: they are in the space's Documents."
+				].join('\n')
+			}
+		});
+	});
+
 	it('say each file kb-api refused, how to replace a name taken, and that the others were added', async () => {
 		stub.answers[docs()] = [
 			...refused(409, 'name_taken', 'A file of that name is here.'),

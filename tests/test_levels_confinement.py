@@ -46,6 +46,8 @@ NAMING = {
     "PATCH /projects/{slug}",
     "DELETE /projects/{slug}",
     "POST /projects/{slug}/erase",
+    # kb-api's alone, for a level's alone: to any other key no such project.
+    "POST /projects/{slug}/collection",
     "POST /projects/{slug}/regenerate-from-vector-db",
     "POST /projects/{slug}/convert-without-index",
     "GET /jobs/{job_id}",

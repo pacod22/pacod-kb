@@ -87,6 +87,24 @@
 					</button>
 				</form>
 			{/if}
+			{#if doc.may_read_again}
+				<!-- In Advanced mode, once read it is read for entries: AI that is paid for. -->
+				<form
+					method="post"
+					action="?/again"
+					use:enhance={stays(
+						doc.mode === 'advanced'
+							? asking(
+									'Once it is read again, an AI model reads this file, its name and its folders for entries, as Advanced mode has it. Go on?'
+								)
+							: undefined
+					)}
+				>
+					<button class="btn btn-sm" type="submit">
+						<Icon name="refresh-cw" size={14} /> Read again
+					</button>
+				</form>
+			{/if}
 			{#if doc.sharing.length && doc.status === 'ok'}
 				<a class="btn btn-sm" href={at(`/spaces/documents/${doc.id}/share`)}>
 					<Icon name="share-2" size={14} /> Share

@@ -12,7 +12,7 @@ from sqlalchemy import Boolean, Integer, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from kb_api import db as db_module
-from kb_api.db import MIGRATIONS, Audit, Base, Database, Space, now, record
+from kb_api.db import MIGRATIONS, Audit, Base, Database, Document, Space, now, record
 from kb_api.settings import database_url
 from tests.levels_support import levels_database
 
@@ -188,6 +188,30 @@ def test_the_folders_types_from_before_the_screen_could_change_them_follow_their
     with database.session() as s:
         (row,) = s.query(db_module.EntryType)
         assert (row.id, row.on_screen) == ("std_things", False)
+
+
+def test_failed_documents_from_before_jobs_were_kept_keep_none(
+    database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Their jobs were forgotten: none of them is offered to be read again."""
+    monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:-1])
+    database.migrate()
+    with database.session() as s:
+        space = _space("Sales")
+        s.add(space)
+        s.flush()
+        for doc_id, status in (("doc_failed", "failed"), ("doc_ok", "ok")):
+            s.add(
+                Document(
+                    id=doc_id, space_id="Sales", doc_id="", name=f"{doc_id}.md", web=False,
+                    status=status, added_at=now(), added_by="", job_id=f"job_{doc_id}",
+                )
+            )  # fmt: skip
+    monkeypatch.undo()
+    database.migrate()
+    with database.session() as s:
+        got = {d.id: d.job_id for d in s.query(Document)}
+    assert got == {"doc_failed": "", "doc_ok": "job_doc_ok"}
 
 
 def test_a_failing_migration_changes_nothing(

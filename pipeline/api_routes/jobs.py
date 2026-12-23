@@ -60,6 +60,10 @@ _RESTARTABLE_JOB_TYPES = frozenset(
 )
 
 
+# Restarted while others are queued: a document's reading, which waits its turn (_job_slot).
+_QUEUED_RESTARTS = frozenset({"ingest_file", "ingest_url"})
+
+
 def _restart_job(
     job: dict[str, Any],
     *,
@@ -199,14 +203,17 @@ def restart_job(
     request: Request,
     _auth: AuthDep,
 ) -> dict[str, Any]:
-    if _job_busy():
-        raise HTTPException(status_code=409, detail="another job is already running")
+    """Run a finished job again. A document's reading (``ingest_file``, ``ingest_url``) is
+    queued behind whatever runs, as a new one would be: kb-api reads a failed document again
+    so (its project's collection being moved: 409). Any other waits until nothing runs."""
     job = _get_job(job_id)
     if job is None:
         job = _load_job_from_db(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    if str(job.get("status", "")) == "running":
+    if str(job.get("type", "")) not in _QUEUED_RESTARTS and _job_busy():
+        raise HTTPException(status_code=409, detail="another job is already running")
+    if str(job.get("status", "")) in ("pending", "running"):
         raise HTTPException(status_code=409, detail="cannot restart a running job")
 
     new_job_id = _restart_job(job, background_tasks=background_tasks, request=request)

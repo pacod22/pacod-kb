@@ -1237,6 +1237,63 @@
         }
       }
     },
+    "/projects/{slug}/collection": {
+      "post": {
+        "summary": "Move Collection",
+        "description": "A level's collection under another name (kb-api's, which names a space's collection\nafter the space: kb_api/spaces.py collection_name). Every point is copied into the new\ncollection, the counts compared, the project pointed at it and the old one deleted.\nNothing is written to the project meanwhile: 409 while any job is queued or running, and\na request for its vector store is 409 until it is done. Done already: nothing happens.\nkb-api's key alone, a level alone: to the others no such project.",
+        "operationId": "move_collection_projects__slug__collection_post",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovingCollection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Move Collection Projects  Slug  Collection Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{slug}/erase": {
       "post": {
         "summary": "Erase Project Api",
@@ -1414,6 +1471,7 @@
     "/jobs/{job_id}/restart": {
       "post": {
         "summary": "Restart Job",
+        "description": "Run a finished job again. A document's reading (``ingest_file``, ``ingest_url``) is\nqueued behind whatever runs, as a new one would be: kb-api reads a failed document again\nso (its project's collection being moved: 409). Any other waits until nothing runs.",
         "operationId": "restart_job_jobs__job_id__restart_post",
         "security": [
           {
@@ -5791,6 +5849,21 @@
         "type": "object",
         "title": "LlmConfigUpdate",
         "description": "AI Management overrides; model names are the gateway's (provider/model, @template)."
+      },
+      "MovingCollection": {
+        "properties": {
+          "collection_name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Collection Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "collection_name"
+        ],
+        "title": "MovingCollection"
       },
       "NewCollection": {
         "properties": {

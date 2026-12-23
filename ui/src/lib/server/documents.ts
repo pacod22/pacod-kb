@@ -7,7 +7,14 @@
  * (pacod-main proposals/pacod-kb.md, phase 4): it writes no document to the pipeline.
  */
 import { error, fail, redirect } from '@sveltejs/kit';
-import type { DocumentPlace, DocumentRow, PlacedDocument, SpaceTree } from '#lib/api/levels.ts';
+import type {
+	DocumentPlace,
+	DocumentRow,
+	ErasedDocuments,
+	PlacedDocument,
+	SpaceTree
+} from '#lib/api/levels.ts';
+import { isId } from '#lib/levels/ids.ts';
 import { underWay } from '#lib/levels/found.ts';
 import { placesOf, sharedPlacesOf } from '#lib/levels/places.ts';
 import { atLeast } from '#lib/nav.ts';
@@ -256,13 +263,66 @@ export async function deleteDocument(locals: Locals, id: string) {
  * The chosen shared documents erased, one after another, through kb-api; done, the list on the
  * tab it was. Refused, how many went and why the others did not.
  */
-export async function deleteDocuments(locals: Locals, ids: string[], status: string) {
-	if (ids.length === 0)
+export async function deleteDocuments(
+	locals: Locals,
+	ids: string[],
+	status: string,
+	spaceDocs: string[] = []
+) {
+	const total = ids.length + spaceDocs.length;
+	if (total === 0)
 		return fail(400, { message: 'No documents selected.', warn: true } satisfies Refusal);
-	const problems = await erased(locals, ids);
+	const problems = [
+		...(ids.length ? await erased(locals, ids) : []),
+		...(await spacesErased(locals, spaceDocs))
+	];
 	if (problems.length > 0)
 		return fail(failing(problems[0].status), {
-			message: `Deleted ${ids.length - problems.length} document(s); ${problems.length} failed: ${problems.map((p) => p.why).join('; ')}`
+			message: `Deleted ${total - problems.length} document(s); ${problems.length} failed: ${problems.map((p) => p.why).join('; ')}`
 		} satisfies Refusal);
 	redirect(303, listPath(status));
+}
+
+/** As many as kb-api erases at once. */
+const ERASE_MAX = 500;
+
+/**
+ * The chosen documents of spaces (`spc_…/doc_…`, SpaceRows), erased through kb-api, each space's
+ * at once: why each of the others is not erased.
+ */
+async function spacesErased(
+	locals: Locals,
+	chosen: string[]
+): Promise<{ status: number; why: string }[]> {
+	const problems: { status: number; why: string }[] = [];
+	const bySpace = new Map<string, string[]>();
+	for (const one of new Set(chosen)) {
+		const [space, doc, ...rest] = one.split('/');
+		if (rest.length || !isId(space) || !isId(doc)) {
+			problems.push({ status: 404, why: 'no such document' });
+			continue;
+		}
+		bySpace.set(space, [...(bySpace.get(space) ?? []), doc]);
+	}
+	const kb = kbOf(locals);
+	for (const [space, docs] of bySpace)
+		for (let start = 0; start < docs.length; start += ERASE_MAX) {
+			const some = docs.slice(start, start + ERASE_MAX);
+			const {
+				data,
+				error: e,
+				response
+			} = await kb.POST('/v1/spaces/{space_id}/documents/erase', {
+				params: { path: { space_id: space } },
+				body: { documents: some }
+			});
+			if (!response.ok) {
+				const why = problemText(e, response.status, 'kb-api');
+				for (const _ of some) problems.push({ status: response.status, why });
+				continue;
+			}
+			for (const one of (data as unknown as ErasedDocuments).refused)
+				problems.push({ status: 409, why: one.message });
+		}
+	return problems;
 }

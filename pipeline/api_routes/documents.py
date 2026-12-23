@@ -33,6 +33,7 @@ from pipeline.api import (
     _now_iso,
     _project_vector_store,
     _runtime,
+    _store_in_force,
 )
 from pipeline.config import Config
 from pipeline.doc_ids import check_external_id, external_doc_id
@@ -147,10 +148,12 @@ def _run_erase_document(
     config: Config,
     vector_store: QdrantVectorStore,
     store: DocumentStore,
+    project: str | None = None,
 ) -> None:
     with _job_slot(job_id) as acquired:
         if not acquired:
             return
+        vector_store = _store_in_force(vector_store, project)
         from pipeline.versioning import delete_document, find_doc_folder
 
         database = config.storage_backend == "database"
@@ -215,6 +218,7 @@ def erase_document_api(
         request.app.state.config,
         vector_store,
         request.app.state.document_store,
+        project,
     )
     return {"job_id": job_id}
 
@@ -246,6 +250,7 @@ def _run_copy_document(
     with _job_slot(job_id) as acquired:
         if not acquired:
             return
+        vector_store = _store_in_force(vector_store, req.project)
         from pipeline.acquisition import copy_document
 
         _store = store if config.storage_backend == "database" else None

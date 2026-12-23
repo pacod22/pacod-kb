@@ -428,6 +428,13 @@
 					<p class="hint" role="status">Adding {sending}</p>
 				{/if}
 				<Messages error={lost.length ? lost.join('\n') : null} />
+				{#if !replacing}
+					<p class="hint">
+						A file or web page that failed here is read again in its place when it is added again,
+						without “Replace”; the others of the same name are left as they are. In Advanced mode,
+						an AI model then reads it for entries.
+					</p>
+				{/if}
 				<div class="row">
 					{#if !replacing}
 						<label class="check">

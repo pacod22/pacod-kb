@@ -39,6 +39,10 @@ class Space(Base):
     slug: Mapped[str]  # organisation: pacod-id's; shared: the project's; otherwise blank
     project: Mapped[str]  # the pipeline's project that holds its documents
     project_made: Mapped[bool] = mapped_column(default=False)  # the pipeline has it
+    # Its project's Qdrant collection, named after the space when it was made
+    # (spaces.collection_name); shared: blank, the project's own. Set by the worker for the
+    # spaces made before it was.
+    collection: Mapped[str] = mapped_column(default="")
     in_step: Mapped[bool] = mapped_column(default=False)  # pacod-id knows it, by this name
     # active; locked: its owner left, erase_after says until when it can be recovered;
     # erasing: being removed for good, nothing may be added.
@@ -693,6 +697,16 @@ MIGRATIONS: list[list[str]] = [
     [
         # A document indexed for keyword search alone, with no vectors (its sender's choice).
         "ALTER TABLE documents ADD COLUMN vectors boolean NOT NULL DEFAULT true",
+    ],
+    [
+        # A space's collection named after it (kb_api/spaces.py collection_name): the worker
+        # names those of the spaces made before, and has the pipeline move them.
+        "ALTER TABLE spaces ADD COLUMN collection text NOT NULL DEFAULT ''",
+    ],
+    # A failed document's job is kept only when a restart cut its reading short (kb_api/worker.py);
+    # before, every job was forgotten, and the ids left behind would offer Read again for nothing.
+    [
+        "UPDATE documents SET job_id = '' WHERE status = 'failed'",
     ],
 ]
 

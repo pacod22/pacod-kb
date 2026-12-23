@@ -58,6 +58,7 @@ from kb_api.reading_tools import (
     with_title,
 )
 from kb_api.registry import Registry
+from kb_api.spaces import name_collections
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,8 @@ class Worker:
         # The conversations of readings that ended are forgotten at start, then after each
         # round that took a reading on (extracting.forget_ended).
         self._turns_forgotten = False
+        # Every space's collection under its name (spaces.collection_name): once after start.
+        self._collections_named = False
 
     # ---- life cycle ------------------------------------------------------------------------
 
@@ -165,6 +168,8 @@ class Worker:
             await self._db.run(lambda s: leavers.sweep(s, self._is_member))
         await self._try("names", self._read_names)
         await self._try("shared", self._read_shared)
+        if not self._collections_named:
+            await self._try("collections", self._name_collections)
 
         # Organisations before the workspaces in them: pacod-id refuses the other order.
         waiting = await self._db.run(_not_in_step)
@@ -201,6 +206,17 @@ class Worker:
         for sub in deleted:
             await self._try(f"delete {sub}", partial(self._erase_person, sub))
         return bool(waiting or unread or reading or unindexed or failed or leaving or doomed)
+
+    async def _name_collections(self) -> None:
+        """The spaces made before their collections were named after them get their names, and
+        the pipeline moves each collection it holds under another name to it."""
+        spaces = await self._db.run(name_collections)
+        held = await self._pipeline.collections() if spaces else {}
+        for project, collection in spaces:
+            if project in held and held[project] != collection:
+                await self._pipeline.move_collection(project, collection)
+                logger.info("Project %s: its collection is named after its space now", project)
+        self._collections_named = True
 
     async def _try(self, key: str, work: Callable[[], Awaitable[None]]) -> None:
         due, wait = self._later.get(key, (0.0, RETRY_FIRST_SECS))
@@ -291,6 +307,9 @@ class Worker:
         job = await self._pipeline.job(doc.job_id)
         status, error, title = "failed", "", ""
         found: dict[str, str] = {}
+        # The job of one a restart cut short is kept, with its copy of the file: it can be
+        # read again from it (kb_api/documents.py begin_again). Every other is forgotten.
+        kept = False
         if job is None and doc.copy_of:
             await self._settle(doc, job_id="")
             raise PipelineRefused(0, "the pipeline was restarted")  # copied again, after a while
@@ -301,7 +320,7 @@ class Worker:
         elif job["status"] == "error":
             error = str(job.get("error") or "It could not be read.")
             if error == "interrupted by restart":
-                error = INTERRUPTED
+                error, kept = INTERRUPTED, True
         else:
             # Which document it became: queued, the pipeline named the one it was to be; a
             # document kept with its history (a shared space's) stays the version it was when
@@ -319,8 +338,10 @@ class Worker:
             found["doc_id"] = made
 
         done = {"status": status, "error": error[:ERROR_MAX], "copy_of": None, "copy_stamp": ""}
+        if status == "failed" and not kept:
+            found["job_id"] = ""  # nothing to read it again from
         await self._settle(doc, **done, **found, **({"title": title} if title else {}))
-        if job is not None:
+        if job is not None and not kept:
             await self._pipeline.forget_job(doc.job_id)
 
     async def _settle(self, doc: Document, **values: Any) -> None:
@@ -354,7 +375,7 @@ class Worker:
             return
         source, home, there = found
         if not there.project_made:
-            await self._pipeline.make_project(project)
+            await self._pipeline.make_project(project, there.collection)
             await self._db.run(lambda s: project_made(s, there.id))
         try:
             job_id, doc_id = await self._pipeline.copy_document(
@@ -383,6 +404,8 @@ class Worker:
     async def _erase(self, doc: Document, project: str) -> None:
         if not await self._erased(doc.id, lambda: self._erase_document(doc, project)):
             return
+        if doc.job_id:  # a failed one's, kept with its copy of the file
+            await self._pipeline.forget_job(doc.job_id)
 
         def _gone(s: Session) -> None:
             current = s.get(Document, doc.id)
@@ -616,7 +639,7 @@ class Worker:
             return
         space, title, text = found
         if not space.project_made:
-            await self._pipeline.make_project(space.project)
+            await self._pipeline.make_project(space.project, space.collection)
             await self._db.run(lambda s: project_made(s, space.id))
         job_id, doc_id = await self._pipeline.send_text(space.project, entry.id, title, text)
 
@@ -670,7 +693,9 @@ class Worker:
             files = s.scalars(select(Document).where(Document.entry_id == entry.id)).all()
             for doc in files:
                 if doc.status not in ("sending", "erasing"):
-                    doc.status, doc.job_id = "erasing", ""
+                    # A failed one's job, kept with its file, is forgotten with it (_erase).
+                    doc.job_id = doc.job_id if doc.status == "failed" else ""
+                    doc.status = "erasing"
             return bool(files)
 
         if await self._db.run(_files):

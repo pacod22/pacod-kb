@@ -1,10 +1,11 @@
 // One document of a space: what it is, its state, what reading it for entries found and left to
 // a person, and its text (web/routers/spaces.py document, decide, extract, erase). While it is
 // being read for entries the page asks for it again (`kb:document`).
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import type { DocumentDetail, EntryRow, Suggestion } from '#lib/api/levels.ts';
 import type { KbApi } from '#lib/server/api.ts';
 import { kbOf } from '#lib/server/clients.ts';
+import { at } from '#lib/paths.ts';
 import { NOT_FOUND, attempt, back, findPlace, got, idOf, textOf } from '#lib/server/levels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -69,6 +70,22 @@ export const actions: Actions = {
 		);
 		if (!answer.ok) return fail(answer.status, answer.refused);
 		back(`/documents/${params.document_id}`, 'extracting');
+	},
+
+	/** Read it again from the copy of its file the pipeline kept: it failed, cut short. */
+	again: async ({ locals, params }) => {
+		const answer = await attempt(
+			kbOf(locals).POST('/v1/documents/{document_id}/again', {
+				params: { path: { document_id: params.document_id } }
+			}),
+			{ everything: true }
+		);
+		if (answer.ok) back(`/documents/${params.document_id}`, 'reading-again');
+		if ([401, 403].includes(answer.status)) error(answer.status, answer.refused.error);
+		// Its file is no longer kept: the page, drawn again, says to add it again.
+		if (answer.refused.code === 'not_kept')
+			redirect(303, at(`/spaces/documents/${params.document_id}`));
+		return fail(answer.status, answer.refused);
 	},
 
 	erase: async ({ locals, params }) => {

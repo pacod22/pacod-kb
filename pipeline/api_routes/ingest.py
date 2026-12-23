@@ -36,6 +36,7 @@ from pipeline.api import (
     _require_visible_document,
     _runtime,
     _save_upload_replay,
+    _store_in_force,
     _update_job,
     _update_job_progress,
     _write_target,
@@ -225,6 +226,7 @@ def _run_ingest_url(
     with _job_slot(job_id) as acquired:
         if not acquired:
             return
+        vector_store = _store_in_force(vector_store, params.get("project"))
         from pipeline.acquisition import ingest_document
 
         _store = store if config.storage_backend == "database" else None
@@ -322,6 +324,7 @@ def _run_ingest_urls(
     with _job_slot(job_id) as acquired:
         if not acquired:
             return
+        vector_store = _store_in_force(vector_store, params.get("project"))
         counts: dict[str, int] = {"ingested": 0, "skipped": 0, "error": 0}
         url_results: list[dict[str, Any]] = []
         urls = [str(u).strip() for u in params["urls"] if str(u).strip()]
@@ -426,6 +429,7 @@ def _run_ingest_file(
         with _job_slot(job_id) as acquired:
             if not acquired:
                 return
+            vector_store = _store_in_force(vector_store, params.get("project"))
             from pipeline.acquisition import ingest_document
 
             _store = store if config.storage_backend == "database" else None
@@ -595,6 +599,7 @@ def _run_ingest_text(
     with _job_slot(job_id) as acquired:
         if not acquired:
             return
+        vector_store = _store_in_force(vector_store, req.project)
         from pipeline.acquisition import ingest_text
 
         _store = store if config.storage_backend == "database" else None

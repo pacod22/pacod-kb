@@ -6,7 +6,12 @@ const DONE: Record<string, string> = {
 	added: 'Added. It can be found as soon as it has been read.',
 	'added-advanced':
 		'Added. Once it has been read, an AI model reads it for entries; what it found is shown with each file.',
+	'added-again':
+		'Added. Those that had failed here before are read again in their place. They can be found as soon as they have been read.',
+	'added-advanced-again':
+		'Added. Those that had failed here before are read again in their place. Once read, an AI model reads them for entries; what it found is shown with each file.',
 	extracting: 'It is being read for entries. What was found is shown here once that is done.',
+	'reading-again': 'It is being read again. It can be found as soon as it has been read.',
 	'suggestion-accepted': 'Accepted: it is saved.',
 	'suggestion-declined': 'Declined.',
 	erased: 'It is being erased.',

@@ -16,7 +16,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
 from kb_api.access import Access, Action
-from kb_api.db import Document, Entry, Space, now, record
+from kb_api.db import Document, Entry, Person, Space, now, record
 from kb_api.errors import Refused, not_allowed, not_found
 
 NAME_MAX = 80
@@ -90,9 +90,68 @@ def _new(
         created_at=now(),
         created_by=by,
     )
+    space.collection = collection_of(s, space)
     s.add(space)
     s.flush()
     return space
+
+
+# A collection's name: at most what the pipeline keeps of a name (pipeline/projects.py _slug).
+COLLECTION_MAX = 50
+_KINDS = {"organisation": "org", "workspace": "ws", "private": "private"}
+
+
+def _part(text: str) -> str:
+    """A part of a collection's name: small ASCII letters and digits, a hyphen between words."""
+    ascii_ = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
+
+
+def collection_name(kind: str, project: str, parts: list[str]) -> str:
+    """The Qdrant collection of a space's project, named after the space: ``kbl_``, its kind,
+    *parts* (its organisation's short name, then the workspace's name or the person's) and the
+    first six characters of the project's id, which keep two alike apart. The parts are cut
+    short to keep it within :data:`COLLECTION_MAX`; it is fixed once given."""
+    head, tail = f"kbl_{_KINDS[kind]}", project.removeprefix("kbl_")[:6]
+    words = [w for w in (_part(p) for p in parts) if w]
+    room = COLLECTION_MAX - len(head) - len(tail) - 1 - len(words)
+    while sum(map(len, words)) > room:
+        longest = max(range(len(words)), key=lambda i: len(words[i]))
+        words[longest] = words[longest][:-1].rstrip("-")
+        words = [w for w in words if w]
+    return "_".join([head, *words, tail])
+
+
+def collection_of(s: Session, space: Space) -> str:
+    """*space*'s collection name, as :func:`collection_name` makes it; a shared space's is its
+    project's own (blank)."""
+    if space.kind not in _KINDS:
+        return ""
+    organisation = space if space.kind == "organisation" else s.scalars(
+        select(Space).where(
+            Space.kind == "organisation", Space.organisation_id == space.organisation_id
+        )
+    ).first()
+    parts = [organisation.slug if organisation is not None else ""]
+    if space.kind == "workspace":
+        parts.append(space.name)
+    elif space.kind == "private":
+        person = s.get(Person, space.owner) if space.owner else None
+        if person is not None:
+            parts.append(person.name or person.email.partition("@")[0])
+    return collection_name(space.kind, space.project, parts)
+
+
+def name_collections(s: Session) -> list[tuple[str, str]]:
+    """Names the collections of the spaces made before they were named; (project, collection)
+    of every space whose project the pipeline has, but a shared one's."""
+    found = []
+    for space in s.scalars(select(Space).where(Space.kind.in_(list(_KINDS)))):
+        if not space.collection:
+            space.collection = collection_of(s, space)
+        if space.project_made and space.status != "erasing":
+            found.append((space.project, space.collection))
+    return found
 
 
 # ---- finding -------------------------------------------------------------------------------

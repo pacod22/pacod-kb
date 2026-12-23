@@ -1,6 +1,8 @@
 <!-- The spaces' documents on Documents (pipeline/_space_rows.html), as kb-api showed them to the
      person: a document they may not open (another's private space, to an administrator) by its
-     name only, and no link. `shared`: the table has the shared documents' columns too. -->
+     name only, and no link. `shared`: the table has the shared documents' columns too.
+     `choosing`: it has the Select column; a row the person may erase has a box of the page's form
+     (`chosen`), its value the space and the document (`spc_…/doc_…`). -->
 <script lang="ts">
 	import type { PlacedDocument } from '#lib/api/levels.ts';
 	import { truncate } from '#lib/entries/fields.ts';
@@ -10,7 +12,11 @@
 	import DocBadges from '../levels/DocBadges.svelte';
 	import KindIcon from '../levels/KindIcon.svelte';
 
-	let { rows, shared }: { rows: PlacedDocument[]; shared: boolean } = $props();
+	let {
+		rows,
+		shared,
+		choosing = shared
+	}: { rows: PlacedDocument[]; shared: boolean; choosing?: boolean } = $props();
 </script>
 
 <tbody id="space-docs">
@@ -24,8 +30,21 @@
 			role={d.may_read ? 'link' : undefined}
 			aria-label={d.may_read ? `Open document ${d.title}` : undefined}
 		>
+			{#if choosing}
+				<td class="table-col-check" data-label="Select">
+					{#if d.may_erase}
+						<input
+							type="checkbox"
+							class="doc-check"
+							name="space_docs"
+							form="chosen"
+							value="{d.where.id}/{d.id}"
+							aria-label="Select {d.title}"
+						/>
+					{/if}
+				</td>
+			{/if}
 			{#if shared}
-				<td class="table-col-check" data-label="Select"></td>
 				<td data-label="Doc ID" class="muted">—</td>
 			{/if}
 			<td data-label="Title">

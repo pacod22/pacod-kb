@@ -1119,6 +1119,21 @@
      "title": "LlmConfigUpdate",
      "type": "object"
     },
+    "MovingCollection": {
+     "properties": {
+      "collection_name": {
+       "maxLength": 64,
+       "minLength": 1,
+       "title": "Collection Name",
+       "type": "string"
+      }
+     },
+     "required": [
+      "collection_name"
+     ],
+     "title": "MovingCollection",
+     "type": "object"
+    },
     "NewCollection": {
      "properties": {
       "distance": {
@@ -3996,6 +4011,7 @@
    },
    "/jobs/{job_id}/restart": {
     "post": {
+     "description": "Run a finished job again. A document's reading (``ingest_file``, ``ingest_url``) is\nqueued behind whatever runs, as a new one would be: kb-api reads a failed document again\nso (its project's collection being moved: 409). Any other waits until nothing runs.",
      "operationId": "restart_job_jobs__job_id__restart_post",
      "parameters": [
       {
@@ -4434,6 +4450,63 @@
       }
      ],
      "summary": "Update Project"
+    }
+   },
+   "/projects/{slug}/collection": {
+    "post": {
+     "description": "A level's collection under another name (kb-api's, which names a space's collection\nafter the space: kb_api/spaces.py collection_name). Every point is copied into the new\ncollection, the counts compared, the project pointed at it and the old one deleted.\nNothing is written to the project meanwhile: 409 while any job is queued or running, and\na request for its vector store is 409 until it is done. Done already: nothing happens.\nkb-api's key alone, a level alone: to the others no such project.",
+     "operationId": "move_collection_projects__slug__collection_post",
+     "parameters": [
+      {
+       "in": "path",
+       "name": "slug",
+       "required": true,
+       "schema": {
+        "title": "Slug",
+        "type": "string"
+       }
+      }
+     ],
+     "requestBody": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MovingCollection"
+        }
+       }
+      },
+      "required": true
+     },
+     "responses": {
+      "200": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "additionalProperties": true,
+          "title": "Response Move Collection Projects  Slug  Collection Post",
+          "type": "object"
+         }
+        }
+       },
+       "description": "Successful Response"
+      },
+      "422": {
+       "content": {
+        "application/json": {
+         "schema": {
+          "$ref": "#/components/schemas/HTTPValidationError"
+         }
+        }
+       },
+       "description": "Validation Error"
+      }
+     },
+     "security": [
+      {
+       "APIKeyHeader": []
+      }
+     ],
+     "summary": "Move Collection"
     }
    },
    "/projects/{slug}/convert-without-index": {
@@ -6637,6 +6710,13 @@
     "PATCH"
    ],
    "update_project"
+  ],
+  [
+   "/projects/{slug}/collection",
+   [
+    "POST"
+   ],
+   "move_collection"
   ],
   [
    "/projects/{slug}",

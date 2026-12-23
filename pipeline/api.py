@@ -716,16 +716,65 @@ def _require_write_target(request: Request) -> None:
         raise HTTPException(status_code=409, detail=error)
 
 
+# Projects whose collection is being moved to another name (pipeline/api_routes/projects.py
+# move_collection): nothing is written to them meanwhile.
+_moving: set[str] = set()
+# (project, old collection) -> the collection it was moved to, by this process: what a job
+# queued before the move writes to instead (_store_in_force). Emptied at start.
+_moved: dict[tuple[str, str], str] = {}
+
+
+@contextmanager
+def _collection_moving(slug: str) -> Iterator[None]:
+    """While project *slug*'s collection is moved: a request for its vector store is 409."""
+    with _jobs_lock:
+        if slug in _moving:
+            raise HTTPException(status_code=409, detail="its collection is being moved")
+        _moving.add(slug)
+    try:
+        yield
+    finally:
+        with _jobs_lock:
+            _moving.discard(slug)
+
+
 def _project_vector_store(app: FastAPI, slug: str) -> QdrantVectorStore:
-    """The vector store of project *slug*; 404 when there is no such project."""
+    """The vector store of project *slug*; 404 when there is no such project, 409 while its
+    collection is being moved."""
     registry = getattr(app.state, "project_registry", None)
     project = registry.get(slug) if registry is not None else None
     if project is None:
         raise HTTPException(status_code=404, detail=f"Project '{slug}' not found")
+    with _jobs_lock:
+        if slug in _moving:
+            raise HTTPException(
+                status_code=409, detail=f"Project '{slug}': its collection is being moved"
+            )
     active: QdrantVectorStore = app.state.vector_store
     if active.collection_name == project.collection_name:
         return active
     return QdrantVectorStore(active.client, project.collection_name)
+
+
+def _store_in_force(store: QdrantVectorStore, project: str | None) -> QdrantVectorStore:
+    """The vector store a job writes to once it runs. A job binds its store when it is queued;
+    one queued before its project's collection was moved would otherwise bring the old
+    collection back, which no search reads."""
+    if not project or not _moved:
+        return store
+    name, seen = store.collection_name, {store.collection_name}
+    with _jobs_lock:
+        while project and (project, name) in _moved and _moved[(project, name)] not in seen:
+            name = _moved[(project, name)]
+            seen.add(name)
+    return store if name == store.collection_name else QdrantVectorStore(store.client, name)
+
+
+def _record_move(project: str, old: str, new: str) -> None:
+    """Project *project*'s collection is *new* now, no longer *old* (_store_in_force)."""
+    with _jobs_lock:
+        _moved.pop((project, new), None)
+        _moved[(project, old)] = new
 
 
 def _write_target(request: Request, project: str | None) -> tuple[str | None, QdrantVectorStore]:
@@ -938,6 +987,8 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     # What requests see: levels only with kb-api's key (pipeline/levels.py).
     app.state.document_store = levels.VisibleDocuments(document_store)
     app.state.project_registry = levels.VisibleProjects(project_registry)
+    with _jobs_lock:
+        _moved.clear()
     _switch_active_project(default_proj.slug, app)
 
     from pipeline.projects import retag_legacy_default_project

@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, BinaryIO
+from urllib.parse import quote
 
 import httpx
 
@@ -24,6 +25,8 @@ _IDS_MAX = 10_000
 _PAGE_SECS = 60.0
 # How long recording a step may take: the answer it logs is waiting.
 _RECORD_SECS = 3.0
+# How long moving a collection may take: every point is copied.
+_MOVE_SECS = 900.0
 
 
 @dataclass(frozen=True)
@@ -60,6 +63,10 @@ class ReadingOptions:
         if self.supersedes:
             out["supersedes"] = self.supersedes
         return out
+
+
+def _collection_path(collection: str, *rest: str) -> str:
+    return "/".join(["/qdrant/collections", *(quote(p, safe="") for p in (collection, *rest))])
 
 
 def _form_value(value: Any) -> str:
@@ -110,13 +117,28 @@ class Pipeline:
 
     # ---- spaces --------------------------------------------------------------------------
 
-    async def make_project(self, project: str) -> None:
-        """Make sure *project* exists."""
+    async def make_project(self, project: str, collection: str = "") -> None:
+        """Make sure *project* exists; new, its collection is *collection* (blank: named as
+        the project)."""
+        body = {"name": project, **({"collection_name": collection} if collection else {})}
         try:
-            await self._call("POST", "/projects", json={"name": project})
+            await self._call("POST", "/projects", json=body)
         except PipelineRefused as exc:
             if exc.status != 400 or project not in await self._projects():
                 raise
+
+    async def collections(self) -> dict[str, str]:
+        """Each project's collection, by the project."""
+        answer = await self._call("GET", "/projects")
+        return {str(p["slug"]): str(p["collection_name"]) for p in answer["projects"]}
+
+    async def move_collection(self, project: str, collection: str) -> None:
+        """*project*'s collection under the name *collection*, its points copied over; 409
+        while the pipeline is busy."""
+        await self._call(
+            "POST", f"/projects/{project}/collection", json={"collection_name": collection},
+            timeout=_MOVE_SECS,
+        )
 
     async def _projects(self) -> list[str]:
         answer = await self._call("GET", "/projects")
@@ -156,6 +178,44 @@ class Pipeline:
                 return None
             raise
         return str(answer["job_id"])
+
+    # ---- the spaces' collections, for kb's administrators (kb_api/collections.py) ---------
+
+    async def held_collections(self) -> list[dict[str, Any]]:
+        """Every collection kb keeps, the levels' too: ``name``, ``points``,
+        ``indexed_vectors`` and the ``project`` that owns it."""
+        answer = await self._call("GET", "/qdrant/collections")
+        return list(answer["collections"])
+
+    async def read_collection(
+        self, collection: str, *rest: str, params: dict[str, Any] | None = None
+    ) -> Any:
+        """``GET /qdrant/collections/{collection}/{rest…}``; None when there is no such thing."""
+        try:
+            return await self._call("GET", _collection_path(collection, *rest), params=params)
+        except PipelineRefused as exc:
+            if exc.status == 404:
+                return None
+            raise
+
+    async def search_collection(self, collection: str, body: dict[str, Any]) -> Any:
+        return await self._call("POST", _collection_path(collection, "search"), json=body)
+
+    @asynccontextmanager
+    async def export_collection(
+        self, collection: str, params: dict[str, Any]
+    ) -> AsyncIterator[httpx.Response]:
+        """The collection's points as the pipeline writes them, to be read in pieces."""
+        try:
+            async with self.http.stream(
+                "GET", _collection_path(collection, "export"), params=params
+            ) as r:
+                if not r.is_success:
+                    await r.aread()
+                    raise PipelineRefused(r.status_code, _detail(r))
+                yield r
+        except httpx.HTTPError as exc:
+            raise unavailable("The document store") from exc
 
     # ---- documents -----------------------------------------------------------------------
 
@@ -336,6 +396,18 @@ class Pipeline:
                 return None
             raise
         return answer
+
+    async def restart_job(self, job_id: str) -> str | None:
+        """Have a document's job run again, from the copy of the file it kept: the new job's
+        id; None when the pipeline no longer keeps the job or its copy."""
+        try:
+            answer = await self._call("POST", f"/jobs/{job_id}/restart")
+        except PipelineRefused as exc:
+            # 400: a job of the time before copies were kept.
+            if exc.status in (400, 404):
+                return None
+            raise
+        return str(answer["job_id"])
 
     async def forget_job(self, job_id: str) -> None:
         """Remove a finished job's record, and the copy of the upload kept with it."""
