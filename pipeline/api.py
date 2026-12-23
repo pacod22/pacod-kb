@@ -760,6 +760,8 @@ def _store_in_force(store: QdrantVectorStore, project: str | None) -> QdrantVect
     """The vector store a job writes to once it runs. A job binds its store when it is queued;
     one queued before its project's collection was moved would otherwise bring the old
     collection back, which no search reads."""
+    if not project or not _moved:
+        return store
     name, seen = store.collection_name, {store.collection_name}
     with _jobs_lock:
         while project and (project, name) in _moved and _moved[(project, name)] not in seen:
