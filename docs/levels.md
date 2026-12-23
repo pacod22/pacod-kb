@@ -61,7 +61,8 @@ A document that **failed** is read again in its place when it is added again, wi
 **Replace**: a folder picked again re-reads its failed files alone, and leaves the others of the
 same name as they are (Ingest says them in one line); in the mode of the new upload, so Advanced
 mode has them read for entries too, by AI. When a restart of the pipeline cut a reading short,
-the pipeline keeps the job with its copy of the file, and **Read again** (on the document's page;
+the pipeline keeps the job with its copy of the file, the document says to read it again, and
+**Read again** (on the document's page;
 **Read the failed ones again** on the space's Documents tab, up to 200 at a time) reads it from
 that copy (kb-api `POST /v1/documents/{id}/again`, `POST /v1/spaces/{id}/documents/again`;
 audited `document.again`). Every other failure keeps nothing: reading the same file again would
@@ -85,8 +86,9 @@ their boxes, or all, or **the failed ones** or **the held ones** at a click, the
 chosen** (asked first, with how many); and on **Documents**, where a space's row the person may
 erase has a box beside the shared project's, and **Delete** erases those through kb-api, each
 space's at once (kb-api `POST /v1/spaces/{id}/documents/erase`, up to 500 a time; each audited
-`document.erased`). One that cannot be erased (being sent just now, or no longer there) is said
-why, and leaves the others be.
+`document.erased`). Both then name those being erased (the first three, then how many more); one
+that cannot be erased (being sent just now, or no longer there) is said why, and leaves the others
+be.
 
 **Spaces** also lists the shared projects, under **Shared knowledge base**, for those with one of
 kb's own roles: kb-api keeps a space of kind `shared` for each (`kb_api/shared.py`), with a

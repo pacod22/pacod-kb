@@ -8,9 +8,9 @@ collection is kb_chunks), and the collections kb's projects own, whose names may
 prefix. Never a level's (``kbl_``) to the ordinary key or kb-ui's: what an organisation, a
 workspace or a person keeps is not for the holders of kb's platform roles. kb-api's key reads a
 level's too (list, look, browse, a point, search, export), for kb's administrators, whom kb-api
-alone lets read them and records doing so (kb_api/collections.py); nobody changes one here, it
-changes with its space's documents. Anything else is a 404, as if it did not exist. An empty
-prefix allows every collection but the levels' (a Qdrant of kb's own).
+alone lets read them and records doing so (kb_api/vector_collections.py); nobody changes one
+here, it changes with its space's documents. Anything else is a 404, as if it did not exist. An
+empty prefix allows every collection but the levels' (a Qdrant of kb's own).
 
 **Either mode.** The routes use the pipeline's own Qdrant client, so they work with an embedded
 Qdrant too; snapshots alone need a server (``QDRANT_MODE=server``), whose HTTP API they use, and

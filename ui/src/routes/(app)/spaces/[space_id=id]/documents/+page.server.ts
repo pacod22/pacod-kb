@@ -4,10 +4,11 @@
 import { error, fail } from '@sveltejs/kit';
 import type { DocumentRow, ErasedDocuments } from '#lib/api/levels.ts';
 import type { ReadAgain } from '#lib/levels/again.ts';
+import { erasedSaid } from '#lib/levels/erased.ts';
 import { underWay } from '#lib/levels/found.ts';
 import { isId } from '#lib/levels/ids.ts';
 import { kbOf } from '#lib/server/clients.ts';
-import { NOT_FOUND, attempt, back, got, mustRead } from '#lib/server/levels.ts';
+import { NOT_FOUND, attempt, got, mustRead } from '#lib/server/levels.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, params, parent, depends }) => {
@@ -33,7 +34,8 @@ export const actions: Actions = {
 		return { again: answer.data };
 	},
 
-	/** The documents chosen in the list, erased, each by itself: why any was not is said. */
+	/** The documents chosen in the list, erased, each by itself: which are being erased is said
+	 * (`erased`, their names), and why any was not. */
 	erase: async ({ locals, params, request }) => {
 		const form = await request.formData();
 		const chosen = [...new Set(form.getAll('document').map(String))];
@@ -47,14 +49,15 @@ export const actions: Actions = {
 		);
 		if (!answer.ok) return fail(answer.status, answer.refused);
 		const { erased, refused } = answer.data;
+		const names = erased.map((one) => one.name);
 		if (refused.length) {
 			const some = (n: number) => (n === 1 ? 'One document' : `${n} documents`);
 			const why = new Map<string, number>();
 			for (const one of refused) why.set(one.message, (why.get(one.message) ?? 0) + 1);
-			const lines = [`${some(erased.length)} ${erased.length === 1 ? 'is' : 'are'} being erased.`];
-			for (const [message, n] of why) lines.push(`${some(n)} not: ${message}`);
+			const lines = names.length ? [erasedSaid(names)] : [];
+			for (const [message, n] of why) lines.push(`${some(n)} not erased: ${message}`);
 			return fail(409, { error: lines.join('\n') });
 		}
-		back(`/${params.space_id}/documents`, chosen.length === 1 ? 'erased' : 'erased-many');
+		return { erased: names };
 	}
 };

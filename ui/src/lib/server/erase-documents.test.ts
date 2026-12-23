@@ -19,22 +19,25 @@ const erase = (pairs: [string, string][]) =>
 const ERASE = 'POST /v1/spaces/spc_sales/documents/erase';
 
 describe('the chosen documents', () => {
-	it('are sent to kb-api at once, each once; done, the tab says they are being erased', async () => {
-		stub.answers[ERASE] = ok({ erased: [], refused: [] }, 202);
+	it('are sent to kb-api at once, each once; done, the tab names those being erased', async () => {
+		stub.answers[ERASE] = ok(
+			{
+				erased: [
+					{ id: 'doc_a', name: 'a.md' },
+					{ id: 'doc_b', name: 'b.md' }
+				],
+				refused: []
+			},
+			202
+		);
 		expect(
 			await erase([
 				['document', 'doc_a'],
 				['document', 'doc_b'],
 				['document', 'doc_a']
 			])
-		).toMatchObject({
-			status: 303,
-			location: '/kb/spaces/spc_sales/documents?done=erased-many'
-		});
+		).toEqual({ status: 200, data: { erased: ['a.md', 'b.md'] } });
 		expect(stub.sent.map((s) => s.json)).toEqual([{ documents: ['doc_a', 'doc_b'] }]);
-		expect(await erase([['document', 'doc_a']])).toMatchObject({
-			location: '/kb/spaces/spc_sales/documents?done=erased'
-		});
 	});
 
 	it('none, or what is no id: nothing is sent', async () => {
@@ -66,9 +69,9 @@ describe('the chosen documents', () => {
 			status: 409,
 			data: {
 				error: [
-					'One document is being erased.',
-					'2 documents not: It is being read just now.',
-					'One document not: There is no such thing.'
+					'“a.md” is being erased.',
+					'2 documents not erased: It is being read just now.',
+					'One document not erased: There is no such thing.'
 				].join('\n')
 			}
 		});

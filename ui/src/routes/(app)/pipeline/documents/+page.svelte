@@ -9,6 +9,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import Messages from '#lib/components/Messages.svelte';
 	import Reindex from '#lib/components/pipeline/Reindex.svelte';
 	import SpaceRows from '#lib/components/pipeline/SpaceRows.svelte';
 	import { shown, truthy } from '#lib/jinja.ts';
@@ -28,7 +29,8 @@
 		titleOf
 	} from '#lib/pipeline/documents.ts';
 	import { field } from '#lib/pipeline/projects.ts';
-	import type { Refusal } from '#lib/server/documents.ts';
+	import { erasedSaid } from '#lib/levels/erased.ts';
+	import type { Erasing, Refusal } from '#lib/server/documents.ts';
 	import type { PageProps } from './$types';
 	import { stays } from '#lib/stays.ts';
 
@@ -38,10 +40,16 @@
 	// The tab goes with every form, so a page answered without scripts stays on it.
 	const keep = $derived(data.status ? `?status=${encodeURIComponent(data.status)}&` : '?');
 
-	/** A re-index's answer names its job's document; a refused deletion does not. */
-	const answered = $derived(form as (Partial<Outcome> & Partial<Refusal>) | null | undefined);
+	/** A re-index's answer names its job's document; a refused deletion does not; a deletion done
+	 * names those being erased. */
+	const answered = $derived(
+		form as (Partial<Outcome> & Partial<Refusal> & Partial<Erasing>) | null | undefined
+	);
 	const reindexed = $derived(answered?.which === 'reindex' ? (answered as Outcome) : null);
-	const refusal = $derived(answered && !answered.which ? (answered as Refusal) : null);
+	const refusal = $derived(
+		answered && !answered.which && answered.message !== undefined ? (answered as Refusal) : null
+	);
+	const erasedNow = $derived(answered?.erasing?.length ? erasedSaid(answered.erasing) : null);
 
 	// The spaces' rows, as last looked at (the page's own until then).
 	let space = $derived(data.space);
@@ -149,12 +157,13 @@
 		goto(href);
 	}
 
-	/** Delete asks first. Refused, some may be gone all the same: the list is loaded again. A
-	 * redirect (done, or signed out) is followed; an answer that never came is said by `stays`. */
+	/** Delete asks first. Done, the list is loaded again and says which are being erased; refused,
+	 * some may be gone all the same: the list is loaded again too. A redirect (signed out) is
+	 * followed; an answer that never came is said by `stays`. */
 	const deleting: SubmitFunction = ({ cancel }) => {
 		if (
 			!confirm(
-				`Delete ${chosen === 1 ? 'the selected document' : `the ${chosen} selected documents`}, with their past versions? All index data and files will be permanently removed.`
+				`Delete ${chosen === 1 ? 'the selected document, with its' : `the ${chosen} selected documents, with their`} past versions? All index data and files will be permanently removed.`
 			)
 		) {
 			cancel();
@@ -276,6 +285,7 @@
 </section>
 
 <div id="bulk-delete-result">
+	<Messages done={erasedNow} />
 	{#if refusal}
 		<div class="notice {refusal.warn ? 'warn' : 'bad'}" role={refusal.warn ? 'status' : 'alert'}>
 			<Icon name={refusal.warn ? 'triangle-alert' : 'circle-alert'} />

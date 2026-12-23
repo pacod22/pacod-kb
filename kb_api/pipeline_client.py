@@ -179,7 +179,7 @@ class Pipeline:
             raise
         return str(answer["job_id"])
 
-    # ---- the spaces' collections, for kb's administrators (kb_api/collections.py) ---------
+    # ---- the spaces' collections, for kb's administrators (kb_api/vector_collections.py) ---------
 
     async def held_collections(self) -> list[dict[str, Any]]:
         """Every collection kb keeps, the levels' too: ``name``, ``points``,

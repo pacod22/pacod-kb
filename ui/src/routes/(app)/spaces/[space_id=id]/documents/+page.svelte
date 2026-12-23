@@ -9,6 +9,7 @@
 	import SpaceHeading from '#lib/components/levels/SpaceHeading.svelte';
 	import { asking } from '#lib/forms.ts';
 	import { againAsked, againSaid } from '#lib/levels/again.ts';
+	import { erasedSaid } from '#lib/levels/erased.ts';
 	import { doneText } from '#lib/levels/done.ts';
 	import { at } from '#lib/paths.ts';
 	import { stays } from '#lib/stays.ts';
@@ -16,6 +17,14 @@
 
 	let { data, form }: PageProps = $props();
 	const place = $derived(data.place);
+	// What the last form here came to: read again, or erased (their names); else the address's.
+	const said = $derived(
+		form && 'again' in form && form.again
+			? againSaid(form.again)
+			: form && 'erased' in form && form.erased
+				? erasedSaid(form.erased)
+				: doneText(page.url)
+	);
 	// Those that failed and may be read again from the copies of their files kept.
 	const failed = $derived(data.docs.filter((d) => d.may_read_again).length);
 
@@ -47,10 +56,7 @@
 </svelte:head>
 
 <SpaceHeading {place} current="documents" />
-<Messages
-	done={form && 'again' in form && form.again ? againSaid(form.again) : doneText(page.url)}
-	error={form && 'error' in form ? form.error : null}
-/>
+<Messages done={said} error={form && 'error' in form ? form.error : null} />
 
 {#if place.space.may.write}
 	<div class="row">

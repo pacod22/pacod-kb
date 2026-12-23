@@ -43,7 +43,7 @@ from kb_api.db import (
     now,
     record,
 )
-from kb_api.documents import ERROR_MAX, INTERRUPTED, NOT_COPIED, project_made
+from kb_api.documents import CUT_SHORT, ERROR_MAX, INTERRUPTED, NOT_COPIED, project_made
 from kb_api.entries import fingerprint, text_for_index
 from kb_api.errors import Refused
 from kb_api.fields import definition
@@ -320,7 +320,7 @@ class Worker:
         elif job["status"] == "error":
             error = str(job.get("error") or "It could not be read.")
             if error == "interrupted by restart":
-                error, kept = INTERRUPTED, True
+                error, kept = CUT_SHORT, True
         else:
             # Which document it became: queued, the pipeline named the one it was to be; a
             # document kept with its history (a shared space's) stays the version it was when
