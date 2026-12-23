@@ -703,6 +703,11 @@ MIGRATIONS: list[list[str]] = [
         # names those of the spaces made before, and has the pipeline move them.
         "ALTER TABLE spaces ADD COLUMN collection text NOT NULL DEFAULT ''",
     ],
+    # A failed document's job is kept only when a restart cut its reading short (kb_api/worker.py);
+    # before, every job was forgotten, and the ids left behind would offer Read again for nothing.
+    [
+        "UPDATE documents SET job_id = '' WHERE status = 'failed'",
+    ],
 ]
 
 

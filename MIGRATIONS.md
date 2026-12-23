@@ -13,6 +13,14 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 ---
 
+## Upgrade notes: December 2026 — Read again
+
+Nothing to do. kb-api's database migration clears the job of every failed document: until now
+its worker forgot every job, with the copy of the file, so none of them can be read again from
+the pipeline. Those documents say to add them again, and adding one again (a folder picked
+again, without **Replace**) reads it in its place. From now on, a reading that a restart of the
+pipeline cuts short keeps its job, and **Read again** reads it from the copy.
+
 ## Upgrade notes: December 2026 — spaces' collections named after them
 
 Each space's Qdrant collection now has a name that says whose it is (`kbl_private_acme_jane_b5055b`

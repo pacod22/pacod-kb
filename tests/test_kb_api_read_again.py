@@ -15,6 +15,7 @@ from pipeline import api
 from tests.levels_support import Levels, Person, wait_until
 
 filesystem_only = pytest.mark.parametrize("kb", ["filesystem"], indirect=True)
+database_only = pytest.mark.parametrize("kb", ["database"], indirect=True)
 
 
 @pytest.fixture()
@@ -85,6 +86,30 @@ def test_one_a_restart_cut_short_is_read_again(levels: Levels, curator: Person, 
     assert [(a.actor, a.subject) for a in audit] == [(curator.sub, doc)]
     # Once is enough.
     assert curator.post(f"/v1/documents/{doc}/again", {}).status_code == 409
+
+
+@database_only
+def test_after_a_real_restart_of_the_pipeline(levels: Levels, curator: Person, sales: str) -> None:
+    """What a restart leaves of a reading under way: no job in memory, its row marked failed by
+    the next process. The job's row and its copy of the file are read again from the database."""
+    doc = curator.add(sales, "The nightingale sings.", "birds.md").json()["id"]
+    job = _row(levels, doc).job_id
+    api._update_job(job, status="running")  # it was being read
+    api._jobs.clear()
+    assert api._fail_stale_jobs() == 1
+    levels.settle()
+    shown = curator.ok("GET", f"/v1/documents/{doc}")
+    assert (shown["status"], shown["error"]) == ("failed", documents.INTERRUPTED)
+    assert shown["may_read_again"] is True and _kept(job)
+    assert curator.ok("POST", f"/v1/spaces/{sales}/documents/again") == {
+        "read_again": 1,
+        "not_kept": 0,
+        "left": 0,
+    }
+    assert not _kept(job)
+    levels.settle()
+    shown = curator.ok("GET", f"/v1/documents/{doc}")
+    assert shown["status"] == "ok" and "nightingale" in shown["text"]
 
 
 def test_one_that_failed_otherwise_keeps_no_job(
