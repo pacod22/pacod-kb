@@ -321,7 +321,7 @@ describe('deleting the chosen documents', () => {
 		expect(stub.sent).toEqual([]);
 	});
 
-	it('erases each through kb-api, its shared space’s document, then goes back to the list on its tab', async () => {
+	it('erases each through kb-api, its shared space’s document, and says which are being erased', async () => {
 		sharedSpace([
 			['doc_1', 'd1'],
 			['doc_odd', ODD]
@@ -340,20 +340,16 @@ describe('deleting the chosen documents', () => {
 				)
 			)
 		);
-		expect(done).toEqual({ status: 303, location: '/kb/pipeline/documents?status=error' });
+		// Said on the list, drawn on the tab it was (the form's address): no redirect.
+		expect(done).toEqual({ status: 200, body: { erasing: ['doc_1', 'doc_odd'] } });
 		expect(erasing()).toEqual(['DELETE /v1/documents/doc_1', 'DELETE /v1/documents/doc_odd']);
 		// Nothing is deleted at the pipeline.
 		expect(sent().filter((s) => s.startsWith('DELETE /documents'))).toEqual([]);
 		const plain = await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])));
-		expect(plain).toEqual({ status: 303, location: '/kb/pipeline/documents' });
-		// A tab no link gives keeps its own characters.
-		const odd = await outcome(
-			onList.delete(posting(person('editor'), [['doc_ids', 'd1']], 'status=a%26b%3Dc&/delete'))
-		);
-		expect(odd).toEqual({ status: 303, location: '/kb/pipeline/documents?status=a%26b%3Dc' });
+		expect(plain).toEqual({ status: 200, body: { erasing: ['doc_1'] } });
 	});
 
-	it('says how many went and why the others did not: kb-api’s reasons, or no such document', async () => {
+	it('says which went and why the others did not: kb-api’s reasons, or no such document', async () => {
 		sharedSpace([
 			['doc_2', 'd2'],
 			['doc_3', 'd3']
@@ -373,16 +369,20 @@ describe('deleting the chosen documents', () => {
 			status: 409,
 			body: {
 				message:
-					'Deleted 1 document(s); 2 failed: d1-of-th is no document of a shared space: a past version, or one not yet taken in; It is being read just now.'
+					'“doc_2” is being erased. 2 were not erased: d1-of-th is no document of a shared space: a past version, or one not yet taken in; It is being read just now.'
 			}
 		});
 		expect(erasing()).toEqual(['DELETE /v1/documents/doc_2', 'DELETE /v1/documents/doc_3']);
-		// kb-api refusing the spaces is said, and nothing is erased.
+		// kb-api refusing the spaces is said, once, of each chosen, and nothing is erased.
 		stub.sent.length = 0;
 		stub.answers['GET /v1/spaces'] = refused(503, 'unavailable', 'kb-api is starting.');
-		expect(await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd2']])))).toEqual({
+		const both = posting(person('editor'), [
+			['doc_ids', 'd2'],
+			['doc_ids', 'd3']
+		]);
+		expect(await outcome(onList.delete(both))).toEqual({
 			status: 503,
-			body: { message: 'Deleted 0 document(s); 1 failed: kb-api is starting.' }
+			body: { message: '2 were not erased: kb-api is starting.' }
 		});
 		expect(erasing()).toEqual([]);
 	});
@@ -414,7 +414,7 @@ describe('deleting the chosen documents of spaces', () => {
 				])
 			)
 		);
-		expect(done).toEqual({ status: 303, location: '/kb/pipeline/documents' });
+		expect(done).toEqual({ status: 200, body: { erasing: ['one.md', 'two.md', 'three.md'] } });
 		expect(stub.sent.map((s) => [s.method, s.path, s.json])).toEqual([
 			['POST', '/v1/spaces/spc_a/documents/erase', { documents: ['doc_1', 'doc_2'] }],
 			['POST', '/v1/spaces/spc_b/documents/erase', { documents: ['doc_3'] }]
@@ -451,7 +451,7 @@ describe('deleting the chosen documents of spaces', () => {
 			status: 404,
 			body: {
 				message:
-					'Deleted 2 document(s); 3 failed: no such document; It is being read just now.; Not yours.'
+					'“doc_1” and “two.md” are being erased. 3 were not erased: no such document; It is being read just now.; Not yours.'
 			}
 		});
 		expect(erasing()).toEqual(['DELETE /v1/documents/doc_1']);
@@ -466,16 +466,17 @@ describe('the shared space a document is of', () => {
 			status: 409,
 			body: {
 				message:
-					'Deleted 0 document(s); 1 failed: d1 is no document of a shared space: a past version, or one not yet taken in'
+					'One was not erased: d1 is no document of a shared space: a past version, or one not yet taken in'
 			}
 		});
 		expect(sent()).not.toContain('GET /v1/spaces/spc_alpha/documents');
 		stub.sent.length = 0;
 		stub.answers['GET /settings'] = ok({ active_project: 'alpha' });
 		stub.answers['DELETE /v1/documents/doc_1'] = ok({ id: 'doc_1' }, 202);
-		expect(
-			await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])))
-		).toMatchObject({ status: 303 });
+		expect(await outcome(onList.delete(posting(person('editor'), [['doc_ids', 'd1']])))).toEqual({
+			status: 200,
+			body: { erasing: ['doc_1'] }
+		});
 		expect(erasing()).toEqual(['DELETE /v1/documents/doc_1']);
 	});
 });
@@ -535,7 +536,7 @@ describe('a document’s page', () => {
 			body: '12',
 			supersededBy: null,
 			sourceSize: 1,
-			row: { id: 'doc_full', space: 'spc_alpha' }
+			row: { id: 'doc_full', space: 'spc_alpha', name: 'doc_full' }
 		});
 		// A past version is none; nor is anything when kb-api does not answer.
 		sharedSpace([['doc_full', 'another-id']]);

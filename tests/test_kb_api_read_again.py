@@ -64,7 +64,7 @@ def _kept(job_id: str) -> bool:
 def test_one_a_restart_cut_short_is_read_again(levels: Levels, curator: Person, sales: str) -> None:
     doc = _cut_short(levels, curator, sales, "The nightingale sings.", "birds.md")
     shown = curator.ok("GET", f"/v1/documents/{doc}")
-    assert (shown["status"], shown["error"]) == ("failed", documents.INTERRUPTED)
+    assert (shown["status"], shown["error"]) == ("failed", documents.CUT_SHORT)
     assert shown["may_read_again"] is True
     (row,) = curator.ok("GET", f"/v1/spaces/{sales}/documents")["documents"]
     assert row["may_read_again"] is True
@@ -99,7 +99,7 @@ def test_after_a_real_restart_of_the_pipeline(levels: Levels, curator: Person, s
     assert api._fail_stale_jobs() == 1
     levels.settle()
     shown = curator.ok("GET", f"/v1/documents/{doc}")
-    assert (shown["status"], shown["error"]) == ("failed", documents.INTERRUPTED)
+    assert (shown["status"], shown["error"]) == ("failed", documents.CUT_SHORT)
     assert shown["may_read_again"] is True and _kept(job)
     assert curator.ok("POST", f"/v1/spaces/{sales}/documents/again") == {
         "read_again": 1,
@@ -140,7 +140,7 @@ def test_one_whose_job_the_pipeline_lost(levels: Levels, curator: Person, sales:
 def test_one_whose_file_is_no_longer_kept(levels: Levels, curator: Person, sales: str) -> None:
     """As those the pipeline forgot before jobs were kept: told to be added again."""
     doc = curator.has(sales, "The nightingale sings.")
-    levels.set(Document, doc, status="failed", error=documents.INTERRUPTED, job_id="gone")
+    levels.set(Document, doc, status="failed", error=documents.CUT_SHORT, job_id="gone")
     assert curator.ok("GET", f"/v1/documents/{doc}")["may_read_again"] is True
     r = curator.post(f"/v1/documents/{doc}/again", {})
     assert (r.status_code, r.json()["error"]["code"]) == (410, "not_kept")
@@ -163,7 +163,7 @@ def test_when_the_pipeline_is_busy(
     r = curator.post(f"/v1/documents/{doc}/again", {})
     assert (r.status_code, r.json()["error"]["code"]) == (409, "busy")
     shown = curator.ok("GET", f"/v1/documents/{doc}")
-    assert (shown["status"], shown["error"]) == ("failed", documents.INTERRUPTED)
+    assert (shown["status"], shown["error"]) == ("failed", documents.CUT_SHORT)
     assert _row(levels, doc).job_id == old and _kept(old)
     told = curator.ok("POST", f"/v1/spaces/{sales}/documents/again")
     assert told == {"read_again": 0, "not_kept": 0, "left": 2}
@@ -176,7 +176,7 @@ def test_the_failed_ones_of_a_space(levels: Levels, curator: Person, sales: str)
         for bird in ("nightingale", "lark")
     ]
     gone = curator.has(sales, "The thrush sings.", "thrush.md")
-    levels.set(Document, gone, status="failed", error=documents.INTERRUPTED, job_id="gone")
+    levels.set(Document, gone, status="failed", error=documents.CUT_SHORT, job_id="gone")
     fine = curator.has(sales, "The robin sings.", "robin.md")
     told = curator.ok("POST", f"/v1/spaces/{sales}/documents/again")
     assert told == {"read_again": 2, "not_kept": 1, "left": 0}
@@ -209,7 +209,7 @@ def test_a_failed_one_is_replaced_by_adding_it_again(
     One the pipeline never had (its id, its job unknown to it) is read as a new one."""
     never = curator.has(sales, "The thrush sings.", "thrush.md")
     levels.set(
-        Document, never, status="failed", error=documents.INTERRUPTED, doc_id="d" * 32,
+        Document, never, status="failed", error=documents.CUT_SHORT, doc_id="d" * 32,
         job_id="gone",
     )  # fmt: skip
     cut = _cut_short(levels, curator, sales, "The nightingale sings.", "birds.md")
@@ -249,7 +249,7 @@ def test_a_replacement_refused_keeps_the_kept_job(
         m.setattr(levels.service.pipeline, "send_file", _refused)
         assert curator.add(sales, "Anew.", "birds.md").status_code == 422
     row = _row(levels, doc)
-    assert (row.status, row.error, row.job_id) == ("failed", documents.INTERRUPTED, kept)
+    assert (row.status, row.error, row.job_id) == ("failed", documents.CUT_SHORT, kept)
     assert _kept(kept)
 
 

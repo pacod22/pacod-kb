@@ -25,12 +25,12 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-	// The tab the list was on comes with the form's address (`?status=…&/delete`).
-	// The shared ones by the pipeline's ids (`doc_ids`), the spaces' by theirs (`space_docs`).
-	delete: async ({ locals, request, url }) => {
+	// The shared ones by the pipeline's ids (`doc_ids`), the spaces' by theirs (`space_docs`). The
+	// answer is drawn on the tab the list was on, whose address the form's has (`?status=…&/delete`).
+	delete: async ({ locals, request }) => {
 		const form = await request.formData();
 		const texts = (name: string) => form.getAll(name).filter((v) => typeof v === 'string');
-		return deleteDocuments(locals, texts('doc_ids'), statusOf(url), texts('space_docs'));
+		return deleteDocuments(locals, texts('doc_ids'), texts('space_docs'));
 	},
 	reindex: async ({ locals, request }) =>
 		reindex(locals, lastText(await request.formData(), 'doc_id'))

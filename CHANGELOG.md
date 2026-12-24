@@ -14,7 +14,8 @@ All notable changes to this project are recorded here. The format follows
   may erase have boxes too, and **Delete** erases them through kb-api with the shared project's.
   kb-api's new `POST /v1/spaces/{id}/documents/erase` (`{documents: [id…]}`, 1 to 500) erases
   each as `DELETE /v1/documents/{id}` would and answers `{erased, refused}`; a space's document
-  rows (and `GET /v1/documents`) carry `may_erase`.
+  rows (and `GET /v1/documents`) carry `may_erase`. Both pages then name those being erased (the
+  first three, then how many more), and say why any other was not.
 
 - **Read again** for documents that failed. A failed document is read again in its place when it
   is added again without **Replace** (a folder picked again re-reads its failed files alone;
@@ -23,8 +24,9 @@ All notable changes to this project are recorded here. The format follows
   and **Read the failed ones again** on a space's Documents tab, read it from that copy (kb-api
   `POST /v1/documents/{id}/again`, `POST /v1/spaces/{id}/documents/again`). The pipeline's
   `POST /jobs/{id}/restart` restarts a document's reading (`ingest_file`, `ingest_url`) while
-  other jobs are queued, behind them; any other job still waits until none runs. Documents that
-  failed before this change kept no copy: they say to add them again.
+  other jobs are queued, behind them; any other job still waits until none runs. A document whose
+  job is kept says to read it again; documents that failed before this change kept no copy, and
+  say to add them again.
 
 - kb-ui's Qdrant page lists the spaces' collections for kb's administrators, each with its
   space ("Private: Jane (Acme)", "Sales (Acme)"), and their pages read through kb-api: browse, a

@@ -30,7 +30,10 @@ PATH_MAX = 500
 URL_MAX = 2000
 ERROR_MAX = 300
 ERASE_MAX = 500  # documents erased at once
+# A restart cut its reading short, and nothing is kept to read it again from.
 INTERRUPTED = "The knowledge base was restarted while it read this. Add it again."
+# The same, its job kept with a copy of the file (Read again, `begin_again`).
+CUT_SHORT = "The knowledge base was restarted while it read this. Read it again."
 NO_ANSWER = "The document store did not answer. Add it again."
 NOT_COPIED = "The original was changed or erased before it could be copied."
 NOT_KEPT = "Its file is no longer kept. Add it again."

@@ -14,6 +14,7 @@ import type {
 	PlacedDocument,
 	SpaceTree
 } from '#lib/api/levels.ts';
+import { erasedSaid } from '#lib/levels/erased.ts';
 import { isId } from '#lib/levels/ids.ts';
 import { underWay } from '#lib/levels/found.ts';
 import { placesOf, sharedPlacesOf } from '#lib/levels/places.ts';
@@ -178,6 +179,8 @@ export async function documentPage(locals: Locals, id: string) {
 export interface SharedRow {
 	id: string;
 	space: string;
+	/** Its file's or page's name, said once it is being erased. */
+	name: string;
 }
 
 /** The documents of the active project's shared space, by the pipeline's id of each (the pages of
@@ -205,22 +208,30 @@ async function sharedRows(locals: Locals): Promise<Map<string, SharedRow>> {
 			kb.GET('/v1/spaces/{space_id}/documents', { params: { path: { space_id: place.id } } })
 		);
 		for (const doc of documents)
-			if (doc.doc_id) found.set(doc.doc_id, { id: doc.id, space: place.id });
+			if (doc.doc_id) found.set(doc.doc_id, { id: doc.id, space: place.id, name: doc.name });
 	}
 	return found;
 }
 
-/** Erase, through kb-api, the documents of the shared spaces that are these pipeline ids: why each
- * of the others is not erased. */
-async function erased(locals: Locals, ids: string[]): Promise<{ status: number; why: string }[]> {
+/** What erasing chosen documents came to: the names of those now being erased, and why each of
+ * the others is not. */
+interface Erasure {
+	names: string[];
+	problems: { status: number; why: string }[];
+}
+
+/** Erase, through kb-api, the documents of the shared spaces that are these pipeline ids. */
+async function erased(locals: Locals, ids: string[]): Promise<Erasure> {
 	let rows: Map<string, SharedRow>;
 	try {
 		rows = await sharedRows(locals);
 	} catch (e) {
 		if (!(e instanceof Refused)) throw e;
-		return [{ status: e.status, why: e.message }];
+		// None of them could be looked for: each is not erased, for that reason.
+		return { names: [], problems: ids.map(() => ({ status: e.status, why: e.message })) };
 	}
 	const kb = kbOf(locals);
+	const names: string[] = [];
 	const problems: { status: number; why: string }[] = [];
 	for (const id of ids) {
 		const row = rows.get(id);
@@ -236,8 +247,9 @@ async function erased(locals: Locals, ids: string[]): Promise<{ status: number; 
 		});
 		if (!response.ok)
 			problems.push({ status: response.status, why: problemText(e, response.status, 'kb-api') });
+		else names.push(row.name);
 	}
-	return problems;
+	return { names, problems };
 }
 
 /** Why a deletion was refused, said where it was asked. */
@@ -251,7 +263,9 @@ const failing = (status: number) => (status >= 400 && status <= 599 ? status : 5
 
 /** A shared document erased, through kb-api, with every version of it; done, the list. */
 export async function deleteDocument(locals: Locals, id: string) {
-	const [problem] = await erased(locals, [id]);
+	const {
+		problems: [problem]
+	} = await erased(locals, [id]);
 	if (problem)
 		return fail(failing(problem.status), {
 			message: `Delete failed: ${problem.why}`
@@ -260,27 +274,32 @@ export async function deleteDocument(locals: Locals, id: string) {
 }
 
 /**
- * The chosen shared documents erased, one after another, through kb-api; done, the list on the
- * tab it was. Refused, how many went and why the others did not.
+ * The chosen documents erased through kb-api: the shared project's (`ids`, the pipeline's), one
+ * after another, and the spaces' (`spc_…/doc_…`). Said on the list, on the tab it was: which are
+ * being erased, and why any other was not.
  */
-export async function deleteDocuments(
-	locals: Locals,
-	ids: string[],
-	status: string,
-	spaceDocs: string[] = []
-) {
-	const total = ids.length + spaceDocs.length;
-	if (total === 0)
+export async function deleteDocuments(locals: Locals, ids: string[], spaceDocs: string[] = []) {
+	if (ids.length + spaceDocs.length === 0)
 		return fail(400, { message: 'No documents selected.', warn: true } satisfies Refusal);
-	const problems = [
-		...(ids.length ? await erased(locals, ids) : []),
-		...(await spacesErased(locals, spaceDocs))
-	];
-	if (problems.length > 0)
+	const shared: Erasure = ids.length ? await erased(locals, ids) : { names: [], problems: [] };
+	const spaces = await spacesErased(locals, spaceDocs);
+	const names = [...shared.names, ...spaces.names];
+	const problems = [...shared.problems, ...spaces.problems];
+	if (problems.length > 0) {
+		const not = problems.length === 1 ? 'One was not erased' : `${problems.length} were not erased`;
+		// Each reason once: those of a space kb-api refused, or of kb-api not answering, are alike.
+		const why = [...new Set(problems.map((p) => p.why))].join('; ');
 		return fail(failing(problems[0].status), {
-			message: `Deleted ${total - problems.length} document(s); ${problems.length} failed: ${problems.map((p) => p.why).join('; ')}`
+			message: [erasedSaid(names), `${not}: ${why}`].filter(Boolean).join(' ')
 		} satisfies Refusal);
-	redirect(303, listPath(status));
+	}
+	return { erasing: names } satisfies Erasing;
+}
+
+/** What a Delete of chosen documents came to, said on the list: the names of those now being
+ * erased. */
+export interface Erasing {
+	erasing: string[];
 }
 
 /** As many as kb-api erases at once. */
@@ -290,10 +309,8 @@ const ERASE_MAX = 500;
  * The chosen documents of spaces (`spc_…/doc_…`, SpaceRows), erased through kb-api, each space's
  * at once: why each of the others is not erased.
  */
-async function spacesErased(
-	locals: Locals,
-	chosen: string[]
-): Promise<{ status: number; why: string }[]> {
+async function spacesErased(locals: Locals, chosen: string[]): Promise<Erasure> {
+	const names: string[] = [];
 	const problems: { status: number; why: string }[] = [];
 	const bySpace = new Map<string, string[]>();
 	for (const one of new Set(chosen)) {
@@ -321,8 +338,9 @@ async function spacesErased(
 				for (const _ of some) problems.push({ status: response.status, why });
 				continue;
 			}
-			for (const one of (data as unknown as ErasedDocuments).refused)
-				problems.push({ status: 409, why: one.message });
+			const answer = data as unknown as ErasedDocuments;
+			names.push(...answer.erased.map((one) => one.name));
+			for (const one of answer.refused) problems.push({ status: 409, why: one.message });
 		}
-	return problems;
+	return { names, problems };
 }
