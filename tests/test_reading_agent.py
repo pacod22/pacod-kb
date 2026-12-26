@@ -35,6 +35,7 @@ from pipeline.agents.registry import (
 )
 from pipeline.agents.store import AgentEditorError, RetiredVersionError
 from pipeline.agents.validate import validate_graph
+from pipeline.config import DEFAULT_EXTRACT_MODEL
 from tests import test_kb_api_extracting as readings
 from tests import test_reading_turn as turns
 from tests.levels_support import Levels, Person
@@ -480,7 +481,8 @@ def test_the_route_runs_the_published_version_or_the_one_named(kb: Kb) -> None:
     assert run["agent_version"] == v2["id"]
 
     r, gw = turn_by(v1["id"])
-    assert r.json()["agent"]["number"] == 1 and gw.calls[0]["model"] == SONNET
+    # Version 1 is the default agent: the reading runs on kb's default model.
+    assert r.json()["agent"]["number"] == 1 and gw.calls[0]["model"] == DEFAULT_EXTRACT_MODEL
     # A version of the fixed reader no longer runs: the published one does.
     r, gw = turn_by(old)
     assert r.status_code == 202 and r.json()["agent"]["version_id"] == v2["id"]
@@ -566,7 +568,8 @@ def test_a_reading_keeps_to_the_version_its_first_turn_was_given(
 
     gw.converse = converse  # type: ignore[method-assign]
     _read(curator, sales, levels)
-    assert published and [c["model"] for c in gw.turns()] == [SONNET] * 2
+    # Both turns on the version the reading began with, the default agent on kb's default model.
+    assert published and [c["model"] for c in gw.turns()] == [DEFAULT_EXTRACT_MODEL] * 2
     (x,) = levels.rows(Extraction)
     assert x.status == "done" and x.agent_version_id == v1["id"]
     kept = json.loads(x.settings)

@@ -48,7 +48,7 @@ def test_env_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
         "converter_temperature": 0.2,
         "converter_temperature_enabled": False,
         "security_model": "anthropic/claude-haiku-4-5",
-        "extract_model": "anthropic/claude-sonnet-5-5",
+        "extract_model": "anthropic/claude-sonnet-5-6",
         "extract_max_tokens": 32000,
         "assist_model": "",  # blank: the reading's model (POST /agents/reader/assist)
     }

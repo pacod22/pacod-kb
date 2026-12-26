@@ -144,7 +144,7 @@ services:
       - LLM_CONVERTER_TEMPERATURE=${LLM_CONVERTER_TEMPERATURE:-}
       - LLM_CONVERTER_TIMEOUT_SECS=${LLM_CONVERTER_TIMEOUT_SECS:-1800}
       # Advanced mode: the model that reads a document for entries; blank = the default
-      # (anthropic/claude-sonnet-5-5). AI Management may change both.
+      # (anthropic/claude-sonnet-5-6). AI Management may change both.
       - LLM_EXTRACT_MODEL=${LLM_EXTRACT_MODEL:-}
       - LLM_EXTRACT_MAX_TOKENS=${LLM_EXTRACT_MAX_TOKENS:-}
       # The Agent editor's assistant, which writes a step's texts when asked; blank = the model
