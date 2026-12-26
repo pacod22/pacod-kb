@@ -108,7 +108,7 @@ DEFAULT_SECURITY_MODEL = "anthropic/claude-haiku-4-5"
 # The converter streams through the gateway, so a long document can use a large cap.
 DEFAULT_CONVERTER_MAX_TOKENS = 64000
 # Advanced reading: finding the entries in a document, and checking them against it.
-DEFAULT_EXTRACT_MODEL = "anthropic/claude-sonnet-5-5"
+DEFAULT_EXTRACT_MODEL = "anthropic/claude-sonnet-5-6"
 DEFAULT_EXTRACT_MAX_TOKENS = 32000
 
 _BARE_MODEL_PROVIDERS = (

@@ -303,7 +303,7 @@ curl -X POST -H "X-API-Key: $PIPELINE_API_SECRET" -H 'Content-Type: application/
 
 Models, output limits and prompts are changed in **AI Management** (admins); they are kept in
 the ledger and apply on the next call. Among them is Advanced mode's model (`LLM_EXTRACT_MODEL`,
-default `anthropic/claude-sonnet-5-5`; `LLM_EXTRACT_MAX_TOKENS`, 32000) and its two prompts, and
+default `anthropic/claude-sonnet-5-6`; `LLM_EXTRACT_MAX_TOKENS`, 32000) and its two prompts, and
 the Agent editor's assistant's model (`LLM_ASSIST_MODEL`; blank = the model readings run with,
 which AI Management's "The reading's model" brings back).
 

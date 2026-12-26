@@ -239,6 +239,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Advanced mode's default model is Claude Sonnet 5.6 (`anthropic/claude-sonnet-5-6`), Sonnet
+  5.5's successor at the same price. A deployment that sets `LLM_EXTRACT_MODEL`, or a model
+  chosen in AI Management, keeps its own.
 - kb-ui's Ingest is one form for every space, private ones too: files, a folder and web pages
   together, with the same reading options in Basic and Advanced mode (Advanced: conversion by
   AI alone), and a box "Index in the vector store" (unticked: keyword search alone). It posts
