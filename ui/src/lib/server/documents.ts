@@ -4,7 +4,7 @@
  * documents for those with a kb role, the spaces' ones as kb-api lets the person see them, a shared
  * document's page, and deleting shared documents. kb-ui reads the shared projects from the
  * pipeline, and deletes through kb-api, as the person, the document of a shared space each is
- * (pacod-main proposals/pacod-kb.md, phase 4): it writes no document to the pipeline.
+ * (docs/levels.md, Adding documents): it writes no document to the pipeline.
  */
 import { error, fail, redirect } from '@sveltejs/kit';
 import type {

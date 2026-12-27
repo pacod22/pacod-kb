@@ -4,7 +4,7 @@ An agent comes with the token of a service account of pacod-id, which holds the 
 workspaces and organisations (kb_api/identity.py). It reads the publications of exactly these,
 and those of the organisations its workspaces are in. Its other roles, if any, count for nothing.
 Every agent reads what kb's shared spaces publish too, kb's common knowledge: kb's administrators
-decide what that is (pacod-main proposals/pacod-kb.md, phase 5).
+decide what that is (docs/agents.md, The shared knowledge base).
 
 While it works for a person of these organisations, it also reads their private space there, if
 they let it (kb_api/own_agents.py).

@@ -148,7 +148,7 @@ def test_spaces_from_before_their_policy_keep_what_their_kind_did(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A shared space kept history, offered the reading options and no Advanced mode; the others
-    the other way round (pacod-main proposals/pacod-kb.md, phase 5)."""
+    the other way round (docs/levels.md, A space's policy)."""
     before = next(i for i, step in enumerate(MIGRATIONS) if "reading_options" in str(step))
     monkeypatch.setattr(db_module, "MIGRATIONS", MIGRATIONS[:before])
     database.migrate()

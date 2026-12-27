@@ -129,7 +129,7 @@ def begin(
     if not access.may_add_documents(space):
         raise not_allowed()
     if mode == "advanced" and not space.advanced:
-        # Its policy: read for searches only (pacod-main proposals/pacod-kb.md).
+        # Its policy: read for searches only (docs/levels.md, A space's policy).
         raise Refused(422, "not_here", "Documents here are not read for entries.")
     if replaces:
         doc = s.get(Document, replaces)

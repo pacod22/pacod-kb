@@ -1,5 +1,5 @@
-// A space's policy, as its settings page sends it to kb-api (pacod-main proposals/pacod-kb.md,
-// phase 5): each switch as it is ticked, an unticked box being none in a form.
+// A space's policy, as its settings page sends it to kb-api (docs/levels.md, A space's
+// policy): each switch as it is ticked, an unticked box being none in a form.
 import { describe, expect, it } from 'vitest';
 import { policyOf } from '#lib/api/levels.ts';
 import { actions } from '../../routes/(app)/spaces/[space_id=id]/settings/+page.server.ts';
