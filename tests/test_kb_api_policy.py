@@ -1,4 +1,4 @@
-"""Each space's policy (pacod-main proposals/pacod-kb.md, phase 5): a replaced document's history
+"""Each space's policy (docs/levels.md, A space's policy): a replaced document's history
 kept, Advanced mode. Each kind starts with its own; its curators change it (a shared space's:
 kb's administrators). The reading options are no longer the policy's: every space offers them."""
 

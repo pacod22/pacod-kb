@@ -1,7 +1,7 @@
 <!-- Ingest (pipeline/ingest.html, _ingest_space.html): where a document goes, a space the person
      may add to, and the one form that adds files, a folder and web pages there through kb-api.
      Every space offers the same reading options, in Basic mode and, where its policy has it,
-     Advanced mode, which converts by AI (pacod-main proposals/pacod-kb.md).
+     Advanced mode, which converts by AI (docs/levels.md, Adding documents).
      The form posts to this page's own action as a plain form: done, the browser goes on to the
      space's Documents; refused, Ingest is drawn again with why (`error`). With scripts, each file
      is sent by itself, then the web pages together (`sendEach`). -->

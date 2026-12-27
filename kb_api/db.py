@@ -687,7 +687,7 @@ MIGRATIONS: list[list[str]] = [
         " agent_version_id = NULL, settings = '{}' WHERE status IN ('waiting', 'asking')",
     ],
     [
-        # Each space's policy (pacod-main proposals/pacod-kb.md, phase 5), as it was by kind.
+        # Each space's policy (docs/levels.md, A space's policy), as it was by kind.
         "ALTER TABLE spaces ADD COLUMN keep_history boolean NOT NULL DEFAULT false",
         "ALTER TABLE spaces ADD COLUMN advanced boolean NOT NULL DEFAULT true",
         "ALTER TABLE spaces ADD COLUMN reading_options boolean NOT NULL DEFAULT false",

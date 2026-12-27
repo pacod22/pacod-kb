@@ -52,10 +52,10 @@ __all__ = [
 Caller = Literal["internal", "shared", "ui", "levels"]
 _CONFINED: tuple[Caller, ...] = ("shared", "ui")  # those to whom a level does not exist
 
-# The routes that add, replace, copy or remove a document: kb-api's alone (pacod-main
-# proposals/pacod-kb.md, 6). The operator's maintenance stays the other keys': a URL watch's or
-# the dropzone's run (which send to kb-api), a job's restart, re-indexing, rebuilding, the Qdrant
-# pages.
+# The routes that add, replace, copy or remove a document: kb-api's alone (docs/levels.md,
+# How the pipeline keeps levels apart). The operator's maintenance stays the other keys': a URL
+# watch's or the dropzone's run (which send to kb-api), a job's restart, re-indexing, rebuilding,
+# the Qdrant pages.
 NO_DOCUMENT_WRITES: tuple[Caller, ...] = ("shared", "ui")
 DOCUMENT_WRITES_REFUSED = (
     "Only kb-api adds and removes documents: kb-ui and the operator's tools go through it"

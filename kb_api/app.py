@@ -500,7 +500,7 @@ Tri = Literal["auto", "true", "false"]
 
 class Reading(BaseModel):
     """How a document is read: the options every space offers, in Basic and Advanced mode alike
-    (pacod-main proposals/pacod-kb.md). None: not given, the pipeline's own default."""
+    (docs/levels.md, Adding documents). None: not given, the pipeline's own default."""
 
     doc_type: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{0,39}$")
     llm_convert: Tri | None = None
@@ -837,7 +837,7 @@ async def erase_documents(space_id: str, body: ErasingDocuments, ask: Asks) -> d
 
 # ---- the operator's tools --------------------------------------------------------------------
 # The pipeline's CLI, dropzone and URL watches add to the shared projects through these routes
-# (pacod-main proposals/pacod-kb.md, 6), with kb-api's operator key (X-KB-Operator-Key:
+# (docs/levels.md, The operator's tools), with kb-api's operator key (X-KB-Operator-Key:
 # KB_OPERATOR_SECRET) and the tool's name (X-KB-Tool): in the shared spaces only, as a kb
 # administrator may (kb_api/access.py, Operator), read in Basic mode. Each route is a person's
 # route of the same name, for the tool.

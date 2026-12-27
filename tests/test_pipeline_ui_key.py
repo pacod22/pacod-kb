@@ -1,6 +1,6 @@
 """kb-ui's own key, ``PIPELINE_UI_SECRET`` (pipeline/levels.py): what the operator's scripts'
 key reaches. Neither adds, replaces, copies or removes a document: kb-api alone does, for people
-and for the operator's tools (pacod-main proposals/pacod-kb.md, sections 5 and 6); the
+and for the operator's tools (docs/levels.md, The operator's tools); the
 operator's maintenance stays kb-ui's."""
 
 from __future__ import annotations

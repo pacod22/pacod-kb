@@ -178,7 +178,7 @@ def test_each_organisation_sees_its_own(
 def test_what_a_shared_space_publishes_is_announced_to_everyone_signed_in(
     shared: Levels, announcer: Announcer, broker: FakeBroker, curator: Person, acme: str,
 ) -> None:  # fmt: skip
-    """Every agent reads it (pacod-main proposals/pacod-kb.md, phase 5), so everyone signed in at
+    """Every agent reads it (docs/agents.md, The shared knowledge base), so everyone signed in at
     the broker finds it (``platform``): tools and datasets of its own, beside an organisation's,
     which stay that organisation's; never an entry or a document."""
     admin = shared.person("admin", "kb.admin")

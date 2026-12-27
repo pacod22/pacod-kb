@@ -106,7 +106,7 @@ the first version's predecessor. Ingest's **Where** offers such a space to kb's 
 with each document's type, language and chunks, so none is listed twice; its **Delete** erases,
 through kb-api, the shared space's document each is, with its past versions (a past version by
 itself is history, and is not deleted alone), and **Re-index** reads one again at the pipeline,
-as the operator's maintenance. (Phases 1 to 5 of pacod-main's `proposals/pacod-kb.md`.)
+as the operator's maintenance.
 
 ## A space's policy
 

@@ -1,7 +1,8 @@
 """kb's shared projects as spaces of kind ``shared``, kept in step with the pipeline.
 
-kb-ui still adds to the shared projects straight through the pipeline too (pacod-main
-proposals/pacod-kb.md: until phase 4), and the pipeline's own tools do. kb-api learns of those
+kb-ui used to add to the shared projects straight through the pipeline, and so did the
+pipeline's own tools, before both went through kb-api (docs/levels.md, Adding documents, and
+The operator's tools). kb-api learns of those
 documents by reading the pipeline now and then (kb_api/worker.py) and keeps one space per
 project and one document per document that is current there. A replaced document keeps its
 row, which then points at the version that replaced it.

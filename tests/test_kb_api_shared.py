@@ -571,7 +571,7 @@ def test_a_document_being_replaced_is_not_taken_in_twice(
 
 
 def test_every_agent_reads_what_kb_admins_publish_of_a_shared_space(shared: Levels) -> None:
-    """kb's common knowledge (pacod-main proposals/pacod-kb.md, phase 5): what kb's
+    """kb's common knowledge (docs/agents.md, The shared knowledge base): what kb's
     administrators publish of a shared space, every agent of every organisation reads, the
     documents taken in from the project too; nothing else of it."""
     admin = shared.person("admin", "kb.admin")

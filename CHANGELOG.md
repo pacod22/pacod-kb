@@ -57,7 +57,7 @@ All notable changes to this project are recorded here. The format follows
 
 - The MCP tool `search_passages`: the passages of the vector store nearest in meaning to a text,
   each with its similarity and the entry or document it is of, within what the agent may read.
-  pacod-gw holds a new tool back: approve it at the gateway (pacod-personal `make setup` does).
+  pacod-gw holds a new tool back until an administrator approves it at the gateway.
   The pipeline's `POST /query` takes `keyword: false` for it: the vector store alone, no keyword
   search and no reranking, `score_kind` `vector`.
 
