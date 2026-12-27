@@ -4,10 +4,12 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 A document knowledge base for retrieval-augmented generation: it ingests files and web pages,
-converts them to canonical Markdown, indexes them for hybrid semantic and keyword search, keeps
-every version, and hands downstream models chunks with a stable metadata contract. People sign
-in through **[pacod-id](https://github.com/pacod22/pacod-id)**; every LLM call goes through the
-AI gateway **[pacod-gw](https://github.com/pacod22/pacod-gw)**.
+converts them to canonical Markdown, indexes them for hybrid semantic and keyword search, and
+hands downstream models chunks with a stable metadata contract. Whether a replaced document keeps
+its earlier versions is [each space's policy](docs/levels.md#a-spaces-policy): on by default in the
+shared projects, off in organisations', workspaces' and private spaces. People sign in
+through **[pacod-id](https://github.com/pacod22/pacod-id)**; every LLM call goes through the AI
+gateway **[pacod-gw](https://github.com/pacod22/pacod-gw)**.
 
 - [docs/runbook.md](docs/runbook.md): running it — a development stack, production, operations,
   troubleshooting.
@@ -30,7 +32,7 @@ AI gateway **[pacod-gw](https://github.com/pacod22/pacod-gw)**.
   or quarantines suspicious documents before they are written or indexed, and search results
   are fenced as untrusted data.
 - **Search** with BGE-M3 embeddings in Qdrant and BM25 keywords, fused by RRF, per project
-  (isolated collections), with point-in-time queries over superseded versions. An optional
+  (isolated collections), with point-in-time queries over the versions kept. An optional
   cross-encoder reranker gives a calibrated 0–1 relevance score. Searches stay responsive while
   documents are being ingested, on CPU alone.
 - **Operate** from a web UI (SvelteKit) or a CLI: documents, projects, jobs, AI usage and

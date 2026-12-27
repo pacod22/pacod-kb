@@ -1,9 +1,10 @@
 # pacod-kb architecture
 
 pacod-kb is a document knowledge base: it ingests files and web pages, converts them to
-canonical Markdown, indexes them for hybrid search, and keeps every version. It is a product
-of the pacod family: people sign in through **pacod-id**, and every LLM call goes through
-**pacod-gw**. Deep implementation notes, module by module, are in [CLAUDE.md](../CLAUDE.md).
+canonical Markdown, and indexes them for hybrid search. Whether a replaced document keeps its
+earlier versions is [each space's policy](levels.md#a-spaces-policy). It is a product of the
+pacod family: people sign in through **pacod-id**, and every LLM call goes through **pacod-gw**.
+Deep implementation notes, module by module, are in [CLAUDE.md](../CLAUDE.md).
 
 ## Containers and the network
 
