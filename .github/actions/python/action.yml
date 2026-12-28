@@ -1,0 +1,21 @@
+name: Python environment
+description: uv, Python and the locked dependencies. Fails when uv.lock is out of date.
+
+inputs:
+  sync-args:
+    description: More arguments for uv sync, such as --extra postgres
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.11.8" # as in Dockerfile and Dockerfile.api
+        python-version: "3.13"
+        enable-cache: true
+        prune-cache: true
+    - run: uv sync --locked $SYNC_ARGS
+      shell: bash
+      env:
+        SYNC_ARGS: ${{ inputs.sync-args }}

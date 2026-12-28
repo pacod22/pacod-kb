@@ -65,6 +65,7 @@ dev = [
     "fpdf2>=2.8",
     "types-jsonschema>=4.26.0.20260518",
     "pytest-cov>=7.1",
+    "pytest-xdist>=3.8",
     "pip-audit>=2.10",
 ]
 # Runtime dependencies of kb-api's container only (Dockerfile.api). dev has them all through

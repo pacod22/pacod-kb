@@ -14,9 +14,14 @@ import pytest
 from pipeline.chunker import Chunk
 from pipeline.indexer import PostgresFtsDb
 
-pytestmark = pytest.mark.skipif(
-    not os.environ.get("KB_TEST_PG_URL"), reason="needs KB_TEST_PG_URL (a PostgreSQL database)"
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not os.environ.get("KB_TEST_PG_URL"), reason="needs KB_TEST_PG_URL (a PostgreSQL database)"
+    ),
+    # They share one table, so one pytest-xdist worker runs them all (--dist loadgroup). The
+    # other PostgreSQL tests each have a schema or a database of their own.
+    pytest.mark.xdist_group("pg_fts"),
+]
 
 
 def _chunk(cid: str, text: str, valid_until: str | None = None) -> Chunk:
