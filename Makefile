@@ -311,12 +311,17 @@ vendor-check: ## Fail when the vendored pacod-id (wheel, the UI's packages) diff
 coverage: ## Run the tests with a coverage report
 	$(PYTEST) tests/ --cov=pipeline --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
 
+# Findings the audit passes over, each with its reason; take one out once a release fixes it.
+# CVE-2026-137940: Pillow's ImageMath can be crashed by a crafted image. No fixed release (Pillow
+# 13.0.0), and nothing here uses ImageMath.
+AUDIT_IGNORE = CVE-2026-137940
+
 # Linux locks torch from PyTorch's CPU index as 2.x.y+cpu, a version PyPI (and so pip-audit) does
 # not know: it is audited as 2.x.y.
 audit: ## Check locked dependencies for known vulnerabilities
 	uv export --frozen --all-extras --no-hashes --no-emit-project --no-emit-package pacod-id --no-emit-package pacod-broker-client -o /tmp/kb-locked.txt
 	sed 's/+cpu / /' /tmp/kb-locked.txt > /tmp/kb-requirements.txt
-	uv run pip-audit --strict --disable-pip --no-deps -r /tmp/kb-requirements.txt
+	uv run pip-audit --strict --disable-pip --no-deps $(addprefix --ignore-vuln ,$(AUDIT_IGNORE)) -r /tmp/kb-requirements.txt
 
 image-check: ## Build one image and check that its container starts — make image-check IMAGE=ui|api|pipeline
 	scripts/check-image.sh "$(IMAGE)"

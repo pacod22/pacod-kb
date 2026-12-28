@@ -243,7 +243,8 @@ All notable changes to this project are recorded here. The format follows
   filelock, lxml-html-clean, opentelemetry-api, setuptools and soupsieve, and with them what held
   them back: docling 2.159, sentence-transformers 6.3 and huggingface-hub 2.8. `make audit` goes
   from 80 findings to one, in Pillow's `ImageMath` (CVE-2026-137940), which has no fixed release
-  and which nothing here uses. huggingface-hub's new HTTP client (`httpx2`) is logged as `httpx`
+  and which nothing here uses: `make audit` passes over it by name (`AUDIT_IGNORE` in the
+  Makefile) until there is one. huggingface-hub's new HTTP client (`httpx2`) is logged as `httpx`
   is: its requests, with their URLs, at `LOG_LEVEL=debug` only.
 
 - CI runs what `make` runs, in parallel jobs: lint, types and the eval's checks; the tests on
