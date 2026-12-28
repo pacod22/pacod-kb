@@ -52,8 +52,9 @@ RESERVED = ("timestamp", "level", "service", "logger", "message")
 
 _UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
 # The HTTP clients log every request at info, with the full URL (query included) and the feed's
-# long polls among them: kept for debug.
-_QUIET_BELOW_DEBUG = ("httpx", "httpcore")
+# long polls among them: kept for debug. huggingface_hub 2 brings httpx's next version under names
+# of its own; the models' downloads go through it, to signed addresses.
+_QUIET_BELOW_DEBUG = ("httpx", "httpcore", "httpx2", "httpcore2")
 
 # LogRecord's own attributes; everything else on a record came from extra= (or a filter).
 # uvicorn's color_message is an ANSI copy of the message: never a field.
@@ -253,7 +254,7 @@ def setup(default_service: str, *, stream: str = "stdout", force: bool = False) 
 
     One handler on the root logger, at LOG_LEVEL, in LOG_FORMAT, on *stream* (stdout; the CLI
     uses stderr so its own output stays clean). uvicorn's loggers lose their handlers and
-    propagate to it; its access lines become request lines. httpx and httpcore log only warnings
+    propagate to it; its access lines become request lines. The HTTP clients log only warnings
     unless LOG_LEVEL is debug. Handlers others put on the root logger (pytest's capture) stay.
     """
     global _configured

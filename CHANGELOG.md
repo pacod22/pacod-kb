@@ -239,6 +239,13 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Python packages with known vulnerabilities upgraded: Pillow 13, transformers 5.27, certifi,
+  filelock, lxml-html-clean, opentelemetry-api, setuptools and soupsieve, and with them what held
+  them back: docling 2.159, sentence-transformers 6.3 and huggingface-hub 2.8. `make audit` goes
+  from 80 findings to one, in Pillow's `ImageMath` (CVE-2026-137940), which has no fixed release
+  and which nothing here uses. huggingface-hub's new HTTP client (`httpx2`) is logged as `httpx`
+  is: its requests, with their URLs, at `LOG_LEVEL=debug` only.
+
 - CI runs what `make` runs, in parallel jobs: lint, types and the eval's checks; the tests on
   four processes (`make test`, `WORKERS=n`; pytest-xdist is a new development dependency); every
   test's PostgreSQL case, on the stack's PostgreSQL 16 (`make test-pg`; before, 8 of the 33 files

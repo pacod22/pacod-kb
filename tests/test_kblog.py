@@ -16,7 +16,7 @@ import kblog
 
 _TS = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$")
 _UVICORN = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
-_CLIENTS = ("httpx", "httpcore")
+_CLIENTS = ("httpx", "httpcore", "httpx2", "httpcore2")
 
 
 def _record(
