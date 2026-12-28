@@ -1,184 +1,98 @@
+# Every step is a make target or a script, so what fails here runs the same way locally.
 name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its run; every push to main keeps its own.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
-  test:
+  checks:
+    name: Lint, types, eval
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "0.11.8"
-          python-version: "3.13"
-          enable-cache: true
+          persist-credentials: false
+      - uses: ./.github/actions/python
+      - run: make lint
+      - run: make typecheck
+      - run: make eval-smoke
+      - run: make eval-integrity
 
-      - name: Install dependencies (lockfile must be up to date)
-        run: uv sync --locked
-
-      - name: Lint (ruff)
-        run: uv run ruff check .
-
-      - name: Type-check (mypy --strict)
-        run: |
-          uv run mypy --strict pipeline/
-          uv run mypy --strict kblog/
-          uv run mypy --strict kb_api/
-
-      - name: Unit tests with coverage
-        run: uv run pytest tests/ -q --cov=pipeline --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
-
-      - name: Eval harness smoke test
-        run: |
-          KB_ROOT=$(mktemp -d)
-          mkdir -p "$KB_ROOT/documents" "$KB_ROOT/index" "$KB_ROOT/review"
-          KB_ROOT="$KB_ROOT" GIT_AUTOCOMMIT=false QDRANT_MODE=embedded PYTHONHASHSEED=0 \
-            uv run python -m eval.run_eval \
-            --fixtures-dir tests/fixtures
-        # --min-recall is omitted: the MockEmbedder's vectors are not semantic,
-        # so recall only demonstrates that ingest + retrieval run end to end.
-
-      - name: Eval corpus and golden set integrity (v2 suite, mock embedder)
-        # Fails when a corpus file stops ingesting cleanly (status, language, chunks)
-        # or a golden label / must_contain no longer resolves after a chunker change.
-        run: |
-          PYTHONHASHSEED=0 uv run python -m eval.run_eval --suite v2 --embedder mock \
-            --no-latency --output "$RUNNER_TEMP/eval-results"
-
-  postgres-extra:
-    # psycopg2 is imported lazily (database mode only); make sure it installs
-    # and imports against the lockfile.
+  tests:
+    name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "0.11.8"
-          python-version: "3.13"
-          enable-cache: true
-      - run: uv sync --locked --extra postgres
-      - run: uv run python -c "import psycopg2"
+          persist-credentials: false
+      - uses: ./.github/actions/python
+      - run: make coverage
 
-  postgres-fts:
-    # Database mode on PostgreSQL: the keyword store (analysed OR search, ordering, as_of), and
-    # the stores and kb-api's database, whose tests also run on it where KB_TEST_PG_URL is set.
+  postgres:
+    name: Tests on PostgreSQL
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
-        image: postgres:17
+        image: postgres:16-alpine # as in docker-compose.standalone.yml
         env:
           POSTGRES_USER: kb
           POSTGRES_PASSWORD: kb
           POSTGRES_DB: kb
         ports: ["5432:5432"]
+        # In memory: most tests create a database or a schema of their own.
         options: >-
-          --health-cmd "pg_isready -U kb" --health-interval 5s --health-timeout 5s --health-retries 10
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -U kb -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "0.11.8"
-          python-version: "3.13"
-          enable-cache: true
-      - run: uv sync --locked --extra postgres
-      - run: >-
-          uv run pytest -q tests/test_pg_fts.py tests/test_kb_api_db.py tests/test_kb_api_documents.py
-          tests/test_kb_api_entries.py tests/test_kb_api_types.py tests/test_kb_api_exporting.py
-          tests/test_project_scoped_documents.py tests/test_levels_confinement.py
+          persist-credentials: false
+      - uses: ./.github/actions/python
+        with:
+          sync-args: --extra postgres
+      - run: make test-pg
         env:
           KB_TEST_PG_URL: postgresql+psycopg2://kb:kb@localhost:5432/kb
 
-  # The UI in ui/ (SvelteKit): its generated types and permissions are what the
-  # OpenAPI documents and authz/kb.yaml say, then format, svelte-check, unit tests and the build.
   ui:
+    name: UI
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - name: UI checks
-        run: make ui-check
-      - name: Vendored pacod-id is committed
-        run: make vendor-check
+      - run: make ui-check
 
-  audit:
+  images:
+    name: Image (${{ matrix.image }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ui, api, pipeline]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "0.11.8"
-          python-version: "3.13"
-          enable-cache: true
-      - name: Audit locked dependencies
-        run: |
-          uv export --frozen --all-extras --no-hashes --no-emit-project --no-emit-package pacod-id -o requirements.txt
-          uvx pip-audit --strict -r requirements.txt
-        continue-on-error: true  # report, don't block, until the baseline is clean
-
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build UI image
-        uses: docker/build-push-action@v6
-        with:
-          context: ui
-          file: ui/Dockerfile
-          push: false
-          load: true
-          tags: kb-ui:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Smoke-test UI container (starts as non-root, read-only, answers its health check)
-        run: |
-          # No pacod-id here: the UI still starts, /kb/healthz says identity "off", and the
-          # login page answers 503 "sign-in is not set up". Locked down as compose runs it.
-          docker run -d --name kb-ui-ci -p 8080:3000 --read-only --tmpfs /tmp:size=16m \
-            --cap-drop ALL --security-opt no-new-privileges:true kb-ui:ci
-          for i in $(seq 1 30); do
-            curl -sf http://127.0.0.1:8080/kb/healthz >/dev/null && break
-            sleep 1
-          done
-          docker logs kb-ui-ci
-          curl -sf http://127.0.0.1:8080/kb/healthz | grep -q '"identity":"off"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/kb/login)" = "503"
-          test "$(docker top kb-ui-ci -o pid,uid | tail -1 | awk '{print $2}')" = "1000"
-      - name: Build kb-api image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile.api
-          push: false
-          load: true
-          tags: kb-api:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Smoke-test kb-api container (starts as non-root, answers its health check)
-        run: |
-          # Without its secrets it is not set up: it says so, and answers only this.
-          docker run -d --name kb-api-ci -p 8001:8000 kb-api:ci
-          for i in $(seq 1 30); do
-            curl -sf http://127.0.0.1:8001/health >/dev/null && break
-            sleep 1
-          done
-          docker logs kb-api-ci
-          curl -sf http://127.0.0.1:8001/health | grep -q '"ready":false'
-          test "$(docker top kb-api-ci -o pid,uid | tail -1 | awk '{print $2}')" = "10001"
-      - name: Build pipeline image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: Dockerfile
-          push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          persist-credentials: false
+      - run: make image-check IMAGE=${{ matrix.image }}

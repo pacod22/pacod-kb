@@ -34,6 +34,8 @@ def api_client(config: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestCli
     monkeypatch.setattr(api.app.router, "lifespan_context", _noop)
     from pipeline.gateway import Gateway
 
+    # raising=False: whether another test left a config behind is not this one's to rely on.
+    monkeypatch.setattr(api.app.state, "config", config, raising=False)
     api.app.state.ledger_factory = ledger_session_factory(config)
     api.app.state.gateway = Gateway("", "")  # not set up
     try:
@@ -133,7 +135,7 @@ def test_pipeline_api_fails_closed_without_a_secret(
 
     monkeypatch.setattr(api, "_PIPELINE_API_SECRET", "")
     monkeypatch.setattr(api.app.router, "lifespan_context", _noop)
-    api.app.state.config = replace(config)
+    monkeypatch.setattr(api.app.state, "config", replace(config), raising=False)
     with TestClient(api.app) as c:
         assert c.get("/settings").status_code == 503
         assert c.get("/settings", headers={"X-API-Key": ""}).status_code == 503

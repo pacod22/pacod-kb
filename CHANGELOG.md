@@ -239,6 +239,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- CI runs what `make` runs, in parallel jobs: lint, types and the eval's checks; the tests on
+  four processes (`make test`, `WORKERS=n`; pytest-xdist is a new development dependency); every
+  test's PostgreSQL case, on the stack's PostgreSQL 16 (`make test-pg`; before, 8 of the 33 files
+  that have one, on 17); the UI; and each image, built and started (`make image-check
+  IMAGE=ui|api|pipeline`). The dependency audit has a workflow of its own, weekly and when a lock
+  file changes, and fails when it finds something: before, it stopped at torch's CPU build,
+  checked nothing and passed.
+
 - Advanced mode's default model is Claude Sonnet 5.6 (`anthropic/claude-sonnet-5-6`), Sonnet
   5.5's successor at the same price. A deployment that sets `LLM_EXTRACT_MODEL`, or a model
   chosen in AI Management, keeps its own.

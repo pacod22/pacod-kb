@@ -70,6 +70,10 @@ OUT      ?= /data/kb
 DOC_TYPE ?= web_page
 TOP_K    ?= 5
 INTERVAL ?= 3600
+# Tests run on this many processes; IMAGE is what make image-check builds (ui | api | pipeline).
+WORKERS  ?= 4
+PYTEST    = uv run pytest -q -n $(WORKERS) --dist loadgroup
+IMAGE    ?=
 # Retrieval evaluation (make eval / eval-docker / rerank-probe)
 EVAL_ARGS   ?=
 CPUS        ?= 4
@@ -79,7 +83,8 @@ MODEL_CACHE ?= $(if $(findstring /,$(KB_MODEL_CACHE_V)),$(KB_MODEL_CACHE_V),$(PR
 .PHONY: help setup network images check-env up down restart ps logs shell db-shell \
         build build-fresh update upgrade upgrade-db upgrade-ui clean \
         fetch ingest ingest-file query status watch watch-loop reindex index-rebuild index-rebuild-all \
-        install lint typecheck test check openapi openapi-check coverage audit eval eval-smoke \
+        install lint typecheck test test-pg check openapi openapi-check coverage audit image-check \
+        eval eval-smoke eval-integrity \
         eval-docker rerank-probe ui-check authz authz-check vendor-npm vendor-check
 
 ##@ Setup
@@ -262,10 +267,14 @@ typecheck: ## Run mypy --strict on pipeline/, kblog/ and kb_api/
 	uv run mypy --strict kblog/
 	uv run mypy --strict kb_api/
 
-test: ## Run the test suite
-	uv run pytest tests/ -q
+test: ## Run the test suite — make test [WORKERS=4]
+	$(PYTEST) tests/
 
-check: lint typecheck test ui-check ## Lint + typecheck + tests, and the UI's checks (what CI runs)
+test-pg: ## Run every test's PostgreSQL case; KB_TEST_PG_URL names the server (it needs psycopg2)
+	@test -n "$$KB_TEST_PG_URL" || { echo "KB_TEST_PG_URL is not set, e.g. postgresql+psycopg2://kb:kb@localhost:5432/kb"; exit 1; }
+	$(PYTEST) tests/ -k "postgres or pg_fts"
+
+check: lint typecheck test ui-check ## Lint + typecheck + tests, and the UI's checks
 
 # The UI in ui/ (SvelteKit), compose's kb-ui. Node 24 and npm.
 ui/node_modules: ui/package.json ui/package-lock.json
@@ -300,17 +309,27 @@ vendor-check: ## Fail when the vendored pacod-id (wheel, the UI's packages) diff
 	@git diff --quiet HEAD -- vendor ui/vendor || { echo "vendored pacod-id differs from what is committed" >&2; exit 1; }
 
 coverage: ## Run the tests with a coverage report
-	uv run pytest tests/ -q --cov=pipeline --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
+	$(PYTEST) tests/ --cov=pipeline --cov=kblog --cov=kb_api --cov-report=term-missing:skip-covered
 
+# Linux locks torch from PyTorch's CPU index as 2.x.y+cpu, a version PyPI (and so pip-audit) does
+# not know: it is audited as 2.x.y.
 audit: ## Check locked dependencies for known vulnerabilities
-	uv export --frozen --all-extras --no-hashes --no-emit-project --no-emit-package pacod-id --no-emit-package pacod-broker-client -o /tmp/kb-requirements.txt
+	uv export --frozen --all-extras --no-hashes --no-emit-project --no-emit-package pacod-id --no-emit-package pacod-broker-client -o /tmp/kb-locked.txt
+	sed 's/+cpu / /' /tmp/kb-locked.txt > /tmp/kb-requirements.txt
 	uv run pip-audit --strict --disable-pip --no-deps -r /tmp/kb-requirements.txt
+
+image-check: ## Build one image and check that its container starts — make image-check IMAGE=ui|api|pipeline
+	scripts/check-image.sh "$(IMAGE)"
 
 ##@ Retrieval evaluation (docs/retrieval-eval.md)
 
 eval-smoke: ## Eval smoke test: mock embedder over the fixtures (what CI runs)
 	KB_ROOT=$$(mktemp -d) GIT_AUTOCOMMIT=false QDRANT_MODE=embedded PYTHONHASHSEED=0 \
 	  uv run python -m eval.run_eval --fixtures-dir tests/fixtures
+
+eval-integrity: ## Corpus and golden labels still resolve: the v2 suite, mock embedder (what CI runs)
+	PYTHONHASHSEED=0 uv run python -m eval.run_eval --suite v2 --embedder mock --no-latency \
+	  --output "$$(mktemp -d)"
 
 eval: ## Multilingual retrieval eval with BGE-M3 on CPU — make eval [EVAL_ARGS="--split dev"]
 	uv run python -m eval.run_eval --suite v2 --embedder bge-m3 --device cpu $(EVAL_ARGS)

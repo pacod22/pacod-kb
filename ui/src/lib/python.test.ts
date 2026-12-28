@@ -258,11 +258,14 @@ describe('len() and len(str.splitlines()), as Python 3.13 has them', () => {
 		expect(lineCount('x\u0085'), 'x\u0085').toBe(1);
 		// Every character Python ends a line at, and no other: 0xa, 0xb, 0xc, 0xd, 0x1c, 0x1d, 0x1e, 0x85, 0x2028, 0x2029.
 		const ends = [10, 11, 12, 13, 28, 29, 30, 133, 8232, 8233];
+		// One expect() at the end: one per character takes longer than a test may on a CI runner.
+		const wrong: string[] = [];
 		for (let code = 0; code < 0x110000; code++) {
 			if (code >= 0xd800 && code < 0xe000) continue;
 			const text = `a${String.fromCodePoint(code)}b`;
-			expect(lineCount(text), code.toString(16)).toBe(ends.includes(code) ? 2 : 1);
+			if (lineCount(text) !== (ends.includes(code) ? 2 : 1)) wrong.push(code.toString(16));
 		}
+		expect(wrong).toEqual([]);
 	});
 });
 

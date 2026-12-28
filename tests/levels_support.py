@@ -32,7 +32,8 @@ GATEWAY_URL = "http://gateway.test"
 OPERATOR_KEY = "operator-secret"  # kb-api's operator key (KB_OPERATOR_SECRET)
 
 
-def wait_until(cond: Callable[[], bool], within: float = 5.0) -> None:
+def wait_until(cond: Callable[[], bool], within: float = 30.0) -> None:
+    """*within* costs time only when *cond* never comes; a busy CI runner has needed over 5 s."""
     deadline = time.monotonic() + within
     while not cond():
         if time.monotonic() > deadline:
