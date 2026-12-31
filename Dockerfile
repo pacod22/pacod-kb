@@ -49,4 +49,14 @@ ENV PATH="/app/.venv/bin:$PATH"
 # HuggingFace cache backed by a named volume — downloaded once, not on every start
 ENV HF_HOME=/model-cache
 
+# The pipeline's own user, kb-api's id (Dockerfile.api) and the one pacod-ap's embeddings service has,
+# which shares the model cache in the full stack; compose's kb-volumes gives them the volumes. The code
+# stays root's, and readable whatever modes the checkout had. RapidOCR is the exception: it downloads
+# its models into its own package at the first scanned page.
+RUN useradd --create-home --uid 10001 app \
+    && chmod -R a+rX /app/pipeline /app/kblog /app/eval \
+    && chown -R app:app /app/.venv/lib/python*/site-packages/rapidocr/models \
+    && mkdir -p /data/kb /model-cache && chown app:app /data/kb /model-cache
+USER app
+
 CMD ["kb", "--help"]

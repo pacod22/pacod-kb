@@ -68,6 +68,20 @@ pipeline)
 	# Its API loads BGE-M3 when it starts, so here only what it imports, psycopg2 included.
 	docker run --rm "$image" kb --help >/dev/null
 	docker run --rm "$image" python -c "import pipeline.api, psycopg2"
+	# Its own user, who can write what was root's before the image had one, once compose's kb-volumes
+	# has run, and RapidOCR's models, which it downloads into its package; but not its code.
+	trap 'docker volume rm -f "$name" >/dev/null 2>&1' EXIT
+	docker run --rm --user 0:0 -v "$name:/data/kb" "$image" sh -c 'umask 077; mkdir /data/kb/old; echo old >/data/kb/old/file'
+	alpine=$(sed -n '/^  kb-volumes:/,/^    image:/s/^    image: *//p' docker-compose.yml)
+	docker run --rm --network none -v "$PWD/docker/volumes/own.sh:/own.sh:ro" -v "$name:/own/data/kb" \
+		--entrypoint sh "$alpine" /own.sh 10001
+	docker run --rm -v "$name:/data/kb" "$image" sh -euc '
+		[ "$(id -u)" = 10001 ]
+		[ "$(cat /data/kb/old/file)" = old ]
+		echo new >/data/kb/old/file
+		touch /data/kb/file /model-cache/file
+		cd /app/.venv/lib/python*/site-packages/rapidocr/models && touch file
+		[ ! -w /app/pipeline ]' || fail "the pipeline's user cannot write its data, or can write its code"
 	;;
 *)
 	echo "usage: scripts/check-image.sh ui|api|pipeline" >&2

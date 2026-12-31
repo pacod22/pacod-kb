@@ -8,7 +8,8 @@ once kb-api has answered:
   - dropzone/done/    kb-api took it (it is read in the background: the space's Documents say how)
   - dropzone/failed/  kb-api refused it (why is in the log and the scan's job)
 
-While kb-api cannot be asked, the files stay for the next scan.
+While kb-api cannot be asked, the files stay for the next scan. Nothing is sent while the pipeline
+could not move a file afterwards.
 
 Set DROPZONE_INTERVAL_SECS (env) to control the watcher poll interval (default 10).
 Set DROPZONE_INTERVAL_SECS=0 to disable the watcher.
@@ -17,6 +18,7 @@ Set DROPZONE_INTERVAL_SECS=0 to disable the watcher.
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import threading
 import time
@@ -83,7 +85,8 @@ def scan_dropzone(
     ``refused`` (with the ``error``), or ``waiting``: the file stays, for the next scan, while
     kb-api is still reading its earlier version, and when kb-api could not be asked (the scan
     stops there, and the files after it stay too). A shared space kb-api does not know (yet)
-    raises :class:`KbApiError` before any file is touched.
+    raises :class:`KbApiError`, and a folder the files could not be moved out of or into
+    :class:`PermissionError`, before any file is touched.
     """
     with _scan_lock:
         return _scan(config, kb, project, progress_cb)
@@ -104,6 +107,17 @@ def _scan(
     done_dir, failed_dir = config.kb_done_dir, config.kb_failed_dir
     done_dir.mkdir(exist_ok=True)
     failed_dir.mkdir(exist_ok=True)
+    # A file that is sent and then cannot be moved would be sent again at every scan.
+    stuck = [
+        str(folder)
+        for folder in (dropzone_dir, done_dir, failed_dir)
+        if not os.access(folder, os.W_OK | os.X_OK)
+    ]
+    if stuck:
+        raise PermissionError(
+            f"nothing sent: uid {os.getuid()} cannot move files in {', '.join(stuck)}. "
+            "Give it the right to write there; make up does (kb-volumes)"
+        )
     space = kb.space_of(project)
 
     results: list[dict[str, Any]] = []
