@@ -72,6 +72,8 @@ make check          # still runs locally via uv — no Docker equivalent
 # pacod-id-internal, which its internal listener binds to), kb-ui and kb-api also join pacod-admin-net.
 # Data mounts: KB_DATA (falls back to KB_ROOT), KB_MODEL_CACHE, KB_QDRANT_DATA, KB_POSTGRES_DATA
 # default to /data/...; a value without a slash is a named volume (make setup writes those on macOS).
+# kb-pipeline runs as uid 10001 (as kb-api does), its code root's; the one-shot kb-volumes
+# (docker/volumes/own.sh, the same script as pacod-ap's) gives it its two mounts before each start.
 # platform/: kb's fragments for the shared components -- postgres/kb-db.sh (role + db kb, then
 # postgres/kb/*.sql as kb; run by pacod-db-init at every start), caddy/kb.caddy (KB_SITE -> kb-ui).
 # No Prometheus fragment: kb has no metrics endpoint.

@@ -239,6 +239,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- `kb-pipeline` runs as its own user (uid 10001, as `kb-api` does) instead of root, and cannot
+  change its code. The new one-shot `kb-volumes` gives it the data and the model cache an older
+  image left as root's, before each start; directories of yours stay yours ([MIGRATIONS.md](MIGRATIONS.md)).
+
 - Python packages with known vulnerabilities upgraded: Pillow 13, transformers 5.27, certifi,
   filelock, lxml-html-clean, opentelemetry-api, setuptools and soupsieve, and with them what held
   them back: docling 2.159, sentence-transformers 6.3 and huggingface-hub 2.8. `make audit` goes

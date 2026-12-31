@@ -1,7 +1,8 @@
 """The compose files: each service its own environment and nothing else, on pacod-net alone.
 
-docker-compose.yml is the app file (kb-pipeline, kb-ui, kb-api), docker-compose.standalone.yml
-kb's own copies of the shared components (pacod-stack/docs/NETWORK.md).
+docker-compose.yml is the app file (kb-pipeline, kb-ui, kb-api, and kb-volumes, which gives
+kb-pipeline its volumes and stops), docker-compose.standalone.yml kb's own copies of the shared
+components (pacod-stack/docs/NETWORK.md).
 """
 
 from __future__ import annotations
@@ -154,6 +155,8 @@ def test_every_service_joins_pacod_net_and_only_id_traffic_joins_pacod_admin_net
     for doc in _COMPOSE.values():
         assert doc["networks"] == {"pacod-net": external, "pacod-admin-net": external}
     for name, service in _SERVICES.items():
+        if name == "kb-volumes":
+            continue  # on no network: the next test
         networks = service["networks"]
         if name == "pacod-id":
             alias = {"aliases": ["pacod-id-internal"]}
@@ -166,8 +169,26 @@ def test_every_service_joins_pacod_net_and_only_id_traffic_joins_pacod_admin_net
         assert service["container_name"] == name
 
 
+def test_the_pipeline_is_not_root_and_gets_its_volumes_from_a_one_shot() -> None:
+    dockerfile = (_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert re.findall(r"^USER (.+)$", dockerfile, re.M)[-1] == "app"
+    uid = re.search(r"^RUN useradd .*--uid (\d+) app", dockerfile, re.M)
+    one_shot = _APP["kb-volumes"]
+    assert uid and one_shot["entrypoint"] == ["sh", "/own.sh", uid[1]]
+    # Root, so with as little else as possible: no network, no rights but those over files.
+    assert one_shot["container_name"] == "kb-volumes" and one_shot["restart"] == "no"
+    assert one_shot["network_mode"] == "none" and "environment" not in one_shot
+    assert one_shot["cap_drop"] == ["ALL"]
+    assert set(one_shot["cap_add"]) == {"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID"}
+    # Every mount of the pipeline's, and the pipeline waits for it.
+    mounts = {v.rsplit(":", 1)[0] for v in one_shot["volumes"] if ":/own/" in v}
+    assert mounts == {v.rsplit(":", 1)[0] for v in _APP["kb-pipeline"]["volumes"]}
+    after = _APP["kb-pipeline"]["depends_on"]["kb-volumes"]
+    assert after == {"condition": "service_completed_successfully"}
+
+
 def test_the_app_file_holds_kb_alone_and_runs_without_a_profile() -> None:
-    assert set(_APP) == {"kb-pipeline", "kb-ui", "kb-api"}
+    assert set(_APP) == {"kb-volumes", "kb-pipeline", "kb-ui", "kb-api"}
     for name, service in _APP.items():
         # kb-api too: the UI relies on it (MIGRATIONS.md).
         assert service.get("profiles") is None, name
@@ -217,7 +238,7 @@ def test_every_service_rotates_its_log() -> None:
 def test_kb_services_pass_the_log_switches() -> None:
     # kblog reads these (and only these) in every process.
     assert _variables_read("kblog") == {"LOG_LEVEL", "LOG_FORMAT", "SERVICE_NAME"}
-    for name in _APP:
+    for name in _APP.keys() - {"kb-volumes"}:  # a shell script, which reads no variable
         env = _env(name)
         assert env["SERVICE_NAME"] == name
         assert env["LOG_LEVEL"] == "${LOG_LEVEL:-info}"

@@ -31,6 +31,16 @@ a Docker volume instead (`KB_DATA` overrides `KB_ROOT` as the pipeline's mount).
 share `/data`, so there `make setup` writes a new `.env` with the volumes `kb-data`,
 `kb-model-cache`, `pacod-qdrant-data` and `pacod-postgres-data`.
 
+**Whose the data is.** No image of kb's runs as root: `kb-pipeline` and `kb-api` are uid 10001,
+`kb-ui` is uid 1000. Before `kb-pipeline` starts, the one-shot `kb-volumes`
+([own.sh](../docker/volumes/own.sh)) sees to it that it can write `KB_DATA` / `KB_ROOT` and
+`KB_MODEL_CACHE`: what root owns there (from before the image had a user, from a restored backup, or
+a directory Docker had to make) becomes uid 10001's; what you or anybody else owns stays theirs and
+gets the group 10001 with the right to write, so you can go on putting files into the dropzone. A
+file you drop must be readable for others or for its group (not mode 600). When `docker logs
+kb-volumes` says `uid 10001 cannot write …`, the directory's file system refused the change (NFS, a
+read-only mount): run the `chown` it prints on the host, as root.
+
 | What | Address |
 |---|---|
 | The UI | http://localhost:8080/kb |

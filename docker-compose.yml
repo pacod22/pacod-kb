@@ -28,6 +28,25 @@ x-logging: &logging
     max-file: "5"
 
 services:
+  # What the pipeline keeps belongs to the user it runs as (uid 10001). The image ran as root once, so
+  # data of before is still root's: this gives it over before the pipeline starts, at every start
+  # (docker/volumes/own.sh), then stops. A host directory of somebody else's stays theirs, and the
+  # pipeline gets at it through its group.
+  kb-volumes:
+    image: alpine:3.24.3
+    container_name: kb-volumes
+    restart: "no"
+    logging: *logging
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, FSETID]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["sh", "/own.sh", "10001"]
+    volumes:
+      - ./docker/volumes/own.sh:/own.sh:ro
+      - ${KB_DATA:-${KB_ROOT:-/data/kb}}:/own/data/kb
+      - ${KB_MODEL_CACHE:-/data/model-cache}:/own/data/model-cache
+
   kb-pipeline:
     build:
       context: .
@@ -174,6 +193,8 @@ services:
       retries: 12
       start_period: 60s
     depends_on:
+      kb-volumes:
+        condition: service_completed_successfully
       pacod-qdrant:
         condition: service_healthy
         required: false

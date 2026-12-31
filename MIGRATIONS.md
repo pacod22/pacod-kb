@@ -13,6 +13,15 @@ For SQLAlchemy-backed tables (tables defined in `pipeline/db_models.py`), the pi
 
 ---
 
+## Upgrade notes: December 2026 — kb-pipeline no longer runs as root
+
+Nothing to do with `make upgrade` or `make up`. `kb-pipeline` runs as uid 10001; its data and model
+cache from before are root's, and the new one-shot `kb-volumes` gives them to it before it starts
+([docs/runbook.md](docs/runbook.md), "Whose the data is"). The first start after the upgrade says how
+many files that was: `docker logs kb-volumes`. A deployment that runs the image without this compose
+file does it once by hand, with the pipeline stopped: `chown -R 10001:10001` on what it mounts at
+`/data/kb` and `/model-cache`. Going back to an older image needs nothing: root can write it all.
+
 ## Upgrade notes: December 2026 — Read again
 
 Nothing to do. kb-api's database migration clears the job of every failed document: until now

@@ -339,8 +339,10 @@ eval-integrity: ## Corpus and golden labels still resolve: the v2 suite, mock em
 eval: ## Multilingual retrieval eval with BGE-M3 on CPU — make eval [EVAL_ARGS="--split dev"]
 	uv run python -m eval.run_eval --suite v2 --embedder bge-m3 --device cpu $(EVAL_ARGS)
 
+# As root, unlike the service: it writes both into the model cache, which is the service's, and into
+# this checkout, which is yours. kb-volumes hands over what it adds to the cache at the next start.
 eval-docker: ## The same eval inside the pipeline image, CPU-capped — make eval-docker [CPUS=4]
-	docker run --rm --cpus $(CPUS) -e HF_HOME=/model-cache -v "$(MODEL_CACHE):/model-cache" \
+	docker run --rm --user 0:0 --cpus $(CPUS) -e HF_HOME=/model-cache -v "$(MODEL_CACHE):/model-cache" \
 	  -v $(CURDIR)/eval:/app/eval kb-pipeline \
 	  python -m eval.run_eval --suite v2 --embedder bge-m3 --device cpu --threads $(CPUS) $(EVAL_ARGS)
 
