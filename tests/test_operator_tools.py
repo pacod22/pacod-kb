@@ -138,6 +138,32 @@ def test_what_kb_api_refuses_fails_and_what_it_cannot_take_waits(
     assert {p.name for p in config.kb_dropzone_dir.iterdir() if p.is_file()} == {"b.md", "c.md"}
 
 
+@pytest.mark.skipif(os.getuid() == 0, reason="root may write in every folder")
+@pytest.mark.parametrize("folder", ["kb_dropzone_dir", "kb_done_dir", "kb_failed_dir"])
+def test_nothing_is_sent_that_could_not_be_moved(
+    shared: Levels, monkeypatch: pytest.MonkeyPatch, folder: str
+) -> None:
+    config = shared.kb.config
+    file = _dropped(shared, "a.md", "Words.")
+    api = kb(shared, "dropzone")
+    sent: list[Any] = []
+    monkeypatch.setattr(api, "add_file", lambda *a, **_k: sent.append(a))
+    errors: list[str] = []
+    closed: Path = getattr(config, folder)
+    closed.mkdir(exist_ok=True)
+    closed.chmod(0o555)
+    try:
+        with pytest.raises(PermissionError, match=str(closed)):
+            scan_dropzone(config, api, "alpha")
+        # The watcher, which scans again and again, says it once.
+        watch_dropzone_loop(config, _Ticks(3), 0, None, errors.append,
+                            kb=lambda: api, target=lambda: "alpha")  # fmt: skip
+    finally:
+        closed.chmod(0o755)
+    assert sent == [] and file.exists()
+    assert len(errors) == 1 and str(closed) in errors[0]
+
+
 class _Ticks(threading.Event):
     """A stop event that lets the watcher scan *n* times, at once."""
 
