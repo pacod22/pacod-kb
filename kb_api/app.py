@@ -119,7 +119,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         db.close()
 
 
-app = FastAPI(title="kb-api", lifespan=_lifespan)
+app = FastAPI(title="kb-api", version="0.6.0", lifespan=_lifespan)
 router = APIRouter(prefix="/v1")
 
 

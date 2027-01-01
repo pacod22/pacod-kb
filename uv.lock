@@ -1321,7 +1321,7 @@ wheels = [
 
 [[package]]
 name = "kb-pipeline"
-version = "1.0.0"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
@@ -1389,7 +1389,7 @@ requires-dist = [
     { name = "jsonschema", specifier = ">=4.26" },
     { name = "langdetect", specifier = ">=1.0" },
     { name = "mammoth", specifier = ">=1.13" },
-    { name = "pacod-broker-client", path = "vendor/wheels/pacod_broker_client-0.1.0-py3-none-any.whl" },
+    { name = "pacod-broker-client", path = "vendor/wheels/pacod_broker_client-0.6.0-py3-none-any.whl" },
     { name = "psycopg2-binary", marker = "extra == 'postgres'", specifier = ">=2.9" },
     { name = "pypandoc", specifier = ">=1.17" },
     { name = "python-dotenv", specifier = ">=1.2" },
@@ -1412,7 +1412,7 @@ provides-extras = ["postgres"]
 dev = [
     { name = "fpdf2", specifier = ">=2.8" },
     { name = "mypy", specifier = ">=2.4" },
-    { name = "pacod-id", path = "vendor/wheels/pacod_id-0.1.0-py3-none-any.whl" },
+    { name = "pacod-id", path = "vendor/wheels/pacod_id-0.6.0-py3-none-any.whl" },
     { name = "pip-audit", specifier = ">=2.10" },
     { name = "pytest", specifier = ">=9.1" },
     { name = "pytest-cov", specifier = ">=7.1" },
@@ -1425,7 +1425,7 @@ dev = [
 kb-api = [
     { name = "fastapi", specifier = ">=0.143" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "pacod-id", path = "vendor/wheels/pacod_id-0.1.0-py3-none-any.whl" },
+    { name = "pacod-id", path = "vendor/wheels/pacod_id-0.6.0-py3-none-any.whl" },
     { name = "psycopg2-binary", specifier = ">=2.9" },
     { name = "python-multipart", specifier = ">=0.0.32" },
     { name = "pyyaml", specifier = ">=6.0" },
@@ -2208,14 +2208,14 @@ wheels = [
 
 [[package]]
 name = "pacod-broker-client"
-version = "0.1.0"
-source = { path = "vendor/wheels/pacod_broker_client-0.1.0-py3-none-any.whl" }
+version = "0.6.0"
+source = { path = "vendor/wheels/pacod_broker_client-0.6.0-py3-none-any.whl" }
 dependencies = [
     { name = "httpx" },
     { name = "pyyaml" },
 ]
 wheels = [
-    { filename = "pacod_broker_client-0.1.0-py3-none-any.whl", hash = "sha256:7231ec5976163ae0e8852495eae4318eda8e74874a6d7503e7acfa3d1e353d29" },
+    { filename = "pacod_broker_client-0.6.0-py3-none-any.whl", hash = "sha256:1309399c3f6f70404e92a3323cb0fc91d9f51499b0a9136601642d48694e13b8" },
 ]
 
 [package.metadata]
@@ -2226,15 +2226,15 @@ requires-dist = [
 
 [[package]]
 name = "pacod-id"
-version = "0.1.0"
-source = { path = "vendor/wheels/pacod_id-0.1.0-py3-none-any.whl" }
+version = "0.6.0"
+source = { path = "vendor/wheels/pacod_id-0.6.0-py3-none-any.whl" }
 dependencies = [
     { name = "httpx" },
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pyyaml" },
 ]
 wheels = [
-    { filename = "pacod_id-0.1.0-py3-none-any.whl", hash = "sha256:db4aa5b774fcce2be078e04765557ead9d67caff2ad4dd072c381b11a687ed3f" },
+    { filename = "pacod_id-0.6.0-py3-none-any.whl", hash = "sha256:61ab5c8d0700c21787ca14a532751aee059375a42b30d28df9b2acda948afc8f" },
 ]
 
 [package.metadata]

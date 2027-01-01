@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kb-pipeline"
-version = "1.0.0"
+version = "0.6.0"
 description = "Document knowledge base for RAG: ingest, canonical Markdown, versioned hybrid search with a stable metadata contract"
 readme = "README.md"
 license = "Apache-2.0"
@@ -89,9 +89,9 @@ Issues = "https://github.com/pacod22/pacod-kb/issues"
 
 [tool.uv.sources]
 # Built from a pacod-id checkout by scripts/vendor-pacod-id.sh; never resolved through an index.
-pacod-id = { path = "vendor/wheels/pacod_id-0.1.0-py3-none-any.whl" }
+pacod-id = { path = "vendor/wheels/pacod_id-0.6.0-py3-none-any.whl" }
 # Built from a pacod-broker checkout by scripts/vendor-pacod-broker.sh, likewise.
-pacod-broker-client = { path = "vendor/wheels/pacod_broker_client-0.1.0-py3-none-any.whl" }
+pacod-broker-client = { path = "vendor/wheels/pacod_broker_client-0.6.0-py3-none-any.whl" }
 # The pipeline runs on CPU: Linux gets PyTorch's CPU-only wheels (no nvidia-*/triton CUDA
 # packages in the image). macOS wheels from PyPI are CPU/MPS already.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
