@@ -47,7 +47,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16-alpine # as in docker-compose.standalone.yml
+        image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 # as in docker-compose.standalone.yml
         env:
           POSTGRES_USER: kb
           POSTGRES_PASSWORD: kb

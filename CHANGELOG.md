@@ -239,6 +239,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- Third-party images are named by tag and digest (`python:3.13-slim@sha256:...`) in the Dockerfiles,
+  the compose files and CI, so nobody can put another image under a tag. pacod-stack's
+  `make pins-update` renews them. `.env.example`'s `QDRANT_IMAGE_TAG` has a digest too; a tag alone in
+  an existing `.env` goes on working.
+
 - `kb-pipeline` runs as its own user (uid 10001, as `kb-api` does) instead of root, and cannot
   change its code. The new one-shot `kb-volumes` gives it the data and the model cache an older
   image left as root's, before each start; directories of yours stay yours ([MIGRATIONS.md](MIGRATIONS.md)).
