@@ -1062,7 +1062,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 # App
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="KB Pipeline API", lifespan=_lifespan)
+app = FastAPI(title="KB Pipeline API", version="0.6.0", lifespan=_lifespan)
 
 
 @app.exception_handler(InvalidDocPrefixError)

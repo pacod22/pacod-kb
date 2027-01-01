@@ -1,9 +1,9 @@
 # Migrations and upgrade notes
 
-Fresh installations of 1.0.0 need nothing from this file. It records what an operator must do
-when upgrading an existing installation: the notes below concern installations from before the
-first public release, and later releases add theirs at the top. Version history is in
-[CHANGELOG.md](CHANGELOG.md).
+Fresh installations of 0.6.0 need nothing from this file. It records what an operator must do
+when upgrading an existing installation, the newest first. All notes below concern installations
+from before 0.6.0, those that call themselves 1.0.0 among them: that number is the older one.
+Version history is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Overview
 

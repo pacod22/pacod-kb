@@ -6,6 +6,14 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2027-01-01
+
+Part of pacod 0.6, the first release of all pacod projects under one number
+([release notes](https://github.com/pacod22/pacod-stack/blob/v0.6.0/docs/releases/0.6.0.md)).
+**The number goes down:** what is called 1.0.0 below is older. It was the state at the first
+publication of this repository and never had a tag or a release; its images are no longer on Docker
+Hub. An installation of it updates to 0.6.0 as to any newer version ([MIGRATIONS.md](MIGRATIONS.md)).
+
 ### Added
 
 - Several documents erased at once. A space's **Documents** tab has a box on each document the
@@ -385,7 +393,7 @@ All notable changes to this project are recorded here. The format follows
 - `02-migrate-kb-jobs-index.sql` no longer fails on an empty database; the pipeline creates the
   index with `kb_jobs`.
 
-## [1.0.0] — 2026-10-18
+## 1.0.0 — 2026-10-18
 
 First public release.
 
@@ -426,5 +434,5 @@ First public release.
 - Retrieval evaluation harness: a multilingual corpus, section-labelled golden queries, quality
   and latency metrics (`make eval`, docs/retrieval-eval.md).
 
-[Unreleased]: https://github.com/pacod22/pacod-kb/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/pacod22/pacod-kb/releases/tag/v1.0.0
+[Unreleased]: https://github.com/pacod22/pacod-kb/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/pacod22/pacod-kb/releases/tag/v0.6.0
