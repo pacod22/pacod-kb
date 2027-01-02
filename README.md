@@ -1,5 +1,6 @@
 # pacod-kb
 
+[![Release](https://img.shields.io/github/v/release/pacod22/pacod-kb?label=release)](https://github.com/pacod22/pacod-kb/releases/latest)
 [![CI](https://github.com/pacod22/pacod-kb/actions/workflows/ci.yml/badge.svg)](https://github.com/pacod22/pacod-kb/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
@@ -10,6 +11,10 @@ its earlier versions is [each space's policy](docs/levels.md#a-spaces-policy): o
 shared projects, off in organisations', workspaces' and private spaces. People sign in
 through **[pacod-id](https://github.com/pacod22/pacod-id)**; every LLM call goes through the AI
 gateway **[pacod-gw](https://github.com/pacod22/pacod-gw)**.
+
+**Status:** the badge shows the current official release. The eight pacod products and pacod-stack are
+released together, under one version number. They are before version 1.0: settings and interfaces may still
+change between releases. New work goes on the branch `development` ([how releases work](https://github.com/pacod22/pacod-stack#releases)).
 
 - [docs/runbook.md](docs/runbook.md): running it — a development stack, production, operations,
   troubleshooting.
